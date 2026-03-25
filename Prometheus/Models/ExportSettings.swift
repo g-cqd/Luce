@@ -1,0 +1,159 @@
+import CoreGraphics
+import Foundation
+import UniformTypeIdentifiers
+
+// MARK: - ExportFormat
+
+/// Supported image export formats.
+enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
+    case jpeg
+    case png
+    case tiff
+    case jpeg2000
+    case heif
+    case avif
+    case dngSidecar
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .jpeg: "JPEG"
+        case .png: "PNG"
+        case .tiff: "TIFF"
+        case .jpeg2000: "JPEG 2000"
+        case .heif: "HEIF"
+        case .avif: "AVIF"
+        case .dngSidecar: "DNG + XMP Sidecar"
+        }
+    }
+
+    var fileExtension: String {
+        switch self {
+        case .jpeg: "jpg"
+        case .png: "png"
+        case .tiff: "tiff"
+        case .jpeg2000: "jp2"
+        case .heif: "heic"
+        case .avif: "avif"
+        case .dngSidecar: "dng"
+        }
+    }
+
+    var utType: UTType {
+        switch self {
+        case .jpeg: return .jpeg
+        case .png: return .png
+        case .tiff: return .tiff
+        case .jpeg2000: return UTType("public.jpeg-2000") ?? .jpeg
+        case .heif: return .heic
+        case .avif: return UTType("public.avif") ?? .heic
+        case .dngSidecar: return UTType("com.adobe.raw-image") ?? .data
+        }
+    }
+
+    /// Whether this format supports a quality/compression parameter.
+    var supportsQuality: Bool {
+        switch self {
+        case .jpeg, .jpeg2000, .heif, .avif: true
+        case .png, .tiff, .dngSidecar: false
+        }
+    }
+
+    /// Whether this format supports an alpha channel.
+    var supportsAlpha: Bool {
+        switch self {
+        case .png, .tiff: true
+        case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
+        }
+    }
+
+    /// Whether this format supports configurable bit depth.
+    var supportsBitDepth: Bool {
+        switch self {
+        case .png, .tiff: true
+        case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
+        }
+    }
+
+    /// Maximum bit depth per channel for this format.
+    var maxBitDepth: Int {
+        switch self {
+        case .tiff: 16
+        case .png: 16
+        case .jpeg: 8
+        case .jpeg2000: 16
+        case .heif: 10
+        case .avif: 10
+        case .dngSidecar: 16
+        }
+    }
+
+    /// Whether this format preserves original raw data (no rendering needed).
+    var isRawPreserving: Bool {
+        self == .dngSidecar
+    }
+
+    /// Formats actually available on this system (excludes AVIF if encoder missing).
+    static var availableFormats: [ExportFormat] {
+        allCases.filter { format in
+            if format == .avif { return UTType("public.avif") != nil }
+            return true
+        }
+    }
+}
+
+// MARK: - ExportColorSpace
+
+/// Color spaces available for export.
+enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
+    case sRGB
+    case displayP3
+    case adobeRGB
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .sRGB: "sRGB"
+        case .displayP3: "Display P3"
+        case .adobeRGB: "Adobe RGB"
+        }
+    }
+
+    var cgColorSpace: CGColorSpace? {
+        switch self {
+        case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)
+        case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)
+        case .adobeRGB: CGColorSpace(name: CGColorSpace.adobeRGB1998)
+        }
+    }
+}
+
+// MARK: - ExportSettings
+
+/// Configuration for exporting an edited image.
+struct ExportSettings: Sendable {
+
+    /// The output file format.
+    var format: ExportFormat = .jpeg
+
+    /// Compression quality for lossy formats. Range: [0, 1], where 1.0 is maximum quality.
+    var quality: Float = 1.0 {
+        didSet { quality = min(max(quality, 0), 1) }
+    }
+
+    /// Bits per channel. 8 or 16, depending on format support.
+    var bitDepth: Int = 16 {
+        didSet { bitDepth = [8, 16].contains(bitDepth) ? bitDepth : 16 }
+    }
+
+    /// Whether to embed the ICC color profile in the output file.
+    var embedColorProfile: Bool = true
+
+    /// Whether to preserve EXIF, IPTC, and other metadata.
+    var preserveMetadata: Bool = true
+
+    /// The target color space for export.
+    var colorSpace: ExportColorSpace = .sRGB
+}

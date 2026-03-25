@@ -1,0 +1,75 @@
+#include <metal_stdlib>
+using namespace metal;
+
+// MARK: - Parameters
+
+struct ChromaticAberrationParams {
+    float intensity;       // [0, 1] overall CA strength
+    float redShift;        // [-1, 1] red channel radial displacement (+ = outward)
+    float blueShift;       // [-1, 1] blue channel radial displacement (+ = outward)
+    float centerX;         // [0, 1] normalized optical center X
+    float centerY;         // [0, 1] normalized optical center Y
+    float maxShiftPixels;  // maximum displacement in pixels at r=1
+};
+
+// MARK: - Kernel
+
+/// Lateral (transverse) chromatic aberration simulation.
+///
+/// Models wavelength-dependent magnification from Seidel third-order aberration theory.
+/// The displacement follows an r^2 law: zero at the optical center, quadratically
+/// increasing toward the edges.
+///
+/// Each color channel is sampled at a different radial position:
+/// - Green: reference (no displacement)
+/// - Red: shifted radially by intensity * redShift * r^2
+/// - Blue: shifted radially by intensity * blueShift * r^2
+///
+/// Uses bilinear texture sampling (access::sample) for sub-pixel accuracy.
+kernel void chromatic_aberration_kernel(
+    texture2d<half, access::sample> inTexture  [[texture(0)]],
+    texture2d<half, access::write>  outTexture [[texture(1)]],
+    constant ChromaticAberrationParams& params [[buffer(0)]],
+    uint2                           gid        [[thread_position_in_grid]]
+) {
+    uint width = outTexture.get_width();
+    uint height = outTexture.get_height();
+    if (gid.x >= width || gid.y >= height) return;
+
+    constexpr sampler s(filter::linear, address::clamp_to_edge, coord::pixel);
+
+    // Position relative to optical center (pixel coordinates)
+    float2 center = float2(params.centerX * float(width), params.centerY * float(height));
+    float2 pos = float2(gid) + 0.5;  // pixel center
+    float2 delta = pos - center;
+
+    // Normalized radial distance (r=1 at farthest corner)
+    float maxDist = length(float2(
+        max(center.x, float(width) - center.x),
+        max(center.y, float(height) - center.y)
+    ));
+    float r = length(delta) / (maxDist + 1e-6);
+
+    // Seidel r^2 displacement for each channel
+    float r2 = r * r;
+    float redDisp  = params.intensity * params.redShift  * r2 * params.maxShiftPixels;
+    float blueDisp = params.intensity * params.blueShift * r2 * params.maxShiftPixels;
+
+    // Radial direction vector
+    float2 dir = delta / (length(delta) + 1e-6);
+
+    // Per-channel sampling positions
+    float2 redPos  = pos + dir * redDisp;
+    float2 greenPos = pos;
+    float2 bluePos = pos + dir * blueDisp;
+
+    // Sample each channel independently with bilinear filtering
+    float redSample   = float(inTexture.sample(s, redPos).r);
+    float greenSample = float(inTexture.sample(s, greenPos).g);
+    float blueSample  = float(inTexture.sample(s, bluePos).b);
+
+    // Preserve original alpha
+    half alpha = inTexture.sample(s, pos).a;
+
+    outTexture.write(half4(half(redSample), half(greenSample), half(blueSample), alpha), gid);
+}

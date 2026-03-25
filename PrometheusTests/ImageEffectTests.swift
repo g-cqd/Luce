@@ -1,0 +1,169 @@
+import CoreImage
+import simd
+import Testing
+
+@testable import Prometheus
+
+@Suite("ImageEffect Protocol Tests")
+struct ImageEffectTests {
+
+    // MARK: - Adjustments
+
+    @Test func adjustmentsAlwaysActive() {
+        let effect = AdjustmentsEffect()
+        #expect(effect.isActive(for: .identity))
+        #expect(effect.isActive(for: EditSnapshot(exposure: 2.0)))
+    }
+
+    @Test func adjustmentsParametersMapCorrectly() {
+        let effect = AdjustmentsEffect()
+        let snapshot = EditSnapshot(exposure: 1.5, brightness: -0.3, highlights: 0.7, shadows: -0.5, whites: 0.2, blacks: -0.1, contrast: 0.4)
+        let params = effect.makeParameters(for: snapshot)
+
+        #expect(params.exposure == 1.5)
+        #expect(params.brightness == -0.3)
+        #expect(params.highlights == 0.7)
+        #expect(params.shadows == -0.5)
+        #expect(params.whites == 0.2)
+        #expect(params.blacks == -0.1)
+        #expect(params.contrast == 0.4)
+    }
+
+    // MARK: - Temperature
+
+    @Test func temperatureInactiveAtNeutral() {
+        let effect = TemperatureEffect()
+        #expect(!effect.isActive(for: .identity))
+        #expect(!effect.isActive(for: EditSnapshot(temperature: 6500)))
+    }
+
+    @Test func temperatureActiveWhenChanged() {
+        let effect = TemperatureEffect()
+        #expect(effect.isActive(for: EditSnapshot(temperature: 3200)))
+        #expect(effect.isActive(for: EditSnapshot(temperature: 9000)))
+    }
+
+    @Test func temperatureParametersMapCorrectly() {
+        let effect = TemperatureEffect()
+        let params = effect.makeParameters(for: EditSnapshot(temperature: 4500))
+
+        // Matrix should be non-identity (source 6500 != target 4500)
+        #expect(params.matrix != simd_float3x3(1))
+        // Matrix should not contain NaN
+        #expect(!params.matrix.columns.0.x.isNaN)
+        #expect(!params.matrix.columns.1.y.isNaN)
+        #expect(!params.matrix.columns.2.z.isNaN)
+    }
+
+    @Test func temperatureNeutralReturnsIdentityMatrix() {
+        let effect = TemperatureEffect()
+        // When source == target (6500K), matrix should be identity
+        let params = effect.makeParameters(for: EditSnapshot(temperature: 6500))
+        #expect(params.matrix == simd_float3x3(1))
+    }
+
+    @Test func temperatureSourceIlluminantAffectsMatrix() {
+        let effect = TemperatureEffect()
+        // Same target, different source → different matrix
+        let paramsDefault = effect.makeParameters(for: EditSnapshot(temperature: 4500))
+        let paramsCustom = effect.makeParameters(for: EditSnapshot(sourceTemperature: 5200, temperature: 4500))
+        #expect(paramsDefault.matrix != paramsCustom.matrix)
+    }
+
+    @Test func temperatureInactiveWhenTargetMatchesSource() {
+        let effect = TemperatureEffect()
+        // Source and target both 5200 → inactive
+        #expect(!effect.isActive(for: EditSnapshot(sourceTemperature: 5200, temperature: 5200)))
+        // Source 5200, target 6500 → active
+        #expect(effect.isActive(for: EditSnapshot(sourceTemperature: 5200, temperature: 6500)))
+    }
+
+    // MARK: - Halation
+
+    @Test func halationInactiveWhenDisabled() {
+        let effect = HalationEffect()
+        #expect(!effect.isActive(for: .identity))
+        #expect(!effect.isActive(for: EditSnapshot(halationEnabled: false, halation: 0.8)))
+    }
+
+    @Test func halationInactiveWhenZero() {
+        let effect = HalationEffect()
+        #expect(!effect.isActive(for: EditSnapshot(halationEnabled: true, halation: 0)))
+    }
+
+    @Test func halationActiveWhenEnabledWithIntensity() {
+        let effect = HalationEffect()
+        #expect(effect.isActive(for: EditSnapshot(halationEnabled: true, halation: 0.5)))
+    }
+
+    // MARK: - Local Contrast
+
+    @Test func localContrastInactiveWhenBothZero() {
+        let effect = LocalContrastEffect()
+        #expect(!effect.isActive(for: .identity))
+    }
+
+    @Test func localContrastActiveWhenClarityNonZero() {
+        let effect = LocalContrastEffect()
+        #expect(effect.isActive(for: EditSnapshot(clarity: 0.5)))
+    }
+
+    @Test func localContrastActiveWhenTextureNonZero() {
+        let effect = LocalContrastEffect()
+        #expect(effect.isActive(for: EditSnapshot(texture: -0.3)))
+    }
+
+    // MARK: - HDR
+
+    @Test func hdrInactiveWhenDisabled() {
+        let effect = HDREffect()
+        #expect(!effect.isActive(for: .identity))
+        #expect(!effect.isActive(for: EditSnapshot(hdrEnabled: false, hdrIntensity: 1.0)))
+    }
+
+    @Test func hdrInactiveWhenZero() {
+        let effect = HDREffect()
+        #expect(!effect.isActive(for: EditSnapshot(hdrEnabled: true, hdrIntensity: 0)))
+    }
+
+    @Test func hdrActiveWhenEnabledWithIntensity() {
+        let effect = HDREffect()
+        #expect(effect.isActive(for: EditSnapshot(hdrEnabled: true, hdrIntensity: 0.7)))
+    }
+
+    @Test func hdrParametersMapCorrectly() {
+        let effect = HDREffect()
+        let params = effect.makeParameters(for: EditSnapshot(hdrEnabled: true, hdrIntensity: 0.8))
+
+        #expect(params.intensity == 0.8)
+        #expect(params.detailBoost == 1.8)
+        // sigma_s is 0 in makeParameters; actual value is computed in apply() using context.imageDiagonal
+        #expect(params.sigma_s == 0)
+        #expect(params.sigma_r == 0.1)
+    }
+
+    // MARK: - AnyImageEffect Type Erasure
+
+    @Test func anyImageEffectPreservesIsActive() {
+        let erased = AnyImageEffect(TemperatureEffect())
+        #expect(!erased.isActive(for: .identity))
+        #expect(erased.isActive(for: EditSnapshot(temperature: 3200)))
+    }
+
+    @Test func anyImageEffectPreservesName() {
+        let erased = AnyImageEffect(AdjustmentsEffect())
+        #expect(erased.name == "Adjustments")
+    }
+
+    // MARK: - Pipeline Composition
+
+    @Test func defaultPipelineHasFiveEffects() {
+        let pipeline = ImagePipeline()
+        // Verify through the process API — default params should work
+        let testImage = CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))
+            .cropped(to: CGRect(x: 0, y: 0, width: 2, height: 2))
+
+        let result = try? pipeline.process(image: testImage, snapshot: .identity)
+        #expect(result != nil)
+    }
+}

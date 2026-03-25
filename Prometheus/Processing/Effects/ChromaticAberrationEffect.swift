@@ -1,0 +1,53 @@
+import Metal
+
+/// Lateral (transverse) chromatic aberration simulation.
+///
+/// Models wavelength-dependent magnification from Seidel third-order aberration
+/// theory. The per-channel radial displacement follows an r^2 law: zero at the
+/// optical center, quadratically increasing toward the edges.
+///
+/// Green channel is the reference. Red and blue are displaced radially with
+/// independent shift parameters, allowing simulation of both undercorrected
+/// and overcorrected lens behavior.
+///
+/// Active when CA intensity > 0.
+struct ChromaticAberrationEffect: ImageEffect {
+    let name = "Chromatic Aberration"
+
+    typealias Parameters = ChromaticAberrationParams
+
+    func isActive(for snapshot: EditSnapshot) -> Bool {
+        snapshot.chromaticAberrationIntensity > 0
+    }
+
+    func makeParameters(for snapshot: EditSnapshot) -> ChromaticAberrationParams {
+        ChromaticAberrationParams(
+            intensity: snapshot.chromaticAberrationIntensity,
+            redShift: snapshot.chromaticAberrationRedShift,
+            blueShift: snapshot.chromaticAberrationBlueShift,
+            centerX: 0.5,
+            centerY: 0.5,
+            maxShiftPixels: 0  // Set in apply()
+        )
+    }
+
+    func apply(
+        input: MTLTexture,
+        snapshot: EditSnapshot,
+        context: borrowing EffectContext
+    ) throws -> MTLTexture {
+        var params = makeParameters(for: snapshot)
+        // ~20px max displacement on a 3000px diagonal at intensity=1
+        params.maxShiftPixels = context.imageDiagonal * 0.007
+
+        let output = try context.makeTemp()
+        try context.metal.dispatch(
+            functionName: "chromatic_aberration_kernel",
+            input: input,
+            output: output,
+            params: params,
+            commandBuffer: context.commandBuffer
+        )
+        return output
+    }
+}

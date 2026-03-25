@@ -1,0 +1,52 @@
+import Metal
+
+/// Film grain / noise simulation with luminance-dependent amplitude.
+///
+/// Models the statistical properties of silver halide crystal development:
+/// grain variance follows a binomial distribution p(1-p) that peaks at
+/// midtones and diminishes in shadows and highlights.
+///
+/// Supports both monochrome and per-channel chromatic grain (simulating
+/// independent emulsion layers in color film).
+///
+/// Active when grain intensity > 0.
+struct GrainEffect: ImageEffect {
+    let name = "Grain"
+
+    typealias Parameters = GrainParams
+
+    func isActive(for snapshot: EditSnapshot) -> Bool {
+        snapshot.grainIntensity > 0
+    }
+
+    func makeParameters(for snapshot: EditSnapshot) -> GrainParams {
+        GrainParams(
+            intensity: snapshot.grainIntensity,
+            size: snapshot.grainSize,
+            roughness: snapshot.grainRoughness,
+            colorAmount: snapshot.grainColorAmount,
+            luminanceBias: snapshot.grainLuminanceBias,
+            seed: 42,
+            imageDiagonal: 0  // Set in apply()
+        )
+    }
+
+    func apply(
+        input: MTLTexture,
+        snapshot: EditSnapshot,
+        context: borrowing EffectContext
+    ) throws -> MTLTexture {
+        var params = makeParameters(for: snapshot)
+        params.imageDiagonal = context.imageDiagonal
+
+        let output = try context.makeTemp()
+        try context.metal.dispatch(
+            functionName: "grain_kernel",
+            input: input,
+            output: output,
+            params: params,
+            commandBuffer: context.commandBuffer
+        )
+        return output
+    }
+}

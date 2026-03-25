@@ -3,11 +3,22 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 90;
 	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		460935202F734E1600AE1A5E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 460935082F734E1500AE1A5E /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4609350F2F734E1500AE1A5E;
+			remoteInfo = Prometheus;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		460935102F734E1500AE1A5E /* Prometheus.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Prometheus.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		460935242F734E1600AE1A5E /* PrometheusTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PrometheusTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,15 +27,23 @@
 			path = Prometheus;
 			sourceTree = "<group>";
 		};
+		460935282F734E1600AE1A5E /* PrometheusTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PrometheusTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		4609350D2F734E1500AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
 			files = (
 			);
-			runOnlyForDeploymentPostprocessing = 0;
+		};
+		460935212F734E1600AE1A5E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
 		};
 /* End PBXFrameworksBuildPhase section */
 
@@ -33,6 +52,7 @@
 			isa = PBXGroup;
 			children = (
 				460935122F734E1500AE1A5E /* Prometheus */,
+				460935282F734E1600AE1A5E /* PrometheusTests */,
 				460935112F734E1500AE1A5E /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				460935102F734E1500AE1A5E /* Prometheus.app */,
+				460935242F734E1600AE1A5E /* PrometheusTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -58,17 +79,34 @@
 			);
 			buildRules = (
 			);
-			dependencies = (
-			);
 			fileSystemSynchronizedGroups = (
 				460935122F734E1500AE1A5E /* Prometheus */,
 			);
 			name = Prometheus;
-			packageProductDependencies = (
-			);
 			productName = Prometheus;
 			productReference = 460935102F734E1500AE1A5E /* Prometheus.app */;
 			productType = "com.apple.product-type.application";
+		};
+		460935232F734E1600AE1A5E /* PrometheusTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 460935292F734E1600AE1A5E /* Build configuration list for PBXNativeTarget "PrometheusTests" */;
+			buildPhases = (
+				4609352A2F734E1600AE1A5E /* Sources */,
+				460935212F734E1600AE1A5E /* Frameworks */,
+				4609352B2F734E1600AE1A5E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4609351F2F734E1600AE1A5E /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				460935282F734E1600AE1A5E /* PrometheusTests */,
+			);
+			name = PrometheusTests;
+			productName = PrometheusTests;
+			productReference = 460935242F734E1600AE1A5E /* PrometheusTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -83,6 +121,10 @@
 					4609350F2F734E1500AE1A5E = {
 						CreatedOnToolsVersion = 26.3;
 					};
+					460935232F734E1600AE1A5E = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = 4609350F2F734E1500AE1A5E;
+					};
 				};
 			};
 			buildConfigurationList = 4609350B2F734E1500AE1A5E /* Build configuration list for PBXProject "Prometheus" */;
@@ -94,12 +136,13 @@
 			);
 			mainGroup = 460935072F734E1500AE1A5E;
 			minimizedProjectReferenceProxies = 1;
-			preferredProjectObjectVersion = 77;
+			preferredProjectObjectVersion = 90;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				4609350F2F734E1500AE1A5E /* Prometheus */,
+				460935232F734E1600AE1A5E /* PrometheusTests */,
 			);
 		};
 /* End PBXProject section */
@@ -107,25 +150,39 @@
 /* Begin PBXResourcesBuildPhase section */
 		4609350E2F734E1500AE1A5E /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
 			files = (
 			);
-			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4609352B2F734E1600AE1A5E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		4609350C2F734E1500AE1A5E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
 			files = (
 			);
-			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4609352A2F734E1600AE1A5E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		4609351F2F734E1600AE1A5E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4609350F2F734E1500AE1A5E /* Prometheus */;
+			targetProxy = 460935202F734E1600AE1A5E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
-		460935192F734E1600AE1A5E /* Debug */ = {
+		460935192F734E1600AE1A5E /* Debug configuration for PBXProject "Prometheus" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -189,7 +246,7 @@
 			};
 			name = Debug;
 		};
-		4609351A2F734E1600AE1A5E /* Release */ = {
+		4609351A2F734E1600AE1A5E /* Release configuration for PBXProject "Prometheus" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -246,7 +303,7 @@
 			};
 			name = Release;
 		};
-		4609351C2F734E1600AE1A5E /* Debug */ = {
+		4609351C2F734E1600AE1A5E /* Debug configuration for PBXNativeTarget "Prometheus" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -256,6 +313,8 @@
 				DEVELOPMENT_TEAM = NP94WB3P75;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Prometheus needs permission to save edited photos to your library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Prometheus needs access to your photo library to load and save photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -269,6 +328,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = studio.aemi.Prometheus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTS_MACCATALYST = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -278,7 +338,7 @@
 			};
 			name = Debug;
 		};
-		4609351D2F734E1600AE1A5E /* Release */ = {
+		4609351D2F734E1600AE1A5E /* Release configuration for PBXNativeTarget "Prometheus" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -288,6 +348,8 @@
 				DEVELOPMENT_TEAM = NP94WB3P75;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Prometheus needs permission to save edited photos to your library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Prometheus needs access to your photo library to load and save photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -301,6 +363,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = studio.aemi.Prometheus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTS_MACCATALYST = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -310,25 +373,75 @@
 			};
 			name = Release;
 		};
+		4609352C2F734E1600AE1A5E /* Debug configuration for PBXNativeTarget "PrometheusTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = NP94WB3P75;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = studio.aemi.PrometheusTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Prometheus.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Prometheus";
+			};
+			name = Debug;
+		};
+		4609352D2F734E1600AE1A5E /* Release configuration for PBXNativeTarget "PrometheusTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = NP94WB3P75;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = studio.aemi.PrometheusTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Prometheus.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Prometheus";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
 		4609350B2F734E1500AE1A5E /* Build configuration list for PBXProject "Prometheus" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				460935192F734E1600AE1A5E /* Debug */,
-				4609351A2F734E1600AE1A5E /* Release */,
+				460935192F734E1600AE1A5E /* Debug configuration for PBXProject "Prometheus" */,
+				4609351A2F734E1600AE1A5E /* Release configuration for PBXProject "Prometheus" */,
 			);
-			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 		4609351B2F734E1600AE1A5E /* Build configuration list for PBXNativeTarget "Prometheus" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4609351C2F734E1600AE1A5E /* Debug */,
-				4609351D2F734E1600AE1A5E /* Release */,
+				4609351C2F734E1600AE1A5E /* Debug configuration for PBXNativeTarget "Prometheus" */,
+				4609351D2F734E1600AE1A5E /* Release configuration for PBXNativeTarget "Prometheus" */,
 			);
-			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		460935292F734E1600AE1A5E /* Build configuration list for PBXNativeTarget "PrometheusTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4609352C2F734E1600AE1A5E /* Debug configuration for PBXNativeTarget "PrometheusTests" */,
+				4609352D2F734E1600AE1A5E /* Release configuration for PBXNativeTarget "PrometheusTests" */,
+			);
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */

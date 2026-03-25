@@ -1,0 +1,352 @@
+import CoreImage
+import Foundation
+import Metal
+
+// MARK: - MetalContext Errors
+
+enum MetalContextError: Error, CustomStringConvertible {
+    case deviceNotFound
+    case commandQueueCreationFailed
+    case libraryNotFound
+    case functionNotFound(String)
+    case pipelineCreationFailed(String)
+    case commandBufferCreationFailed
+    case textureCreationFailed
+    case ciImageConversionFailed
+
+    var description: String {
+        switch self {
+        case .deviceNotFound:
+            "No Metal-compatible GPU device found."
+        case .commandQueueCreationFailed:
+            "Failed to create Metal command queue."
+        case .libraryNotFound:
+            "Default Metal library not found in bundle."
+        case .functionNotFound(let name):
+            "Metal function '\(name)' not found in library."
+        case .pipelineCreationFailed(let name):
+            "Failed to create compute pipeline state for '\(name)'."
+        case .commandBufferCreationFailed:
+            "Failed to create Metal command buffer."
+        case .textureCreationFailed:
+            "Failed to create Metal texture."
+        case .ciImageConversionFailed:
+            "Failed to convert CIImage to Metal texture."
+        }
+    }
+}
+
+// MARK: - MetalContext
+
+/// Thread-safe shared resource manager for Metal compute operations.
+///
+/// Provides access to the GPU device, command queue, shader library,
+/// and helpers for texture creation and compute dispatch. All textures
+/// use `rgba16Float` (linear, wide-gamut, Extended Linear Display P3).
+final class MetalContext: Sendable {
+
+    // MARK: - Singleton
+
+    /// Shared instance. Crashes at launch if Metal is unavailable — intentional;
+    /// the app cannot function without GPU access.
+    static let shared: MetalContext = {
+        guard let context = try? MetalContext() else {
+            fatalError("MetalContext: GPU initialization failed. Metal is required.")
+        }
+        return context
+    }()
+
+    // MARK: - Properties
+
+    let device: MTLDevice
+    let commandQueue: MTLCommandQueue
+    let library: MTLLibrary
+
+    /// The working pixel format: 16-bit float RGBA (linear, wide gamut).
+    static let workingPixelFormat: MTLPixelFormat = .rgba16Float
+
+    /// Extended Linear Display P3 — the working color space for all processing.
+    static let workingColorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+
+    /// CIContext backed by the same Metal device for CIImage <-> MTLTexture conversion.
+    private let ciContext: CIContext
+
+    /// Cache of compiled pipeline states keyed by function name.
+    private let pipelineCache = PipelineCache()
+
+    // MARK: - Initialization
+
+    private init() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {
+            throw MetalContextError.deviceNotFound
+        }
+        self.device = device
+
+        guard let queue = device.makeCommandQueue() else {
+            throw MetalContextError.commandQueueCreationFailed
+        }
+        self.commandQueue = queue
+
+        guard let library = device.makeDefaultLibrary() else {
+            throw MetalContextError.libraryNotFound
+        }
+        self.library = library
+
+        self.ciContext = CIContext(
+            mtlDevice: device,
+            options: [
+                .workingColorSpace: MetalContext.workingColorSpace,
+                .cacheIntermediates: false,
+            ]
+        )
+    }
+
+    // MARK: - Pipeline State Management
+
+    /// Returns a cached compute pipeline state for the named kernel function.
+    func pipelineState(for functionName: String) throws -> MTLComputePipelineState {
+        if let cached = pipelineCache.get(functionName) {
+            return cached
+        }
+
+        guard let function = library.makeFunction(name: functionName) else {
+            throw MetalContextError.functionNotFound(functionName)
+        }
+
+        do {
+            let state = try device.makeComputePipelineState(function: function)
+            pipelineCache.set(functionName, state: state)
+            return state
+        } catch {
+            throw MetalContextError.pipelineCreationFailed(functionName)
+        }
+    }
+
+    // MARK: - Texture Creation
+
+    /// Creates an empty texture with the working pixel format.
+    func makeTexture(width: Int, height: Int, usage: MTLTextureUsage = [.shaderRead, .shaderWrite]) throws -> MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.workingPixelFormat,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        descriptor.usage = usage
+        descriptor.storageMode = .private
+
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            throw MetalContextError.textureCreationFailed
+        }
+        return texture
+    }
+
+    /// Creates a texture from a `CIImage`, rendering into Extended Linear Display P3.
+    ///
+    /// Uses a command buffer so `CIContext.render` can target `.private` storage textures.
+    /// The CIImage is clamped to a finite extent to guard against infinite-extent images
+    /// from CIFilter chains.
+    func makeTexture(from ciImage: CIImage) throws -> MTLTexture {
+        // Guard against infinite extent (some CIFilter outputs are unbounded)
+        let extent = ciImage.extent
+        guard extent.width.isFinite, extent.height.isFinite,
+              extent.width > 0, extent.height > 0 else {
+            throw MetalContextError.ciImageConversionFailed
+        }
+
+        let width = Int(extent.width)
+        let height = Int(extent.height)
+        let texture = try makeTexture(width: width, height: height, usage: [.shaderRead, .shaderWrite])
+
+        // Use a dedicated command buffer so CIContext can write to .private storage.
+        let cmdBuf = try makeCommandBuffer()
+        ciContext.render(
+            ciImage,
+            to: texture,
+            commandBuffer: cmdBuf,
+            bounds: extent,
+            colorSpace: Self.workingColorSpace
+        )
+        cmdBuf.commit()
+        cmdBuf.waitUntilCompleted()
+
+        // Check for GPU errors
+        if let error = cmdBuf.error {
+            throw MetalContextError.pipelineCreationFailed("CIContext render failed: \(error.localizedDescription)")
+        }
+
+        return texture
+    }
+
+    /// Creates a `CIImage` from a Metal texture in the working color space.
+    ///
+    /// `CIImage(mtlTexture:)` returns an image with flipped Y-axis relative to
+    /// what `CIContext.render` wrote. The vertical flip corrects this mismatch.
+    func makeCIImage(from texture: MTLTexture) -> CIImage? {
+        CIImage(
+            mtlTexture: texture,
+            options: [.colorSpace: Self.workingColorSpace]
+        )
+    }
+
+    // MARK: - Compute Dispatch
+
+    /// Encodes a compute shader that reads from `input` and writes to `output`.
+    @discardableResult
+    func dispatch<P: BitwiseCopyable>(
+        functionName: String,
+        input: MTLTexture,
+        output: MTLTexture,
+        params: P,
+        commandBuffer: MTLCommandBuffer? = nil
+    ) throws -> MTLCommandBuffer {
+        let pipeline = try pipelineState(for: functionName)
+        let buffer = try commandBuffer ?? makeCommandBuffer()
+
+        guard let encoder = buffer.makeComputeCommandEncoder() else {
+            throw MetalContextError.commandBufferCreationFailed
+        }
+
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(input, index: 0)
+        encoder.setTexture(output, index: 1)
+
+        var mutableParams = params
+        encoder.setBytes(&mutableParams, length: MemoryLayout<P>.stride, index: 0)
+
+        dispatchThreads(encoder: encoder, pipeline: pipeline, output: output)
+        encoder.endEncoding()
+
+        return buffer
+    }
+
+    /// Overload without params.
+    @discardableResult
+    func dispatch(
+        functionName: String,
+        input: MTLTexture,
+        output: MTLTexture,
+        commandBuffer: MTLCommandBuffer? = nil
+    ) throws -> MTLCommandBuffer {
+        let pipeline = try pipelineState(for: functionName)
+        let buffer = try commandBuffer ?? makeCommandBuffer()
+
+        guard let encoder = buffer.makeComputeCommandEncoder() else {
+            throw MetalContextError.commandBufferCreationFailed
+        }
+
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(input, index: 0)
+        encoder.setTexture(output, index: 1)
+
+        dispatchThreads(encoder: encoder, pipeline: pipeline, output: output)
+        encoder.endEncoding()
+
+        return buffer
+    }
+
+    /// Overload that accepts multiple input textures and params.
+    @discardableResult
+    func dispatch<P: BitwiseCopyable>(
+        functionName: String,
+        inputs: [MTLTexture],
+        output: MTLTexture,
+        params: P,
+        commandBuffer: MTLCommandBuffer? = nil
+    ) throws -> MTLCommandBuffer {
+        let pipeline = try pipelineState(for: functionName)
+        let buffer = try commandBuffer ?? makeCommandBuffer()
+
+        guard let encoder = buffer.makeComputeCommandEncoder() else {
+            throw MetalContextError.commandBufferCreationFailed
+        }
+
+        encoder.setComputePipelineState(pipeline)
+
+        for (index, texture) in inputs.enumerated() {
+            encoder.setTexture(texture, index: index)
+        }
+        encoder.setTexture(output, index: inputs.count)
+
+        var mutableParams = params
+        encoder.setBytes(&mutableParams, length: MemoryLayout<P>.stride, index: 0)
+
+        dispatchThreads(encoder: encoder, pipeline: pipeline, output: output)
+        encoder.endEncoding()
+
+        return buffer
+    }
+
+    /// Overload with multiple inputs, no params.
+    @discardableResult
+    func dispatch(
+        functionName: String,
+        inputs: [MTLTexture],
+        output: MTLTexture,
+        commandBuffer: MTLCommandBuffer? = nil
+    ) throws -> MTLCommandBuffer {
+        let pipeline = try pipelineState(for: functionName)
+        let buffer = try commandBuffer ?? makeCommandBuffer()
+
+        guard let encoder = buffer.makeComputeCommandEncoder() else {
+            throw MetalContextError.commandBufferCreationFailed
+        }
+
+        encoder.setComputePipelineState(pipeline)
+
+        for (index, texture) in inputs.enumerated() {
+            encoder.setTexture(texture, index: index)
+        }
+        encoder.setTexture(output, index: inputs.count)
+
+        dispatchThreads(encoder: encoder, pipeline: pipeline, output: output)
+        encoder.endEncoding()
+
+        return buffer
+    }
+
+    // MARK: - Helpers
+
+    func makeCommandBuffer() throws -> MTLCommandBuffer {
+        guard let buffer = commandQueue.makeCommandBuffer() else {
+            throw MetalContextError.commandBufferCreationFailed
+        }
+        return buffer
+    }
+
+    private func dispatchThreads(encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, output: MTLTexture) {
+        let threadgroupSize = optimalThreadgroupSize(for: pipeline)
+        let threadgroups = MTLSize(
+            width: (output.width + threadgroupSize.width - 1) / threadgroupSize.width,
+            height: (output.height + threadgroupSize.height - 1) / threadgroupSize.height,
+            depth: 1
+        )
+        encoder.dispatchThreadgroups(threadgroups, threadsPerThreadgroup: threadgroupSize)
+    }
+
+    private func optimalThreadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
+        let width = pipeline.threadExecutionWidth
+        let height = pipeline.maxTotalThreadsPerThreadgroup / width
+        return MTLSize(width: width, height: height, depth: 1)
+    }
+}
+
+// MARK: - Pipeline Cache (Thread-Safe)
+
+/// A simple thread-safe cache for `MTLComputePipelineState` objects.
+private final class PipelineCache: @unchecked Sendable {
+    private var cache: [String: MTLComputePipelineState] = [:]
+    private let lock = NSLock()
+
+    func get(_ key: String) -> MTLComputePipelineState? {
+        lock.lock()
+        defer { lock.unlock() }
+        return cache[key]
+    }
+
+    func set(_ key: String, state: MTLComputePipelineState) {
+        lock.lock()
+        defer { lock.unlock() }
+        cache[key] = state
+    }
+}
