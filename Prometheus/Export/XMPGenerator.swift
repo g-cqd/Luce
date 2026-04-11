@@ -29,6 +29,8 @@ enum XMPGenerator {
         let sharpness = Int(snapshot.rawSharpness * 100)
         let luminanceSmoothing = Int(snapshot.rawNoiseReduction * 100)
         let colorNoiseReduction = Int(snapshot.rawNoiseReduction * 100)
+        let vibrance = Int(snapshot.vibrance * 100)
+        let saturation = Int(snapshot.saturation * 100)
 
         // Grain (crs standard)
         let grainAmount = Int(snapshot.grainIntensity * 100)
@@ -64,8 +66,8 @@ enum XMPGenerator {
            crs:Whites2012="\(whites)"
            crs:Blacks2012="\(blacks)"
            crs:Clarity2012="\(clarity)"
-           crs:Vibrance="0"
-           crs:Saturation="0"
+           crs:Vibrance="\(vibrance)"
+           crs:Saturation="\(saturation)"
            crs:Sharpness="\(sharpness)"
            crs:LuminanceSmoothing="\(luminanceSmoothing)"
            crs:ColorNoiseReduction="\(colorNoiseReduction)"
