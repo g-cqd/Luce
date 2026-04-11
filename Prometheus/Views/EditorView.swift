@@ -77,6 +77,19 @@ struct EditorView: View {
             }
         }
         .onDisappear { chromeTask?.cancel() }
+        .alert(
+            "Error",
+            isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.errorMessage = nil } }
+            )
+        ) {
+            Button("OK") { viewModel.errorMessage = nil }
+        } message: {
+            if let message = viewModel.errorMessage {
+                Text(message)
+            }
+        }
     }
 
     // MARK: - Action Bar
