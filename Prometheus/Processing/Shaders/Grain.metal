@@ -9,7 +9,7 @@ struct GrainParams {
     float roughness;       // [0, 1] texture harshness (0=smooth/organic, 1=harsh)
     float colorAmount;     // [0, 1] chromatic grain (0=mono, 1=per-channel)
     float luminanceBias;   // [0, 1] 0=uniform(digital), 0.5=film-like p(1-p), 1=extreme midtone
-    uint  seed;            // random seed for temporal variation
+    uint  seed;            // random seed for spatial noise variation
     float imageDiagonal;   // resolution normalization
 };
 
