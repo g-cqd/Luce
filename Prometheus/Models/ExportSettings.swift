@@ -17,7 +17,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var displayName: String {
+    nonisolated var displayName: String {
         switch self {
         case .jpeg: "JPEG"
         case .png: "PNG"
@@ -29,7 +29,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var fileExtension: String {
+    nonisolated var fileExtension: String {
         switch self {
         case .jpeg: "jpg"
         case .png: "png"
@@ -41,7 +41,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var utType: UTType {
+    nonisolated var utType: UTType {
         switch self {
         case .jpeg: return .jpeg
         case .png: return .png
@@ -53,23 +53,23 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var requiresRawSource: Bool {
+    nonisolated var requiresRawSource: Bool {
         self == .dngSidecar
     }
 
-    var supportsColorSpaceSelection: Bool {
+    nonisolated var supportsColorSpaceSelection: Bool {
         !requiresRawSource
     }
 
-    var supportsPhotoLibrarySave: Bool {
+    nonisolated var supportsPhotoLibrarySave: Bool {
         !requiresRawSource
     }
 
-    var supportsMetadataPreservation: Bool {
+    nonisolated var supportsMetadataPreservation: Bool {
         true
     }
 
-    var isDirectImageDestinationSupported: Bool {
+    nonisolated var isDirectImageDestinationSupported: Bool {
         switch self {
         case .dngSidecar:
             false
@@ -79,7 +79,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this format supports a quality/compression parameter.
-    var supportsQuality: Bool {
+    nonisolated var supportsQuality: Bool {
         switch self {
         case .jpeg, .jpeg2000, .heif, .avif: true
         case .png, .tiff, .dngSidecar: false
@@ -87,7 +87,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this format supports an alpha channel.
-    var supportsAlpha: Bool {
+    nonisolated var supportsAlpha: Bool {
         switch self {
         case .png, .tiff: true
         case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
@@ -95,7 +95,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this format supports configurable bit depth.
-    var supportsBitDepth: Bool {
+    nonisolated var supportsBitDepth: Bool {
         switch self {
         case .png, .tiff: true
         case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
@@ -103,7 +103,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Maximum bit depth per channel for this format.
-    var maxBitDepth: Int {
+    nonisolated var maxBitDepth: Int {
         switch self {
         case .tiff: 16
         case .png: 16
@@ -116,23 +116,23 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this format preserves original raw data (no rendering needed).
-    var isRawPreserving: Bool {
+    nonisolated var isRawPreserving: Bool {
         self == .dngSidecar
     }
 
     /// Formats actually available on this system (excludes AVIF if encoder missing).
-    static var availableFormats: [ExportFormat] {
+    nonisolated static var availableFormats: [ExportFormat] {
         availableFormats(hasRAWSource: true)
     }
 
-    static func availableFormats(hasRAWSource: Bool) -> [ExportFormat] {
+    nonisolated static func availableFormats(hasRAWSource: Bool) -> [ExportFormat] {
         allCases.filter { format in
             guard !format.requiresRawSource || hasRAWSource else { return false }
             return format.requiresRawSource || format.isDirectImageDestinationSupported
         }
     }
 
-    private static let supportedDestinationTypeIdentifiers: Set<String> = {
+    nonisolated private static let supportedDestinationTypeIdentifiers: Set<String> = {
         let identifiers = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
         return Set(identifiers)
     }()
@@ -148,7 +148,7 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var displayName: String {
+    nonisolated var displayName: String {
         switch self {
         case .sRGB: "sRGB"
         case .displayP3: "Display P3"
@@ -156,7 +156,7 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var cgColorSpace: CGColorSpace? {
+    nonisolated var cgColorSpace: CGColorSpace? {
         switch self {
         case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)
         case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)

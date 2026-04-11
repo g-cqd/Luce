@@ -139,7 +139,7 @@ final class ImagePipeline: Sendable {
     ///
     /// This is the primary API used by `ProcessingCoordinator`.
     /// All GPU work is encoded into a single command buffer.
-    func process(image: CIImage, snapshot: EditSnapshot) throws -> CIImage {
+    nonisolated func process(image: CIImage, snapshot: EditSnapshot) throws -> CIImage {
         let inputTexture = try metal.makeTexture(from: image)
         let commandBuffer = try metal.makeCommandBuffer()
 

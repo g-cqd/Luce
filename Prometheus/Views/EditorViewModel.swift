@@ -321,12 +321,21 @@ final class EditorViewModel {
         }
 
         let snapshot = EditSnapshot(from: document.parameters)
-        let processed = try pipeline.process(image: original, snapshot: snapshot)
-        return try ImageExporter.export(
-            image: processed,
-            settings: exportSettings,
-            metadata: document.sourceProperties
-        )
+        let settings = exportSettings
+        let metadata = document.sourceProperties
+        let pipeline = self.pipeline
+
+        return try await Task.detached(
+            priority: .userInitiated,
+            operation: {
+                let processed = try pipeline.process(image: original, snapshot: snapshot)
+                return try ImageExporter.export(
+                    image: processed,
+                    settings: settings,
+                    metadata: metadata
+                )
+            }
+        ).value
     }
 
     func saveToPhotos() async throws {

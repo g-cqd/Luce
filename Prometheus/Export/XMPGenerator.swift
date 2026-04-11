@@ -15,7 +15,7 @@ enum XMPGenerator {
     ///   - snapshot: The current edit state
     ///   - rawFileName: Original filename (e.g., "IMG_1234.DNG")
     /// - Returns: A complete XMP packet as a UTF-8 string
-    static func generate(from snapshot: EditSnapshot, rawFileName: String) -> String {
+    nonisolated static func generate(from snapshot: EditSnapshot, rawFileName: String) -> String {
         // Scale Prometheus ranges to XMP ranges
         let exposure = String(format: "%+.2f", snapshot.exposure + snapshot.rawExposure)
         let contrast = Int(snapshot.contrast * 100)
@@ -108,7 +108,7 @@ enum XMPGenerator {
         """
     }
 
-    private static func escapeXML(_ string: String) -> String {
+    nonisolated private static func escapeXML(_ string: String) -> String {
         string
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")

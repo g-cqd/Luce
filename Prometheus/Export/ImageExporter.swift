@@ -49,7 +49,7 @@ final class ImageExporter {
     // MARK: - Shared CIContext
 
     /// A CIContext configured with the working color space for rendering exports.
-    private static let ciContext: CIContext = {
+    nonisolated private static let ciContext: CIContext = {
         let options: [CIContextOption: Any] = [
             .workingColorSpace: MetalContext.workingColorSpace,
             .outputColorSpace: MetalContext.workingColorSpace,
@@ -67,7 +67,7 @@ final class ImageExporter {
     ///   - settings: Export configuration (format, quality, color space, etc.).
     ///   - metadata: Optional image metadata dictionaries (EXIF, IPTC, etc.).
     /// - Returns: Encoded image data in the requested format.
-    static func export(
+    nonisolated static func export(
         image: CIImage,
         settings: ExportSettings,
         metadata: [String: Any]? = nil
@@ -134,7 +134,7 @@ final class ImageExporter {
     ///   - format: The export format (determines file extension).
     ///   - fileName: The base file name without extension.
     /// - Returns: A URL in the temporary directory.
-    static func temporaryFileURL(for format: ExportFormat, fileName: String) -> URL {
+    nonisolated static func temporaryFileURL(for format: ExportFormat, fileName: String) -> URL {
         let sanitized = fileName
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: ":", with: "_")
@@ -152,7 +152,7 @@ final class ImageExporter {
     ///   - format: The export format (determines file extension).
     ///   - fileName: The base file name without extension.
     /// - Returns: The URL of the written temporary file.
-    static func writeToTemporaryFile(
+    nonisolated static func writeToTemporaryFile(
         data: Data,
         format: ExportFormat,
         fileName: String
@@ -171,7 +171,7 @@ final class ImageExporter {
     /// with Lightroom, Camera Raw, Capture One, and other RAW editors.
     ///
     /// - Returns: URLs of both the DNG and XMP files (for sharing)
-    static func exportDNGWithSidecar(
+    nonisolated static func exportDNGWithSidecar(
         originalData: Data,
         snapshot: EditSnapshot,
         fileName: String
@@ -205,7 +205,7 @@ final class ImageExporter {
     // MARK: - Private Helpers
 
     /// Determine the effective bit depth, clamped by format capabilities.
-    private static func effectiveBitDepth(for settings: ExportSettings) -> Int {
+    nonisolated private static func effectiveBitDepth(for settings: ExportSettings) -> Int {
         if settings.format.supportsBitDepth {
             return min(settings.bitDepth, settings.format.maxBitDepth)
         }
@@ -214,7 +214,7 @@ final class ImageExporter {
     }
 
     /// Render a CIImage to a CGImage in the target color space and bit depth.
-    private static func renderCGImage(
+    nonisolated private static func renderCGImage(
         from image: CIImage,
         colorSpace: CGColorSpace,
         bitDepth: Int
@@ -227,7 +227,7 @@ final class ImageExporter {
     }
 
     /// Standard 8-bit rendering via CIContext.
-    private static func render8BitCGImage(
+    nonisolated private static func render8BitCGImage(
         from image: CIImage,
         colorSpace: CGColorSpace
     ) throws -> CGImage {
@@ -243,7 +243,7 @@ final class ImageExporter {
     }
 
     /// 16-bit rendering via CIContext with RGBA16 format.
-    private static func render16BitCGImage(
+    nonisolated private static func render16BitCGImage(
         from image: CIImage,
         colorSpace: CGColorSpace
     ) throws -> CGImage {
@@ -259,7 +259,7 @@ final class ImageExporter {
     }
 
     /// Build the properties dictionary for CGImageDestination based on format and settings.
-    private static func buildProperties(
+    nonisolated private static func buildProperties(
         for settings: ExportSettings,
         metadata: [String: Any]?
     ) -> [CFString: Any] {

@@ -63,10 +63,10 @@ final class MetalContext: Sendable {
     let library: MTLLibrary
 
     /// The working pixel format: 16-bit float RGBA (linear, wide gamut).
-    static let workingPixelFormat: MTLPixelFormat = .rgba16Float
+    nonisolated static let workingPixelFormat: MTLPixelFormat = .rgba16Float
 
     /// Extended Linear Display P3 — the working color space for all processing.
-    static let workingColorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+    nonisolated static let workingColorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
 
     /// CIContext backed by the same Metal device for CIImage <-> MTLTexture conversion.
     private let ciContext: CIContext
@@ -104,7 +104,7 @@ final class MetalContext: Sendable {
     // MARK: - Pipeline State Management
 
     /// Returns a cached compute pipeline state for the named kernel function.
-    func pipelineState(for functionName: String) throws -> MTLComputePipelineState {
+    nonisolated func pipelineState(for functionName: String) throws -> MTLComputePipelineState {
         if let cached = pipelineCache.get(functionName) {
             return cached
         }
@@ -125,7 +125,7 @@ final class MetalContext: Sendable {
     // MARK: - Texture Creation
 
     /// Creates an empty texture with the working pixel format.
-    func makeTexture(width: Int, height: Int, usage: MTLTextureUsage = [.shaderRead, .shaderWrite]) throws -> MTLTexture {
+    nonisolated func makeTexture(width: Int, height: Int, usage: MTLTextureUsage = [.shaderRead, .shaderWrite]) throws -> MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.workingPixelFormat,
             width: width,
@@ -146,7 +146,7 @@ final class MetalContext: Sendable {
     /// Uses a command buffer so `CIContext.render` can target `.private` storage textures.
     /// The CIImage is clamped to a finite extent to guard against infinite-extent images
     /// from CIFilter chains.
-    func makeTexture(from ciImage: CIImage) throws -> MTLTexture {
+    nonisolated func makeTexture(from ciImage: CIImage) throws -> MTLTexture {
         // Guard against infinite extent (some CIFilter outputs are unbounded)
         let extent = ciImage.extent
         guard extent.width.isFinite, extent.height.isFinite,
@@ -183,7 +183,7 @@ final class MetalContext: Sendable {
     /// No manual flip is applied. On macOS Catalyst, `CIContext.render` and
     /// `CIImage(mtlTexture:)` use matching coordinate conventions — the
     /// round-trip is identity.
-    func makeCIImage(from texture: MTLTexture) -> CIImage? {
+    nonisolated func makeCIImage(from texture: MTLTexture) -> CIImage? {
         CIImage(
             mtlTexture: texture,
             options: [.colorSpace: Self.workingColorSpace]
@@ -194,7 +194,7 @@ final class MetalContext: Sendable {
 
     /// Encodes a compute shader that reads from `input` and writes to `output`.
     @discardableResult
-    func dispatch<P: BitwiseCopyable>(
+    nonisolated func dispatch<P: BitwiseCopyable>(
         functionName: String,
         input: MTLTexture,
         output: MTLTexture,
@@ -223,7 +223,7 @@ final class MetalContext: Sendable {
 
     /// Overload without params.
     @discardableResult
-    func dispatch(
+    nonisolated func dispatch(
         functionName: String,
         input: MTLTexture,
         output: MTLTexture,
@@ -248,7 +248,7 @@ final class MetalContext: Sendable {
 
     /// Overload that accepts multiple input textures and params.
     @discardableResult
-    func dispatch<P: BitwiseCopyable>(
+    nonisolated func dispatch<P: BitwiseCopyable>(
         functionName: String,
         inputs: [MTLTexture],
         output: MTLTexture,
@@ -280,7 +280,7 @@ final class MetalContext: Sendable {
 
     /// Overload with multiple inputs, no params.
     @discardableResult
-    func dispatch(
+    nonisolated func dispatch(
         functionName: String,
         inputs: [MTLTexture],
         output: MTLTexture,
@@ -308,14 +308,14 @@ final class MetalContext: Sendable {
 
     // MARK: - Helpers
 
-    func makeCommandBuffer() throws -> MTLCommandBuffer {
+    nonisolated func makeCommandBuffer() throws -> MTLCommandBuffer {
         guard let buffer = commandQueue.makeCommandBuffer() else {
             throw MetalContextError.commandBufferCreationFailed
         }
         return buffer
     }
 
-    private func dispatchThreads(encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, output: MTLTexture) {
+    nonisolated private func dispatchThreads(encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, output: MTLTexture) {
         let threadgroupSize = optimalThreadgroupSize(for: pipeline)
         let threadgroups = MTLSize(
             width: (output.width + threadgroupSize.width - 1) / threadgroupSize.width,
@@ -325,7 +325,7 @@ final class MetalContext: Sendable {
         encoder.dispatchThreadgroups(threadgroups, threadsPerThreadgroup: threadgroupSize)
     }
 
-    private func optimalThreadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
+    nonisolated private func optimalThreadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
         let width = pipeline.threadExecutionWidth
         let height = pipeline.maxTotalThreadsPerThreadgroup / width
         return MTLSize(width: width, height: height, depth: 1)
@@ -336,16 +336,16 @@ final class MetalContext: Sendable {
 
 /// A simple thread-safe cache for `MTLComputePipelineState` objects.
 private final class PipelineCache: @unchecked Sendable {
-    private var cache: [String: MTLComputePipelineState] = [:]
+    nonisolated(unsafe) private var cache: [String: MTLComputePipelineState] = [:]
     private let lock = NSLock()
 
-    func get(_ key: String) -> MTLComputePipelineState? {
+    nonisolated func get(_ key: String) -> MTLComputePipelineState? {
         lock.lock()
         defer { lock.unlock() }
         return cache[key]
     }
 
-    func set(_ key: String, state: MTLComputePipelineState) {
+    nonisolated func set(_ key: String, state: MTLComputePipelineState) {
         lock.lock()
         defer { lock.unlock() }
         cache[key] = state

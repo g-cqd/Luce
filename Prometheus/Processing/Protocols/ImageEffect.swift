@@ -6,17 +6,17 @@ import Metal
 /// image dimensions, and a temporary texture allocator. Effects never
 /// create their own command buffers — they encode into the shared one.
 struct EffectContext: ~Copyable {
-    let metal: MetalContext
-    let commandBuffer: MTLCommandBuffer
-    let width: Int
-    let height: Int
+    nonisolated let metal: MetalContext
+    nonisolated let commandBuffer: MTLCommandBuffer
+    nonisolated let width: Int
+    nonisolated let height: Int
 
     /// Diagonal of the image in pixels, used for resolution-independent radius scaling.
-    let imageDiagonal: Float
+    nonisolated let imageDiagonal: Float
 
     /// Creates a temporary texture for intermediate shader passes.
     /// Uses `.private` storage — GPU-only, no CPU readback.
-    func makeTemp() throws -> MTLTexture {
+    nonisolated func makeTemp() throws -> MTLTexture {
         try metal.makeTexture(width: width, height: height)
     }
 }
@@ -47,10 +47,10 @@ protocol ImageEffect: Sendable {
 
     /// Whether this effect should execute for the given snapshot.
     /// Returning `false` skips the effect entirely (zero GPU cost).
-    func isActive(for snapshot: EditSnapshot) -> Bool
+    nonisolated func isActive(for snapshot: EditSnapshot) -> Bool
 
     /// Produce the shader parameters from the current edit snapshot.
-    func makeParameters(for snapshot: EditSnapshot) -> Parameters
+    nonisolated func makeParameters(for snapshot: EditSnapshot) -> Parameters
 
     /// Encode GPU work into the command buffer.
     ///
@@ -58,7 +58,7 @@ protocol ImageEffect: Sendable {
     ///   - input: The current image texture (read-only for this pass).
     ///   - context: Shared context with Metal device, command buffer, and allocator.
     /// - Returns: The output texture containing the result of this effect.
-    func apply(
+    nonisolated func apply(
         input: MTLTexture,
         snapshot: EditSnapshot,
         context: borrowing EffectContext
@@ -76,11 +76,11 @@ protocol ImageEffect: Sendable {
 /// Conformers only need to provide `kernelName`, `isActive`, and `makeParameters`.
 protocol SinglePassEffect: ImageEffect {
     /// The Metal kernel function name in the shader library.
-    var kernelName: String { get }
+    nonisolated var kernelName: String { get }
 }
 
 extension SinglePassEffect {
-    func apply(
+    nonisolated func apply(
         input: MTLTexture,
         snapshot: EditSnapshot,
         context: borrowing EffectContext
@@ -121,11 +121,11 @@ struct AnyImageEffect: Sendable {
         self._apply = { try effect.apply(input: $0, snapshot: $1, context: $2) }
     }
 
-    func isActive(for snapshot: EditSnapshot) -> Bool {
+    nonisolated func isActive(for snapshot: EditSnapshot) -> Bool {
         _isActive(snapshot)
     }
 
-    func apply(
+    nonisolated func apply(
         input: MTLTexture,
         snapshot: EditSnapshot,
         context: borrowing EffectContext
