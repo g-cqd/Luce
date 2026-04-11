@@ -8,35 +8,22 @@ import SwiftUI
 ///
 /// ## Architecture
 ///
-/// Parameter changes are observed via `Observations`, coalesced into
-/// `EditSnapshot` values, and fed through a `ProcessingCoordinator`. The coordinator
+/// Parameter changes are routed explicitly from the controls, coalesced into
+/// `EditSnapshot` values when needed, and fed through a `ProcessingCoordinator`. The coordinator
 /// deduplicates identical snapshots, runs the Metal pipeline on a background thread,
 /// and yields rendered frames through an `AsyncStream`. The UI consumes frames as
 /// they arrive — never blocking, never dropping user interactions.
 ///
 /// ```
 /// UI slider drag
-///   → @Observable mutation
-///     → Observations (single observer, all properties)
-///       → ProcessingCoordinator.enqueue(snapshot)
+///   → explicit control routing
+///     → ProcessingCoordinator.enqueue(snapshot)
 ///         → AsyncStream [bufferingNewest(1)] → GPU pipeline
 ///           → AsyncStream [bufferingNewest(1)] → CGImage for display
 /// ```
 @MainActor
 @Observable
 final class EditorViewModel {
-    struct ObservedEditorState: Sendable, Equatable {
-        let hasRAWData: Bool
-        let snapshot: EditSnapshot
-        let rawSettings: RAWDevelopSettings
-    }
-
-    enum ObservationRoute: Sendable, Equatable {
-        case restartPipeline(proRAWEnabled: Bool)
-        case redecodeRAW(RAWDevelopSettings)
-        case enqueueSnapshot
-    }
-
     // MARK: - Published State
 
     var document = ImageDocument()
@@ -51,11 +38,8 @@ final class EditorViewModel {
 
     private let pipeline = ImagePipeline()
     private var coordinator: ProcessingCoordinator?
-    private var lastProRAWEnabled: Bool = true
-    private var lastRAWSettings = RAWDevelopSettings()
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
-    private var observationTask: Task<Void, Never>?
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
@@ -73,7 +57,6 @@ final class EditorViewModel {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
-        observationTask?.cancel()
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
     }
@@ -133,6 +116,7 @@ final class EditorViewModel {
             return
         }
 
+        isEditingRAWAdjustment = false
         document = ImageDocument(payload: payload)
         startProcessingPipeline()
     }
@@ -145,15 +129,9 @@ final class EditorViewModel {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
-        observationTask?.cancel()
         enqueueTask?.cancel()
 
         guard let sourceImage = document.previewImage ?? document.originalImage else { return }
-
-        // Reset per-document caches to avoid stale state from previous image
-        lastProRAWEnabled = document.parameters.proRAWEnabled
-        lastRAWSettings = buildRAWSettings()
-        isEditingRAWAdjustment = false
 
         // Build coordinator with shared effect chain (single source of truth)
         let newCoordinator = ProcessingCoordinator(
@@ -187,88 +165,8 @@ final class EditorViewModel {
             }
         }
 
-        // Start observing parameter changes → enqueue snapshots
-        startObservation()
-
         // Enqueue initial snapshot
         enqueueCurrentSnapshot()
-    }
-
-    // MARK: - Observation (Replaces 14 onChange Handlers)
-
-    /// Uses `Observations` to detect any parameter change on `EditParameters`
-    /// and route it through the current editor pipeline.
-    private func startObservation() {
-        observationTask?.cancel()
-
-        observationTask = Task { [weak self] in
-            guard let self else { return }
-
-            var isFirstObservation = true
-            let observations = Observations { self.makeObservedEditorState() }
-
-            for await observedState in observations {
-                guard !Task.isCancelled else { break }
-
-                if isFirstObservation {
-                    isFirstObservation = false
-                    continue
-                }
-
-                switch Self.routeObservedState(
-                    observedState,
-                    lastProRAWEnabled: self.lastProRAWEnabled,
-                    lastRAWSettings: self.lastRAWSettings
-                ) {
-                case .restartPipeline(let proRAWEnabled):
-                    self.lastProRAWEnabled = proRAWEnabled
-                    self.document.reloadRAW(proRAWEnabled: proRAWEnabled)
-                    self.startProcessingPipeline()
-                    return
-
-                case .redecodeRAW(let rawSettings):
-                    self.lastRAWSettings = rawSettings
-                    self.document.rawSettings = rawSettings
-                    let redecodePlan = Self.rawRedecodePlan(isEditingRAWAdjustment: self.isEditingRAWAdjustment)
-                    self.scheduleRAWRedecode(
-                        draft: redecodePlan.draft,
-                        delayMilliseconds: redecodePlan.delayMilliseconds
-                    )
-
-                case .enqueueSnapshot:
-                    self.scheduleSnapshotEnqueue()
-                }
-            }
-        }
-    }
-
-    func makeObservedEditorState() -> ObservedEditorState {
-        let snapshot = EditSnapshot(from: document.parameters)
-        return ObservedEditorState(
-            hasRAWData: document.hasRAWData,
-            snapshot: snapshot,
-            rawSettings: Self.buildRAWSettings(from: snapshot)
-        )
-    }
-
-    static func routeObservedState(
-        _ observedState: ObservedEditorState,
-        lastProRAWEnabled: Bool,
-        lastRAWSettings: RAWDevelopSettings
-    ) -> ObservationRoute {
-        guard observedState.hasRAWData else {
-            return .enqueueSnapshot
-        }
-
-        if observedState.snapshot.proRAWEnabled != lastProRAWEnabled {
-            return .restartPipeline(proRAWEnabled: observedState.snapshot.proRAWEnabled)
-        }
-
-        if observedState.rawSettings != lastRAWSettings {
-            return .redecodeRAW(observedState.rawSettings)
-        }
-
-        return .enqueueSnapshot
     }
 
     struct RAWRedecodePlan: Sendable, Equatable {
@@ -285,12 +183,12 @@ final class EditorViewModel {
     }
 
     /// Builds RAWDevelopSettings from the current EditParameters.
-    private func buildRAWSettings() -> RAWDevelopSettings {
+    func buildRAWSettings() -> RAWDevelopSettings {
         Self.buildRAWSettings(from: EditSnapshot(from: document.parameters))
     }
 
-    private static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
-        return RAWDevelopSettings(
+    static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
+        RAWDevelopSettings(
             exposure: snapshot.rawExposure,
             temperature: snapshot.rawTemperatureEnabled ? snapshot.rawTemperature : nil,
             tint: snapshot.rawTemperatureEnabled ? snapshot.rawTint : nil,
@@ -310,12 +208,33 @@ final class EditorViewModel {
         coordinator.enqueue(snapshot)
     }
 
-    func updateParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
+    func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
         document.parameters[keyPath: keyPath] = value
+        scheduleSnapshotEnqueue()
     }
 
-    func updateParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
+    func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
         document.parameters[keyPath: keyPath] = value
+        scheduleSnapshotEnqueue()
+    }
+
+    func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
+        document.parameters[keyPath: keyPath] = value
+        scheduleCurrentRAWRedecode()
+    }
+
+    func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
+        document.parameters[keyPath: keyPath] = value
+        scheduleCurrentRAWRedecode()
+    }
+
+    func updateProRAWEnabled(_ isEnabled: Bool) {
+        guard document.parameters.proRAWEnabled != isEnabled else { return }
+
+        document.parameters.proRAWEnabled = isEnabled
+        isProcessing = true
+        document.reloadRAW(proRAWEnabled: isEnabled)
+        startProcessingPipeline()
     }
 
     func setRawAdjustmentEditing(_ isEditing: Bool) {
@@ -325,15 +244,7 @@ final class EditorViewModel {
 
         guard !isEditing else { return }
 
-        let currentRAWSettings = buildRAWSettings()
-        lastRAWSettings = currentRAWSettings
-        document.rawSettings = currentRAWSettings
-
-        let redecodePlan = Self.rawRedecodePlan(isEditingRAWAdjustment: false)
-        scheduleRAWRedecode(
-            draft: redecodePlan.draft,
-            delayMilliseconds: redecodePlan.delayMilliseconds
-        )
+        scheduleCurrentRAWRedecode()
     }
 
     private func scheduleSnapshotEnqueue() {
@@ -343,6 +254,21 @@ final class EditorViewModel {
             guard let self, !Task.isCancelled else { return }
             self.enqueueCurrentSnapshot()
         }
+    }
+
+    private func scheduleCurrentRAWRedecode() {
+        guard document.hasRAWData else {
+            scheduleSnapshotEnqueue()
+            return
+        }
+
+        document.rawSettings = buildRAWSettings()
+
+        let redecodePlan = Self.rawRedecodePlan(isEditingRAWAdjustment: isEditingRAWAdjustment)
+        scheduleRAWRedecode(
+            draft: redecodePlan.draft,
+            delayMilliseconds: redecodePlan.delayMilliseconds
+        )
     }
 
     /// Debounced RAW re-decode. Waits 100ms for rapid slider changes to settle,
@@ -419,6 +345,19 @@ final class EditorViewModel {
 
     func reset() {
         document.parameters.reset()
+        isEditingRAWAdjustment = false
+
+        if document.isProRAW {
+            document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
+            startProcessingPipeline()
+            return
+        }
+
+        if document.hasRAWData {
+            scheduleCurrentRAWRedecode()
+            return
+        }
+
         enqueueCurrentSnapshot()
     }
 }

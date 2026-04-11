@@ -2,72 +2,40 @@ import Testing
 
 @testable import Prometheus
 
-@Suite("EditorViewModel Observation Tests")
+@Suite("EditorViewModel Routing Tests")
 struct EditorViewModelObservationTests {
-    @Test func routeObservedStateEnqueuesSnapshotForNonRAWAssets() {
-        let observedState = EditorViewModel.ObservedEditorState(
-            hasRAWData: false,
-            snapshot: .identity,
-            rawSettings: RAWDevelopSettings()
+    @Test func buildRAWSettingsOmitsTemperatureAndTintWhenCustomWhiteBalanceIsDisabled() {
+        let snapshot = EditSnapshot(
+            rawExposure: 0.5,
+            rawTemperatureEnabled: false,
+            rawTemperature: 3200,
+            rawTint: 24,
+            rawNoiseReduction: 0.3,
+            rawSharpness: 0.7,
+            rawLocalToneMap: 0.9
         )
 
-        let route = EditorViewModel.routeObservedState(
-            observedState,
-            lastProRAWEnabled: true,
-            lastRAWSettings: RAWDevelopSettings()
-        )
+        let settings = EditorViewModel.buildRAWSettings(from: snapshot)
 
-        #expect(route == .enqueueSnapshot)
+        #expect(settings.exposure == 0.5)
+        #expect(settings.temperature == nil)
+        #expect(settings.tint == nil)
+        #expect(settings.noiseReduction == 0.3)
+        #expect(settings.sharpness == 0.7)
+        #expect(settings.localToneMap == 0.9)
     }
 
-    @Test func routeObservedStateRestartsPipelineForProRAWToggle() {
-        let observedState = EditorViewModel.ObservedEditorState(
-            hasRAWData: true,
-            snapshot: EditSnapshot(proRAWEnabled: false),
-            rawSettings: RAWDevelopSettings()
+    @Test func buildRAWSettingsIncludesTemperatureAndTintWhenCustomWhiteBalanceIsEnabled() {
+        let snapshot = EditSnapshot(
+            rawTemperatureEnabled: true,
+            rawTemperature: 3200,
+            rawTint: 24
         )
 
-        let route = EditorViewModel.routeObservedState(
-            observedState,
-            lastProRAWEnabled: true,
-            lastRAWSettings: RAWDevelopSettings()
-        )
+        let settings = EditorViewModel.buildRAWSettings(from: snapshot)
 
-        #expect(route == .restartPipeline(proRAWEnabled: false))
-    }
-
-    @Test func routeObservedStateSchedulesRAWRedecodeForRAWSettingChanges() {
-        let changedRAWSettings = RAWDevelopSettings(exposure: 1.0)
-        let observedState = EditorViewModel.ObservedEditorState(
-            hasRAWData: true,
-            snapshot: EditSnapshot(rawExposure: 1.0),
-            rawSettings: changedRAWSettings
-        )
-
-        let route = EditorViewModel.routeObservedState(
-            observedState,
-            lastProRAWEnabled: true,
-            lastRAWSettings: RAWDevelopSettings()
-        )
-
-        #expect(route == .redecodeRAW(changedRAWSettings))
-    }
-
-    @Test func routeObservedStateEnqueuesSnapshotWhenRAWSettingsAreUnchanged() {
-        let rawSettings = RAWDevelopSettings()
-        let observedState = EditorViewModel.ObservedEditorState(
-            hasRAWData: true,
-            snapshot: .identity,
-            rawSettings: rawSettings
-        )
-
-        let route = EditorViewModel.routeObservedState(
-            observedState,
-            lastProRAWEnabled: true,
-            lastRAWSettings: rawSettings
-        )
-
-        #expect(route == .enqueueSnapshot)
+        #expect(settings.temperature == 3200)
+        #expect(settings.tint == 24)
     }
 
     @Test func rawRedecodePlanUsesDraftWhileEditing() {

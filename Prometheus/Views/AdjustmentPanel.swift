@@ -26,7 +26,7 @@ struct AdjustmentPanel: View {
         section("RAW Development") {
             slider(
                 "RAW Exposure",
-                value: floatBinding(\.rawExposure),
+                value: rawFloatBinding(\.rawExposure),
                 range: EditParameters.rawExposureRange,
                 defaultValue: EditParameters.defaultRawExposure,
                 step: 0.05,
@@ -34,13 +34,13 @@ struct AdjustmentPanel: View {
                 onEditingChanged: viewModel.setRawAdjustmentEditing
             )
 
-            Toggle("Custom White Balance", isOn: boolBinding(\.rawTemperatureEnabled))
+            Toggle("Custom White Balance", isOn: rawBoolBinding(\.rawTemperatureEnabled))
                 .font(.subheadline)
 
             if viewModel.document.parameters.rawTemperatureEnabled {
                 slider(
                     "RAW Temperature",
-                    value: floatBinding(\.rawTemperature),
+                    value: rawFloatBinding(\.rawTemperature),
                     range: EditParameters.temperatureRange,
                     defaultValue: EditParameters.defaultRawTemperature,
                     step: 100,
@@ -51,7 +51,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "RAW Tint",
-                    value: floatBinding(\.rawTint),
+                    value: rawFloatBinding(\.rawTint),
                     range: EditParameters.rawTintRange,
                     defaultValue: EditParameters.defaultRawTint,
                     step: 1,
@@ -63,7 +63,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Noise Reduction",
-                value: floatBinding(\.rawNoiseReduction),
+                value: rawFloatBinding(\.rawNoiseReduction),
                 range: EditParameters.positiveUnitRange,
                 defaultValue: EditParameters.defaultRawNoiseReduction,
                 format: "%.2f",
@@ -72,7 +72,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Sharpness",
-                value: floatBinding(\.rawSharpness),
+                value: rawFloatBinding(\.rawSharpness),
                 range: EditParameters.positiveUnitRange,
                 defaultValue: EditParameters.defaultRawSharpness,
                 format: "%.2f",
@@ -81,7 +81,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Local Tone Map",
-                value: floatBinding(\.rawLocalToneMap),
+                value: rawFloatBinding(\.rawLocalToneMap),
                 range: EditParameters.positiveUnitRange,
                 defaultValue: EditParameters.defaultRawLocalToneMap,
                 format: "%.2f",
@@ -94,13 +94,13 @@ struct AdjustmentPanel: View {
     private var basicAdjustmentsSection: some View {
         section("Basic Adjustments") {
             if viewModel.document.isProRAW {
-                Toggle("ProRAW Processing", isOn: boolBinding(\.proRAWEnabled))
+                Toggle("ProRAW Processing", isOn: proRAWBinding())
                     .font(.subheadline)
             }
 
             slider(
                 "Exposure",
-                value: floatBinding(\.exposure),
+                value: renderedFloatBinding(\.exposure),
                 range: EditParameters.exposureRange,
                 defaultValue: EditParameters.defaultExposure,
                 step: 0.05,
@@ -109,7 +109,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Contrast",
-                value: floatBinding(\.contrast),
+                value: renderedFloatBinding(\.contrast),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultContrast,
                 format: "%+.2f"
@@ -117,7 +117,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Brightness",
-                value: floatBinding(\.brightness),
+                value: renderedFloatBinding(\.brightness),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultBrightness,
                 format: "%+.2f"
@@ -125,7 +125,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Highlights",
-                value: floatBinding(\.highlights),
+                value: renderedFloatBinding(\.highlights),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultHighlights,
                 format: "%+.2f"
@@ -133,7 +133,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Shadows",
-                value: floatBinding(\.shadows),
+                value: renderedFloatBinding(\.shadows),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultShadows,
                 format: "%+.2f"
@@ -141,7 +141,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Temperature",
-                value: floatBinding(\.temperature),
+                value: renderedFloatBinding(\.temperature),
                 range: EditParameters.extendedTemperatureRange,
                 defaultValue: EditParameters.defaultTemperature,
                 step: 100,
@@ -151,7 +151,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Whites",
-                value: floatBinding(\.whites),
+                value: renderedFloatBinding(\.whites),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultWhites,
                 format: "%+.2f"
@@ -159,7 +159,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Blacks",
-                value: floatBinding(\.blacks),
+                value: renderedFloatBinding(\.blacks),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultBlacks,
                 format: "%+.2f"
@@ -170,13 +170,13 @@ struct AdjustmentPanel: View {
     @ViewBuilder
     private var effectsSection: some View {
         section("Effects") {
-            Toggle("Halation", isOn: boolBinding(\.halationEnabled))
+            Toggle("Halation", isOn: renderedBoolBinding(\.halationEnabled))
                 .font(.subheadline)
 
             if viewModel.document.parameters.halationEnabled {
                 slider(
                     "Halation Intensity",
-                    value: floatBinding(\.halation),
+                    value: renderedFloatBinding(\.halation),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultHalation,
                     format: "%.2f"
@@ -185,7 +185,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Clarity",
-                value: floatBinding(\.clarity),
+                value: renderedFloatBinding(\.clarity),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultClarity,
                 format: "%+.2f"
@@ -193,20 +193,20 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Texture",
-                value: floatBinding(\.texture),
+                value: renderedFloatBinding(\.texture),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultTexture,
                 format: "%+.2f"
             )
 
             if viewModel.document.parameters.sourceHasHDRData {
-                Toggle("HDR", isOn: boolBinding(\.hdrEnabled))
+                Toggle("HDR", isOn: renderedBoolBinding(\.hdrEnabled))
                     .font(.subheadline)
 
                 if viewModel.document.parameters.hdrEnabled {
                     slider(
                         "HDR Intensity",
-                        value: floatBinding(\.hdrIntensity),
+                        value: renderedFloatBinding(\.hdrIntensity),
                         range: EditParameters.positiveUnitRange,
                         defaultValue: EditParameters.defaultHDRIntensity,
                         format: "%.2f"
@@ -221,7 +221,7 @@ struct AdjustmentPanel: View {
         section("Vignette") {
             slider(
                 "Intensity",
-                value: floatBinding(\.vignetteIntensity),
+                value: renderedFloatBinding(\.vignetteIntensity),
                 range: EditParameters.positiveUnitRange,
                 defaultValue: EditParameters.defaultVignetteIntensity,
                 format: "%.2f"
@@ -230,7 +230,7 @@ struct AdjustmentPanel: View {
             if viewModel.document.parameters.vignetteIntensity > 0 {
                 slider(
                     "Midpoint",
-                    value: floatBinding(\.vignetteMidpoint),
+                    value: renderedFloatBinding(\.vignetteMidpoint),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultVignetteMidpoint,
                     format: "%.2f"
@@ -238,7 +238,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Roundness",
-                    value: floatBinding(\.vignetteRoundness),
+                    value: renderedFloatBinding(\.vignetteRoundness),
                     range: EditParameters.unitRange,
                     defaultValue: EditParameters.defaultVignetteRoundness,
                     format: "%+.2f"
@@ -246,7 +246,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Feather",
-                    value: floatBinding(\.vignetteFeather),
+                    value: renderedFloatBinding(\.vignetteFeather),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultVignetteFeather,
                     format: "%.2f"
@@ -254,7 +254,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Highlight Priority",
-                    value: floatBinding(\.vignetteHighlightPriority),
+                    value: renderedFloatBinding(\.vignetteHighlightPriority),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultVignetteHighlightPriority,
                     format: "%.2f"
@@ -268,7 +268,7 @@ struct AdjustmentPanel: View {
         section("Film Grain") {
             slider(
                 "Intensity",
-                value: floatBinding(\.grainIntensity),
+                value: renderedFloatBinding(\.grainIntensity),
                 range: EditParameters.positiveUnitRange,
                 defaultValue: EditParameters.defaultGrainIntensity,
                 format: "%.2f"
@@ -277,7 +277,7 @@ struct AdjustmentPanel: View {
             if viewModel.document.parameters.grainIntensity > 0 {
                 slider(
                     "Size",
-                    value: floatBinding(\.grainSize),
+                    value: renderedFloatBinding(\.grainSize),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultGrainSize,
                     format: "%.2f"
@@ -285,7 +285,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Roughness",
-                    value: floatBinding(\.grainRoughness),
+                    value: renderedFloatBinding(\.grainRoughness),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultGrainRoughness,
                     format: "%.2f"
@@ -293,7 +293,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Color Amount",
-                    value: floatBinding(\.grainColorAmount),
+                    value: renderedFloatBinding(\.grainColorAmount),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultGrainColorAmount,
                     format: "%.2f"
@@ -301,7 +301,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Luminance Bias",
-                    value: floatBinding(\.grainLuminanceBias),
+                    value: renderedFloatBinding(\.grainLuminanceBias),
                     range: EditParameters.positiveUnitRange,
                     defaultValue: EditParameters.defaultGrainLuminanceBias,
                     format: "%.2f"
@@ -315,7 +315,7 @@ struct AdjustmentPanel: View {
         section("Chromatic Aberration") {
             slider(
                 "Intensity",
-                value: floatBinding(\.chromaticAberrationIntensity),
+                value: renderedFloatBinding(\.chromaticAberrationIntensity),
                 range: EditParameters.positiveUnitRange,
                 defaultValue: EditParameters.defaultChromaticAberrationIntensity,
                 format: "%.2f"
@@ -324,7 +324,7 @@ struct AdjustmentPanel: View {
             if viewModel.document.parameters.chromaticAberrationIntensity > 0 {
                 slider(
                     "Red Shift",
-                    value: floatBinding(\.chromaticAberrationRedShift),
+                    value: renderedFloatBinding(\.chromaticAberrationRedShift),
                     range: EditParameters.unitRange,
                     defaultValue: EditParameters.defaultChromaticAberrationRedShift,
                     format: "%+.2f"
@@ -332,7 +332,7 @@ struct AdjustmentPanel: View {
 
                 slider(
                     "Blue Shift",
-                    value: floatBinding(\.chromaticAberrationBlueShift),
+                    value: renderedFloatBinding(\.chromaticAberrationBlueShift),
                     range: EditParameters.unitRange,
                     defaultValue: EditParameters.defaultChromaticAberrationBlueShift,
                     format: "%+.2f"
@@ -371,17 +371,38 @@ struct AdjustmentPanel: View {
         )
     }
 
-    private func floatBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>) -> Binding<Float> {
+    private func renderedFloatBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>) -> Binding<Float> {
         Binding(
             get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: { viewModel.updateParameter(keyPath, to: $0) }
+            set: { viewModel.updateRenderedParameter(keyPath, to: $0) }
         )
     }
 
-    private func boolBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>) -> Binding<Bool> {
+    private func renderedBoolBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>) -> Binding<Bool> {
         Binding(
             get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: { viewModel.updateParameter(keyPath, to: $0) }
+            set: { viewModel.updateRenderedParameter(keyPath, to: $0) }
+        )
+    }
+
+    private func rawFloatBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>) -> Binding<Float> {
+        Binding(
+            get: { viewModel.document.parameters[keyPath: keyPath] },
+            set: { viewModel.updateRAWParameter(keyPath, to: $0) }
+        )
+    }
+
+    private func rawBoolBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>) -> Binding<Bool> {
+        Binding(
+            get: { viewModel.document.parameters[keyPath: keyPath] },
+            set: { viewModel.updateRAWParameter(keyPath, to: $0) }
+        )
+    }
+
+    private func proRAWBinding() -> Binding<Bool> {
+        Binding(
+            get: { viewModel.document.parameters.proRAWEnabled },
+            set: { viewModel.updateProRAWEnabled($0) }
         )
     }
 }
