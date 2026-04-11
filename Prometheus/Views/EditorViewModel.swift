@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// ## Architecture
 ///
-/// Parameter changes are observed via `withObservationTracking`, coalesced into
+/// Parameter changes are observed via `Observations`, coalesced into
 /// `EditSnapshot` values, and fed through a `ProcessingCoordinator`. The coordinator
 /// deduplicates identical snapshots, runs the Metal pipeline on a background thread,
 /// and yields rendered frames through an `AsyncStream`. The UI consumes frames as
@@ -17,7 +17,7 @@ import SwiftUI
 /// ```
 /// UI slider drag
 ///   → @Observable mutation
-///     → withObservationTracking (single observer, all properties)
+///     → Observations (single observer, all properties)
 ///       → ProcessingCoordinator.enqueue(snapshot)
 ///         → AsyncStream [bufferingNewest(1)] → GPU pipeline
 ///           → AsyncStream [bufferingNewest(1)] → CGImage for display
@@ -25,6 +25,17 @@ import SwiftUI
 @MainActor
 @Observable
 final class EditorViewModel {
+    struct ObservedEditorState: Sendable, Equatable {
+        let hasRAWData: Bool
+        let snapshot: EditSnapshot
+        let rawSettings: RAWDevelopSettings
+    }
+
+    enum ObservationRoute: Sendable, Equatable {
+        case restartPipeline(proRAWEnabled: Bool)
+        case redecodeRAW(RAWDevelopSettings)
+        case enqueueSnapshot
+    }
 
     // MARK: - Published State
 
@@ -183,103 +194,91 @@ final class EditorViewModel {
 
     // MARK: - Observation (Replaces 14 onChange Handlers)
 
-    /// Uses `withObservationTracking` in a loop to detect ANY parameter change
-    /// on `EditParameters` and enqueue a snapshot. This replaces all `.onChange`
-    /// modifiers with a single, automatic observation that coalesces naturally.
+    /// Uses `Observations` to detect any parameter change on `EditParameters`
+    /// and route it through the current editor pipeline.
     private func startObservation() {
         observationTask?.cancel()
 
         observationTask = Task { [weak self] in
-            while !Task.isCancelled {
-                // Wait for the next change to any observed property
-                let shouldContinue = await withCheckedContinuation { continuation in
-                    guard let self else {
-                        // Self deallocated — resume to avoid leaked continuation
-                        continuation.resume(returning: false)
-                        return
-                    }
-                    withObservationTracking {
-                        let params = self.document.parameters
-                        _ = params.proRAWEnabled
-                        _ = params.rawExposure
-                        _ = params.rawTemperatureEnabled
-                        _ = params.rawTemperature
-                        _ = params.rawTint
-                        _ = params.rawNoiseReduction
-                        _ = params.rawSharpness
-                        _ = params.rawLocalToneMap
-                        _ = params.exposure
-                        _ = params.brightness
-                        _ = params.highlights
-                        _ = params.shadows
-                        _ = params.temperature
-                        _ = params.whites
-                        _ = params.blacks
-                        _ = params.contrast
-                        _ = params.halationEnabled
-                        _ = params.halation
-                        _ = params.clarity
-                        _ = params.texture
-                        _ = params.hdrEnabled
-                        _ = params.hdrIntensity
-                        _ = params.vignetteIntensity
-                        _ = params.vignetteMidpoint
-                        _ = params.vignetteRoundness
-                        _ = params.vignetteFeather
-                        _ = params.vignetteHighlightPriority
-                        _ = params.grainIntensity
-                        _ = params.grainSize
-                        _ = params.grainRoughness
-                        _ = params.grainColorAmount
-                        _ = params.grainLuminanceBias
-                        _ = params.chromaticAberrationIntensity
-                        _ = params.chromaticAberrationRedShift
-                        _ = params.chromaticAberrationBlueShift
-                    } onChange: {
-                        continuation.resume(returning: true)
-                    }
-                }
-                guard shouldContinue else { break }
+            guard let self else { return }
 
-                guard let self, !Task.isCancelled else { break }
+            var isFirstObservation = true
+            let observations = Observations { self.makeObservedEditorState() }
 
-                // Check if a RAW re-decode is needed
-                if self.document.hasRAWData {
-                    // ProRAW toggle changed → full re-decode and pipeline restart
-                    if self.lastProRAWEnabled != self.document.parameters.proRAWEnabled {
-                        self.lastProRAWEnabled = self.document.parameters.proRAWEnabled
-                        self.document.reloadRAW(proRAWEnabled: self.document.parameters.proRAWEnabled)
-                        self.startProcessingPipeline()
-                        return
-                    }
+            for await observedState in observations {
+                guard !Task.isCancelled else { break }
 
-                    // RAW development settings changed → debounced re-decode
-                    let currentRAW = self.buildRAWSettings()
-                    if currentRAW != self.lastRAWSettings {
-                        self.lastRAWSettings = currentRAW
-                        self.document.rawSettings = currentRAW
-                        self.scheduleRAWRedecode()
-                        return
-                    }
+                if isFirstObservation {
+                    isFirstObservation = false
+                    continue
                 }
 
-                // Post-process parameter changed — just enqueue snapshot (real-time)
-                self.scheduleSnapshotEnqueue()
+                switch Self.routeObservedState(
+                    observedState,
+                    lastProRAWEnabled: self.lastProRAWEnabled,
+                    lastRAWSettings: self.lastRAWSettings
+                ) {
+                case .restartPipeline(let proRAWEnabled):
+                    self.lastProRAWEnabled = proRAWEnabled
+                    self.document.reloadRAW(proRAWEnabled: proRAWEnabled)
+                    self.startProcessingPipeline()
+                    return
+
+                case .redecodeRAW(let rawSettings):
+                    self.lastRAWSettings = rawSettings
+                    self.document.rawSettings = rawSettings
+                    self.scheduleRAWRedecode()
+
+                case .enqueueSnapshot:
+                    self.scheduleSnapshotEnqueue()
+                }
             }
         }
     }
 
+    func makeObservedEditorState() -> ObservedEditorState {
+        let snapshot = EditSnapshot(from: document.parameters)
+        return ObservedEditorState(
+            hasRAWData: document.hasRAWData,
+            snapshot: snapshot,
+            rawSettings: Self.buildRAWSettings(from: snapshot)
+        )
+    }
+
+    static func routeObservedState(
+        _ observedState: ObservedEditorState,
+        lastProRAWEnabled: Bool,
+        lastRAWSettings: RAWDevelopSettings
+    ) -> ObservationRoute {
+        guard observedState.hasRAWData else {
+            return .enqueueSnapshot
+        }
+
+        if observedState.snapshot.proRAWEnabled != lastProRAWEnabled {
+            return .restartPipeline(proRAWEnabled: observedState.snapshot.proRAWEnabled)
+        }
+
+        if observedState.rawSettings != lastRAWSettings {
+            return .redecodeRAW(observedState.rawSettings)
+        }
+
+        return .enqueueSnapshot
+    }
+
     /// Builds RAWDevelopSettings from the current EditParameters.
     private func buildRAWSettings() -> RAWDevelopSettings {
-        let params = document.parameters
+        Self.buildRAWSettings(from: EditSnapshot(from: document.parameters))
+    }
+
+    private static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
         return RAWDevelopSettings(
-            exposure: params.rawExposure,
-            temperature: params.rawTemperatureEnabled ? params.rawTemperature : nil,
-            tint: params.rawTemperatureEnabled ? params.rawTint : nil,
-            noiseReduction: params.rawNoiseReduction,
-            colorNoiseReduction: params.rawNoiseReduction,  // Shared slider for both
-            sharpness: params.rawSharpness,
-            localToneMap: params.rawLocalToneMap,
+            exposure: snapshot.rawExposure,
+            temperature: snapshot.rawTemperatureEnabled ? snapshot.rawTemperature : nil,
+            tint: snapshot.rawTemperatureEnabled ? snapshot.rawTint : nil,
+            noiseReduction: snapshot.rawNoiseReduction,
+            colorNoiseReduction: snapshot.rawNoiseReduction,  // Shared slider for both
+            sharpness: snapshot.rawSharpness,
+            localToneMap: snapshot.rawLocalToneMap,
             detail: 0
         )
     }
