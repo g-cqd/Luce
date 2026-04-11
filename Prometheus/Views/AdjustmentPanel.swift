@@ -119,7 +119,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Brightness",
                 value: renderedFloatBinding(\.brightness),
-                range: EditParameters.unitRange,
+                range: EditParameters.extendedUnitRange,
                 defaultValue: EditParameters.defaultBrightness,
                 format: "%+.2f"
             )
@@ -143,7 +143,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Whites",
                 value: renderedFloatBinding(\.whites),
-                range: EditParameters.unitRange,
+                range: EditParameters.extendedUnitRange,
                 defaultValue: EditParameters.defaultWhites,
                 format: "%+.2f"
             )
@@ -151,7 +151,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Blacks",
                 value: renderedFloatBinding(\.blacks),
-                range: EditParameters.unitRange,
+                range: EditParameters.extendedUnitRange,
                 defaultValue: EditParameters.defaultBlacks,
                 format: "%+.2f"
             )
