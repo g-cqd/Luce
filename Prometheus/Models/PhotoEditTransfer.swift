@@ -11,6 +11,8 @@ nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable {
     func filtered(for capabilities: PhotoCapabilities) -> PhotoEdit {
         let parameters = EditParameters()
         edit.apply(to: parameters)
+        parameters.configureSourceTemperature(edit.snapshot.sourceTemperature)
+        parameters.configureSourceHDR(edit.snapshot.sourceHasHDRData)
 
         if !capabilities.supportsRAWDevelopment {
             parameters.rawExposure = EditParameters.defaultRawExposure
