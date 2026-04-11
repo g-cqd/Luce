@@ -438,6 +438,7 @@ final class EditorViewModel {
         guard let index = galleryItems.firstIndex(where: { $0.id == persistentID }) else { return }
         galleryItems.remove(at: index)
         editedPhotoIDs.remove(persistentID)
+        try? await photoEditStore.delete(for: persistentID)
 
         if activePhotoID == persistentID {
             if let next = galleryItems.first {

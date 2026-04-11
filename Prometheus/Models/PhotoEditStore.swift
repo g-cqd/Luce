@@ -24,6 +24,12 @@ actor PhotoEditStore {
         try await persist()
     }
 
+    func delete(for persistentID: String) async throws {
+        await ensureLoaded()
+        guard edits.removeValue(forKey: persistentID) != nil else { return }
+        try await persist()
+    }
+
     private func ensureLoaded() async {
         guard !hasLoaded else { return }
         hasLoaded = true
