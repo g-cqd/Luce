@@ -42,7 +42,10 @@ final class EditorViewModel {
     private var renderLoopTask: Task<Void, Never>?
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
+    private var historyCommitTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
+    private var history = EditHistory()
+    private var isApplyingHistory = false
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
@@ -59,7 +62,11 @@ final class EditorViewModel {
         renderLoopTask?.cancel()
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
+        historyCommitTask?.cancel()
     }
+
+    var canUndo: Bool { history.canUndo }
+    var canRedo: Bool { history.canRedo }
 
     // MARK: - Image Loading
 
@@ -118,6 +125,7 @@ final class EditorViewModel {
 
         isEditingRAWAdjustment = false
         document = ImageDocument(payload: payload)
+        history.clear(to: document.photoEdit.snapshot)
         startProcessingPipeline()
     }
 
@@ -211,11 +219,13 @@ final class EditorViewModel {
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
         document.parameters[keyPath: keyPath] = value
         scheduleSnapshotEnqueue()
+        scheduleHistoryCommit()
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
         document.parameters[keyPath: keyPath] = value
         scheduleSnapshotEnqueue()
+        commitCurrentSnapshotToHistory()
     }
 
     func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
@@ -235,6 +245,7 @@ final class EditorViewModel {
         isProcessing = true
         document.reloadRAW(proRAWEnabled: isEnabled)
         startProcessingPipeline()
+        commitCurrentSnapshotToHistory()
     }
 
     func setRawAdjustmentEditing(_ isEditing: Bool) {
@@ -256,9 +267,28 @@ final class EditorViewModel {
         }
     }
 
+    private func scheduleHistoryCommit(delayMilliseconds: Int = 250) {
+        guard !isApplyingHistory else { return }
+
+        historyCommitTask?.cancel()
+        historyCommitTask = Task { [weak self] in
+            if delayMilliseconds > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.commitCurrentSnapshotToHistory()
+        }
+    }
+
+    private func commitCurrentSnapshotToHistory() {
+        guard !isApplyingHistory else { return }
+        history.push(document.photoEdit.snapshot)
+    }
+
     private func scheduleCurrentRAWRedecode() {
         guard document.hasRAWData else {
             scheduleSnapshotEnqueue()
+            scheduleHistoryCommit()
             return
         }
 
@@ -282,7 +312,47 @@ final class EditorViewModel {
             guard let self, !Task.isCancelled else { return }
             self.document.redecodeRAW(draft: draft)
             self.startProcessingPipeline()
+            if !draft {
+                self.commitCurrentSnapshotToHistory()
+            }
         }
+    }
+
+    func undo() {
+        historyCommitTask?.cancel()
+        guard let snapshot = history.undo() else { return }
+        applyHistorySnapshot(snapshot)
+    }
+
+    func redo() {
+        historyCommitTask?.cancel()
+        guard let snapshot = history.redo() else { return }
+        applyHistorySnapshot(snapshot)
+    }
+
+    private func applyHistorySnapshot(_ snapshot: EditSnapshot) {
+        enqueueTask?.cancel()
+        rawDecodeTask?.cancel()
+        isEditingRAWAdjustment = false
+        isApplyingHistory = true
+        defer { isApplyingHistory = false }
+
+        PhotoEdit(snapshot: snapshot).apply(to: document.parameters)
+
+        if document.isProRAW {
+            document.reloadRAW(proRAWEnabled: snapshot.proRAWEnabled)
+            startProcessingPipeline()
+            return
+        }
+
+        if document.hasRAWData {
+            document.rawSettings = Self.buildRAWSettings(from: snapshot)
+            document.redecodeRAW(draft: false)
+            startProcessingPipeline()
+            return
+        }
+
+        enqueueCurrentSnapshot()
     }
 
     // MARK: - Export
@@ -344,12 +414,14 @@ final class EditorViewModel {
     // MARK: - Reset
 
     func reset() {
+        historyCommitTask?.cancel()
         PhotoEdit.identity.apply(to: document.parameters)
         isEditingRAWAdjustment = false
 
         if document.isProRAW {
             document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
             startProcessingPipeline()
+            commitCurrentSnapshotToHistory()
             return
         }
 
@@ -359,5 +431,6 @@ final class EditorViewModel {
         }
 
         enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
     }
 }

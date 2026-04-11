@@ -88,6 +88,20 @@ struct EditorView: View {
             }
             .keyboardShortcut("o", modifiers: .command)
 
+            if hasImage {
+                Button { viewModel.undo() } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!viewModel.canUndo)
+
+                Button { viewModel.redo() } label: {
+                    Image(systemName: "arrow.uturn.forward")
+                }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!viewModel.canRedo)
+            }
+
             Spacer()
 
             if hasImage {

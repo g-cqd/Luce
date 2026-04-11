@@ -7,7 +7,7 @@ import Foundation
 /// undo/redo. Codable for persistence across sessions.
 struct EditHistory: Codable, Sendable {
 
-    private var snapshots: [EditSnapshot] = [.identity]
+    private var snapshots: [EditSnapshot]
     private(set) var currentIndex: Int = 0
 
     /// Maximum number of history entries to retain.
@@ -21,6 +21,11 @@ struct EditHistory: Codable, Sendable {
 
     /// The current snapshot.
     var current: EditSnapshot { snapshots[currentIndex] }
+
+    init(initialSnapshot: EditSnapshot = .identity) {
+        self.snapshots = [initialSnapshot]
+        self.currentIndex = 0
+    }
 
     /// Push a new snapshot onto the history stack.
     /// Discards any redo entries beyond the current position.
@@ -59,8 +64,8 @@ struct EditHistory: Codable, Sendable {
     }
 
     /// Reset to initial state.
-    mutating func clear() {
-        snapshots = [.identity]
+    mutating func clear(to initialSnapshot: EditSnapshot = .identity) {
+        snapshots = [initialSnapshot]
         currentIndex = 0
     }
 }
