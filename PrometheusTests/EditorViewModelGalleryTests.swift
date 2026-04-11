@@ -75,6 +75,33 @@ struct EditorViewModelGalleryTests {
         #expect(viewModel.document.originalImage == nil)
     }
 
+    @MainActor
+    @Test func removeGalleryItemCleansBadgeAndPersistedEdit() async throws {
+        let storeURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("PhotoEdits.json")
+        let store = PhotoEditStore(url: storeURL)
+        let viewModel = EditorViewModel(photoEditStore: store)
+        defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
+
+        let photoID = "file:/tmp/\(UUID().uuidString).png"
+
+        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: photoID)
+        viewModel.updateRenderedParameter(\.exposure, to: 1.5)
+        // Wait for debounced persistence
+        try await Task.sleep(for: .milliseconds(800))
+
+        #expect(viewModel.editedPhotoIDs.contains(photoID))
+        let savedEdit = await store.edit(for: photoID)
+        #expect(savedEdit != nil)
+
+        await viewModel.removeGalleryItem(photoID)
+
+        #expect(!viewModel.editedPhotoIDs.contains(photoID))
+        let deletedEdit = await store.edit(for: photoID)
+        #expect(deletedEdit == nil)
+    }
+
     private func makePNGData(red: CGFloat, green: CGFloat, blue: CGFloat) -> Data {
         let ciImage = CIImage(color: CIColor(red: red, green: green, blue: blue))
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))

@@ -24,4 +24,26 @@ struct PhotoEditPresetStoreTests {
 
         #expect(restored == [preset])
     }
+
+    @Test func deletePresetRemovesItPersistently() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("Presets.json")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let store = PhotoEditPresetStore(url: url)
+        let preset = PhotoEditPreset(
+            name: "To Delete",
+            transfer: PhotoEditTransfer(edit: PhotoEdit(snapshot: EditSnapshot(exposure: 0.5)))
+        )
+        try await store.savePreset(preset)
+        try await store.deletePreset(id: preset.id)
+
+        let remaining = await store.allPresets()
+        #expect(remaining.isEmpty)
+
+        let reloadedStore = PhotoEditPresetStore(url: url)
+        let reloaded = await reloadedStore.allPresets()
+        #expect(reloaded.isEmpty)
+    }
 }
