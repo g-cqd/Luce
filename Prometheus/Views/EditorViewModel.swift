@@ -421,6 +421,25 @@ final class EditorViewModel {
         startProcessingPipeline()
     }
 
+    func removeGalleryItem(_ persistentID: String) async {
+        guard let index = galleryItems.firstIndex(where: { $0.id == persistentID }) else { return }
+        galleryItems.remove(at: index)
+
+        if activePhotoID == persistentID {
+            if let next = galleryItems.first {
+                await selectPhoto(next.id)
+            } else {
+                activePhotoID = nil
+                coordinator?.stop()
+                processingLoopTask?.cancel()
+                renderLoopTask?.cancel()
+                document = ImageDocument()
+                processedImage = nil
+                history.clear()
+            }
+        }
+    }
+
     private func upsertGalleryItem(payload: ImageDocument.LoadPayload, thumbnail: CGImage?) {
         let item = EditorGalleryItem(
             id: payload.persistentID,

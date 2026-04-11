@@ -8,10 +8,14 @@ struct EditorInspectorView: View {
             if viewModel.galleryItems.count > 1 {
                 PhotoCarouselView(
                     items: viewModel.galleryItems,
-                    activePhotoID: viewModel.activePhotoID
-                ) { persistentID in
-                    Task { await viewModel.selectPhoto(persistentID) }
-                }
+                    activePhotoID: viewModel.activePhotoID,
+                    onSelect: { persistentID in
+                        Task { await viewModel.selectPhoto(persistentID) }
+                    },
+                    onRemove: { persistentID in
+                        Task { await viewModel.removeGalleryItem(persistentID) }
+                    }
+                )
                 .padding(.horizontal)
                 .padding(.top, 12)
             }
@@ -32,6 +36,7 @@ private struct PhotoCarouselView: View {
     let items: [EditorGalleryItem]
     let activePhotoID: String?
     let onSelect: (String) -> Void
+    let onRemove: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -64,6 +69,11 @@ private struct PhotoCarouselView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button("Remove", role: .destructive) {
+                                onRemove(item.id)
+                            }
+                        }
                     }
                 }
             }
