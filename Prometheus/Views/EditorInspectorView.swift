@@ -9,6 +9,7 @@ struct EditorInspectorView: View {
                 PhotoCarouselView(
                     items: viewModel.galleryItems,
                     activePhotoID: viewModel.activePhotoID,
+                    editedPhotoIDs: viewModel.editedPhotoIDs,
                     onSelect: { persistentID in
                         Task { await viewModel.selectPhoto(persistentID) }
                     },
@@ -35,6 +36,7 @@ struct EditorInspectorView: View {
 private struct PhotoCarouselView: View {
     let items: [EditorGalleryItem]
     let activePhotoID: String?
+    let editedPhotoIDs: Set<String>
     let onSelect: (String) -> Void
     let onRemove: (String) -> Void
 
@@ -53,6 +55,14 @@ private struct PhotoCarouselView: View {
                                 thumbnail(for: item)
                                     .frame(width: 92, height: 92)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(alignment: .topTrailing) {
+                                        if editedPhotoIDs.contains(item.id) {
+                                            Circle()
+                                                .fill(.blue)
+                                                .frame(width: 8, height: 8)
+                                                .padding(4)
+                                        }
+                                    }
 
                                 Text(item.asset.metadata.cameraModel ?? "Photo")
                                     .font(.caption)

@@ -47,6 +47,7 @@ final class EditorViewModel {
     var galleryItems: [EditorGalleryItem] = []
     var activePhotoID: String?
     var presets: [PhotoEditPreset] = []
+    private(set) var editedPhotoIDs: Set<String> = []
 
     // MARK: - Private
 
@@ -320,7 +321,18 @@ final class EditorViewModel {
     private func commitCurrentSnapshotToHistory() {
         guard !isApplyingHistory else { return }
         history.push(document.photoEdit.snapshot)
+        updateEditedBadge()
         schedulePersistence()
+    }
+
+    private func updateEditedBadge() {
+        let id = document.asset.persistentID
+        guard id != PhotoAsset.empty.persistentID else { return }
+        if document.parameters.hasChanges {
+            editedPhotoIDs.insert(id)
+        } else {
+            editedPhotoIDs.remove(id)
+        }
     }
 
     private func schedulePersistence(delayMilliseconds: Int = 300) {
@@ -342,6 +354,7 @@ final class EditorViewModel {
         guard let savedEdit = await photoEditStore.edit(for: document.asset.persistentID) else { return }
 
         savedEdit.apply(to: document.parameters)
+        updateEditedBadge()
 
         if document.isProRAW {
             document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
@@ -424,6 +437,7 @@ final class EditorViewModel {
     func removeGalleryItem(_ persistentID: String) async {
         guard let index = galleryItems.firstIndex(where: { $0.id == persistentID }) else { return }
         galleryItems.remove(at: index)
+        editedPhotoIDs.remove(persistentID)
 
         if activePhotoID == persistentID {
             if let next = galleryItems.first {
