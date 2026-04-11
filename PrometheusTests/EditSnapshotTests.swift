@@ -8,6 +8,7 @@ struct EditSnapshotTests {
     @Test func identitySnapshotMatchesDefaults() {
         let snapshot = EditSnapshot.identity
         #expect(snapshot.sourceTemperature == 6500)
+        #expect(snapshot.sourceHasHDRData == false)
         #expect(snapshot.exposure == 0)
         #expect(snapshot.brightness == 0)
         #expect(snapshot.highlights == 0)
@@ -31,6 +32,7 @@ struct EditSnapshotTests {
         params.temperature = 3200
         params.halationEnabled = true
         params.configureSourceTemperature(5200)
+        params.configureSourceHDR(true)
 
         let snapshot = EditSnapshot(from: params)
         #expect(snapshot.exposure == 2.5)
@@ -38,6 +40,7 @@ struct EditSnapshotTests {
         #expect(snapshot.halationEnabled == true)
         #expect(snapshot.brightness == 0)
         #expect(snapshot.sourceTemperature == 5200)
+        #expect(snapshot.sourceHasHDRData == true)
     }
 
     @Test func snapshotEquality() {
@@ -63,12 +66,14 @@ struct EditSnapshotTests {
         params.halation = 0.8
         params.clarity = -0.5
         params.texture = 0.6
+        params.configureSourceHDR(true)
         params.hdrEnabled = true
         params.hdrIntensity = 0.9
         params.proRAWEnabled = false
 
         let fromParams = EditSnapshot(from: params)
         let memberwise = EditSnapshot(
+            sourceHasHDRData: true,
             proRAWEnabled: false,
             exposure: -3.0, brightness: 0.5, highlights: -0.7, shadows: 0.3,
             temperature: 8000, whites: 0.2, blacks: -0.4, contrast: 0.3,

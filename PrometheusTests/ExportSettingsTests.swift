@@ -92,6 +92,18 @@ struct ExportSettingsTests {
         #expect(ExportFormat.allCases.count == 7)
     }
 
+    @Test func availableFormatsExcludeDNGWithoutRAWSource() {
+        let formats = ExportFormat.availableFormats(hasRAWSource: false)
+        #expect(!formats.contains(.dngSidecar))
+    }
+
+    @Test func availableFormatsExcludeUnsupportedDestinations() {
+        let formats = ExportFormat.availableFormats(hasRAWSource: true)
+        for format in formats where format != .dngSidecar {
+            #expect(format.isDirectImageDestinationSupported)
+        }
+    }
+
     // MARK: - ExportColorSpace Properties
 
     @Test func colorSpaceDisplayNames() {

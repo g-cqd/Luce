@@ -85,6 +85,15 @@ struct ImageExporterTests {
         #expect(data.count > 0)
     }
 
+    @Test func exportUnsupportedDirectFormatThrows() {
+        guard !ExportFormat.avif.isDirectImageDestinationSupported else { return }
+
+        let settings = ExportSettings(format: .avif, quality: 0.9)
+        #expect(throws: ImageExporterError.self) {
+            try ImageExporter.export(image: testImage, settings: settings)
+        }
+    }
+
     // MARK: - Color Space Export
 
     @Test func exportWithDifferentColorSpaces() throws {
@@ -172,5 +181,15 @@ struct ImageExporterTests {
 
         // Clean up
         try? FileManager.default.removeItem(at: url)
+    }
+
+    @Test func exportDNGWithSidecarRejectsNonRAWInput() {
+        #expect(throws: ImageExporterError.self) {
+            try ImageExporter.exportDNGWithSidecar(
+                originalData: Data([0xFF, 0xD8, 0xFF]),
+                snapshot: .identity,
+                fileName: "test.dng"
+            )
+        }
     }
 }

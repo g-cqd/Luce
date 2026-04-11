@@ -12,6 +12,7 @@ struct EditSnapshot: Sendable, Equatable, Codable {
     // MARK: - Source Metadata
 
     let sourceTemperature: Float
+    let sourceHasHDRData: Bool
 
     // MARK: - RAW Development
 
@@ -71,6 +72,7 @@ struct EditSnapshot: Sendable, Equatable, Codable {
     /// Captures the current state of an `EditParameters` instance.
     init(from parameters: EditParameters) {
         self.sourceTemperature = parameters.sourceTemperature
+        self.sourceHasHDRData = parameters.sourceHasHDRData
         self.rawExposure = parameters.rawExposure
         self.rawTemperatureEnabled = parameters.rawTemperatureEnabled
         self.rawTemperature = parameters.rawTemperature
@@ -114,6 +116,7 @@ struct EditSnapshot: Sendable, Equatable, Codable {
     /// Memberwise initializer for testing and static construction.
     init(
         sourceTemperature: Float = 6500,
+        sourceHasHDRData: Bool = false,
         rawExposure: Float = 0,
         rawTemperatureEnabled: Bool = false,
         rawTemperature: Float = 6500,
@@ -151,6 +154,7 @@ struct EditSnapshot: Sendable, Equatable, Codable {
         chromaticAberrationBlueShift: Float = -0.5
     ) {
         self.sourceTemperature = sourceTemperature
+        self.sourceHasHDRData = sourceHasHDRData
         self.rawExposure = rawExposure
         self.rawTemperatureEnabled = rawTemperatureEnabled
         self.rawTemperature = rawTemperature

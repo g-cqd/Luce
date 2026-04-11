@@ -12,6 +12,8 @@ struct PrometheusApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .preferredColorScheme(.dark)
+                .trackDisplayCornerRadius()
         }
     }
 }

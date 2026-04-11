@@ -2,19 +2,17 @@ import SwiftUI
 
 /// Zoomable, pannable image canvas for the photo editor.
 ///
-/// Supports pinch-to-zoom, drag-to-pan (when zoomed), and double-tap to reset.
-/// The image is aspect-fitted within the available bounds and can be zoomed
-/// up to 10x. When at 1x zoom, panning is disabled to avoid fighting with
-/// system gestures.
+/// Gestures track 1:1 with no implicit animation. Only the double-tap reset
+/// and snap-back on zoom < 1 are animated.
 struct ImageCanvas: View {
 
     let image: CGImage?
     let isProcessing: Bool
+    var onSingleTap: (() -> Void)? = nil
 
     @State private var zoom: CGFloat = 1.0
     @State private var offset: CGSize = .zero
 
-    // Gesture state (live, not committed until gesture ends)
     @GestureState private var gestureZoom: CGFloat = 1.0
     @GestureState private var gestureOffset: CGSize = .zero
 
@@ -32,23 +30,15 @@ struct ImageCanvas: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black.ignoresSafeArea()
+                Color.black
 
                 if let image {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
+                        .frame(width: geo.size.width, height: geo.size.height)
                         .scaleEffect(effectiveZoom)
                         .offset(effectiveOffset)
-                        .gesture(magnifyGesture)
-                        .gesture(dragGesture)
-                        .onTapGesture(count: 2) {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                zoom = 1.0
-                                offset = .zero
-                            }
-                        }
-                        .clipped()
                 } else {
                     ContentUnavailableView(
                         "No Image",
@@ -56,14 +46,23 @@ struct ImageCanvas: View {
                         description: Text("Load a photo to begin editing")
                     )
                 }
-
-                if isProcessing {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(.white)
+            }
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(magnifyGesture)
+            .gesture(dragGesture)
+            .simultaneousGesture(
+                TapGesture()
+                    .onEnded { onSingleTap?() }
+            )
+            .onTapGesture(count: 2) {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    zoom = 1.0
+                    offset = .zero
                 }
             }
         }
+        .ignoresSafeArea()
     }
 
     // MARK: - Gestures
@@ -74,10 +73,14 @@ struct ImageCanvas: View {
                 state = value.magnification
             }
             .onEnded { value in
-                zoom = max(1.0, min(zoom * value.magnification, 10.0))
-                if zoom <= 1.01 {
-                    zoom = 1.0
-                    offset = .zero
+                let newZoom = max(1.0, min(zoom * value.magnification, 10.0))
+                if newZoom <= 1.01 {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        zoom = 1.0
+                        offset = .zero
+                    }
+                } else {
+                    zoom = newZoom
                 }
             }
     }

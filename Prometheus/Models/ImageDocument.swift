@@ -1,4 +1,5 @@
 import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
 import ImageIO
 import Photos
@@ -11,6 +12,9 @@ final class ImageDocument {
 
     /// The original, unedited CIImage.
     private(set) var originalImage: CIImage?
+
+    /// A downscaled preview image used for interactive rendering.
+    private(set) var previewImage: CIImage?
 
     /// Whether the source image is Apple ProRAW (DNG with Apple metadata).
     private(set) var isProRAW: Bool = false
@@ -65,6 +69,8 @@ final class ImageDocument {
     /// Standard images use `CIImage(data:)`. In both cases, EXIF orientation is
     /// baked into the pixel data so Metal textures render correctly.
     private func loadFromData(_ data: Data) {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+
         // Always create a CIImage for metadata extraction (EXIF, ProRAW detection)
         guard let ciImage = CIImage(data: data) else { return }
 
@@ -74,7 +80,7 @@ final class ImageDocument {
         parameters.configureProRAW(proRAW)
 
         // Read the authoritative EXIF orientation from CGImageSource
-        let exifOrientation = Self.readOrientation(from: data)
+        let exifOrientation = Self.readOrientation(from: source)
 
         // Choose the working image source
         let workingImage: CIImage
@@ -95,14 +101,13 @@ final class ImageDocument {
             oriented = workingImage
         }
 
-        originalImage = oriented
-        pixelWidth = Int(oriented.extent.width)
-        pixelHeight = Int(oriented.extent.height)
+        setWorkingImages(from: oriented)
         colorSpace = ciImage.colorSpace
-        sourceProperties = ciImage.properties
+        sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
 
         // Extract EXIF metadata and configure source illuminant
-        metadata = ImageMetadata.extract(from: ciImage.properties)
+        metadata = ImageMetadata.extract(from: sourceProperties ?? ciImage.properties, source: source)
+        parameters.configureSourceHDR(metadata.hasHDRData)
         if let sourceKelvin = metadata.whiteBalanceKelvin {
             parameters.configureSourceTemperature(sourceKelvin)
             // Set user temperature to match source so default state = no color shift.
@@ -118,9 +123,7 @@ final class ImageDocument {
         guard let data = rawData,
               let rawImage = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
         else { return }
-        originalImage = rawImage
-        pixelWidth = Int(rawImage.extent.width)
-        pixelHeight = Int(rawImage.extent.height)
+        setWorkingImages(from: rawImage)
     }
 
     /// Re-decodes a RAW image with the current `rawSettings`.
@@ -129,9 +132,29 @@ final class ImageDocument {
         guard let data = rawData,
               let rawImage = RAWProcessor.decode(from: data, settings: rawSettings, draft: draft)
         else { return }
-        originalImage = rawImage
-        pixelWidth = Int(rawImage.extent.width)
-        pixelHeight = Int(rawImage.extent.height)
+        setWorkingImages(from: rawImage)
+    }
+
+    private func setWorkingImages(from image: CIImage) {
+        originalImage = image
+        previewImage = Self.makePreviewImage(from: image)
+        pixelWidth = Int(image.extent.width)
+        pixelHeight = Int(image.extent.height)
+    }
+
+    private static func makePreviewImage(from image: CIImage) -> CIImage {
+        let maxDimension = max(image.extent.width, image.extent.height)
+        guard maxDimension > 0 else { return image }
+
+        let maxPreviewDimension: CGFloat = 2048
+        let scale = min(1, maxPreviewDimension / maxDimension)
+        guard scale < 0.999 else { return image }
+
+        let filter = CIFilter.lanczosScaleTransform()
+        filter.inputImage = image
+        filter.scale = Float(scale)
+        filter.aspectRatio = 1
+        return filter.outputImage?.insertingIntermediate() ?? image
     }
 
     // MARK: - Orientation
@@ -139,9 +162,8 @@ final class ImageDocument {
     /// Reads the EXIF orientation from image data using CGImageSource.
     /// This is the authoritative source — CIImage.properties and CIRAWFilter
     /// do not reliably report or apply orientation for all formats.
-    private static func readOrientation(from data: Data) -> CGImagePropertyOrientation? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+    private static func readOrientation(from source: CGImageSource) -> CGImagePropertyOrientation? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
               let orientationValue = properties[kCGImagePropertyOrientation as String] as? UInt32,
               orientationValue != CGImagePropertyOrientation.up.rawValue  // .up = no transform needed
         else {

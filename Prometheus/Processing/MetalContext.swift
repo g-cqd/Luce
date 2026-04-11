@@ -180,8 +180,9 @@ final class MetalContext: Sendable {
 
     /// Creates a `CIImage` from a Metal texture in the working color space.
     ///
-    /// `CIImage(mtlTexture:)` returns an image with flipped Y-axis relative to
-    /// what `CIContext.render` wrote. The vertical flip corrects this mismatch.
+    /// No manual flip is applied. On macOS Catalyst, `CIContext.render` and
+    /// `CIImage(mtlTexture:)` use matching coordinate conventions — the
+    /// round-trip is identity.
     func makeCIImage(from texture: MTLTexture) -> CIImage? {
         CIImage(
             mtlTexture: texture,

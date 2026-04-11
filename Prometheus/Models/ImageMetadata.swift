@@ -7,6 +7,9 @@ import ImageIO
 /// because not all images carry full metadata (e.g., screenshots, web images).
 struct ImageMetadata: Sendable, Equatable {
 
+    /// Whether the source carries HDR auxiliary data such as a gain map.
+    var hasHDRData: Bool = false
+
     /// Estimated white balance color temperature in Kelvin, derived from EXIF.
     var whiteBalanceKelvin: Float?
 
@@ -31,11 +34,12 @@ struct ImageMetadata: Sendable, Equatable {
     ///
     /// Parses the standard `{Exif}` and `{TIFF}` sub-dictionaries.
     /// Returns a fully populated `ImageMetadata` with `nil` for any missing fields.
-    static func extract(from properties: [String: Any]) -> ImageMetadata {
+    static func extract(from properties: [String: Any], source: CGImageSource? = nil) -> ImageMetadata {
         let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
         let tiff = properties["{TIFF}"] as? [String: Any]
 
         var metadata = ImageMetadata()
+        metadata.hasHDRData = hasHDRData(in: properties, source: source)
 
         // White balance temperature — approximate from DNG AsShotWhiteXY if available.
         // This key is a raw string because the typed constant is not always available.
@@ -81,5 +85,26 @@ struct ImageMetadata: Sendable, Equatable {
         }
 
         return metadata
+    }
+
+    private static func hasHDRData(in properties: [String: Any], source: CGImageSource?) -> Bool {
+        if let source,
+           CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil {
+            return true
+        }
+
+        if let apple = properties["{MakerApple}"] as? [String: Any] {
+            let hdrKeys = ["HDRGainMapVersion", "HDRGainMapHeadroom", "HDRHeadroom"]
+            if hdrKeys.contains(where: { apple[$0] != nil }) {
+                return true
+            }
+        }
+
+        if let heif = properties[kCGImagePropertyHEIFDictionary as String] as? [String: Any],
+           heif["HDRGainMapVersion"] != nil {
+            return true
+        }
+
+        return false
     }
 }

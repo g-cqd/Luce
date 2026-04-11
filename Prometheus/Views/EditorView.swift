@@ -1,175 +1,409 @@
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// The main photo editing view with adaptive panel layout.
-///
-/// - **iPhone** (compact width): Bottom drawer with drag indicator, snapping
-///   to hidden / collapsed / half / full detents. The image canvas resizes
-///   above the drawer — never obscured.
-/// - **iPad / Mac** (regular width): Side panel on the trailing edge with
-///   the same snap mechanics but horizontal. Image fills the remaining space.
-///
-/// On all platforms the image supports pinch-to-zoom and drag-to-pan.
 struct EditorView: View {
 
     @Bindable var viewModel: EditorViewModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.verticalSizeClass) private var vSizeClass
+
+    @State private var isFullscreen = false
+    @State private var showInspector = true
+    @State private var chromeVisible = true
+    @State private var chromeTask: Task<Void, Never>?
+    @State private var showPhotoPicker = false
+    @State private var showFileImporter = false
+
+    private var hasImage: Bool {
+        viewModel.document.originalImage != nil
+    }
+
+    private var isCompactPortrait: Bool {
+        hSizeClass == .compact && vSizeClass == .regular
+    }
+
+    private var isCompactLandscape: Bool {
+        vSizeClass == .compact && hSizeClass == .compact
+    }
 
     var body: some View {
         Group {
-            if sizeClass == .compact {
-                bottomDrawerLayout
+            if isFullscreen {
+                fullscreenLayout
             } else {
-                sidebarLayout
+                editorLayout
             }
         }
-        .fullScreenCover(isPresented: $viewModel.showExportSheet) {
+        .ignoresSafeArea()
+        .toolbar(isFullscreen ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if isFullscreen {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { toggleFullscreen() } label: {
+                        Label("Exit Fullscreen", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $viewModel.showExportSheet) {
             ExportSheet(viewModel: viewModel)
+        }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $viewModel.selectedPhotoItem,
+            matching: .images
+        )
+        .onChange(of: viewModel.selectedPhotoItem) {
+            if let item = viewModel.selectedPhotoItem {
+                Task { await viewModel.loadImage(from: item) }
+            }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: Self.supportedImageTypes,
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                viewModel.loadImage(from: url)
+            }
+        }
+        .onDisappear { chromeTask?.cancel() }
+    }
+
+    // MARK: - Action Bar
+
+    private var actionBar: some View {
+        HStack(spacing: 16) {
+            Button { showPhotoPicker = true } label: {
+                Image(systemName: "photo.on.rectangle")
+            }
+
+            Button { showFileImporter = true } label: {
+                Image(systemName: "folder")
+            }
+            .keyboardShortcut("o", modifiers: .command)
+
+            Spacer()
+
+            if hasImage {
+                Button { viewModel.showExportSheet = true } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+
+                if hSizeClass == .regular || hSizeClass == nil {
+                    Button { showInspector.toggle() } label: {
+                        Image(systemName: "sidebar.trailing")
+                    }
+                    .keyboardShortcut("i", modifiers: [.command, .option])
+                }
+
+                Button { toggleFullscreen() } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .keyboardShortcut("f", modifiers: [.command, .control])
+            }
+        }
+        .buttonStyle(.plain)
+        .font(.body)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+    }
+
+    // MARK: - Normal Layout
+
+    @ViewBuilder
+    private var editorLayout: some View {
+        let canvas = ImageCanvas(
+            image: viewModel.processedImage,
+            isProcessing: viewModel.isProcessing
+        )
+
+        #if os(macOS)
+        ZStack(alignment: .top) {
+            canvas
+                .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
+                    AdjustmentPanel(viewModel: viewModel)
+                        .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
+                }
+
+            actionBar
+                .glassEffect(in: .capsule)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+        }
+        #else
+        if isCompactPortrait {
+            BottomDrawerContainer(
+                actionBar: { actionBar },
+                panel: { if hasImage { AdjustmentPanel(viewModel: viewModel) } },
+                canvas: { canvas }
+            )
+        } else if isCompactLandscape {
+            SideDrawerContainer(
+                actionBar: { actionBar },
+                panel: { if hasImage { AdjustmentPanel(viewModel: viewModel) } },
+                canvas: { canvas }
+            )
+        } else {
+            ZStack(alignment: .top) {
+                canvas
+                    .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
+                        AdjustmentPanel(viewModel: viewModel)
+                            .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
+                    }
+
+                actionBar
+                    .glassEffect(in: .capsule)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+        }
+        #endif
+    }
+
+    // MARK: - Fullscreen Layout
+
+    private var fullscreenLayout: some View {
+        ZStack(alignment: .topTrailing) {
+            ImageCanvas(
+                image: viewModel.processedImage,
+                isProcessing: viewModel.isProcessing,
+                onSingleTap: toggleChrome
+            )
+
+            if chromeVisible {
+                Button { toggleFullscreen() } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.title3)
+                        .padding(10)
+                        .glassEffect(in: .circle)
+                }
+                .buttonStyle(.plain)
+                .padding()
+                .transition(.opacity)
+            }
+        }
+        .background(Color.black.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.2), value: chromeVisible)
+        .statusBarHidden(true)
+    }
+
+    // MARK: - Chrome
+
+    private func toggleFullscreen() {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            isFullscreen.toggle()
+        }
+        if isFullscreen {
+            scheduleChromeHide()
+        } else {
+            chromeTask?.cancel()
+            chromeVisible = true
         }
     }
 
-    // MARK: - iPhone: Bottom Drawer Layout
-
-    private var bottomDrawerLayout: some View {
-        BottomDrawerContainer(
-            panel: { AdjustmentPanel(viewModel: viewModel) },
-            canvas: { ImageCanvas(image: viewModel.processedImage, isProcessing: viewModel.isProcessing) }
-        )
+    private func toggleChrome() {
+        chromeTask?.cancel()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            chromeVisible.toggle()
+        }
+        if chromeVisible && isFullscreen {
+            scheduleChromeHide()
+        }
     }
 
-    // MARK: - iPad / Mac: Side Panel Layout
-
-    private var sidebarLayout: some View {
-        SidePanelContainer(
-            panel: { AdjustmentPanel(viewModel: viewModel) },
-            canvas: { ImageCanvas(image: viewModel.processedImage, isProcessing: viewModel.isProcessing) }
-        )
+    private func scheduleChromeHide() {
+        chromeTask?.cancel()
+        chromeTask = Task {
+            try? await Task.sleep(for: .seconds(2.2))
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard isFullscreen else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    chromeVisible = false
+                }
+            }
+        }
     }
+
+    private static let supportedImageTypes: [UTType] = [
+        .image, .rawImage, .heic, .heif, .tiff, .bmp, .png, .jpeg,
+    ]
 }
 
-// MARK: - Bottom Drawer (iPhone)
+// MARK: - Bottom Drawer (Portrait Compact)
 
-/// A container that places a draggable bottom drawer below the canvas.
-/// The canvas resizes to fill the space above the drawer — never hidden.
-private struct BottomDrawerContainer<Panel: View, Canvas: View>: View {
+/// Always-visible glass drawer. Drag handle restricted to top 32pt.
+/// Bottom corners match the device display corner radius minus the inset.
+private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: View {
 
+    @ViewBuilder let actionBar: () -> ActionBar
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
 
-    /// Panel height as a fraction of container height [0, 0.7].
-    @State private var panelFraction: CGFloat = 0.15
+    @Environment(\.displayCornerRadius) private var screenRadius
+
+    @State private var panelFraction: CGFloat = 0.12
     @GestureState private var dragOffset: CGFloat = 0
 
-    /// Snap detents (fraction of container height).
-    private static var detents: [CGFloat] { [0, 0.06, 0.4, 0.7] }
+    private static var detents: [CGFloat] { [0.10, 0.30, 0.50, 0.72] }
+
+    private let inset: CGFloat = 8
+    private let topRadius: CGFloat = 24
+
+    private var bottomRadius: CGFloat {
+        max(screenRadius - inset, 0)
+    }
 
     private var effectiveFraction: CGFloat {
-        clamp(panelFraction - dragOffset, min: 0, max: 0.7)
+        clamp(panelFraction - dragOffset, min: Self.detents.first ?? 0.10, max: Self.detents.last ?? 0.72)
+    }
+
+    private var drawerShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: topRadius,
+            bottomLeadingRadius: bottomRadius,
+            bottomTrailingRadius: bottomRadius,
+            topTrailingRadius: topRadius,
+            style: .continuous
+        )
     }
 
     var body: some View {
         GeometryReader { geo in
             let panelHeight = geo.size.height * effectiveFraction
 
-            VStack(spacing: 0) {
-                // Canvas fills remaining space
+            ZStack(alignment: .bottom) {
                 canvas()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // Panel
                 VStack(spacing: 0) {
-                    dragIndicator
-                    panel()
+                    dragHandle(geoHeight: geo.size.height)
+
+                    actionBar()
+                    Divider().opacity(0.3)
+
+                    ScrollView {
+                        panel()
+                            .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
+                    }
+                    .clipShape(Rectangle())
+                    .frame(maxHeight: .infinity)
                 }
                 .frame(height: panelHeight)
                 .frame(maxWidth: .infinity)
-                .background(.regularMaterial)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
-                .gesture(
-                    DragGesture()
-                        .updating($dragOffset) { value, state, _ in
-                            // Positive translation.height = dragging down = reduce panel
-                            state = value.translation.height / geo.size.height
-                        }
-                        .onEnded { value in
-                            let projected = panelFraction - value.translation.height / geo.size.height
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                panelFraction = nearestDetent(to: projected, detents: Self.detents)
-                            }
-                        }
-                )
+                .glassEffect(in: drawerShape)
+                .padding(.horizontal, inset)
+                .padding(.bottom, inset)
+                .ignoresSafeArea(.container, edges: .bottom)
+                .animation(.interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
             }
         }
     }
 
-    private var dragIndicator: some View {
-        Capsule()
-            .fill(.secondary)
-            .frame(width: 36, height: 5)
-            .padding(.vertical, 8)
+    private func dragHandle(geoHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(.white.opacity(0.4))
+                .frame(width: 38, height: 5)
+                .padding(.vertical, 8)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 32)
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 4)
+                .updating($dragOffset) { value, state, _ in
+                    state = value.translation.height / geoHeight
+                }
+                .onEnded { value in
+                    let projected = panelFraction - value.predictedEndTranslation.height / geoHeight
+                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
+                        panelFraction = nearestDetent(to: projected, detents: Self.detents)
+                    }
+                }
+        )
     }
 }
 
-// MARK: - Side Panel (iPad / Mac)
+// MARK: - Side Drawer (Landscape Compact)
 
-/// A container that places a draggable side panel on the trailing edge.
-/// The canvas fills the remaining horizontal space.
-private struct SidePanelContainer<Panel: View, Canvas: View>: View {
+/// Side drawer for landscape. All corners use explicit 24pt since neither
+/// edge is flush with the device screen corners.
+private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: View {
 
+    @ViewBuilder let actionBar: () -> ActionBar
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
 
-    /// Panel width as a fraction of container width [0, 0.45].
-    @State private var panelFraction: CGFloat = 0.3
+    @State private var panelFraction: CGFloat = 0.34
     @GestureState private var dragOffset: CGFloat = 0
 
-    /// Snap detents (fraction of container width).
-    private static var detents: [CGFloat] { [0, 0.06, 0.3, 0.45] }
+    private static var detents: [CGFloat] { [0.12, 0.28, 0.42] }
+
+    private let inset: CGFloat = 8
+    private let cornerRadius: CGFloat = 24
 
     private var effectiveFraction: CGFloat {
-        clamp(panelFraction + dragOffset, min: 0, max: 0.45)
+        clamp(panelFraction + dragOffset, min: Self.detents.first ?? 0.12, max: Self.detents.last ?? 0.42)
     }
 
     var body: some View {
         GeometryReader { geo in
             let panelWidth = geo.size.width * effectiveFraction
 
-            HStack(spacing: 0) {
-                // Canvas fills remaining space
+            ZStack(alignment: .trailing) {
                 canvas()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                // Panel
                 HStack(spacing: 0) {
-                    sideHandle
-                    panel()
+                    sideHandle(geoWidth: geo.size.width)
+
+                    VStack(spacing: 0) {
+                        actionBar()
+                        Divider().opacity(0.3)
+                        ScrollView {
+                            panel()
+                                .padding(.bottom, 16)
+                        }
+                        .clipShape(Rectangle())
                         .frame(maxHeight: .infinity)
+                    }
                 }
                 .frame(width: panelWidth)
                 .frame(maxHeight: .infinity)
-                .background(.regularMaterial)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12))
-                .gesture(
-                    DragGesture()
-                        .updating($dragOffset) { value, state, _ in
-                            // Negative translation.x = dragging left = increase panel
-                            state = -value.translation.width / geo.size.width
-                        }
-                        .onEnded { value in
-                            let projected = panelFraction + (-value.translation.width / geo.size.width)
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                panelFraction = nearestDetent(to: projected, detents: Self.detents)
-                            }
-                        }
-                )
+                .glassEffect(in: .rect(cornerRadii: .init(topLeading: cornerRadius, bottomLeading: cornerRadius, bottomTrailing: 0, topTrailing: 0), style: .continuous))
+                .padding(.vertical, inset)
+                .padding(.trailing, inset)
+                .ignoresSafeArea(.container, edges: .trailing)
+                .animation(.interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
             }
         }
     }
 
-    private var sideHandle: some View {
-        Capsule()
-            .fill(.secondary)
-            .frame(width: 5, height: 36)
-            .padding(.horizontal, 4)
+    private func sideHandle(geoWidth: CGFloat) -> some View {
+        VStack {
+            Capsule()
+                .fill(.white.opacity(0.4))
+                .frame(width: 5, height: 38)
+        }
+        .frame(width: 24)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 4)
+                .updating($dragOffset) { value, state, _ in
+                    state = -value.translation.width / geoWidth
+                }
+                .onEnded { value in
+                    let projected = panelFraction + (-value.predictedEndTranslation.width / geoWidth)
+                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
+                        panelFraction = nearestDetent(to: projected, detents: Self.detents)
+                    }
+                }
+        )
     }
 }
 

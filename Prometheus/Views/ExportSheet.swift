@@ -1,5 +1,11 @@
 import SwiftUI
 
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
 /// Sheet for configuring and executing image export.
 ///
 /// Presents format selection, quality/bit-depth controls, color space picker,
@@ -12,7 +18,7 @@ struct ExportSheet: View {
 
     @State private var isSaving: Bool = false
     @State private var isSharing: Bool = false
-    @State private var shareURL: URL?
+    @State private var shareURLs: [URL] = []
     @State private var alertMessage: String?
     @State private var showAlert: Bool = false
 
@@ -30,8 +36,13 @@ struct ExportSheet: View {
                 formatInfoSection
                 actionsSection
             }
+            .onAppear {
+                constrainSettingsForFormat(viewModel.exportSettings.format)
+            }
             .navigationTitle("Export")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
@@ -44,11 +55,19 @@ struct ExportSheet: View {
                     Text(alertMessage)
                 }
             }
+            #if canImport(UIKit)
             .sheet(isPresented: $isSharing) {
-                if let shareURL {
-                    ShareSheet(items: [shareURL])
+                if !shareURLs.isEmpty {
+                    ShareSheet(items: shareURLs)
                 }
             }
+            #else
+            .onChange(of: shareURLs) {
+                guard !shareURLs.isEmpty else { return }
+                NSWorkspace.shared.activateFileViewerSelecting(shareURLs)
+                isSharing = false
+            }
+            #endif
         }
     }
 
@@ -58,7 +77,7 @@ struct ExportSheet: View {
     private var formatSection: some View {
         Section("Format") {
             Picker("Format", selection: $viewModel.exportSettings.format) {
-                ForEach(ExportFormat.allCases) { format in
+                ForEach(ExportFormat.availableFormats(hasRAWSource: viewModel.document.hasRAWData)) { format in
                     Text(format.displayName).tag(format)
                 }
             }
@@ -108,13 +127,17 @@ struct ExportSheet: View {
     @ViewBuilder
     private var colorSection: some View {
         Section("Color") {
-            Picker("Color Space", selection: $viewModel.exportSettings.colorSpace) {
-                ForEach(capabilities.colorSpaceSupport) { space in
-                    Text(space.displayName).tag(space)
+            if viewModel.exportSettings.format.supportsColorSpaceSelection {
+                Picker("Color Space", selection: $viewModel.exportSettings.colorSpace) {
+                    ForEach(capabilities.colorSpaceSupport) { space in
+                        Text(space.displayName).tag(space)
+                    }
                 }
-            }
 
-            Toggle("Embed Color Profile", isOn: $viewModel.exportSettings.embedColorProfile)
+                Toggle("Embed Color Profile", isOn: $viewModel.exportSettings.embedColorProfile)
+            } else {
+                LabeledContent("Color Handling", value: "Uses original RAW color data")
+            }
         }
     }
 
@@ -123,7 +146,9 @@ struct ExportSheet: View {
     @ViewBuilder
     private var metadataSection: some View {
         Section("Metadata") {
-            Toggle("Preserve Metadata", isOn: $viewModel.exportSettings.preserveMetadata)
+            if viewModel.exportSettings.format.supportsMetadataPreservation {
+                Toggle("Preserve Metadata", isOn: $viewModel.exportSettings.preserveMetadata)
+            }
         }
     }
 
@@ -132,6 +157,9 @@ struct ExportSheet: View {
     @ViewBuilder
     private var formatInfoSection: some View {
         Section("Format Information") {
+            Text(capabilities.settingsSummary)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             LabeledContent("Compression", value: capabilities.compressionDescription)
             LabeledContent("Max Resolution", value: capabilities.maxResolution)
             LabeledContent("Alpha", value: capabilities.alphaDescription)
@@ -155,13 +183,17 @@ struct ExportSheet: View {
                     }
                 }
             }
-            .disabled(isSaving || isSharing)
+            .disabled(isSaving || isSharing || !viewModel.exportSettings.format.supportsPhotoLibrarySave)
 
             Button {
                 performShare()
             } label: {
                 HStack {
+                    #if os(macOS)
+                    Label("Export to Disk", systemImage: "folder")
+                    #else
                     Label("Share", systemImage: "square.and.arrow.up")
+                    #endif
                     Spacer()
                     if isSharing {
                         ProgressView()
@@ -193,9 +225,7 @@ struct ExportSheet: View {
         isSharing = true
         Task {
             do {
-                let url = try await viewModel.shareImage()
-                shareURL = url
-                // isSharing stays true to present the share sheet
+                shareURLs = try await viewModel.shareImage()
             } catch {
                 alertMessage = "Export failed: \(error.localizedDescription)"
                 showAlert = true
@@ -211,12 +241,21 @@ struct ExportSheet: View {
     private func constrainSettingsForFormat(_ format: ExportFormat) {
         let caps = FormatCapabilities.capabilities(for: format)
 
-        if !caps.colorSpaceSupport.contains(viewModel.exportSettings.colorSpace) {
+        if format.supportsColorSpaceSelection,
+           !caps.colorSpaceSupport.contains(viewModel.exportSettings.colorSpace) {
             viewModel.exportSettings.colorSpace = caps.colorSpaceSupport.first ?? .sRGB
         }
 
         if !caps.bitDepthOptions.contains(viewModel.exportSettings.bitDepth) {
             viewModel.exportSettings.bitDepth = caps.bitDepthOptions.first ?? 8
+        }
+
+        if !format.supportsQuality {
+            viewModel.exportSettings.quality = 1
+        }
+
+        if !format.supportsColorSpaceSelection {
+            viewModel.exportSettings.embedColorProfile = false
         }
     }
 }
@@ -224,8 +263,9 @@ struct ExportSheet: View {
 // MARK: - ShareSheet (UIViewControllerRepresentable)
 
 /// Wraps `UIActivityViewController` for use in SwiftUI.
+#if canImport(UIKit)
 private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
+    let items: [URL]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: items, applicationActivities: nil)
@@ -233,3 +273,4 @@ private struct ShareSheet: UIViewControllerRepresentable {
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
+#endif

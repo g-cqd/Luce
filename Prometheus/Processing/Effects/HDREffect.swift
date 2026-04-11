@@ -15,7 +15,7 @@ struct HDREffect: MultiPassEffect {
     typealias Parameters = HDREffectParams
 
     func isActive(for snapshot: EditSnapshot) -> Bool {
-        snapshot.hdrEnabled && snapshot.hdrIntensity > 0
+        snapshot.sourceHasHDRData && snapshot.hdrEnabled && snapshot.hdrIntensity > 0
     }
 
     func makeParameters(for snapshot: EditSnapshot) -> HDREffectParams {

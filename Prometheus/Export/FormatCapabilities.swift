@@ -53,6 +53,17 @@ struct FormatCapabilities: Sendable {
         }
     }
 
+    var settingsSummary: String {
+        switch format {
+        case .dngSidecar:
+            "Shares the original DNG plus an XMP sidecar; rendered export settings do not apply."
+        case .png, .tiff:
+            "Best for lossless exports and wider color workflows."
+        case .jpeg, .jpeg2000, .heif, .avif:
+            "Best for smaller shareable files with tunable compression."
+        }
+    }
+
     /// Human-readable description of alpha channel support.
     var alphaDescription: String {
         format.supportsAlpha

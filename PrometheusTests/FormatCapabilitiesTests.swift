@@ -154,4 +154,9 @@ struct FormatCapabilitiesTests {
         let caps = FormatCapabilities.capabilities(for: .avif)
         #expect(caps.compressionDescription == "AV1 intra-frame")
     }
+
+    @Test func dngSidecarSettingsSummaryMentionsOriginalRAW() {
+        let caps = FormatCapabilities.capabilities(for: .dngSidecar)
+        #expect(caps.settingsSummary.contains("original DNG"))
+    }
 }

@@ -44,6 +44,8 @@ final class EditorViewModel {
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
     private var observationTask: Task<Void, Never>?
+    private var enqueueTask: Task<Void, Never>?
+    private var rawDecodeTask: Task<Void, Never>?
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
@@ -59,6 +61,8 @@ final class EditorViewModel {
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
         observationTask?.cancel()
+        enqueueTask?.cancel()
+        rawDecodeTask?.cancel()
     }
 
     // MARK: - Image Loading
@@ -121,8 +125,9 @@ final class EditorViewModel {
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
         observationTask?.cancel()
+        enqueueTask?.cancel()
 
-        guard let sourceImage = document.originalImage else { return }
+        guard let sourceImage = document.previewImage ?? document.originalImage else { return }
 
         // Reset per-document caches to avoid stale state from previous image
         lastProRAWEnabled = document.parameters.proRAWEnabled
@@ -239,20 +244,18 @@ final class EditorViewModel {
                         return
                     }
 
-                    // RAW development settings changed → re-decode with new settings
+                    // RAW development settings changed → debounced re-decode
                     let currentRAW = self.buildRAWSettings()
                     if currentRAW != self.lastRAWSettings {
                         self.lastRAWSettings = currentRAW
                         self.document.rawSettings = currentRAW
-                        self.document.redecodeRAW()
-                        // Pipeline restart needed because sourceImage changed
-                        self.startProcessingPipeline()
+                        self.scheduleRAWRedecode()
                         return
                     }
                 }
 
                 // Post-process parameter changed — just enqueue snapshot (real-time)
-                self.enqueueCurrentSnapshot()
+                self.scheduleSnapshotEnqueue()
             }
         }
     }
@@ -280,6 +283,27 @@ final class EditorViewModel {
         coordinator.enqueue(snapshot)
     }
 
+    private func scheduleSnapshotEnqueue() {
+        enqueueTask?.cancel()
+        enqueueTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(33))
+            guard let self, !Task.isCancelled else { return }
+            self.enqueueCurrentSnapshot()
+        }
+    }
+
+    /// Debounced RAW re-decode. Waits 100ms for rapid slider changes to settle,
+    /// then re-decodes with draft quality and restarts the pipeline with the new source.
+    private func scheduleRAWRedecode() {
+        rawDecodeTask?.cancel()
+        rawDecodeTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(100))
+            guard let self, !Task.isCancelled else { return }
+            self.document.redecodeRAW(draft: true)
+            self.startProcessingPipeline()
+        }
+    }
+
     // MARK: - Export
 
     func exportImage() async throws -> Data {
@@ -297,17 +321,34 @@ final class EditorViewModel {
     }
 
     func saveToPhotos() async throws {
+        guard exportSettings.format.supportsPhotoLibrarySave else {
+            throw ImageExporterError.unsupportedFormat(exportSettings.format)
+        }
         let data = try await exportImage()
         try await ImageExporter.saveToPhotos(data: data, format: exportSettings.format)
     }
 
-    func shareImage() async throws -> URL {
+    func shareImage() async throws -> [URL] {
+        if exportSettings.format == .dngSidecar {
+            guard let rawData = document.rawData else {
+                throw ImageExporterError.missingRawSource
+            }
+
+            let result = try ImageExporter.exportDNGWithSidecar(
+                originalData: rawData,
+                snapshot: EditSnapshot(from: document.parameters),
+                fileName: "Prometheus_Export.dng"
+            )
+            return [result.dngURL, result.xmpURL]
+        }
+
         let data = try await exportImage()
-        return try ImageExporter.writeToTemporaryFile(
+        let url = try ImageExporter.writeToTemporaryFile(
             data: data,
             format: exportSettings.format,
             fileName: "Prometheus_Export"
         )
+        return [url]
     }
 
     // MARK: - Reset

@@ -1,4 +1,5 @@
 import CoreGraphics
+import ImageIO
 import Foundation
 import UniformTypeIdentifiers
 
@@ -52,6 +53,31 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    var requiresRawSource: Bool {
+        self == .dngSidecar
+    }
+
+    var supportsColorSpaceSelection: Bool {
+        !requiresRawSource
+    }
+
+    var supportsPhotoLibrarySave: Bool {
+        !requiresRawSource
+    }
+
+    var supportsMetadataPreservation: Bool {
+        true
+    }
+
+    var isDirectImageDestinationSupported: Bool {
+        switch self {
+        case .dngSidecar:
+            false
+        default:
+            Self.supportedDestinationTypeIdentifiers.contains(utType.identifier)
+        }
+    }
+
     /// Whether this format supports a quality/compression parameter.
     var supportsQuality: Bool {
         switch self {
@@ -96,11 +122,20 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
     /// Formats actually available on this system (excludes AVIF if encoder missing).
     static var availableFormats: [ExportFormat] {
+        availableFormats(hasRAWSource: true)
+    }
+
+    static func availableFormats(hasRAWSource: Bool) -> [ExportFormat] {
         allCases.filter { format in
-            if format == .avif { return UTType("public.avif") != nil }
-            return true
+            guard !format.requiresRawSource || hasRAWSource else { return false }
+            return format.requiresRawSource || format.isDirectImageDestinationSupported
         }
     }
+
+    private static let supportedDestinationTypeIdentifiers: Set<String> = {
+        let identifiers = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
+        return Set(identifiers)
+    }()
 }
 
 // MARK: - ExportColorSpace

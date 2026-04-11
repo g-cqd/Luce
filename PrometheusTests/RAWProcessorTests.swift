@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import Testing
 
 @testable import Prometheus
@@ -100,5 +101,25 @@ struct RAWProcessorTests {
         let garbage = Data([0x00, 0x01, 0x02, 0x03])
         let result = RAWProcessor.loadStandardImage(from: garbage)
         #expect(result == nil)
+    }
+
+    @Test func metadataDetectsNoHDRDataForStandardPNG() {
+        let ciImage = CIImage(color: CIColor(red: 1, green: 0, blue: 0))
+            .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+
+        let context = CIContext()
+        guard let pngData = context.pngRepresentation(
+            of: ciImage,
+            format: .RGBA8,
+            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+        ), let source = CGImageSourceCreateWithData(pngData as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        else {
+            Issue.record("Failed to create PNG source")
+            return
+        }
+
+        let metadata = ImageMetadata.extract(from: properties, source: source)
+        #expect(metadata.hasHDRData == false)
     }
 }

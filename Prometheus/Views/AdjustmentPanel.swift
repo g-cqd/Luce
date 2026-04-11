@@ -1,11 +1,6 @@
 import SwiftUI
 
-/// Scrollable adjustment controls used inside both the bottom drawer (iPhone)
-/// and the side panel (iPad/Mac).
-///
-/// Contains all parameter sliders, toggles, and action buttons (Reset, Export).
-/// No NavigationStack or sheet chrome — this is a pure content view embedded
-/// by the drawer/sidebar container.
+/// Scrollable adjustment controls used inside both the bottom drawer and side panel.
 struct AdjustmentPanel: View {
 
     @Bindable var viewModel: EditorViewModel
@@ -15,62 +10,29 @@ struct AdjustmentPanel: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                header
-                if viewModel.document.hasRAWData {
-                    rawDevelopmentSection
-                }
-                basicAdjustmentsSection
-                effectsSection
-                vignetteSection
-                grainSection
-                chromaticAberrationSection
+        VStack(spacing: 24) {
+            if viewModel.document.hasRAWData {
+                rawDevelopmentSection
             }
-            .padding(.horizontal)
-            .padding(.bottom, 20)
+            basicAdjustmentsSection
+            effectsSection
+            vignetteSection
+            grainSection
+            chromaticAberrationSection
         }
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 20)
     }
-
-    // MARK: - Header
-
-    @ViewBuilder
-    private var header: some View {
-        HStack {
-            Text("Adjustments")
-                .font(.headline)
-
-            Spacer()
-
-            if viewModel.document.parameters.hasChanges {
-                Button("Reset") {
-                    viewModel.reset()
-                }
-                .font(.subheadline)
-            }
-
-            Button {
-                viewModel.showExportSheet = true
-            } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-                    .font(.subheadline)
-            }
-        }
-        .padding(.top, 8)
-    }
-
-    // MARK: - RAW Development
 
     @ViewBuilder
     private var rawDevelopmentSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("RAW Development")
-                .font(.headline)
-
-            AdjustmentSlider(
-                title: "RAW Exposure",
+        section("RAW Development") {
+            slider(
+                "RAW Exposure",
                 value: parameters.rawExposure,
-                range: EditParameters.exposureRange,
+                range: EditParameters.rawExposureRange,
+                defaultValue: EditParameters.defaultRawExposure,
                 step: 0.05,
                 format: "%+.2f EV"
             )
@@ -79,288 +41,329 @@ struct AdjustmentPanel: View {
                 .font(.subheadline)
 
             if viewModel.document.parameters.rawTemperatureEnabled {
-                AdjustmentSlider(
-                    title: "RAW Temperature",
+                slider(
+                    "RAW Temperature",
                     value: parameters.rawTemperature,
                     range: EditParameters.temperatureRange,
+                    defaultValue: EditParameters.defaultRawTemperature,
                     step: 100,
-                    format: "%.0f K"
+                    format: "%.0f K",
+                    fractionDigits: 0
                 )
 
-                AdjustmentSlider(
-                    title: "RAW Tint",
+                slider(
+                    "RAW Tint",
                     value: parameters.rawTint,
-                    range: EditParameters.tintRange,
+                    range: EditParameters.rawTintRange,
+                    defaultValue: EditParameters.defaultRawTint,
                     step: 1,
-                    format: "%+.0f"
+                    format: "%+.0f",
+                    fractionDigits: 0
                 )
             }
 
-            AdjustmentSlider(
-                title: "Noise Reduction",
+            slider(
+                "Noise Reduction",
                 value: parameters.rawNoiseReduction,
                 range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultRawNoiseReduction,
                 format: "%.2f"
             )
 
-            AdjustmentSlider(
-                title: "Sharpness",
+            slider(
+                "Sharpness",
                 value: parameters.rawSharpness,
                 range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultRawSharpness,
                 format: "%.2f"
             )
 
-            AdjustmentSlider(
-                title: "Local Tone Map",
+            slider(
+                "Local Tone Map",
                 value: parameters.rawLocalToneMap,
                 range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultRawLocalToneMap,
                 format: "%.2f"
             )
         }
     }
 
-    // MARK: - Basic Adjustments
-
     @ViewBuilder
     private var basicAdjustmentsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        section("Basic Adjustments") {
             if viewModel.document.isProRAW {
                 Toggle("ProRAW Processing", isOn: parameters.proRAWEnabled)
                     .font(.subheadline)
             }
 
-            AdjustmentSlider(
-                title: "Exposure",
+            slider(
+                "Exposure",
                 value: parameters.exposure,
                 range: EditParameters.exposureRange,
+                defaultValue: EditParameters.defaultExposure,
                 step: 0.05,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Contrast",
+            slider(
+                "Contrast",
                 value: parameters.contrast,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultContrast,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Brightness",
+            slider(
+                "Brightness",
                 value: parameters.brightness,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultBrightness,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Highlights",
+            slider(
+                "Highlights",
                 value: parameters.highlights,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultHighlights,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Shadows",
+            slider(
+                "Shadows",
                 value: parameters.shadows,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultShadows,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Temperature",
+            slider(
+                "Temperature",
                 value: parameters.temperature,
-                range: EditParameters.temperatureRange,
+                range: EditParameters.extendedTemperatureRange,
+                defaultValue: EditParameters.defaultTemperature,
                 step: 100,
-                format: "%.0f K"
+                format: "%.0f K",
+                fractionDigits: 0
             )
 
-            AdjustmentSlider(
-                title: "Whites",
+            slider(
+                "Whites",
                 value: parameters.whites,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultWhites,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Blacks",
+            slider(
+                "Blacks",
                 value: parameters.blacks,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultBlacks,
                 format: "%+.2f"
             )
         }
     }
 
-    // MARK: - Effects
-
     @ViewBuilder
     private var effectsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Effects")
-                .font(.headline)
-
+        section("Effects") {
             Toggle("Halation", isOn: parameters.halationEnabled)
                 .font(.subheadline)
 
             if viewModel.document.parameters.halationEnabled {
-                AdjustmentSlider(
-                    title: "Halation Intensity",
+                slider(
+                    "Halation Intensity",
                     value: parameters.halation,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultHalation,
                     format: "%.2f"
                 )
             }
 
-            AdjustmentSlider(
-                title: "Clarity",
+            slider(
+                "Clarity",
                 value: parameters.clarity,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultClarity,
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
-                title: "Texture",
+            slider(
+                "Texture",
                 value: parameters.texture,
                 range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultTexture,
                 format: "%+.2f"
             )
 
-            Toggle("HDR Effect", isOn: parameters.hdrEnabled)
-                .font(.subheadline)
+            if viewModel.document.parameters.sourceHasHDRData {
+                Toggle("HDR", isOn: parameters.hdrEnabled)
+                    .font(.subheadline)
 
-            if viewModel.document.parameters.hdrEnabled {
-                AdjustmentSlider(
-                    title: "HDR Intensity",
-                    value: parameters.hdrIntensity,
-                    range: EditParameters.positiveUnitRange,
-                    format: "%.2f"
-                )
+                if viewModel.document.parameters.hdrEnabled {
+                    slider(
+                        "HDR Intensity",
+                        value: parameters.hdrIntensity,
+                        range: EditParameters.positiveUnitRange,
+                        defaultValue: EditParameters.defaultHDRIntensity,
+                        format: "%.2f"
+                    )
+                }
             }
         }
     }
 
-    // MARK: - Vignette
-
     @ViewBuilder
     private var vignetteSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Vignette")
-                .font(.headline)
-
-            AdjustmentSlider(
-                title: "Intensity",
+        section("Vignette") {
+            slider(
+                "Intensity",
                 value: parameters.vignetteIntensity,
                 range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultVignetteIntensity,
                 format: "%.2f"
             )
 
             if viewModel.document.parameters.vignetteIntensity > 0 {
-                AdjustmentSlider(
-                    title: "Midpoint",
+                slider(
+                    "Midpoint",
                     value: parameters.vignetteMidpoint,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultVignetteMidpoint,
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Roundness",
+                slider(
+                    "Roundness",
                     value: parameters.vignetteRoundness,
                     range: EditParameters.unitRange,
+                    defaultValue: EditParameters.defaultVignetteRoundness,
                     format: "%+.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Feather",
+                slider(
+                    "Feather",
                     value: parameters.vignetteFeather,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultVignetteFeather,
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Highlight Priority",
+                slider(
+                    "Highlight Priority",
                     value: parameters.vignetteHighlightPriority,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultVignetteHighlightPriority,
                     format: "%.2f"
                 )
             }
         }
     }
 
-    // MARK: - Grain
-
     @ViewBuilder
     private var grainSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Film Grain")
-                .font(.headline)
-
-            AdjustmentSlider(
-                title: "Intensity",
+        section("Film Grain") {
+            slider(
+                "Intensity",
                 value: parameters.grainIntensity,
                 range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultGrainIntensity,
                 format: "%.2f"
             )
 
             if viewModel.document.parameters.grainIntensity > 0 {
-                AdjustmentSlider(
-                    title: "Size",
+                slider(
+                    "Size",
                     value: parameters.grainSize,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultGrainSize,
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Roughness",
+                slider(
+                    "Roughness",
                     value: parameters.grainRoughness,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultGrainRoughness,
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Color Amount",
+                slider(
+                    "Color Amount",
                     value: parameters.grainColorAmount,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultGrainColorAmount,
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Luminance Bias",
+                slider(
+                    "Luminance Bias",
                     value: parameters.grainLuminanceBias,
                     range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultGrainLuminanceBias,
                     format: "%.2f"
                 )
             }
         }
     }
 
-    // MARK: - Chromatic Aberration
-
     @ViewBuilder
     private var chromaticAberrationSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Chromatic Aberration")
-                .font(.headline)
-
-            AdjustmentSlider(
-                title: "Intensity",
+        section("Chromatic Aberration") {
+            slider(
+                "Intensity",
                 value: parameters.chromaticAberrationIntensity,
                 range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultChromaticAberrationIntensity,
                 format: "%.2f"
             )
 
             if viewModel.document.parameters.chromaticAberrationIntensity > 0 {
-                AdjustmentSlider(
-                    title: "Red Shift",
+                slider(
+                    "Red Shift",
                     value: parameters.chromaticAberrationRedShift,
                     range: EditParameters.unitRange,
+                    defaultValue: EditParameters.defaultChromaticAberrationRedShift,
                     format: "%+.2f"
                 )
 
-                AdjustmentSlider(
-                    title: "Blue Shift",
+                slider(
+                    "Blue Shift",
                     value: parameters.chromaticAberrationBlueShift,
                     range: EditParameters.unitRange,
+                    defaultValue: EditParameters.defaultChromaticAberrationBlueShift,
                     format: "%+.2f"
                 )
             }
         }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.headline)
+            content()
+        }
+    }
+
+    private func slider(
+        _ title: String,
+        value: Binding<Float>,
+        range: ClosedRange<Float>,
+        defaultValue: Float,
+        step: Float? = nil,
+        format: String,
+        fractionDigits: Int = 2
+    ) -> some View {
+        AdjustmentSlider(
+            title: title,
+            value: value,
+            range: range,
+            defaultValue: defaultValue,
+            step: step,
+            format: format,
+            fractionDigits: fractionDigits
+        )
     }
 }

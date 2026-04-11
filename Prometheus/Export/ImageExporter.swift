@@ -12,6 +12,8 @@ enum ImageExporterError: Error, CustomStringConvertible {
     case invalidColorSpace
     case failedToCreateBitmapContext
     case photoLibraryUnavailable(Error)
+    case unsupportedFormat(ExportFormat)
+    case missingRawSource
 
     var description: String {
         switch self {
@@ -27,6 +29,10 @@ enum ImageExporterError: Error, CustomStringConvertible {
             "Failed to create 16-bit bitmap context for rendering."
         case .photoLibraryUnavailable(let error):
             "Photo library save failed: \(error.localizedDescription)"
+        case .unsupportedFormat(let format):
+            "\(format.displayName) export is not available on this device."
+        case .missingRawSource:
+            "This export requires the original RAW source data."
         }
     }
 }
@@ -66,6 +72,10 @@ final class ImageExporter {
         settings: ExportSettings,
         metadata: [String: Any]? = nil
     ) throws -> Data {
+        guard settings.format.isDirectImageDestinationSupported else {
+            throw ImageExporterError.unsupportedFormat(settings.format)
+        }
+
         guard let targetColorSpace = settings.colorSpace.cgColorSpace else {
             throw ImageExporterError.invalidColorSpace
         }
@@ -166,6 +176,10 @@ final class ImageExporter {
         snapshot: EditSnapshot,
         fileName: String
     ) throws -> (dngURL: URL, xmpURL: URL) {
+        guard RAWProcessor.isRAWData(originalData) else {
+            throw ImageExporterError.missingRawSource
+        }
+
         let baseName = (fileName as NSString).deletingPathExtension
         let sanitized = baseName
             .replacingOccurrences(of: "/", with: "_")

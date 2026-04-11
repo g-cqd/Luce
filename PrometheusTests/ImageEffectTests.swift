@@ -123,17 +123,22 @@ struct ImageEffectTests {
 
     @Test func hdrInactiveWhenZero() {
         let effect = HDREffect()
-        #expect(!effect.isActive(for: EditSnapshot(hdrEnabled: true, hdrIntensity: 0)))
+        #expect(!effect.isActive(for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0)))
     }
 
     @Test func hdrActiveWhenEnabledWithIntensity() {
         let effect = HDREffect()
-        #expect(effect.isActive(for: EditSnapshot(hdrEnabled: true, hdrIntensity: 0.7)))
+        #expect(effect.isActive(for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0.7)))
+    }
+
+    @Test func hdrInactiveWithoutHDRSourceData() {
+        let effect = HDREffect()
+        #expect(!effect.isActive(for: EditSnapshot(sourceHasHDRData: false, hdrEnabled: true, hdrIntensity: 0.7)))
     }
 
     @Test func hdrParametersMapCorrectly() {
         let effect = HDREffect()
-        let params = effect.makeParameters(for: EditSnapshot(hdrEnabled: true, hdrIntensity: 0.8))
+        let params = effect.makeParameters(for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0.8))
 
         #expect(params.intensity == 0.8)
         #expect(params.detailBoost == 1.8)

@@ -12,6 +12,7 @@ struct EditParametersTests {
 
         #expect(params.isProRAW == false)
         #expect(params.proRAWEnabled == true)
+        #expect(params.sourceHasHDRData == false)
         #expect(params.exposure == 0)
         #expect(params.brightness == 0)
         #expect(params.highlights == 0)
@@ -115,8 +116,20 @@ struct EditParametersTests {
 
     @Test func hasChangesDetectsHDRIntensityChange() {
         let params = EditParameters()
+        params.configureSourceHDR(true)
         params.hdrIntensity = 0.9
         #expect(params.hasChanges == true)
+    }
+
+    @Test func configureSourceHDRDisablesHDRWhenUnavailable() {
+        let params = EditParameters()
+        params.configureSourceHDR(true)
+        params.hdrEnabled = true
+
+        params.configureSourceHDR(false)
+
+        #expect(params.sourceHasHDRData == false)
+        #expect(params.hdrEnabled == false)
     }
 
     @Test func hasChangesDetectsProRAWDisabled() {
@@ -141,10 +154,10 @@ struct EditParametersTests {
         let params = EditParameters()
 
         params.brightness = 5
-        #expect(params.brightness == 1)
+        #expect(params.brightness == 2)
 
         params.brightness = -5
-        #expect(params.brightness == -1)
+        #expect(params.brightness == -2)
     }
 
     @Test func highlightsClampedToRange() {
@@ -153,7 +166,7 @@ struct EditParametersTests {
         params.highlights = 2
         #expect(params.highlights == 1)
 
-        params.highlights = -2
+        params.highlights = -3
         #expect(params.highlights == -1)
     }
 
@@ -163,7 +176,7 @@ struct EditParametersTests {
         params.shadows = 2
         #expect(params.shadows == 1)
 
-        params.shadows = -2
+        params.shadows = -3
         #expect(params.shadows == -1)
     }
 
@@ -171,30 +184,30 @@ struct EditParametersTests {
         let params = EditParameters()
 
         params.temperature = 50000
-        #expect(params.temperature == 12000)
+        #expect(params.temperature == 20000)
 
         params.temperature = 100
-        #expect(params.temperature == 2000)
+        #expect(params.temperature == 1500)
     }
 
     @Test func whitesClampedToRange() {
         let params = EditParameters()
 
         params.whites = 5
-        #expect(params.whites == 1)
+        #expect(params.whites == 2)
 
         params.whites = -5
-        #expect(params.whites == -1)
+        #expect(params.whites == -2)
     }
 
     @Test func blacksClampedToRange() {
         let params = EditParameters()
 
         params.blacks = 5
-        #expect(params.blacks == 1)
+        #expect(params.blacks == 2)
 
         params.blacks = -5
-        #expect(params.blacks == -1)
+        #expect(params.blacks == -2)
     }
 
     @Test func contrastClampedToRange() {
@@ -239,6 +252,7 @@ struct EditParametersTests {
 
     @Test func hdrIntensityClampedToRange() {
         let params = EditParameters()
+        params.configureSourceHDR(true)
 
         params.hdrIntensity = 5
         #expect(params.hdrIntensity == 1)
@@ -265,6 +279,7 @@ struct EditParametersTests {
         params.halation = 0.8
         params.clarity = -0.6
         params.texture = 0.3
+        params.configureSourceHDR(true)
         params.hdrEnabled = true
         params.hdrIntensity = 0.9
         params.proRAWEnabled = false
