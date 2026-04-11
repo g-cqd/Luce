@@ -79,7 +79,7 @@ final class EditorViewModel {
                 return
             }
 
-            loadImageData(data)
+            await loadImageData(data)
         } catch {
             errorMessage = error.localizedDescription
             isProcessing = false
@@ -96,7 +96,9 @@ final class EditorViewModel {
 
         do {
             let data = try Data(contentsOf: url)
-            loadImageData(data)
+            Task { [weak self, data] in
+                await self?.loadImageData(data)
+            }
         } catch {
             errorMessage = error.localizedDescription
             isProcessing = false
@@ -104,16 +106,17 @@ final class EditorViewModel {
     }
 
     /// Shared image loading from raw data (called from already-async contexts).
-    private func loadImageData(_ data: Data) {
-        let doc = ImageDocument(data: data)
-
-        guard doc.originalImage != nil else {
+    private func loadImageData(_ data: Data) async {
+        guard let payload = await Task.detached(
+            priority: .userInitiated,
+            operation: { ImageDocument.makeLoadPayload(from: data) }
+        ).value else {
             errorMessage = "Unable to decode image."
             isProcessing = false
             return
         }
 
-        document = doc
+        document = ImageDocument(payload: payload)
         startProcessingPipeline()
     }
 

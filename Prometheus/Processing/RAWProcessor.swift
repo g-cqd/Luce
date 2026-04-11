@@ -18,7 +18,7 @@ final class RAWProcessor {
     ///
     /// When `proRAWEnabled` is false, strips the Apple ProRAW tone curve by
     /// requesting linear-space output and disabling gamut mapping.
-    static func loadRAWImage(from data: Data, proRAWEnabled: Bool) -> CIImage? {
+    nonisolated static func loadRAWImage(from data: Data, proRAWEnabled: Bool) -> CIImage? {
         guard let filter = CIRAWFilter(imageData: data, identifierHint: nil) else {
             return nil
         }
@@ -40,7 +40,7 @@ final class RAWProcessor {
     ///
     /// Maps `RAWDevelopSettings` to `CIRAWFilter` properties for true RAW-level
     /// adjustments. Use `draft: true` during slider dragging for 3-5x faster preview.
-    static func decode(from data: Data, settings: RAWDevelopSettings, draft: Bool = false) -> CIImage? {
+    nonisolated static func decode(from data: Data, settings: RAWDevelopSettings, draft: Bool = false) -> CIImage? {
         guard let filter = CIRAWFilter(imageData: data, identifierHint: nil) else {
             return nil
         }
@@ -83,7 +83,7 @@ final class RAWProcessor {
     /// The returned CIImage retains its embedded color space metadata.
     /// Conversion to the working color space happens at render time
     /// through MetalContext's CIContext.
-    static func loadStandardImage(from data: Data) -> CIImage? {
+    nonisolated static func loadStandardImage(from data: Data) -> CIImage? {
         CIImage(data: data)
     }
 
@@ -91,7 +91,7 @@ final class RAWProcessor {
 
     /// Detect if image data is a RAW format (DNG, CR2, ARW, NEF, ORF, RAF, etc.)
     /// by inspecting file magic bytes and known signatures.
-    static func isRAWData(_ data: Data) -> Bool {
+    nonisolated static func isRAWData(_ data: Data) -> Bool {
         guard data.count >= 12 else { return false }
 
         let bytes = [UInt8](data.prefix(12))

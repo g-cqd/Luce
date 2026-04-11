@@ -28,13 +28,15 @@ struct ImageMetadata: Sendable, Equatable {
     /// Camera/device model string (e.g., "iPhone 15 Pro").
     var cameraModel: String?
 
+    nonisolated init() {}
+
     // MARK: - Extraction
 
     /// Extracts metadata from CIImage/CGImage properties dictionary.
     ///
     /// Parses the standard `{Exif}` and `{TIFF}` sub-dictionaries.
     /// Returns a fully populated `ImageMetadata` with `nil` for any missing fields.
-    static func extract(from properties: [String: Any], source: CGImageSource? = nil) -> ImageMetadata {
+    nonisolated static func extract(from properties: [String: Any], source: CGImageSource? = nil) -> ImageMetadata {
         let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
         let tiff = properties["{TIFF}"] as? [String: Any]
 
@@ -87,7 +89,7 @@ struct ImageMetadata: Sendable, Equatable {
         return metadata
     }
 
-    private static func hasHDRData(in properties: [String: Any], source: CGImageSource?) -> Bool {
+    nonisolated private static func hasHDRData(in properties: [String: Any], source: CGImageSource?) -> Bool {
         if let source,
            CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil {
             return true
