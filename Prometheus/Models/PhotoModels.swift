@@ -7,6 +7,38 @@ struct PhotoCapabilities: Sendable, Equatable, Codable {
 
     var supportsRAWDevelopment: Bool { hasRAWSource }
     var supportsProRAWProcessing: Bool { isProRAW }
+    var presentations: [PhotoCapabilityPresentation] {
+        [
+            PhotoCapabilityPresentation(
+                title: "RAW Development",
+                isAvailable: supportsRAWDevelopment,
+                detail: supportsRAWDevelopment
+                    ? "Available because this asset includes RAW sensor data."
+                    : "Unavailable because this asset does not include RAW sensor data."
+            ),
+            PhotoCapabilityPresentation(
+                title: "ProRAW Processing",
+                isAvailable: supportsProRAWProcessing,
+                detail: supportsProRAWProcessing
+                    ? "Available because the source asset is Apple ProRAW."
+                    : "Unavailable because the source asset is not Apple ProRAW."
+            ),
+            PhotoCapabilityPresentation(
+                title: "HDR Adjustments",
+                isAvailable: supportsHDRAdjustments,
+                detail: supportsHDRAdjustments
+                    ? "Available because the source carries HDR gain-map data."
+                    : "Unavailable because the source does not expose HDR gain-map data."
+            ),
+        ]
+    }
+}
+
+struct PhotoCapabilityPresentation: Sendable, Equatable, Identifiable {
+    var id: String { title }
+    let title: String
+    let isAvailable: Bool
+    let detail: String
 }
 
 struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {

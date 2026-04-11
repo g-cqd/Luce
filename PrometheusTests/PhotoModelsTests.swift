@@ -61,6 +61,24 @@ struct PhotoModelsTests {
         #expect(document.capabilities.supportsProRAWProcessing == false)
     }
 
+    @Test func photoCapabilitiesPresentationsExplainAvailability() {
+        let capabilities = PhotoCapabilities(
+            hasRAWSource: true,
+            isProRAW: true,
+            supportsHDRAdjustments: false
+        )
+
+        let presentations = capabilities.presentations
+
+        #expect(presentations.count == 3)
+        #expect(presentations[0].title == "RAW Development")
+        #expect(presentations[0].isAvailable == true)
+        #expect(presentations[0].detail.contains("includes RAW sensor data"))
+        #expect(presentations[1].isAvailable == true)
+        #expect(presentations[2].isAvailable == false)
+        #expect(presentations[2].detail.contains("does not expose HDR gain-map data"))
+    }
+
     private func makePNGData() -> Data? {
         let ciImage = CIImage(color: CIColor(red: 1.0, green: 0.0, blue: 0.0))
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))

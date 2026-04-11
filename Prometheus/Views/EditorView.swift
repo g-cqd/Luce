@@ -14,6 +14,7 @@ struct EditorView: View {
     @State private var chromeTask: Task<Void, Never>?
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
+    @State private var showMetadata = false
 
     private var hasImage: Bool {
         viewModel.document.originalImage != nil
@@ -48,6 +49,9 @@ struct EditorView: View {
         }
         .sheet(isPresented: $viewModel.showExportSheet) {
             ExportSheet(viewModel: viewModel)
+        }
+        .sheet(isPresented: $showMetadata) {
+            PhotoMetadataSheet(asset: viewModel.document.asset)
         }
         .photosPicker(
             isPresented: $showPhotoPicker,
@@ -87,6 +91,11 @@ struct EditorView: View {
             Spacer()
 
             if hasImage {
+                Button { showMetadata = true } label: {
+                    Image(systemName: "info.circle")
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+
                 Button { viewModel.showExportSheet = true } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
@@ -124,7 +133,7 @@ struct EditorView: View {
         ZStack(alignment: .top) {
             canvas
                 .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                    AdjustmentPanel(viewModel: viewModel)
+                    EditorInspectorView(viewModel: viewModel)
                         .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
                 }
 
@@ -137,20 +146,20 @@ struct EditorView: View {
         if isCompactPortrait {
             BottomDrawerContainer(
                 actionBar: { actionBar },
-                panel: { if hasImage { AdjustmentPanel(viewModel: viewModel) } },
+                panel: { if hasImage { EditorInspectorView(viewModel: viewModel) } },
                 canvas: { canvas }
             )
         } else if isCompactLandscape {
             SideDrawerContainer(
                 actionBar: { actionBar },
-                panel: { if hasImage { AdjustmentPanel(viewModel: viewModel) } },
+                panel: { if hasImage { EditorInspectorView(viewModel: viewModel) } },
                 canvas: { canvas }
             )
         } else {
             ZStack(alignment: .top) {
                 canvas
                     .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                        AdjustmentPanel(viewModel: viewModel)
+                        EditorInspectorView(viewModel: viewModel)
                             .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
                     }
 
