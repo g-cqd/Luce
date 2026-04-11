@@ -627,6 +627,7 @@ final class EditorViewModel {
         historyCommitTask?.cancel()
         PhotoEdit.identity.apply(to: document.parameters)
         isEditingRAWAdjustment = false
+        updateEditedBadge()
 
         if document.isProRAW {
             document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
