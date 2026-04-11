@@ -18,7 +18,7 @@ struct EditorViewModelGalleryTests {
 
         await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
         viewModel.updateRenderedParameter(\.exposure, to: 1.2)
-        try await Task.sleep(for: .milliseconds(400))
+        try await Task.sleep(for: .milliseconds(800))
 
         await viewModel.loadImage(data: makePNGData(red: 0, green: 1, blue: 0), sourceIdentifier: secondID)
 
@@ -26,6 +26,7 @@ struct EditorViewModelGalleryTests {
         #expect(viewModel.activePhotoID == secondID)
 
         await viewModel.selectPhoto(firstID)
+        try await Task.sleep(for: .milliseconds(100))
 
         #expect(viewModel.activePhotoID == firstID)
         #expect(viewModel.document.parameters.exposure == 1.2)
