@@ -223,9 +223,14 @@ struct ExportSheet: View {
 
     private func performShare() {
         isSharing = true
+        shareURLs = []
         Task {
             do {
-                shareURLs = try await viewModel.shareImage()
+                let urls = try await viewModel.shareImage()
+                shareURLs = urls
+                #if os(macOS)
+                isSharing = false
+                #endif
             } catch {
                 alertMessage = "Export failed: \(error.localizedDescription)"
                 showAlert = true
