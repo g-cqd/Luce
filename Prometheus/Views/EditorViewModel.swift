@@ -22,6 +22,7 @@ import SwiftUI
 ///         → AsyncStream [bufferingNewest(1)] → GPU pipeline
 ///           → AsyncStream [bufferingNewest(1)] → CGImage for display
 /// ```
+@MainActor
 @Observable
 final class EditorViewModel {
 
@@ -56,7 +57,7 @@ final class EditorViewModel {
         ])
     }()
 
-    deinit {
+    isolated deinit {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()

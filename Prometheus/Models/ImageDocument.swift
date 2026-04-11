@@ -5,6 +5,7 @@ import ImageIO
 import Photos
 
 /// Represents a loaded image with its metadata and editing parameters.
+@MainActor
 @Observable
 final class ImageDocument {
 
