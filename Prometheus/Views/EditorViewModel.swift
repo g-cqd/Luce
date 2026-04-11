@@ -59,6 +59,7 @@ final class EditorViewModel {
     private var rawDecodeTask: Task<Void, Never>?
     private var historyCommitTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
+    private var loadTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
     private var history = EditHistory()
     private var isApplyingHistory = false
@@ -97,6 +98,7 @@ final class EditorViewModel {
         rawDecodeTask?.cancel()
         historyCommitTask?.cancel()
         persistenceTask?.cancel()
+        loadTask?.cancel()
     }
 
     var canUndo: Bool { history.canUndo }
@@ -106,6 +108,7 @@ final class EditorViewModel {
     // MARK: - Image Loading
 
     func loadImage(from item: PhotosPickerItem) async {
+        loadTask?.cancel()
         isProcessing = true
         errorMessage = nil
 
@@ -125,10 +128,11 @@ final class EditorViewModel {
 
     /// Loads an image from a file URL (Finder import, drag-and-drop).
     func loadImage(from url: URL) {
+        loadTask?.cancel()
         isProcessing = true
         errorMessage = nil
 
-        Task { [weak self, url] in
+        loadTask = Task { [weak self, url] in
             guard let self else { return }
 
             let didAccess = url.startAccessingSecurityScopedResource()
@@ -139,8 +143,10 @@ final class EditorViewModel {
                     priority: .userInitiated,
                     operation: { try Data(contentsOf: url) }
                 ).value
+                guard !Task.isCancelled else { return }
                 await self.loadImage(data: data, sourceIdentifier: "file:\(url.standardizedFileURL.path)")
             } catch {
+                guard !Task.isCancelled else { return }
                 self.errorMessage = error.localizedDescription
                 self.isProcessing = false
             }
@@ -158,7 +164,9 @@ final class EditorViewModel {
             return
         }
 
+        guard !Task.isCancelled else { return }
         let thumbnail = await Self.makeThumbnail(from: payload.previewImage)
+        guard !Task.isCancelled else { return }
         await present(payload: payload, thumbnail: thumbnail)
     }
 
@@ -241,7 +249,8 @@ final class EditorViewModel {
             noiseReduction: snapshot.rawNoiseReduction,
             colorNoiseReduction: snapshot.rawNoiseReduction,  // Shared slider for both
             sharpness: snapshot.rawSharpness,
-            localToneMap: snapshot.rawLocalToneMap,
+            localToneMap: snapshot.rawLocalToneMap != EditParameters.defaultRawLocalToneMap
+                ? snapshot.rawLocalToneMap : nil,
             detail: 0
         )
     }
