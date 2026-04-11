@@ -16,6 +16,7 @@ struct EditorView: View {
     @State private var showFileImporter = false
     @State private var showMetadata = false
     @State private var showPresets = false
+    @State private var showResetConfirmation = false
 
     private var hasImage: Bool {
         viewModel.document.originalImage != nil
@@ -117,6 +118,18 @@ struct EditorView: View {
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!viewModel.canRedo)
+
+                Button { showResetConfirmation = true } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                }
+                .disabled(!viewModel.document.parameters.hasChanges)
+                .confirmationDialog(
+                    "Reset All Edits",
+                    isPresented: $showResetConfirmation,
+                    titleVisibility: .visible
+                ) {
+                    Button("Reset", role: .destructive) { viewModel.reset() }
+                }
             }
 
             Spacer()
