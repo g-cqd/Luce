@@ -98,29 +98,29 @@ struct EditorView: View {
     private var actionBar: some View {
         HStack(spacing: 16) {
             Button { showPhotoPicker = true } label: {
-                Image(systemName: "photo.on.rectangle")
+                Label("Photo Library", systemImage: "photo.on.rectangle")
             }
 
             Button { showFileImporter = true } label: {
-                Image(systemName: "folder")
+                Label("Open File", systemImage: "folder")
             }
             .keyboardShortcut("o", modifiers: .command)
 
             if hasImage {
                 Button { viewModel.undo() } label: {
-                    Image(systemName: "arrow.uturn.backward")
+                    Label("Undo", systemImage: "arrow.uturn.backward")
                 }
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(!viewModel.canUndo)
 
                 Button { viewModel.redo() } label: {
-                    Image(systemName: "arrow.uturn.forward")
+                    Label("Redo", systemImage: "arrow.uturn.forward")
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!viewModel.canRedo)
 
                 Button { showResetConfirmation = true } label: {
-                    Image(systemName: "arrow.counterclockwise")
+                    Label("Reset All Edits", systemImage: "arrow.counterclockwise")
                 }
                 .disabled(!viewModel.document.parameters.hasChanges)
                 .confirmationDialog(
@@ -136,43 +136,44 @@ struct EditorView: View {
 
             if hasImage {
                 Button { showMetadata = true } label: {
-                    Image(systemName: "info.circle")
+                    Label("Photo Info", systemImage: "info.circle")
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
 
                 Button { showPresets = true } label: {
-                    Image(systemName: "square.stack")
+                    Label("Presets", systemImage: "square.stack")
                 }
 
                 Button { viewModel.copyCurrentEdits() } label: {
-                    Image(systemName: "doc.on.doc")
+                    Label("Copy Edits", systemImage: "doc.on.doc")
                 }
                 .keyboardShortcut("c", modifiers: .command)
 
                 Button { viewModel.pasteCopiedEdits() } label: {
-                    Image(systemName: "doc.on.clipboard")
+                    Label("Paste Edits", systemImage: "doc.on.clipboard")
                 }
                 .keyboardShortcut("v", modifiers: .command)
                 .disabled(!viewModel.canPasteEdits)
 
                 Button { viewModel.showExportSheet = true } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    Label("Export", systemImage: "square.and.arrow.up")
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
 
                 if hSizeClass == .regular || hSizeClass == nil {
                     Button { showInspector.toggle() } label: {
-                        Image(systemName: "sidebar.trailing")
+                        Label("Toggle Inspector", systemImage: "sidebar.trailing")
                     }
                     .keyboardShortcut("i", modifiers: [.command, .option])
                 }
 
                 Button { toggleFullscreen() } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
                 }
                 .keyboardShortcut("f", modifiers: [.command, .control])
             }
         }
+        .labelStyle(.iconOnly)
         .buttonStyle(.plain)
         .font(.body)
         .padding(.horizontal, 16)
