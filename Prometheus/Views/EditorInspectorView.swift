@@ -5,6 +5,17 @@ struct EditorInspectorView: View {
 
     var body: some View {
         VStack(spacing: 24) {
+            if viewModel.galleryItems.count > 1 {
+                PhotoCarouselView(
+                    items: viewModel.galleryItems,
+                    activePhotoID: viewModel.activePhotoID
+                ) { persistentID in
+                    Task { await viewModel.selectPhoto(persistentID) }
+                }
+                .padding(.horizontal)
+                .padding(.top, 12)
+            }
+
             AdjustmentPanel(viewModel: viewModel)
 
             Divider()
@@ -13,6 +24,65 @@ struct EditorInspectorView: View {
             PhotoMetadataView(asset: viewModel.document.asset)
                 .padding(.horizontal)
                 .padding(.bottom, 20)
+        }
+    }
+}
+
+private struct PhotoCarouselView: View {
+    let items: [EditorGalleryItem]
+    let activePhotoID: String?
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Gallery")
+                .font(.headline)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(items) { item in
+                        Button {
+                            onSelect(item.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                thumbnail(for: item)
+                                    .frame(width: 92, height: 92)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                                Text(item.asset.metadata.cameraModel ?? "Photo")
+                                    .font(.caption)
+                                    .lineLimit(1)
+                            }
+                            .padding(8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(.white.opacity(activePhotoID == item.id ? 0.14 : 0.06))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(.white.opacity(activePhotoID == item.id ? 0.32 : 0.08), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func thumbnail(for item: EditorGalleryItem) -> some View {
+        if let thumbnail = item.thumbnail {
+            Image(decorative: thumbnail, scale: 1, orientation: .up)
+                .resizable()
+                .scaledToFill()
+        } else {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.white.opacity(0.08))
+                .overlay {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                }
         }
     }
 }

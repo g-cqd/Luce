@@ -21,6 +21,13 @@ import SwiftUI
 ///         → AsyncStream [bufferingNewest(1)] → GPU pipeline
 ///           → AsyncStream [bufferingNewest(1)] → CGImage for display
 /// ```
+struct EditorGalleryItem: Identifiable {
+    let id: String
+    let asset: PhotoAsset
+    let thumbnail: CGImage?
+    fileprivate let payload: ImageDocument.LoadPayload
+}
+
 @MainActor
 @Observable
 final class EditorViewModel {
@@ -33,6 +40,8 @@ final class EditorViewModel {
     var exportSettings = ExportSettings()
     var selectedPhotoItem: PhotosPickerItem?
     var errorMessage: String?
+    var galleryItems: [EditorGalleryItem] = []
+    var activePhotoID: String?
 
     // MARK: - Private
 
@@ -47,7 +56,7 @@ final class EditorViewModel {
     private var isEditingRAWAdjustment: Bool = false
     private var history = EditHistory()
     private var isApplyingHistory = false
-    private let photoEditStore = PhotoEditStore()
+    private let photoEditStore: PhotoEditStore
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
@@ -57,6 +66,10 @@ final class EditorViewModel {
             .cacheIntermediates: false,
         ])
     }()
+
+    init(photoEditStore: PhotoEditStore = PhotoEditStore()) {
+        self.photoEditStore = photoEditStore
+    }
 
     isolated deinit {
         coordinator?.stop()
@@ -84,7 +97,7 @@ final class EditorViewModel {
                 return
             }
 
-            await loadImageData(data, sourceIdentifier: item.itemIdentifier.map { "photos:\($0)" })
+            await loadImage(data: data, sourceIdentifier: item.itemIdentifier.map { "photos:\($0)" })
         } catch {
             errorMessage = error.localizedDescription
             isProcessing = false
@@ -107,7 +120,7 @@ final class EditorViewModel {
                     priority: .userInitiated,
                     operation: { try Data(contentsOf: url) }
                 ).value
-                await self.loadImageData(data, sourceIdentifier: "file:\(url.standardizedFileURL.path)")
+                await self.loadImage(data: data, sourceIdentifier: "file:\(url.standardizedFileURL.path)")
             } catch {
                 self.errorMessage = error.localizedDescription
                 self.isProcessing = false
@@ -116,7 +129,7 @@ final class EditorViewModel {
     }
 
     /// Shared image loading from raw data (called from already-async contexts).
-    private func loadImageData(_ data: Data, sourceIdentifier: String? = nil) async {
+    func loadImage(data: Data, sourceIdentifier: String? = nil) async {
         guard let payload = await Task.detached(
             priority: .userInitiated,
             operation: { ImageDocument.makeLoadPayload(from: data, sourceIdentifier: sourceIdentifier) }
@@ -126,11 +139,13 @@ final class EditorViewModel {
             return
         }
 
-        isEditingRAWAdjustment = false
-        document = ImageDocument(payload: payload)
-        await restorePersistedEditIfAvailable()
-        history.clear(to: document.photoEdit.snapshot)
-        startProcessingPipeline()
+        let thumbnail = await Self.makeThumbnail(from: payload.previewImage)
+        await present(payload: payload, thumbnail: thumbnail)
+    }
+
+    func selectPhoto(_ persistentID: String) async {
+        guard let item = galleryItems.first(where: { $0.id == persistentID }) else { return }
+        await present(payload: item.payload, thumbnail: item.thumbnail)
     }
 
     // MARK: - Queue-Based Processing Pipeline
@@ -319,6 +334,56 @@ final class EditorViewModel {
             document.rawSettings = buildRAWSettings()
             document.redecodeRAW(draft: false)
         }
+    }
+
+    private func present(payload: ImageDocument.LoadPayload, thumbnail: CGImage?) async {
+        isEditingRAWAdjustment = false
+        document = ImageDocument(payload: payload)
+        upsertGalleryItem(payload: payload, thumbnail: thumbnail)
+        activePhotoID = payload.persistentID
+        await restorePersistedEditIfAvailable()
+        history.clear(to: document.photoEdit.snapshot)
+        startProcessingPipeline()
+    }
+
+    private func upsertGalleryItem(payload: ImageDocument.LoadPayload, thumbnail: CGImage?) {
+        let item = EditorGalleryItem(
+            id: payload.persistentID,
+            asset: document.asset,
+            thumbnail: thumbnail,
+            payload: payload
+        )
+
+        if let existingIndex = galleryItems.firstIndex(where: { $0.id == item.id }) {
+            galleryItems[existingIndex] = item
+            return
+        }
+
+        galleryItems.append(item)
+    }
+
+    private static func makeThumbnail(from image: CIImage) async -> CGImage? {
+        let maxDimension = max(image.extent.width, image.extent.height)
+        guard maxDimension > 0 else { return nil }
+
+        let maxThumbnailDimension: CGFloat = 180
+        let scale = min(1, maxThumbnailDimension / maxDimension)
+        let thumbnailImage: CIImage
+        if scale < 0.999 {
+            thumbnailImage = image.transformed(by: .init(scaleX: scale, y: scale))
+        } else {
+            thumbnailImage = image
+        }
+
+        let context = renderContext
+        return await Task.detached(priority: .utility) {
+            context.createCGImage(
+                thumbnailImage,
+                from: thumbnailImage.extent,
+                format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
+            )
+        }.value
     }
 
     private func scheduleCurrentRAWRedecode() {
