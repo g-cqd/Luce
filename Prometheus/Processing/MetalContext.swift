@@ -11,6 +11,7 @@ enum MetalContextError: Error, CustomStringConvertible {
     case functionNotFound(String)
     case pipelineCreationFailed(String)
     case commandBufferCreationFailed
+    case commandBufferExecutionFailed(Error?)
     case textureCreationFailed
     case ciImageConversionFailed
 
@@ -28,6 +29,12 @@ enum MetalContextError: Error, CustomStringConvertible {
             "Failed to create compute pipeline state for '\(name)'."
         case .commandBufferCreationFailed:
             "Failed to create Metal command buffer."
+        case .commandBufferExecutionFailed(let error):
+            if let error {
+                "Metal command buffer failed: \(error.localizedDescription)"
+            } else {
+                "Metal command buffer failed without an underlying error."
+            }
         case .textureCreationFailed:
             "Failed to create Metal texture."
         case .ciImageConversionFailed:
@@ -146,7 +153,7 @@ final class MetalContext: Sendable {
     /// Uses a command buffer so `CIContext.render` can target `.private` storage textures.
     /// The CIImage is clamped to a finite extent to guard against infinite-extent images
     /// from CIFilter chains.
-    nonisolated func makeTexture(from ciImage: CIImage) throws -> MTLTexture {
+    nonisolated func makeTexture(from ciImage: CIImage) async throws -> MTLTexture {
         // Guard against infinite extent (some CIFilter outputs are unbounded)
         let extent = ciImage.extent
         guard extent.width.isFinite, extent.height.isFinite,
@@ -167,13 +174,7 @@ final class MetalContext: Sendable {
             bounds: extent,
             colorSpace: Self.workingColorSpace
         )
-        cmdBuf.commit()
-        cmdBuf.waitUntilCompleted()
-
-        // Check for GPU errors
-        if let error = cmdBuf.error {
-            throw MetalContextError.pipelineCreationFailed("CIContext render failed: \(error.localizedDescription)")
-        }
+        try await commitAndWait(cmdBuf)
 
         return texture
     }
@@ -313,6 +314,25 @@ final class MetalContext: Sendable {
             throw MetalContextError.commandBufferCreationFailed
         }
         return buffer
+    }
+
+    nonisolated func commitAndWait(_ commandBuffer: MTLCommandBuffer) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            commandBuffer.addCompletedHandler { buffer in
+                switch buffer.status {
+                case .completed:
+                    continuation.resume()
+                case .error:
+                    continuation.resume(throwing: MetalContextError.commandBufferExecutionFailed(buffer.error))
+                default:
+                    continuation.resume(
+                        throwing: MetalContextError.commandBufferExecutionFailed(buffer.error)
+                    )
+                }
+            }
+
+            commandBuffer.commit()
+        }
     }
 
     nonisolated private func dispatchThreads(encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, output: MTLTexture) {

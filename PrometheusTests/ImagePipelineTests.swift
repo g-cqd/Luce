@@ -16,12 +16,12 @@ struct ImagePipelineTests {
 
     // MARK: - Default Parameters (Identity Pass)
 
-    @Test func processWithDefaultParametersReturnsImage() throws {
+    @Test func processWithDefaultParametersReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -29,26 +29,26 @@ struct ImagePipelineTests {
 
     // MARK: - Modified Basic Adjustments
 
-    @Test func processWithExposureAdjustmentReturnsImage() throws {
+    @Test func processWithExposureAdjustmentReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.exposure = 1.5
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
     }
 
-    @Test func processWithBrightnessAndShadowsReturnsImage() throws {
+    @Test func processWithBrightnessAndShadowsReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.brightness = 0.3
         parameters.shadows = 0.5
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -56,26 +56,26 @@ struct ImagePipelineTests {
 
     // MARK: - Temperature
 
-    @Test func processWithTemperatureChangeReturnsImage() throws {
+    @Test func processWithTemperatureChangeReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.temperature = 3200
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
     }
 
-    @Test func processWithNeutralTemperatureSkipsKernel() throws {
+    @Test func processWithNeutralTemperatureSkipsKernel() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         // Temperature at default (6500) should skip the temperature kernel
         parameters.temperature = 6500
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -83,27 +83,27 @@ struct ImagePipelineTests {
 
     // MARK: - Halation
 
-    @Test func processWithHalationReturnsImage() throws {
+    @Test func processWithHalationReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.halationEnabled = true
         parameters.halation = 0.6
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
     }
 
-    @Test func processWithHalationDisabledSkipsChain() throws {
+    @Test func processWithHalationDisabledSkipsChain() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.halationEnabled = false
         parameters.halation = 0.8
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -111,25 +111,25 @@ struct ImagePipelineTests {
 
     // MARK: - Local Contrast (Clarity + Texture)
 
-    @Test func processWithClarityReturnsImage() throws {
+    @Test func processWithClarityReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.clarity = 0.5
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
     }
 
-    @Test func processWithTextureReturnsImage() throws {
+    @Test func processWithTextureReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.texture = -0.3
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -137,27 +137,27 @@ struct ImagePipelineTests {
 
     // MARK: - HDR Effect
 
-    @Test func processWithHDREffectReturnsImage() throws {
+    @Test func processWithHDREffectReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.hdrEnabled = true
         parameters.hdrIntensity = 0.7
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
     }
 
-    @Test func processWithHDRDisabledSkipsEffect() throws {
+    @Test func processWithHDRDisabledSkipsEffect() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.hdrEnabled = false
         parameters.hdrIntensity = 1.0
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -165,7 +165,7 @@ struct ImagePipelineTests {
 
     // MARK: - Full Pipeline (All Effects Active)
 
-    @Test func processWithAllEffectsActiveReturnsImage() throws {
+    @Test func processWithAllEffectsActiveReturnsImage() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
@@ -183,7 +183,7 @@ struct ImagePipelineTests {
         parameters.hdrEnabled = true
         parameters.hdrIntensity = 0.5
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)
@@ -191,14 +191,14 @@ struct ImagePipelineTests {
 
     // MARK: - Zero-Change Identity Pass
 
-    @Test func processWithZeroChangeParametersIsIdentity() throws {
+    @Test func processWithZeroChangeParametersIsIdentity() async throws {
         let pipeline = ImagePipeline()
         let input = makeTestImage()
         let parameters = EditParameters()
         // All defaults — pipeline should effectively be identity
         // (only adjustments_kernel runs, with all-zero params)
 
-        let result = try pipeline.process(image: input, parameters: parameters)
+        let result = try await pipeline.process(image: input, parameters: parameters)
 
         #expect(result.extent.width == 2)
         #expect(result.extent.height == 2)

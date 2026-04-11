@@ -81,7 +81,7 @@ final class ProcessingCoordinator: Sendable {
             isProcessing.store(true, ordering: .releasing)
 
             do {
-                let result = try processSnapshot(snapshot, image: sourceImage)
+                let result = try await processSnapshot(snapshot, image: sourceImage)
                 renderContinuation.yield(result)
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
@@ -105,8 +105,8 @@ final class ProcessingCoordinator: Sendable {
     // MARK: - Pipeline Execution
 
     /// Execute all active effects on the source image with the given snapshot.
-    private func processSnapshot(_ snapshot: EditSnapshot, image: CIImage) throws -> CIImage {
-        let inputTexture = try metal.makeTexture(from: image)
+    private func processSnapshot(_ snapshot: EditSnapshot, image: CIImage) async throws -> CIImage {
+        let inputTexture = try await metal.makeTexture(from: image)
         let width = inputTexture.width
         let height = inputTexture.height
 
@@ -126,8 +126,7 @@ final class ProcessingCoordinator: Sendable {
             current = try effect.apply(input: current, snapshot: snapshot, context: context)
         }
 
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
+        try await metal.commitAndWait(commandBuffer)
 
         guard let result = metal.makeCIImage(from: current) else {
             throw ImagePipelineError.outputConversionFailed

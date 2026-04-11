@@ -139,8 +139,8 @@ final class ImagePipeline: Sendable {
     ///
     /// This is the primary API used by `ProcessingCoordinator`.
     /// All GPU work is encoded into a single command buffer.
-    nonisolated func process(image: CIImage, snapshot: EditSnapshot) throws -> CIImage {
-        let inputTexture = try metal.makeTexture(from: image)
+    nonisolated func process(image: CIImage, snapshot: EditSnapshot) async throws -> CIImage {
+        let inputTexture = try await metal.makeTexture(from: image)
         let commandBuffer = try metal.makeCommandBuffer()
 
         let w = inputTexture.width
@@ -160,8 +160,7 @@ final class ImagePipeline: Sendable {
             current = try effect.apply(input: current, snapshot: snapshot, context: context)
         }
 
-        commandBuffer.commit()
-        commandBuffer.waitUntilCompleted()
+        try await metal.commitAndWait(commandBuffer)
 
         guard let result = metal.makeCIImage(from: current) else {
             throw ImagePipelineError.outputConversionFailed
@@ -174,7 +173,7 @@ final class ImagePipeline: Sendable {
     /// Process using `EditParameters` directly. Creates a snapshot internally.
     ///
     /// Retained for backward compatibility with existing tests.
-    func process(image: CIImage, parameters: EditParameters) throws -> CIImage {
-        try process(image: image, snapshot: EditSnapshot(from: parameters))
+    func process(image: CIImage, parameters: EditParameters) async throws -> CIImage {
+        try await process(image: image, snapshot: EditSnapshot(from: parameters))
     }
 }

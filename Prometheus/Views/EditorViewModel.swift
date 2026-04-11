@@ -328,7 +328,7 @@ final class EditorViewModel {
         return try await Task.detached(
             priority: .userInitiated,
             operation: {
-                let processed = try pipeline.process(image: original, snapshot: snapshot)
+                let processed = try await pipeline.process(image: original, snapshot: snapshot)
                 return try ImageExporter.export(
                     image: processed,
                     settings: settings,
