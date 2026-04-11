@@ -43,9 +43,11 @@ final class EditorViewModel {
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
     private var historyCommitTask: Task<Void, Never>?
+    private var persistenceTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
     private var history = EditHistory()
     private var isApplyingHistory = false
+    private let photoEditStore = PhotoEditStore()
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
@@ -63,6 +65,7 @@ final class EditorViewModel {
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
         historyCommitTask?.cancel()
+        persistenceTask?.cancel()
     }
 
     var canUndo: Bool { history.canUndo }
@@ -81,7 +84,7 @@ final class EditorViewModel {
                 return
             }
 
-            await loadImageData(data)
+            await loadImageData(data, sourceIdentifier: item.itemIdentifier.map { "photos:\($0)" })
         } catch {
             errorMessage = error.localizedDescription
             isProcessing = false
@@ -104,7 +107,7 @@ final class EditorViewModel {
                     priority: .userInitiated,
                     operation: { try Data(contentsOf: url) }
                 ).value
-                await self.loadImageData(data)
+                await self.loadImageData(data, sourceIdentifier: "file:\(url.standardizedFileURL.path)")
             } catch {
                 self.errorMessage = error.localizedDescription
                 self.isProcessing = false
@@ -113,10 +116,10 @@ final class EditorViewModel {
     }
 
     /// Shared image loading from raw data (called from already-async contexts).
-    private func loadImageData(_ data: Data) async {
+    private func loadImageData(_ data: Data, sourceIdentifier: String? = nil) async {
         guard let payload = await Task.detached(
             priority: .userInitiated,
-            operation: { ImageDocument.makeLoadPayload(from: data) }
+            operation: { ImageDocument.makeLoadPayload(from: data, sourceIdentifier: sourceIdentifier) }
         ).value else {
             errorMessage = "Unable to decode image."
             isProcessing = false
@@ -125,6 +128,7 @@ final class EditorViewModel {
 
         isEditingRAWAdjustment = false
         document = ImageDocument(payload: payload)
+        await restorePersistedEditIfAvailable()
         history.clear(to: document.photoEdit.snapshot)
         startProcessingPipeline()
     }
@@ -283,6 +287,38 @@ final class EditorViewModel {
     private func commitCurrentSnapshotToHistory() {
         guard !isApplyingHistory else { return }
         history.push(document.photoEdit.snapshot)
+        schedulePersistence()
+    }
+
+    private func schedulePersistence(delayMilliseconds: Int = 300) {
+        persistenceTask?.cancel()
+        let persistentID = document.asset.persistentID
+        let edit = document.photoEdit
+
+        persistenceTask = Task { [photoEditStore] in
+            if delayMilliseconds > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+            }
+            guard !Task.isCancelled else { return }
+            try? await photoEditStore.save(edit, for: persistentID)
+        }
+    }
+
+    private func restorePersistedEditIfAvailable() async {
+        guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
+        guard let savedEdit = await photoEditStore.edit(for: document.asset.persistentID) else { return }
+
+        savedEdit.apply(to: document.parameters)
+
+        if document.isProRAW {
+            document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
+            return
+        }
+
+        if document.hasRAWData {
+            document.rawSettings = buildRAWSettings()
+            document.redecodeRAW(draft: false)
+        }
     }
 
     private func scheduleCurrentRAWRedecode() {

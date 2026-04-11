@@ -56,6 +56,7 @@ struct PhotoModelsTests {
         let document = ImageDocument(data: pngData)
 
         #expect(document.asset.dimensions == .init(width: 1, height: 1))
+        #expect(document.asset.persistentID.hasPrefix("data:"))
         #expect(document.capabilities.hasRAWSource == false)
         #expect(document.capabilities.supportsRAWDevelopment == false)
         #expect(document.capabilities.supportsProRAWProcessing == false)

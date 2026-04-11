@@ -1,5 +1,6 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import CryptoKit
 import Foundation
 import ImageIO
 import Photos
@@ -19,6 +20,7 @@ final class ImageDocument {
         let colorSpace: CGColorSpace?
         let sourceProperties: [String: Any]?
         let rawData: Data?
+        let persistentID: String
     }
 
     // MARK: - Properties
@@ -87,7 +89,7 @@ final class ImageDocument {
         let imageData = try await requestImageData(for: asset)
         guard let payload = await Task.detached(
             priority: .userInitiated,
-            operation: { Self.makeLoadPayload(from: imageData) }
+            operation: { Self.makeLoadPayload(from: imageData, sourceIdentifier: "photos:\(asset.localIdentifier)") }
         ).value else {
             throw ImageDocumentError.failedToLoadImage
         }
@@ -105,7 +107,7 @@ final class ImageDocument {
         apply(payload)
     }
 
-    nonisolated static func makeLoadPayload(from data: Data) -> LoadPayload? {
+    nonisolated static func makeLoadPayload(from data: Data, sourceIdentifier: String? = nil) -> LoadPayload? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
 
         // Always create a CIImage for metadata extraction (EXIF, ProRAW detection)
@@ -150,7 +152,8 @@ final class ImageDocument {
             pixelHeight: Int(oriented.extent.height),
             colorSpace: ciImage.colorSpace,
             sourceProperties: sourceProperties,
-            rawData: retainedRawData
+            rawData: retainedRawData,
+            persistentID: makePersistentID(from: data, sourceIdentifier: sourceIdentifier)
         )
     }
 
@@ -165,7 +168,7 @@ final class ImageDocument {
         sourceProperties = payload.sourceProperties
         rawData = payload.rawData
         asset = PhotoAsset(
-            id: UUID(),
+            persistentID: payload.persistentID,
             metadata: payload.metadata,
             dimensions: .init(width: payload.pixelWidth, height: payload.pixelHeight),
             colorSpaceName: payload.colorSpace?.name as String?,
@@ -225,6 +228,16 @@ final class ImageDocument {
         filter.scale = Float(scale)
         filter.aspectRatio = 1
         return filter.outputImage?.insertingIntermediate() ?? image
+    }
+
+    nonisolated private static func makePersistentID(from data: Data, sourceIdentifier: String?) -> String {
+        if let sourceIdentifier, !sourceIdentifier.isEmpty {
+            return sourceIdentifier
+        }
+
+        let digest = SHA256.hash(data: data)
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return "data:\(hex)"
     }
 
     // MARK: - Orientation

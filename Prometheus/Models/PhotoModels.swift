@@ -49,14 +49,15 @@ struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
         static let zero = Dimensions(width: 0, height: 0)
     }
 
-    var id: UUID
+    var id: String { persistentID }
+    var persistentID: String
     var metadata: ImageMetadata
     var dimensions: Dimensions
     var colorSpaceName: String?
     var capabilities: PhotoCapabilities
 
     static let empty = PhotoAsset(
-        id: UUID(),
+        persistentID: "empty",
         metadata: ImageMetadata(),
         dimensions: .zero,
         colorSpaceName: nil,
