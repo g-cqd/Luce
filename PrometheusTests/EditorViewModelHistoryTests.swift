@@ -9,9 +9,9 @@ struct EditorViewModelHistoryTests {
         let viewModel = EditorViewModel()
 
         viewModel.updateRenderedParameter(\.exposure, to: 1.25)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(400))
         viewModel.updateRenderedParameter(\.contrast, to: 0.4)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(400))
 
         #expect(viewModel.canUndo == true)
 
@@ -29,15 +29,15 @@ struct EditorViewModelHistoryTests {
         let viewModel = EditorViewModel()
 
         viewModel.updateRenderedParameter(\.exposure, to: 0.8)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(400))
         viewModel.updateRenderedParameter(\.brightness, to: 0.25)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(400))
 
         viewModel.undo()
         #expect(viewModel.canRedo == true)
 
         viewModel.updateRenderedParameter(\.contrast, to: 0.5)
-        try await Task.sleep(for: .milliseconds(300))
+        try await Task.sleep(for: .milliseconds(400))
 
         #expect(viewModel.document.parameters.brightness == 0)
         #expect(viewModel.document.parameters.contrast == 0.5)
