@@ -15,6 +15,7 @@ struct EditorView: View {
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
     @State private var showMetadata = false
+    @State private var showPresets = false
 
     private var hasImage: Bool {
         viewModel.document.originalImage != nil
@@ -52,6 +53,9 @@ struct EditorView: View {
         }
         .sheet(isPresented: $showMetadata) {
             PhotoMetadataSheet(asset: viewModel.document.asset)
+        }
+        .sheet(isPresented: $showPresets) {
+            PresetLibrarySheet(viewModel: viewModel)
         }
         .photosPicker(
             isPresented: $showPhotoPicker,
@@ -109,6 +113,21 @@ struct EditorView: View {
                     Image(systemName: "info.circle")
                 }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                Button { showPresets = true } label: {
+                    Image(systemName: "square.stack")
+                }
+
+                Button { viewModel.copyCurrentEdits() } label: {
+                    Image(systemName: "doc.on.doc")
+                }
+                .keyboardShortcut("c", modifiers: .command)
+
+                Button { viewModel.pasteCopiedEdits() } label: {
+                    Image(systemName: "doc.on.clipboard")
+                }
+                .keyboardShortcut("v", modifiers: .command)
+                .disabled(!viewModel.canPasteEdits)
 
                 Button { viewModel.showExportSheet = true } label: {
                     Image(systemName: "square.and.arrow.up")

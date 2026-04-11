@@ -42,6 +42,7 @@ final class EditorViewModel {
     var errorMessage: String?
     var galleryItems: [EditorGalleryItem] = []
     var activePhotoID: String?
+    var presets: [PhotoEditPreset] = []
 
     // MARK: - Private
 
@@ -57,6 +58,9 @@ final class EditorViewModel {
     private var history = EditHistory()
     private var isApplyingHistory = false
     private let photoEditStore: PhotoEditStore
+    private let presetStore: PhotoEditPresetStore
+
+    private static var copiedEditTransfer: PhotoEditTransfer?
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
@@ -67,8 +71,17 @@ final class EditorViewModel {
         ])
     }()
 
-    init(photoEditStore: PhotoEditStore = PhotoEditStore()) {
+    init(
+        photoEditStore: PhotoEditStore = PhotoEditStore(),
+        presetStore: PhotoEditPresetStore = PhotoEditPresetStore()
+    ) {
         self.photoEditStore = photoEditStore
+        self.presetStore = presetStore
+
+        Task { [weak self] in
+            guard let self else { return }
+            await self.refreshPresets()
+        }
     }
 
     isolated deinit {
@@ -83,6 +96,7 @@ final class EditorViewModel {
 
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
+    var canPasteEdits: Bool { Self.copiedEditTransfer != nil }
 
     // MARK: - Image Loading
 
@@ -334,6 +348,63 @@ final class EditorViewModel {
             document.rawSettings = buildRAWSettings()
             document.redecodeRAW(draft: false)
         }
+    }
+
+    func refreshPresets() async {
+        presets = await presetStore.allPresets()
+    }
+
+    func copyCurrentEdits() {
+        Self.copiedEditTransfer = PhotoEditTransfer(edit: document.photoEdit)
+    }
+
+    func pasteCopiedEdits() {
+        guard let transfer = Self.copiedEditTransfer else { return }
+        applyTransfer(transfer)
+    }
+
+    func savePreset(named name: String) async {
+        let preset = PhotoEditPreset(
+            name: name,
+            transfer: PhotoEditTransfer(edit: document.photoEdit)
+        )
+
+        try? await presetStore.savePreset(preset)
+        await refreshPresets()
+    }
+
+    func applyPreset(_ preset: PhotoEditPreset) {
+        applyTransfer(preset.transfer)
+    }
+
+    func deletePreset(_ preset: PhotoEditPreset) async {
+        try? await presetStore.deletePreset(id: preset.id)
+        await refreshPresets()
+    }
+
+    private func applyTransfer(_ transfer: PhotoEditTransfer) {
+        historyCommitTask?.cancel()
+        let filteredEdit = transfer.filtered(for: document.capabilities)
+        filteredEdit.apply(to: document.parameters)
+        isEditingRAWAdjustment = false
+
+        if document.isProRAW {
+            document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
+            startProcessingPipeline()
+            commitCurrentSnapshotToHistory()
+            return
+        }
+
+        if document.hasRAWData {
+            document.rawSettings = buildRAWSettings()
+            document.redecodeRAW(draft: false)
+            startProcessingPipeline()
+            commitCurrentSnapshotToHistory()
+            return
+        }
+
+        enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
     }
 
     private func present(payload: ImageDocument.LoadPayload, thumbnail: CGImage?) async {
