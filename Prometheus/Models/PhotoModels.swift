@@ -1,6 +1,6 @@
 import Foundation
 
-struct PhotoCapabilities: Sendable, Equatable, Codable {
+nonisolated struct PhotoCapabilities: Sendable, Equatable, Codable {
     var hasRAWSource: Bool = false
     var isProRAW: Bool = false
     var supportsHDRAdjustments: Bool = false
@@ -34,14 +34,14 @@ struct PhotoCapabilities: Sendable, Equatable, Codable {
     }
 }
 
-struct PhotoCapabilityPresentation: Sendable, Equatable, Identifiable {
+nonisolated struct PhotoCapabilityPresentation: Sendable, Equatable, Identifiable {
     var id: String { title }
     let title: String
     let isAvailable: Bool
     let detail: String
 }
 
-struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
+nonisolated struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
     struct Dimensions: Sendable, Equatable, Codable {
         var width: Int
         var height: Int
@@ -65,7 +65,7 @@ struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
     )
 }
 
-struct PhotoEdit: Sendable, Equatable, Codable {
+nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
     var snapshot: EditSnapshot = .identity
 
     static let identity = PhotoEdit()

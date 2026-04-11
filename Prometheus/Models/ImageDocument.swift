@@ -10,7 +10,7 @@ import Photos
 @Observable
 final class ImageDocument {
     /// Immutable bridge payload used to move decoded image state back to the main actor.
-    struct LoadPayload: @unchecked Sendable {
+    nonisolated struct LoadPayload: @unchecked Sendable {
         let originalImage: CIImage
         let previewImage: CIImage
         let isProRAW: Bool

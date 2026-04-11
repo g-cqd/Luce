@@ -7,7 +7,7 @@ import Synchronization
 /// changes in `EditParameters`, a new snapshot is created and enqueued. Because it's
 /// a value type conforming to `Sendable` and `Equatable`, it can be safely passed
 /// across concurrency boundaries and compared to detect no-ops.
-struct EditSnapshot: Sendable, Equatable, Codable {
+nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
 
     // MARK: - Source Metadata
 
@@ -73,6 +73,7 @@ struct EditSnapshot: Sendable, Equatable, Codable {
     // MARK: - Initialization
 
     /// Captures the current state of an `EditParameters` instance.
+    @MainActor
     init(from parameters: EditParameters) {
         self.sourceTemperature = parameters.sourceTemperature
         self.sourceHasHDRData = parameters.sourceHasHDRData

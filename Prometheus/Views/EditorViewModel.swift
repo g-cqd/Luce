@@ -4,6 +4,10 @@ import PhotosUI
 import Synchronization
 import SwiftUI
 
+nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
+    let value: [String: Any]?
+}
+
 /// Coordinates image loading, processing, and export using non-blocking async queues.
 ///
 /// ## Architecture
@@ -536,7 +540,7 @@ final class EditorViewModel {
 
         let snapshot = document.photoEdit.snapshot
         let settings = exportSettings
-        let metadata = document.sourceProperties
+        let metadata = DetachedExportMetadata(value: document.sourceProperties)
         let pipeline = self.pipeline
 
         return try await Task.detached(
@@ -546,7 +550,7 @@ final class EditorViewModel {
                 return try ImageExporter.export(
                     image: processed,
                     settings: settings,
-                    metadata: metadata
+                    metadata: metadata.value
                 )
             }
         ).value

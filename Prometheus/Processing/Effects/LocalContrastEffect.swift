@@ -8,7 +8,7 @@ import Metal
 /// - Final: composite all with original
 ///
 /// Active when either clarity or texture is non-zero.
-struct LocalContrastEffect: MultiPassEffect {
+nonisolated struct LocalContrastEffect: MultiPassEffect {
     let name = "Local Contrast"
 
     typealias Parameters = LocalContrastParams

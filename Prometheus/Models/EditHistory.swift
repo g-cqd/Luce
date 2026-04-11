@@ -5,7 +5,7 @@ import Foundation
 /// Stores up to `maxEntries` snapshots. Push new states as the user makes
 /// significant changes (debounced — not every slider tick). Navigate with
 /// undo/redo. Codable for persistence across sessions.
-struct EditHistory: Codable, Sendable {
+nonisolated struct EditHistory: Codable, Sendable {
 
     private var snapshots: [EditSnapshot]
     private(set) var currentIndex: Int = 0

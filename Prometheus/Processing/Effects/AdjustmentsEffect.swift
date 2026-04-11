@@ -4,7 +4,7 @@ import Metal
 ///
 /// Always active — identity pass when all values are at defaults.
 /// Single kernel dispatch with `AdjustmentParams`.
-struct AdjustmentsEffect: SinglePassEffect {
+nonisolated struct AdjustmentsEffect: SinglePassEffect {
     let name = "Adjustments"
     let kernelName = "adjustments_kernel"
 

@@ -5,7 +5,7 @@ import ImageIO
 ///
 /// Populated at image load time via `extract(from:)`. Fields are optional
 /// because not all images carry full metadata (e.g., screenshots, web images).
-struct ImageMetadata: Sendable, Equatable, Codable {
+nonisolated struct ImageMetadata: Sendable, Equatable, Codable {
 
     /// Whether the source carries HDR auxiliary data such as a gain map.
     var hasHDRData: Bool = false

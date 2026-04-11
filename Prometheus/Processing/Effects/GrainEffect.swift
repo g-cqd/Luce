@@ -10,7 +10,7 @@ import Metal
 /// independent emulsion layers in color film).
 ///
 /// Active when grain intensity > 0.
-struct GrainEffect: ImageEffect {
+nonisolated struct GrainEffect: ImageEffect {
     let name = "Grain"
 
     typealias Parameters = GrainParams

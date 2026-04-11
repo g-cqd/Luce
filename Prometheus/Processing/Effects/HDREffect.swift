@@ -9,7 +9,7 @@ import Metal
 /// 4. Reconstruct: compress base, boost detail, blend
 ///
 /// Active only when HDR is enabled with intensity > 0.
-struct HDREffect: MultiPassEffect {
+nonisolated struct HDREffect: MultiPassEffect {
     let name = "HDR Effect"
 
     typealias Parameters = HDREffectParams

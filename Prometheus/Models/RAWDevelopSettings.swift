@@ -8,7 +8,7 @@ import Foundation
 ///
 /// Changes to these settings trigger a CIRAWFilter re-decode (~50-200ms) rather than
 /// a real-time Metal shader pass. Draft mode is used during slider drag for responsiveness.
-struct RAWDevelopSettings: Sendable, Equatable, Codable {
+nonisolated struct RAWDevelopSettings: Sendable, Equatable, Codable {
 
     /// Exposure bias in EV, additive on top of the DNG BaselineExposure tag.
     /// CIRAWFilter operates in scene-linear space, enabling true highlight recovery.

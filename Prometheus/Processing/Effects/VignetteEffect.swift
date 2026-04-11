@@ -7,7 +7,7 @@ import Metal
 /// resist dodging.
 ///
 /// Active when vignette intensity > 0.
-struct VignetteEffect: ImageEffect {
+nonisolated struct VignetteEffect: ImageEffect {
     let name = "Vignette"
 
     typealias Parameters = VignetteParams

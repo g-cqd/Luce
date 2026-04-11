@@ -8,7 +8,7 @@ import simd
 /// This eliminates ~50 FLOPs per pixel of redundant per-pixel computation.
 ///
 /// Active only when temperature or tint deviates from the source white point.
-struct TemperatureEffect: SinglePassEffect {
+nonisolated struct TemperatureEffect: SinglePassEffect {
     let name = "Temperature"
     let kernelName = "temperature_kernel"
 

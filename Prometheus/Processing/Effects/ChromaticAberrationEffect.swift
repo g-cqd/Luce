@@ -11,7 +11,7 @@ import Metal
 /// and overcorrected lens behavior.
 ///
 /// Active when CA intensity > 0.
-struct ChromaticAberrationEffect: ImageEffect {
+nonisolated struct ChromaticAberrationEffect: ImageEffect {
     let name = "Chromatic Aberration"
 
     typealias Parameters = ChromaticAberrationParams

@@ -4,7 +4,7 @@ import Metal
 ///
 /// Four-kernel pipeline: threshold → blur H → blur V → composite.
 /// Active only when halation is enabled with intensity > 0.
-struct HalationEffect: MultiPassEffect {
+nonisolated struct HalationEffect: MultiPassEffect {
     let name = "Halation"
 
     typealias Parameters = HalationParams

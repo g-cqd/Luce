@@ -1,6 +1,6 @@
 import Foundation
 
-struct PhotoEditTransfer: Sendable, Equatable, Codable {
+nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable {
     var edit: PhotoEdit
 
     init(edit: PhotoEdit) {
@@ -35,7 +35,7 @@ struct PhotoEditTransfer: Sendable, Equatable, Codable {
     }
 }
 
-struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable {
+nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable {
     var id: String = UUID().uuidString
     var name: String
     var transfer: PhotoEditTransfer

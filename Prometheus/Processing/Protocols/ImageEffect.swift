@@ -1,11 +1,11 @@
-import Metal
+@preconcurrency import Metal
 
 /// Context passed to each effect during pipeline execution.
 ///
 /// Provides access to the Metal context, the shared command buffer,
 /// image dimensions, and a temporary texture allocator. Effects never
 /// create their own command buffers — they encode into the shared one.
-struct EffectContext: ~Copyable {
+nonisolated struct EffectContext: ~Copyable {
     nonisolated let metal: MetalContext
     nonisolated let commandBuffer: MTLCommandBuffer
     nonisolated let width: Int
@@ -37,7 +37,7 @@ struct EffectContext: ~Copyable {
 ///
 /// - `Sendable`: Effects are shared across concurrency boundaries
 /// - `Parameters` must be `BitwiseCopyable` for safe Metal `setBytes` binding
-protocol ImageEffect: Sendable {
+nonisolated protocol ImageEffect: Sendable {
 
     /// The Metal shader parameter struct type for this effect.
     associatedtype Parameters: BitwiseCopyable & Sendable
@@ -74,7 +74,7 @@ protocol ImageEffect: Sendable {
 /// 3. Dispatches the named kernel
 ///
 /// Conformers only need to provide `kernelName`, `isActive`, and `makeParameters`.
-protocol SinglePassEffect: ImageEffect {
+nonisolated protocol SinglePassEffect: ImageEffect {
     /// The Metal kernel function name in the shader library.
     nonisolated var kernelName: String { get }
 }
@@ -103,14 +103,14 @@ extension SinglePassEffect {
 /// Complex effects like halation (threshold → blur H → blur V → composite)
 /// or HDR (log luminance → bilateral filter → reconstruct) override `apply`
 /// directly to manage their own multi-pass encoding.
-protocol MultiPassEffect: ImageEffect {}
+nonisolated protocol MultiPassEffect: ImageEffect {}
 
 /// Type-erased wrapper for heterogeneous effect collections.
 ///
 /// Enables storing `ContiguousArray<AnyImageEffect>` without existential overhead
 /// on the hot path — the closure captures are allocated once at pipeline construction,
 /// not per-frame.
-struct AnyImageEffect: Sendable {
+nonisolated struct AnyImageEffect: Sendable {
     let name: String
     private let _isActive: @Sendable (EditSnapshot) -> Bool
     private let _apply: @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
