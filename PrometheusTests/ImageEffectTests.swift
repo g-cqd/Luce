@@ -187,9 +187,11 @@ struct ImageEffectTests {
 
     // MARK: - Pipeline Composition
 
-    @Test func defaultPipelineHasFiveEffects() async {
+    @Test func defaultPipelineProcessesWithAllEffects() async {
+        let effects = ImagePipeline.defaultEffects()
+        #expect(effects.count == 8)
+
         let pipeline = ImagePipeline()
-        // Verify through the process API — default params should work
         let testImage = CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))
             .cropped(to: CGRect(x: 0, y: 0, width: 2, height: 2))
 
