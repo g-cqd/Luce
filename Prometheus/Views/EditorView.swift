@@ -187,6 +187,7 @@ struct EditorView: View {
             image: viewModel.processedImage,
             isProcessing: viewModel.isProcessing
         )
+        .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
 
         #if os(macOS)
         ZStack(alignment: .top) {
@@ -240,6 +241,7 @@ struct EditorView: View {
                 isProcessing: viewModel.isProcessing,
                 onSingleTap: toggleChrome
             )
+            .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
 
             if chromeVisible {
                 Button { toggleFullscreen() } label: {
@@ -294,6 +296,25 @@ struct EditorView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Drop
+
+    private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        guard let provider = providers.first else { return false }
+
+        let imageTypes: [UTType] = Self.supportedImageTypes
+        guard let matchedType = imageTypes.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else {
+            return false
+        }
+
+        provider.loadFileRepresentation(forTypeIdentifier: matchedType.identifier) { url, _ in
+            guard let url else { return }
+            Task { @MainActor in
+                viewModel.loadImage(from: url)
+            }
+        }
+        return true
     }
 
     private static let supportedImageTypes: [UTType] = [
