@@ -29,6 +29,8 @@ struct AdjustmentParams: BitwiseCopyable, Sendable {
     var whites: Float
     var blacks: Float
     var contrast: Float
+    var saturation: Float
+    var vibrance: Float
 }
 
 /// Must match `TemperatureParams` in Temperature.metal exactly.

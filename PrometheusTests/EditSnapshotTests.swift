@@ -14,9 +14,12 @@ struct EditSnapshotTests {
         #expect(snapshot.highlights == 0)
         #expect(snapshot.shadows == 0)
         #expect(snapshot.temperature == 6500)
+        #expect(snapshot.tint == 0)
         #expect(snapshot.whites == 0)
         #expect(snapshot.blacks == 0)
         #expect(snapshot.contrast == 0)
+        #expect(snapshot.saturation == 0)
+        #expect(snapshot.vibrance == 0)
         #expect(snapshot.proRAWEnabled == true)
         #expect(snapshot.halationEnabled == false)
         #expect(snapshot.halation == 0.3)
@@ -30,6 +33,7 @@ struct EditSnapshotTests {
         let params = EditParameters()
         params.exposure = 2.5
         params.temperature = 3200
+        params.tint = 18
         params.halationEnabled = true
         params.configureSourceTemperature(5200)
         params.configureSourceHDR(true)
@@ -37,6 +41,7 @@ struct EditSnapshotTests {
         let snapshot = EditSnapshot(from: params)
         #expect(snapshot.exposure == 2.5)
         #expect(snapshot.temperature == 3200)
+        #expect(snapshot.tint == 18)
         #expect(snapshot.halationEnabled == true)
         #expect(snapshot.brightness == 0)
         #expect(snapshot.sourceTemperature == 5200)
@@ -59,9 +64,12 @@ struct EditSnapshotTests {
         params.highlights = -0.7
         params.shadows = 0.3
         params.temperature = 8000
+        params.tint = -30
         params.whites = 0.2
         params.blacks = -0.4
         params.contrast = 0.3
+        params.saturation = 0.35
+        params.vibrance = 0.45
         params.halationEnabled = true
         params.halation = 0.8
         params.clarity = -0.5
@@ -76,7 +84,8 @@ struct EditSnapshotTests {
             sourceHasHDRData: true,
             proRAWEnabled: false,
             exposure: -3.0, brightness: 0.5, highlights: -0.7, shadows: 0.3,
-            temperature: 8000, whites: 0.2, blacks: -0.4, contrast: 0.3,
+            temperature: 8000, tint: -30, whites: 0.2, blacks: -0.4, contrast: 0.3,
+            saturation: 0.35, vibrance: 0.45,
             halationEnabled: true, halation: 0.8,
             clarity: -0.5, texture: 0.6,
             hdrEnabled: true, hdrIntensity: 0.9

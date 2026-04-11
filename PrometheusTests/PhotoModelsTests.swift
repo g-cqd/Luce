@@ -8,6 +8,8 @@ struct PhotoModelsTests {
     @Test func photoEditCapturesCurrentParameterState() {
         let parameters = EditParameters()
         parameters.exposure = 1.25
+        parameters.tint = 18
+        parameters.saturation = 0.4
         parameters.rawTemperatureEnabled = true
         parameters.rawTemperature = 4200
         parameters.hdrEnabled = true
@@ -15,6 +17,8 @@ struct PhotoModelsTests {
         let edit = PhotoEdit(parameters: parameters)
 
         #expect(edit.snapshot.exposure == 1.25)
+        #expect(edit.snapshot.tint == 18)
+        #expect(edit.snapshot.saturation == 0.4)
         #expect(edit.snapshot.rawTemperatureEnabled == true)
         #expect(edit.snapshot.rawTemperature == 4200)
         #expect(edit.snapshot.hdrEnabled == true)
@@ -25,7 +29,9 @@ struct PhotoModelsTests {
         let edit = PhotoEdit(
             snapshot: EditSnapshot(
                 exposure: 1.5,
+                tint: 22,
                 contrast: 0.3,
+                vibrance: 0.6,
                 halationEnabled: true,
                 halation: 0.7
             )
@@ -35,6 +41,8 @@ struct PhotoModelsTests {
 
         #expect(parameters.exposure == 1.5)
         #expect(parameters.contrast == 0.3)
+        #expect(parameters.tint == 22)
+        #expect(parameters.vibrance == 0.6)
         #expect(parameters.halationEnabled == true)
         #expect(parameters.halation == 0.7)
     }

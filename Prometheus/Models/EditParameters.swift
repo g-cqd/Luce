@@ -88,6 +88,12 @@ final class EditParameters {
         set { setIfChanged(\.temperature, &_temperature, newValue, range: Self.extendedTemperatureRange) }
     }
 
+    @ObservationIgnored private var _tint: Float = 0
+    var tint: Float {
+        get { access(keyPath: \.tint); return _tint }
+        set { setIfChanged(\.tint, &_tint, newValue, range: Self.tintRange) }
+    }
+
     @ObservationIgnored private var _whites: Float = 0
     var whites: Float {
         get { access(keyPath: \.whites); return _whites }
@@ -104,6 +110,18 @@ final class EditParameters {
     var contrast: Float {
         get { access(keyPath: \.contrast); return _contrast }
         set { setIfChanged(\.contrast, &_contrast, newValue, range: Self.unitRange) }
+    }
+
+    @ObservationIgnored private var _saturation: Float = 0
+    var saturation: Float {
+        get { access(keyPath: \.saturation); return _saturation }
+        set { setIfChanged(\.saturation, &_saturation, newValue, range: Self.unitRange) }
+    }
+
+    @ObservationIgnored private var _vibrance: Float = 0
+    var vibrance: Float {
+        get { access(keyPath: \.vibrance); return _vibrance }
+        set { setIfChanged(\.vibrance, &_vibrance, newValue, range: Self.unitRange) }
     }
 
     // MARK: - Effects
@@ -245,9 +263,12 @@ final class EditParameters {
     static let defaultHighlights: Float = 0
     static let defaultShadows: Float = 0
     static let defaultTemperature: Float = 6500
+    static let defaultTint: Float = 0
     static let defaultWhites: Float = 0
     static let defaultBlacks: Float = 0
     static let defaultContrast: Float = 0
+    static let defaultSaturation: Float = 0
+    static let defaultVibrance: Float = 0
     static let defaultHalation: Float = 0.3
     static let defaultClarity: Float = 0
     static let defaultTexture: Float = 0
@@ -280,9 +301,12 @@ final class EditParameters {
             || highlights != Self.defaultHighlights
             || shadows != Self.defaultShadows
             || temperature != Self.defaultTemperature
+            || tint != Self.defaultTint
             || whites != Self.defaultWhites
             || blacks != Self.defaultBlacks
             || contrast != Self.defaultContrast
+            || saturation != Self.defaultSaturation
+            || vibrance != Self.defaultVibrance
             || halationEnabled != false
             || halation != Self.defaultHalation
             || clarity != Self.defaultClarity
@@ -321,9 +345,12 @@ final class EditParameters {
         highlights = Self.defaultHighlights
         shadows = Self.defaultShadows
         temperature = Self.defaultTemperature
+        tint = Self.defaultTint
         whites = Self.defaultWhites
         blacks = Self.defaultBlacks
         contrast = Self.defaultContrast
+        saturation = Self.defaultSaturation
+        vibrance = Self.defaultVibrance
         halationEnabled = false
         halation = Self.defaultHalation
         clarity = Self.defaultClarity

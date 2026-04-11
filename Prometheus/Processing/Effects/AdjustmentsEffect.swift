@@ -20,7 +20,9 @@ struct AdjustmentsEffect: SinglePassEffect {
             shadows: snapshot.shadows,
             whites: snapshot.whites,
             blacks: snapshot.blacks,
-            contrast: snapshot.contrast
+            contrast: snapshot.contrast,
+            saturation: snapshot.saturation,
+            vibrance: snapshot.vibrance
         )
     }
 }

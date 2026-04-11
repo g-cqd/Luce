@@ -10,7 +10,8 @@ struct AdjustmentPanel: View {
             if viewModel.document.capabilities.supportsRAWDevelopment {
                 rawDevelopmentSection
             }
-            basicAdjustmentsSection
+            toneSection
+            colorSection
             effectsSection
             vignetteSection
             grainSection
@@ -91,8 +92,8 @@ struct AdjustmentPanel: View {
     }
 
     @ViewBuilder
-    private var basicAdjustmentsSection: some View {
-        section("Basic Adjustments") {
+    private var toneSection: some View {
+        section("Tone") {
             if viewModel.document.capabilities.supportsProRAWProcessing {
                 Toggle("ProRAW Processing", isOn: proRAWBinding())
                     .font(.subheadline)
@@ -140,16 +141,6 @@ struct AdjustmentPanel: View {
             )
 
             slider(
-                "Temperature",
-                value: renderedFloatBinding(\.temperature),
-                range: EditParameters.extendedTemperatureRange,
-                defaultValue: EditParameters.defaultTemperature,
-                step: 100,
-                format: "%.0f K",
-                fractionDigits: 0
-            )
-
-            slider(
                 "Whites",
                 value: renderedFloatBinding(\.whites),
                 range: EditParameters.unitRange,
@@ -162,6 +153,47 @@ struct AdjustmentPanel: View {
                 value: renderedFloatBinding(\.blacks),
                 range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultBlacks,
+                format: "%+.2f"
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var colorSection: some View {
+        section("Color") {
+            slider(
+                "Temperature",
+                value: renderedFloatBinding(\.temperature),
+                range: EditParameters.extendedTemperatureRange,
+                defaultValue: EditParameters.defaultTemperature,
+                step: 100,
+                format: "%.0f K",
+                fractionDigits: 0
+            )
+
+            slider(
+                "Tint",
+                value: renderedFloatBinding(\.tint),
+                range: EditParameters.tintRange,
+                defaultValue: EditParameters.defaultTint,
+                step: 1,
+                format: "%+.0f",
+                fractionDigits: 0
+            )
+
+            slider(
+                "Saturation",
+                value: renderedFloatBinding(\.saturation),
+                range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultSaturation,
+                format: "%+.2f"
+            )
+
+            slider(
+                "Vibrance",
+                value: renderedFloatBinding(\.vibrance),
+                range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultVibrance,
                 format: "%+.2f"
             )
         }

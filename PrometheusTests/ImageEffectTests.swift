@@ -17,7 +17,17 @@ struct ImageEffectTests {
 
     @Test func adjustmentsParametersMapCorrectly() {
         let effect = AdjustmentsEffect()
-        let snapshot = EditSnapshot(exposure: 1.5, brightness: -0.3, highlights: 0.7, shadows: -0.5, whites: 0.2, blacks: -0.1, contrast: 0.4)
+        let snapshot = EditSnapshot(
+            exposure: 1.5,
+            brightness: -0.3,
+            highlights: 0.7,
+            shadows: -0.5,
+            whites: 0.2,
+            blacks: -0.1,
+            contrast: 0.4,
+            saturation: 0.35,
+            vibrance: 0.55
+        )
         let params = effect.makeParameters(for: snapshot)
 
         #expect(params.exposure == 1.5)
@@ -27,6 +37,8 @@ struct ImageEffectTests {
         #expect(params.whites == 0.2)
         #expect(params.blacks == -0.1)
         #expect(params.contrast == 0.4)
+        #expect(params.saturation == 0.35)
+        #expect(params.vibrance == 0.55)
     }
 
     // MARK: - Temperature
@@ -41,6 +53,11 @@ struct ImageEffectTests {
         let effect = TemperatureEffect()
         #expect(effect.isActive(for: EditSnapshot(temperature: 3200)))
         #expect(effect.isActive(for: EditSnapshot(temperature: 9000)))
+    }
+
+    @Test func temperatureActiveWhenTintChanged() {
+        let effect = TemperatureEffect()
+        #expect(effect.isActive(for: EditSnapshot(tint: 24)))
     }
 
     @Test func temperatureParametersMapCorrectly() {
@@ -68,6 +85,14 @@ struct ImageEffectTests {
         let paramsDefault = effect.makeParameters(for: EditSnapshot(temperature: 4500))
         let paramsCustom = effect.makeParameters(for: EditSnapshot(sourceTemperature: 5200, temperature: 4500))
         #expect(paramsDefault.matrix != paramsCustom.matrix)
+    }
+
+    @Test func temperatureTintAffectsMatrix() {
+        let effect = TemperatureEffect()
+        let neutral = effect.makeParameters(for: EditSnapshot(temperature: 6500))
+        let tinted = effect.makeParameters(for: EditSnapshot(temperature: 6500, tint: 30))
+
+        #expect(neutral.matrix != tinted.matrix)
     }
 
     @Test func temperatureInactiveWhenTargetMatchesSource() {

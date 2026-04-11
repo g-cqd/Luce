@@ -32,9 +32,12 @@ struct EditSnapshot: Sendable, Equatable, Codable {
     let highlights: Float
     let shadows: Float
     let temperature: Float
+    let tint: Float
     let whites: Float
     let blacks: Float
     let contrast: Float
+    let saturation: Float
+    let vibrance: Float
 
     // MARK: - Effects
 
@@ -86,9 +89,12 @@ struct EditSnapshot: Sendable, Equatable, Codable {
         self.highlights = parameters.highlights
         self.shadows = parameters.shadows
         self.temperature = parameters.temperature
+        self.tint = parameters.tint
         self.whites = parameters.whites
         self.blacks = parameters.blacks
         self.contrast = parameters.contrast
+        self.saturation = parameters.saturation
+        self.vibrance = parameters.vibrance
         self.halationEnabled = parameters.halationEnabled
         self.halation = parameters.halation
         self.clarity = parameters.clarity
@@ -130,9 +136,12 @@ struct EditSnapshot: Sendable, Equatable, Codable {
         highlights: Float = 0,
         shadows: Float = 0,
         temperature: Float = 6500,
+        tint: Float = 0,
         whites: Float = 0,
         blacks: Float = 0,
         contrast: Float = 0,
+        saturation: Float = 0,
+        vibrance: Float = 0,
         halationEnabled: Bool = false,
         halation: Float = 0.3,
         clarity: Float = 0,
@@ -168,9 +177,12 @@ struct EditSnapshot: Sendable, Equatable, Codable {
         self.highlights = highlights
         self.shadows = shadows
         self.temperature = temperature
+        self.tint = tint
         self.whites = whites
         self.blacks = blacks
         self.contrast = contrast
+        self.saturation = saturation
+        self.vibrance = vibrance
         self.halationEnabled = halationEnabled
         self.halation = halation
         self.clarity = clarity

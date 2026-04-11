@@ -61,9 +61,12 @@ struct PhotoEdit: Sendable, Equatable, Codable {
         parameters.highlights = snapshot.highlights
         parameters.shadows = snapshot.shadows
         parameters.temperature = snapshot.temperature
+        parameters.tint = snapshot.tint
         parameters.whites = snapshot.whites
         parameters.blacks = snapshot.blacks
         parameters.contrast = snapshot.contrast
+        parameters.saturation = snapshot.saturation
+        parameters.vibrance = snapshot.vibrance
         parameters.halationEnabled = snapshot.halationEnabled
         parameters.halation = snapshot.halation
         parameters.clarity = snapshot.clarity

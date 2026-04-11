@@ -11,6 +11,8 @@ struct AdjustmentParams {
     float whites;        // [-1, +1]
     float blacks;        // [-1, +1]
     float contrast;      // [-1, +1] — S-curve in linear light
+    float saturation;    // [-1, +1]
+    float vibrance;      // [-1, +1]
 };
 
 // MARK: - Helpers
@@ -64,6 +66,31 @@ static inline float3 adjustShadows(float3 rgb, float amount, float threshold) {
 
     float scale = newLum / (lum + 1e-10);
     return rgb * scale;
+}
+
+static inline float3 applySaturation(float3 rgb, float amount) {
+    if (abs(amount) <= 0.001) return rgb;
+
+    float gray = luminance(rgb);
+    float factor = max(0.0, 1.0 + amount);
+    return mix(float3(gray), rgb, factor);
+}
+
+static inline float3 applyVibrance(float3 rgb, float amount) {
+    if (abs(amount) <= 0.001) return rgb;
+
+    float gray = luminance(rgb);
+    float maxChannel = max(rgb.r, max(rgb.g, rgb.b));
+    float minChannel = min(rgb.r, min(rgb.g, rgb.b));
+    float chroma = maxChannel - minChannel;
+
+    if (amount < 0.0) {
+        float factor = max(0.0, 1.0 + amount);
+        return mix(float3(gray), rgb, factor);
+    }
+
+    float adaptiveBoost = 1.0 + amount * (1.0 - clamp(chroma, 0.0, 1.0));
+    return mix(float3(gray), rgb, adaptiveBoost);
 }
 
 // MARK: - Kernel
@@ -147,6 +174,9 @@ kernel void adjustments_kernel(
     } else {
         rgb *= 1.0 / (1.0 - params.brightness);
     }
+
+    rgb = applySaturation(rgb, params.saturation);
+    rgb = applyVibrance(rgb, params.vibrance);
 
     // Keep values non-negative (extended range can still exceed 1.0 for HDR)
     rgb = max(rgb, float3(0.0));

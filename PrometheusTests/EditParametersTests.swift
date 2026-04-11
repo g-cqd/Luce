@@ -18,9 +18,12 @@ struct EditParametersTests {
         #expect(params.highlights == 0)
         #expect(params.shadows == 0)
         #expect(params.temperature == 6500)
+        #expect(params.tint == 0)
         #expect(params.whites == 0)
         #expect(params.blacks == 0)
         #expect(params.contrast == 0)
+        #expect(params.saturation == 0)
+        #expect(params.vibrance == 0)
         #expect(params.halationEnabled == false)
         #expect(params.halation == 0.3)
         #expect(params.clarity == 0)
@@ -66,6 +69,12 @@ struct EditParametersTests {
         #expect(params.hasChanges == true)
     }
 
+    @Test func hasChangesDetectsTintChange() {
+        let params = EditParameters()
+        params.tint = 24
+        #expect(params.hasChanges == true)
+    }
+
     @Test func hasChangesDetectsWhitesChange() {
         let params = EditParameters()
         params.whites = 0.1
@@ -81,6 +90,18 @@ struct EditParametersTests {
     @Test func hasChangesDetectsContrastChange() {
         let params = EditParameters()
         params.contrast = 0.5
+        #expect(params.hasChanges == true)
+    }
+
+    @Test func hasChangesDetectsSaturationChange() {
+        let params = EditParameters()
+        params.saturation = 0.5
+        #expect(params.hasChanges == true)
+    }
+
+    @Test func hasChangesDetectsVibranceChange() {
+        let params = EditParameters()
+        params.vibrance = -0.25
         #expect(params.hasChanges == true)
     }
 
@@ -190,6 +211,16 @@ struct EditParametersTests {
         #expect(params.temperature == 1500)
     }
 
+    @Test func tintClampedToRange() {
+        let params = EditParameters()
+
+        params.tint = 500
+        #expect(params.tint == 150)
+
+        params.tint = -500
+        #expect(params.tint == -150)
+    }
+
     @Test func whitesClampedToRange() {
         let params = EditParameters()
 
@@ -218,6 +249,26 @@ struct EditParametersTests {
 
         params.contrast = -5
         #expect(params.contrast == -1)
+    }
+
+    @Test func saturationClampedToRange() {
+        let params = EditParameters()
+
+        params.saturation = 5
+        #expect(params.saturation == 1)
+
+        params.saturation = -5
+        #expect(params.saturation == -1)
+    }
+
+    @Test func vibranceClampedToRange() {
+        let params = EditParameters()
+
+        params.vibrance = 5
+        #expect(params.vibrance == 1)
+
+        params.vibrance = -5
+        #expect(params.vibrance == -1)
     }
 
     @Test func halationClampedToRange() {
@@ -272,9 +323,12 @@ struct EditParametersTests {
         params.highlights = -0.3
         params.shadows = 0.7
         params.temperature = 3200
+        params.tint = 18
         params.whites = 0.4
         params.blacks = -0.5
         params.contrast = 0.7
+        params.saturation = 0.35
+        params.vibrance = 0.45
         params.halationEnabled = true
         params.halation = 0.8
         params.clarity = -0.6
@@ -294,9 +348,12 @@ struct EditParametersTests {
         #expect(params.highlights == 0)
         #expect(params.shadows == 0)
         #expect(params.temperature == 6500)
+        #expect(params.tint == 0)
         #expect(params.whites == 0)
         #expect(params.blacks == 0)
         #expect(params.contrast == 0)
+        #expect(params.saturation == 0)
+        #expect(params.vibrance == 0)
         #expect(params.halationEnabled == false)
         #expect(params.halation == 0.3)
         #expect(params.clarity == 0)

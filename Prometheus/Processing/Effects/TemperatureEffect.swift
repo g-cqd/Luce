@@ -1,32 +1,41 @@
 import Metal
 import simd
 
-/// Applies Bradford chromatic adaptation for color temperature adjustment.
+/// Applies Bradford chromatic adaptation for color temperature and tint adjustment.
 ///
 /// The full Bradford matrix (Planckian locus → XYZ → LMS scaling → P3) is now
 /// precomputed on the CPU in `makeParameters()` and passed as a single `float3x3`.
 /// This eliminates ~50 FLOPs per pixel of redundant per-pixel computation.
 ///
-/// Active only when temperature deviates from the source white point.
+/// Active only when temperature or tint deviates from the source white point.
 struct TemperatureEffect: SinglePassEffect {
     let name = "Temperature"
     let kernelName = "temperature_kernel"
 
+    private static let neutralTint: Float = 0
+    private static let tintRangeUpperBound: Float = 150
+
     func isActive(for snapshot: EditSnapshot) -> Bool {
         snapshot.temperature != snapshot.sourceTemperature
+            || snapshot.tint != Self.neutralTint
     }
 
     func makeParameters(for snapshot: EditSnapshot) -> TemperatureParams {
         let source = snapshot.sourceTemperature
         let target = snapshot.temperature
+        let tint = snapshot.tint
 
         // If source == target, the matrix is identity (no adaptation needed).
         // The isActive check should prevent this, but guard anyway.
-        if source == target {
+        if source == target, tint == Self.neutralTint {
             return TemperatureParams(matrix: matrix_identity_float3x3)
         }
 
-        let matrix = Self.computeAdaptationMatrix(sourceKelvin: source, targetKelvin: target)
+        let matrix = Self.computeAdaptationMatrix(
+            sourceKelvin: source,
+            targetKelvin: target,
+            tint: tint
+        )
         return TemperatureParams(matrix: matrix)
     }
 
@@ -36,11 +45,15 @@ struct TemperatureEffect: SinglePassEffect {
     /// source and target color temperatures.
     ///
     /// Pipeline: P3_TO_XYZ → Bradford adaptation in XYZ → XYZ_TO_P3
-    static func computeAdaptationMatrix(sourceKelvin: Float, targetKelvin: Float) -> simd_float3x3 {
+    static func computeAdaptationMatrix(
+        sourceKelvin: Float,
+        targetKelvin: Float,
+        tint: Float = neutralTint
+    ) -> simd_float3x3 {
         let srcXY = kelvinToXY(sourceKelvin)
         let srcWhiteXYZ = xyToXYZ(srcXY)
 
-        let dstXY = kelvinToXY(targetKelvin)
+        let dstXY = applyTint(tint, to: kelvinToXY(targetKelvin))
         let dstWhiteXYZ = xyToXYZ(dstXY)
 
         let adaptXYZ = bradfordAdaptation(srcWhiteXYZ: srcWhiteXYZ, dstWhiteXYZ: dstWhiteXYZ)
@@ -128,5 +141,30 @@ struct TemperatureEffect: SinglePassEffect {
         ))
 
         return mBradfordInv * scale * mBradford
+    }
+
+    /// Approximates a green-magenta shift in CIE 1960 uv space.
+    /// Positive tint moves toward magenta, negative toward green.
+    private static func applyTint(_ tint: Float, to xy: SIMD2<Float>) -> SIMD2<Float> {
+        guard tint != neutralTint else { return xy }
+
+        var uv = xyToUV(xy)
+        let normalizedTint = tint / tintRangeUpperBound
+        uv.y = max(0.01, uv.y - normalizedTint * 0.015)
+        return uvToXY(uv)
+    }
+
+    private static func xyToUV(_ xy: SIMD2<Float>) -> SIMD2<Float> {
+        let denominator = max(-2 * xy.x + 12 * xy.y + 3, 1e-6)
+        let u = (4 * xy.x) / denominator
+        let v = (6 * xy.y) / denominator
+        return SIMD2(u, v)
+    }
+
+    private static func uvToXY(_ uv: SIMD2<Float>) -> SIMD2<Float> {
+        let denominator = max(2 * uv.x - 8 * uv.y + 4, 1e-6)
+        let x = (3 * uv.x) / denominator
+        let y = (2 * uv.y) / denominator
+        return SIMD2(x, max(y, 1e-6))
     }
 }

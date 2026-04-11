@@ -54,6 +54,19 @@ struct ImagePipelineTests {
         #expect(result.extent.height == 2)
     }
 
+    @Test func processWithSaturationAndVibranceReturnsImage() async throws {
+        let pipeline = ImagePipeline()
+        let input = makeTestImage()
+        let parameters = EditParameters()
+        parameters.saturation = 0.4
+        parameters.vibrance = 0.5
+
+        let result = try await pipeline.process(image: input, parameters: parameters)
+
+        #expect(result.extent.width == 2)
+        #expect(result.extent.height == 2)
+    }
+
     // MARK: - Temperature
 
     @Test func processWithTemperatureChangeReturnsImage() async throws {
@@ -61,6 +74,18 @@ struct ImagePipelineTests {
         let input = makeTestImage()
         let parameters = EditParameters()
         parameters.temperature = 3200
+
+        let result = try await pipeline.process(image: input, parameters: parameters)
+
+        #expect(result.extent.width == 2)
+        #expect(result.extent.height == 2)
+    }
+
+    @Test func processWithTintChangeReturnsImage() async throws {
+        let pipeline = ImagePipeline()
+        let input = makeTestImage()
+        let parameters = EditParameters()
+        parameters.tint = 28
 
         let result = try await pipeline.process(image: input, parameters: parameters)
 
@@ -176,6 +201,9 @@ struct ImagePipelineTests {
         parameters.whites = 0.1
         parameters.blacks = -0.1
         parameters.temperature = 4000
+        parameters.tint = 20
+        parameters.saturation = 0.3
+        parameters.vibrance = 0.4
         parameters.halationEnabled = true
         parameters.halation = 0.4
         parameters.clarity = 0.3
