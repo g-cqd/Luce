@@ -91,17 +91,22 @@ final class EditorViewModel {
         isProcessing = true
         errorMessage = nil
 
-        let didAccess = url.startAccessingSecurityScopedResource()
-        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+        Task { [weak self, url] in
+            guard let self else { return }
 
-        do {
-            let data = try Data(contentsOf: url)
-            Task { [weak self, data] in
-                await self?.loadImageData(data)
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+
+            do {
+                let data = try await Task.detached(
+                    priority: .userInitiated,
+                    operation: { try Data(contentsOf: url) }
+                ).value
+                await self.loadImageData(data)
+            } catch {
+                self.errorMessage = error.localizedDescription
+                self.isProcessing = false
             }
-        } catch {
-            errorMessage = error.localizedDescription
-            isProcessing = false
         }
     }
 
