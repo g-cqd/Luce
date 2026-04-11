@@ -1,5 +1,36 @@
 # 2026-04-11 Investigation Review and Rollout Plan
 
+## Status
+
+This rollout plan is fully implemented.
+
+Current references:
+
+- [Implementation Handoff](../Handoffs/2026-04-11-Implementation-Handoff.md)
+- [Claude Continuation Index](../Handoffs/2026-04-11-Claude-Continuation-Index.md)
+
+Final checkpoint chain for the implementation described by this plan:
+
+- `e6c3e07` `refactor: replace private display corner radius access`
+- `d4c274b` `chore: make editor state isolation explicit`
+- `6b1d156` `refactor: offload image document decoding`
+- `40eddc6` `refactor: offload url image reads`
+- `eb66695` `refactor: offload export rendering`
+- `4924a02` `refactor: make metal pipeline completion asynchronous`
+- `117b788` `refactor: adopt Observations for editor change tracking`
+- `11a03ce` `refactor: route edits explicitly from controls`
+- `8f92f00` `refactor: remove inferred edit routing from the editor`
+- `c4e47cc` `refactor: introduce photo edit and asset domain models`
+- `b062af1` `chore: adopt xcode 26.4 project defaults`
+- `e30c016` `refactor: add global color adjustment controls`
+- `3e0f256` `feat: add metadata inspector and capability presentation`
+- `897f76b` `feat: wire edit history into the editor flow`
+- `e7fc3e8` `feat: persist edits per photo`
+- `44939cd` `feat: add gallery and carousel workflows`
+- `de0bfbe` `feat: add presets and edit transfer`
+- `06a550f` `chore: enable strict concurrency and migrate to swift 6`
+- `5bdd73e` `test: stabilize gallery persistence timing`
+
 ## Scope
 
 Reviewed today’s investigation documents:
