@@ -69,4 +69,16 @@ struct EditorViewModelObservationTests {
 
         #expect(route == .enqueueSnapshot)
     }
+
+    @Test func rawRedecodePlanUsesDraftWhileEditing() {
+        let plan = EditorViewModel.rawRedecodePlan(isEditingRAWAdjustment: true)
+
+        #expect(plan == EditorViewModel.RAWRedecodePlan(draft: true, delayMilliseconds: 100))
+    }
+
+    @Test func rawRedecodePlanCommitsImmediatelyWhenEditingEnds() {
+        let plan = EditorViewModel.rawRedecodePlan(isEditingRAWAdjustment: false)
+
+        #expect(plan == EditorViewModel.RAWRedecodePlan(draft: false, delayMilliseconds: 0))
+    }
 }

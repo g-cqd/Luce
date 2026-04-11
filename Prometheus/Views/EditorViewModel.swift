@@ -58,6 +58,7 @@ final class EditorViewModel {
     private var observationTask: Task<Void, Never>?
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
+    private var isEditingRAWAdjustment: Bool = false
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
@@ -152,6 +153,7 @@ final class EditorViewModel {
         // Reset per-document caches to avoid stale state from previous image
         lastProRAWEnabled = document.parameters.proRAWEnabled
         lastRAWSettings = buildRAWSettings()
+        isEditingRAWAdjustment = false
 
         // Build coordinator with shared effect chain (single source of truth)
         let newCoordinator = ProcessingCoordinator(
@@ -227,7 +229,11 @@ final class EditorViewModel {
                 case .redecodeRAW(let rawSettings):
                     self.lastRAWSettings = rawSettings
                     self.document.rawSettings = rawSettings
-                    self.scheduleRAWRedecode()
+                    let redecodePlan = Self.rawRedecodePlan(isEditingRAWAdjustment: self.isEditingRAWAdjustment)
+                    self.scheduleRAWRedecode(
+                        draft: redecodePlan.draft,
+                        delayMilliseconds: redecodePlan.delayMilliseconds
+                    )
 
                 case .enqueueSnapshot:
                     self.scheduleSnapshotEnqueue()
@@ -265,6 +271,19 @@ final class EditorViewModel {
         return .enqueueSnapshot
     }
 
+    struct RAWRedecodePlan: Sendable, Equatable {
+        let draft: Bool
+        let delayMilliseconds: Int
+    }
+
+    static func rawRedecodePlan(isEditingRAWAdjustment: Bool) -> RAWRedecodePlan {
+        if isEditingRAWAdjustment {
+            return RAWRedecodePlan(draft: true, delayMilliseconds: 100)
+        }
+
+        return RAWRedecodePlan(draft: false, delayMilliseconds: 0)
+    }
+
     /// Builds RAWDevelopSettings from the current EditParameters.
     private func buildRAWSettings() -> RAWDevelopSettings {
         Self.buildRAWSettings(from: EditSnapshot(from: document.parameters))
@@ -291,6 +310,32 @@ final class EditorViewModel {
         coordinator.enqueue(snapshot)
     }
 
+    func updateParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
+        document.parameters[keyPath: keyPath] = value
+    }
+
+    func updateParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
+        document.parameters[keyPath: keyPath] = value
+    }
+
+    func setRawAdjustmentEditing(_ isEditing: Bool) {
+        guard document.hasRAWData else { return }
+
+        isEditingRAWAdjustment = isEditing
+
+        guard !isEditing else { return }
+
+        let currentRAWSettings = buildRAWSettings()
+        lastRAWSettings = currentRAWSettings
+        document.rawSettings = currentRAWSettings
+
+        let redecodePlan = Self.rawRedecodePlan(isEditingRAWAdjustment: false)
+        scheduleRAWRedecode(
+            draft: redecodePlan.draft,
+            delayMilliseconds: redecodePlan.delayMilliseconds
+        )
+    }
+
     private func scheduleSnapshotEnqueue() {
         enqueueTask?.cancel()
         enqueueTask = Task { [weak self] in
@@ -302,12 +347,14 @@ final class EditorViewModel {
 
     /// Debounced RAW re-decode. Waits 100ms for rapid slider changes to settle,
     /// then re-decodes with draft quality and restarts the pipeline with the new source.
-    private func scheduleRAWRedecode() {
+    private func scheduleRAWRedecode(draft: Bool, delayMilliseconds: Int) {
         rawDecodeTask?.cancel()
         rawDecodeTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(100))
+            if delayMilliseconds > 0 {
+                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+            }
             guard let self, !Task.isCancelled else { return }
-            self.document.redecodeRAW(draft: true)
+            self.document.redecodeRAW(draft: draft)
             self.startProcessingPipeline()
         }
     }

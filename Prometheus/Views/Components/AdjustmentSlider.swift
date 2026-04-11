@@ -13,6 +13,7 @@ struct AdjustmentSlider: View {
     var step: Float? = nil
     var format: String = "%.2f"
     var fractionDigits: Int = 2
+    var onEditingChanged: ((Bool) -> Void)? = nil
 
     @State private var draftValue: Double?
     @FocusState private var isInputFocused: Bool
@@ -92,10 +93,19 @@ struct AdjustmentSlider: View {
     @ViewBuilder
     private var nativeSlider: some View {
         if let step {
-            Slider(value: doubleBinding, in: doubleRange, step: Double(step))
+            Slider(
+                value: doubleBinding,
+                in: doubleRange,
+                step: Double(step),
+                onEditingChanged: handleEditingChanged
+            )
                 .tint(.accentColor)
         } else {
-            Slider(value: doubleBinding, in: doubleRange)
+            Slider(
+                value: doubleBinding,
+                in: doubleRange,
+                onEditingChanged: handleEditingChanged
+            )
                 .tint(.accentColor)
         }
     }
@@ -123,5 +133,9 @@ struct AdjustmentSlider: View {
         guard let step, step > 0 else { return newValue }
         let steps = ((newValue - range.lowerBound) / step).rounded()
         return range.lowerBound + steps * step
+    }
+
+    private func handleEditingChanged(_ isEditing: Bool) {
+        onEditingChanged?(isEditing)
     }
 }
