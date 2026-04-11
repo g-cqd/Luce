@@ -7,7 +7,7 @@ struct AdjustmentPanel: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            if viewModel.document.hasRAWData {
+            if viewModel.document.capabilities.supportsRAWDevelopment {
                 rawDevelopmentSection
             }
             basicAdjustmentsSection
@@ -93,7 +93,7 @@ struct AdjustmentPanel: View {
     @ViewBuilder
     private var basicAdjustmentsSection: some View {
         section("Basic Adjustments") {
-            if viewModel.document.isProRAW {
+            if viewModel.document.capabilities.supportsProRAWProcessing {
                 Toggle("ProRAW Processing", isOn: proRAWBinding())
                     .font(.subheadline)
             }

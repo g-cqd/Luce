@@ -42,6 +42,9 @@ final class ImageDocument {
     /// The image's native color space, if available.
     private(set) var colorSpace: CGColorSpace?
 
+    /// Stable asset description used for persistence and UI capability decisions.
+    private(set) var asset = PhotoAsset.empty
+
     /// Full CGImageSource properties dictionary for metadata preservation in export.
     private(set) var sourceProperties: [String: Any]?
 
@@ -57,6 +60,10 @@ final class ImageDocument {
 
     /// Whether this document has raw data available for RAW-level adjustments.
     var hasRAWData: Bool { rawData != nil }
+
+    var capabilities: PhotoCapabilities { asset.capabilities }
+
+    var photoEdit: PhotoEdit { PhotoEdit(parameters: parameters) }
 
     // MARK: - Initialization
 
@@ -157,6 +164,17 @@ final class ImageDocument {
         colorSpace = payload.colorSpace
         sourceProperties = payload.sourceProperties
         rawData = payload.rawData
+        asset = PhotoAsset(
+            id: UUID(),
+            metadata: payload.metadata,
+            dimensions: .init(width: payload.pixelWidth, height: payload.pixelHeight),
+            colorSpaceName: payload.colorSpace?.name as String?,
+            capabilities: PhotoCapabilities(
+                hasRAWSource: payload.rawData != nil,
+                isProRAW: payload.isProRAW,
+                supportsHDRAdjustments: payload.metadata.hasHDRData
+            )
+        )
 
         parameters.configureProRAW(payload.isProRAW)
         parameters.configureSourceHDR(payload.metadata.hasHDRData)

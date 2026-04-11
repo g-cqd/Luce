@@ -184,7 +184,7 @@ final class EditorViewModel {
 
     /// Builds RAWDevelopSettings from the current EditParameters.
     func buildRAWSettings() -> RAWDevelopSettings {
-        Self.buildRAWSettings(from: EditSnapshot(from: document.parameters))
+        Self.buildRAWSettings(from: document.photoEdit.snapshot)
     }
 
     static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
@@ -203,7 +203,7 @@ final class EditorViewModel {
     /// Captures the current parameters as a snapshot and sends to the processing queue.
     func enqueueCurrentSnapshot() {
         guard let coordinator else { return }
-        let snapshot = EditSnapshot(from: document.parameters)
+        let snapshot = document.photoEdit.snapshot
         isProcessing = true
         coordinator.enqueue(snapshot)
     }
@@ -292,7 +292,7 @@ final class EditorViewModel {
             throw ImageDocumentError.failedToLoadImage
         }
 
-        let snapshot = EditSnapshot(from: document.parameters)
+        let snapshot = document.photoEdit.snapshot
         let settings = exportSettings
         let metadata = document.sourceProperties
         let pipeline = self.pipeline
@@ -326,7 +326,7 @@ final class EditorViewModel {
 
             let result = try ImageExporter.exportDNGWithSidecar(
                 originalData: rawData,
-                snapshot: EditSnapshot(from: document.parameters),
+                snapshot: document.photoEdit.snapshot,
                 fileName: "Prometheus_Export.dng"
             )
             return [result.dngURL, result.xmpURL]
@@ -344,7 +344,7 @@ final class EditorViewModel {
     // MARK: - Reset
 
     func reset() {
-        document.parameters.reset()
+        PhotoEdit.identity.apply(to: document.parameters)
         isEditingRAWAdjustment = false
 
         if document.isProRAW {

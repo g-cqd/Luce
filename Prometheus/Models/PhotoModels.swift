@@ -1,0 +1,87 @@
+import Foundation
+
+struct PhotoCapabilities: Sendable, Equatable, Codable {
+    var hasRAWSource: Bool = false
+    var isProRAW: Bool = false
+    var supportsHDRAdjustments: Bool = false
+
+    var supportsRAWDevelopment: Bool { hasRAWSource }
+    var supportsProRAWProcessing: Bool { isProRAW }
+}
+
+struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
+    struct Dimensions: Sendable, Equatable, Codable {
+        var width: Int
+        var height: Int
+
+        static let zero = Dimensions(width: 0, height: 0)
+    }
+
+    var id: UUID
+    var metadata: ImageMetadata
+    var dimensions: Dimensions
+    var colorSpaceName: String?
+    var capabilities: PhotoCapabilities
+
+    static let empty = PhotoAsset(
+        id: UUID(),
+        metadata: ImageMetadata(),
+        dimensions: .zero,
+        colorSpaceName: nil,
+        capabilities: PhotoCapabilities()
+    )
+}
+
+struct PhotoEdit: Sendable, Equatable, Codable {
+    var snapshot: EditSnapshot = .identity
+
+    static let identity = PhotoEdit()
+
+    init(snapshot: EditSnapshot = .identity) {
+        self.snapshot = snapshot
+    }
+
+    @MainActor
+    init(parameters: EditParameters) {
+        self.snapshot = EditSnapshot(from: parameters)
+    }
+
+    @MainActor
+    func apply(to parameters: EditParameters) {
+        parameters.proRAWEnabled = snapshot.proRAWEnabled
+        parameters.rawExposure = snapshot.rawExposure
+        parameters.rawTemperatureEnabled = snapshot.rawTemperatureEnabled
+        parameters.rawTemperature = snapshot.rawTemperature
+        parameters.rawTint = snapshot.rawTint
+        parameters.rawNoiseReduction = snapshot.rawNoiseReduction
+        parameters.rawSharpness = snapshot.rawSharpness
+        parameters.rawLocalToneMap = snapshot.rawLocalToneMap
+        parameters.exposure = snapshot.exposure
+        parameters.brightness = snapshot.brightness
+        parameters.highlights = snapshot.highlights
+        parameters.shadows = snapshot.shadows
+        parameters.temperature = snapshot.temperature
+        parameters.whites = snapshot.whites
+        parameters.blacks = snapshot.blacks
+        parameters.contrast = snapshot.contrast
+        parameters.halationEnabled = snapshot.halationEnabled
+        parameters.halation = snapshot.halation
+        parameters.clarity = snapshot.clarity
+        parameters.texture = snapshot.texture
+        parameters.hdrEnabled = snapshot.hdrEnabled
+        parameters.hdrIntensity = snapshot.hdrIntensity
+        parameters.vignetteIntensity = snapshot.vignetteIntensity
+        parameters.vignetteMidpoint = snapshot.vignetteMidpoint
+        parameters.vignetteRoundness = snapshot.vignetteRoundness
+        parameters.vignetteFeather = snapshot.vignetteFeather
+        parameters.vignetteHighlightPriority = snapshot.vignetteHighlightPriority
+        parameters.grainIntensity = snapshot.grainIntensity
+        parameters.grainSize = snapshot.grainSize
+        parameters.grainRoughness = snapshot.grainRoughness
+        parameters.grainColorAmount = snapshot.grainColorAmount
+        parameters.grainLuminanceBias = snapshot.grainLuminanceBias
+        parameters.chromaticAberrationIntensity = snapshot.chromaticAberrationIntensity
+        parameters.chromaticAberrationRedShift = snapshot.chromaticAberrationRedShift
+        parameters.chromaticAberrationBlueShift = snapshot.chromaticAberrationBlueShift
+    }
+}

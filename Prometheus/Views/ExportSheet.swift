@@ -77,7 +77,7 @@ struct ExportSheet: View {
     private var formatSection: some View {
         Section("Format") {
             Picker("Format", selection: $viewModel.exportSettings.format) {
-                ForEach(ExportFormat.availableFormats(hasRAWSource: viewModel.document.hasRAWData)) { format in
+                ForEach(ExportFormat.availableFormats(hasRAWSource: viewModel.document.capabilities.hasRAWSource)) { format in
                     Text(format.displayName).tag(format)
                 }
             }
