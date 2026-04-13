@@ -58,6 +58,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     let texture: Float
     let hdrEnabled: Bool
     let hdrIntensity: Float
+    let blackAndWhiteEnabled: Bool
 
     // MARK: - Vignette
 
@@ -124,6 +125,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.texture = parameters.texture
         self.hdrEnabled = parameters.hdrEnabled
         self.hdrIntensity = parameters.hdrIntensity
+        self.blackAndWhiteEnabled = parameters.blackAndWhiteEnabled
         self.vignetteIntensity = parameters.vignetteIntensity
         self.vignetteMidpoint = parameters.vignetteMidpoint
         self.vignetteRoundness = parameters.vignetteRoundness
@@ -182,6 +184,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         texture: Float = 0,
         hdrEnabled: Bool = false,
         hdrIntensity: Float = 0.5,
+        blackAndWhiteEnabled: Bool = false,
         vignetteIntensity: Float = 0,
         vignetteMidpoint: Float = 0.5,
         vignetteRoundness: Float = 0,
@@ -234,6 +237,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.texture = texture
         self.hdrEnabled = hdrEnabled
         self.hdrIntensity = hdrIntensity
+        self.blackAndWhiteEnabled = blackAndWhiteEnabled
         self.vignetteIntensity = vignetteIntensity
         self.vignetteMidpoint = vignetteMidpoint
         self.vignetteRoundness = vignetteRoundness

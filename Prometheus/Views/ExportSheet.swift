@@ -8,16 +8,15 @@ import AppKit
 
 /// Sheet for configuring and executing image export.
 ///
-/// Presents format selection, quality/bit-depth controls, color space picker,
-/// metadata toggles, and format capability information. Actions include
-/// saving to the Photos library and sharing via the system share sheet.
+/// Export is always via the system share sheet (or Finder on macOS).
+/// Settings persist across sessions via UserDefaults so the last
+/// successful export configuration is reused by default.
 struct ExportSheet: View {
 
     @Bindable var viewModel: EditorViewModel
     @Environment(\.dismiss) private var dismiss
 
-    @State private var isSaving: Bool = false
-    @State private var isSharing: Bool = false
+    @State private var isExporting: Bool = false
     @State private var shareURLs: [URL] = []
     @State private var alertMessage: String?
     @State private var showAlert: Bool = false
@@ -34,9 +33,9 @@ struct ExportSheet: View {
                 colorSection
                 metadataSection
                 formatInfoSection
-                actionsSection
             }
             .onAppear {
+                viewModel.exportSettings.restoreFromDefaults()
                 constrainSettingsForFormat(viewModel.exportSettings.format)
             }
             .navigationTitle("Export")
@@ -46,6 +45,22 @@ struct ExportSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if isExporting {
+                        ProgressView()
+                    } else {
+                        Button {
+                            performExport()
+                        } label: {
+                            #if os(macOS)
+                            Label("Export", systemImage: "folder")
+                            #else
+                            Label("Share", systemImage: "square.and.arrow.up")
+                            #endif
+                        }
+                        .disabled(isExporting)
+                    }
                 }
             }
             #if os(iOS)
@@ -60,17 +75,18 @@ struct ExportSheet: View {
                 }
             }
             #if canImport(UIKit)
-            .fullScreenCover(isPresented: $isSharing) {
-                if !shareURLs.isEmpty {
-                    ShareSheet(items: shareURLs)
-                        .ignoresSafeArea()
-                }
+            .fullScreenCover(isPresented: Binding(
+                get: { !shareURLs.isEmpty },
+                set: { if !$0 { shareURLs = [] } }
+            )) {
+                ShareSheet(items: shareURLs)
+                    .ignoresSafeArea()
             }
             #else
             .onChange(of: shareURLs) {
                 guard !shareURLs.isEmpty else { return }
                 NSWorkspace.shared.activateFileViewerSelecting(shareURLs)
-                isSharing = false
+                shareURLs = []
             }
             #endif
         }
@@ -172,83 +188,25 @@ struct ExportSheet: View {
         }
     }
 
-    // MARK: - Actions
+    // MARK: - Export Logic
 
-    @ViewBuilder
-    private var actionsSection: some View {
-        Section {
-            Button {
-                performSaveToPhotos()
-            } label: {
-                HStack {
-                    Label("Save to Photos", systemImage: "square.and.arrow.down")
-                    Spacer()
-                    if isSaving {
-                        ProgressView()
-                    }
-                }
-            }
-            .disabled(isSaving || isSharing || !viewModel.exportSettings.format.supportsPhotoLibrarySave)
-
-            Button {
-                performShare()
-            } label: {
-                HStack {
-                    #if os(macOS)
-                    Label("Export to Disk", systemImage: "folder")
-                    #else
-                    Label("Share", systemImage: "square.and.arrow.up")
-                    #endif
-                    Spacer()
-                    if isSharing {
-                        ProgressView()
-                    }
-                }
-            }
-            .disabled(isSaving || isSharing)
-        }
-    }
-
-    // MARK: - Actions Logic
-
-    private func performSaveToPhotos() {
-        isSaving = true
-        Task {
-            do {
-                try await viewModel.saveToPhotos()
-                HapticEngine.success()
-                alertMessage = "Image saved to Photos."
-                showAlert = true
-            } catch {
-                alertMessage = "Save failed: \(error.localizedDescription)"
-                showAlert = true
-            }
-            isSaving = false
-        }
-    }
-
-    private func performShare() {
-        isSharing = true
-        shareURLs = []
+    private func performExport() {
+        isExporting = true
         Task {
             do {
                 let urls = try await viewModel.shareImage()
+                HapticEngine.success()
+                viewModel.exportSettings.saveToDefaults()
                 shareURLs = urls
-                #if os(macOS)
-                isSharing = false
-                #endif
             } catch {
                 alertMessage = "Export failed: \(error.localizedDescription)"
                 showAlert = true
-                isSharing = false
             }
+            isExporting = false
         }
     }
 
     /// Constrains export settings when the user changes format.
-    ///
-    /// Ensures the selected color space and bit depth are valid
-    /// for the new format's capabilities.
     private func constrainSettingsForFormat(_ format: ExportFormat) {
         let caps = FormatCapabilities.capabilities(for: format)
 

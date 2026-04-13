@@ -607,15 +607,6 @@ final class EditorViewModel {
         return f
     }()
 
-    func saveToPhotos() async throws {
-        guard exportSettings.format.supportsPhotoLibrarySave else {
-            throw ImageExporterError.unsupportedFormat(exportSettings.format)
-        }
-        let data = try await exportImage()
-        let fileName = exportBaseName
-        try await ImageExporter.saveToPhotos(data: data, format: exportSettings.format, fileName: fileName)
-    }
-
     func shareImage() async throws -> [URL] {
         let baseName = exportBaseName
 

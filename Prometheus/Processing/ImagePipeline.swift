@@ -130,6 +130,7 @@ final class ImagePipeline: Sendable {
             AnyImageEffect(LocalContrastEffect()),
             AnyImageEffect(HDREffect()),
             AnyImageEffect(ChromaticAberrationEffect()),
+            AnyImageEffect(BlackAndWhiteEffect()),
             AnyImageEffect(VignetteEffect()),
             AnyImageEffect(GrainEffect()),
         ])

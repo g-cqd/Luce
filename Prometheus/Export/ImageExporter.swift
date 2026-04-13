@@ -1,6 +1,5 @@
 import CoreImage
 import ImageIO
-import Photos
 import UniformTypeIdentifiers
 
 // MARK: - ImageExporter Errors
@@ -11,7 +10,6 @@ enum ImageExporterError: Error, CustomStringConvertible {
     case failedToFinalizeDestination
     case invalidColorSpace
     case failedToCreateBitmapContext
-    case photoLibraryUnavailable(Error)
     case unsupportedFormat(ExportFormat)
     case missingRawSource
 
@@ -27,8 +25,6 @@ enum ImageExporterError: Error, CustomStringConvertible {
             "The specified export color space is not available."
         case .failedToCreateBitmapContext:
             "Failed to create 16-bit bitmap context for rendering."
-        case .photoLibraryUnavailable(let error):
-            "Photo library save failed: \(error.localizedDescription)"
         case .unsupportedFormat(let format):
             "\(format.displayName) export is not available on this device."
         case .missingRawSource:
@@ -72,12 +68,23 @@ final class ImageExporter {
         settings: ExportSettings,
         metadata: [String: Any]? = nil
     ) throws -> Data {
-        guard settings.format.isDirectImageDestinationSupported else {
-            throw ImageExporterError.unsupportedFormat(settings.format)
-        }
-
         guard let targetColorSpace = settings.colorSpace.cgColorSpace else {
             throw ImageExporterError.invalidColorSpace
+        }
+
+        // HEIF and AVIF use CIContext's native representation methods
+        // which handle VideoToolbox encoding correctly.
+        if settings.format == .heif || settings.format == .avif {
+            return try exportHEIF(
+                image: image,
+                colorSpace: targetColorSpace,
+                quality: settings.quality,
+                format: settings.format
+            )
+        }
+
+        guard settings.format.isDirectImageDestinationSupported else {
+            throw ImageExporterError.unsupportedFormat(settings.format)
         }
 
         let cgImage = try renderCGImage(
@@ -106,35 +113,40 @@ final class ImageExporter {
         return data as Data
     }
 
-    // MARK: - Photos Library
+    /// Export HEIF/AVIF using CIContext's native representation methods.
+    /// These go through VideoToolbox and handle the correct pixel formats.
+    nonisolated private static func exportHEIF(
+        image: CIImage,
+        colorSpace: CGColorSpace,
+        quality: Float,
+        format: ExportFormat
+    ) throws -> Data {
+        let options: [CIImageRepresentationOption: Any] = [
+            CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality,
+        ]
 
-    /// Save exported data to the Photos library.
-    ///
-    /// - Parameters:
-    ///   - data: Encoded image data.
-    ///   - format: The export format (used for resource type).
-    @MainActor
-    static func saveToPhotos(data: Data, format: ExportFormat, fileName: String) async throws {
-        // Check current status synchronously — authorization is already requested
-        // by PhotoLibraryProvider at app launch. Requesting again from an arbitrary
-        // async context triggers a dispatch queue assertion crash.
-        let rwStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        let addStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
-        let canWrite = rwStatus == .authorized || rwStatus == .limited || addStatus == .authorized
-        guard canWrite else {
-            throw ImageExporterError.photoLibraryUnavailable(
-                NSError(domain: "Prometheus", code: -1,
-                        userInfo: [NSLocalizedDescriptionKey: "Photo library access denied. Grant permission in Settings."])
+        let data: Data?
+        if format == .avif {
+            // AVIF: use HEIF10 representation (10-bit) with AVIF codec
+            data = try ciContext.heif10Representation(
+                of: image,
+                colorSpace: colorSpace,
+                options: options
+            )
+        } else {
+            // HEIF: standard 8-bit HEIF
+            data = ciContext.heifRepresentation(
+                of: image,
+                format: .RGBA8,
+                colorSpace: colorSpace,
+                options: options
             )
         }
 
-        let finalFileName = "\(fileName).\(format.fileExtension)"
-        try await PHPhotoLibrary.shared().performChanges {
-            let request = PHAssetCreationRequest.forAsset()
-            let options = PHAssetResourceCreationOptions()
-            options.originalFilename = finalFileName
-            request.addResource(with: .photo, data: data, options: options)
+        guard let data else {
+            throw ImageExporterError.failedToCreateCGImage
         }
+        return data
     }
 
     // MARK: - Temporary Files
@@ -308,6 +320,11 @@ final class ImageExporter {
             break  // Not used for CGImageDestination — DNG export uses separate method
         }
 
+        // Orientation: pixels are already baked to .up at load time.
+        // Explicitly set orientation to prevent source EXIF tags from
+        // causing double-rotation in the output file.
+        properties[kCGImagePropertyOrientation] = CGImagePropertyOrientation.up.rawValue
+
         // Metadata preservation
         if settings.preserveMetadata, let metadata {
             if let exif = metadata[kCGImagePropertyExifDictionary as String] {
@@ -317,18 +334,19 @@ final class ImageExporter {
                 properties[kCGImagePropertyIPTCDictionary] = iptc
             }
             if let tiff = metadata[kCGImagePropertyTIFFDictionary as String] {
-                // Merge with existing TIFF properties if present
-                if var existingTIFF = properties[kCGImagePropertyTIFFDictionary]
-                    as? [CFString: Any],
-                    let tiffDict = tiff as? [CFString: Any]
-                {
-                    for (key, value) in tiffDict {
-                        existingTIFF[key] = value
-                    }
-                    properties[kCGImagePropertyTIFFDictionary] = existingTIFF
-                } else {
-                    properties[kCGImagePropertyTIFFDictionary] = tiff
+                // Merge with existing TIFF properties, but strip orientation
+                var mergedTIFF: [CFString: Any] = [:]
+                if let existingTIFF = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+                    mergedTIFF = existingTIFF
                 }
+                if let tiffDict = tiff as? [CFString: Any] {
+                    for (key, value) in tiffDict {
+                        mergedTIFF[key] = value
+                    }
+                }
+                // Remove orientation from TIFF dict — already set at top level
+                mergedTIFF.removeValue(forKey: kCGImagePropertyTIFFOrientation)
+                properties[kCGImagePropertyTIFFDictionary] = mergedTIFF
             }
             if let gps = metadata[kCGImagePropertyGPSDictionary as String] {
                 properties[kCGImagePropertyGPSDictionary] = gps

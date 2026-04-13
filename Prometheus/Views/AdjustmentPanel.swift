@@ -343,6 +343,10 @@ struct AdjustmentPanel: View {
                     )
                 }
             }
+
+            Toggle("Black & White", isOn: renderedBoolBinding(\.blackAndWhiteEnabled))
+                .font(.subheadline)
+                .accessibilityHint("Converts the image to monochrome")
         }
     }
 

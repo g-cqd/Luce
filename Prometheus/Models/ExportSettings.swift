@@ -61,10 +61,6 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         !requiresRawSource
     }
 
-    nonisolated var supportsPhotoLibrarySave: Bool {
-        !requiresRawSource
-    }
-
     nonisolated var supportsMetadataPreservation: Bool {
         true
     }
@@ -191,4 +187,49 @@ struct ExportSettings: Sendable {
 
     /// The target color space for export.
     var colorSpace: ExportColorSpace = .sRGB
+
+    // MARK: - Persistence
+
+    private static let formatKey = "ExportSettings.format"
+    private static let qualityKey = "ExportSettings.quality"
+    private static let bitDepthKey = "ExportSettings.bitDepth"
+    private static let embedProfileKey = "ExportSettings.embedColorProfile"
+    private static let preserveMetadataKey = "ExportSettings.preserveMetadata"
+    private static let colorSpaceKey = "ExportSettings.colorSpace"
+
+    /// Save current settings to UserDefaults for next session.
+    func saveToDefaults() {
+        let defaults = UserDefaults.standard
+        defaults.set(format.rawValue, forKey: Self.formatKey)
+        defaults.set(quality, forKey: Self.qualityKey)
+        defaults.set(bitDepth, forKey: Self.bitDepthKey)
+        defaults.set(embedColorProfile, forKey: Self.embedProfileKey)
+        defaults.set(preserveMetadata, forKey: Self.preserveMetadataKey)
+        defaults.set(colorSpace.rawValue, forKey: Self.colorSpaceKey)
+    }
+
+    /// Restore settings from UserDefaults. No-op if no saved settings exist.
+    mutating func restoreFromDefaults() {
+        let defaults = UserDefaults.standard
+        if let formatRaw = defaults.string(forKey: Self.formatKey),
+           let savedFormat = ExportFormat(rawValue: formatRaw) {
+            format = savedFormat
+        }
+        if defaults.object(forKey: Self.qualityKey) != nil {
+            quality = defaults.float(forKey: Self.qualityKey)
+        }
+        if defaults.object(forKey: Self.bitDepthKey) != nil {
+            bitDepth = defaults.integer(forKey: Self.bitDepthKey)
+        }
+        if defaults.object(forKey: Self.embedProfileKey) != nil {
+            embedColorProfile = defaults.bool(forKey: Self.embedProfileKey)
+        }
+        if defaults.object(forKey: Self.preserveMetadataKey) != nil {
+            preserveMetadata = defaults.bool(forKey: Self.preserveMetadataKey)
+        }
+        if let csRaw = defaults.string(forKey: Self.colorSpaceKey),
+           let savedCS = ExportColorSpace(rawValue: csRaw) {
+            colorSpace = savedCS
+        }
+    }
 }

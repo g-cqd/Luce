@@ -206,6 +206,8 @@ final class EditParameters {
         set { setIfChanged(\.hdrIntensity, &_hdrIntensity, newValue, range: Self.positiveUnitRange) }
     }
 
+    var blackAndWhiteEnabled: Bool = false
+
     // MARK: - Vignette
 
     @ObservationIgnored private var _vignetteIntensity: Float = 0
@@ -383,6 +385,7 @@ final class EditParameters {
             || texture != Self.defaultTexture
             || hdrEnabled != false
             || hdrIntensity != Self.defaultHDRIntensity
+            || blackAndWhiteEnabled
             || vignetteIntensity != Self.defaultVignetteIntensity
             || vignetteMidpoint != Self.defaultVignetteMidpoint
             || vignetteRoundness != Self.defaultVignetteRoundness
@@ -438,6 +441,7 @@ final class EditParameters {
         texture = Self.defaultTexture
         hdrEnabled = false
         hdrIntensity = Self.defaultHDRIntensity
+        blackAndWhiteEnabled = false
         vignetteIntensity = Self.defaultVignetteIntensity
         vignetteMidpoint = Self.defaultVignetteMidpoint
         vignetteRoundness = Self.defaultVignetteRoundness

@@ -123,6 +123,7 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
         parameters.texture = snapshot.texture
         parameters.hdrEnabled = snapshot.hdrEnabled
         parameters.hdrIntensity = snapshot.hdrIntensity
+        parameters.blackAndWhiteEnabled = snapshot.blackAndWhiteEnabled
         parameters.vignetteIntensity = snapshot.vignetteIntensity
         parameters.vignetteMidpoint = snapshot.vignetteMidpoint
         parameters.vignetteRoundness = snapshot.vignetteRoundness
