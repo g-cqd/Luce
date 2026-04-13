@@ -3,19 +3,41 @@ import SwiftUI
 
 struct EditorInspectorView: View {
     let viewModel: EditorViewModel
+    @State private var showLibrary = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
                 if viewModel.library.assets.count > 0 {
-                    PhotoCarouselView(
-                        library: viewModel.library,
-                        activePhotoID: viewModel.activePhotoID,
-                        editedPhotoIDs: viewModel.editedPhotoIDs,
-                        onSelect: { asset in
-                            Task { await viewModel.selectAsset(asset) }
+                    VStack(alignment: .leading, spacing: 12) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showLibrary.toggle()
+                            }
+                        } label: {
+                            HStack {
+                                Text("Library")
+                                    .font(.headline)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .rotationEffect(.degrees(showLibrary ? 90 : 0))
+                            }
                         }
-                    )
+                        .buttonStyle(.plain)
+
+                        if showLibrary {
+                            PhotoCarouselView(
+                                library: viewModel.library,
+                                activePhotoID: viewModel.activePhotoID,
+                                editedPhotoIDs: viewModel.editedPhotoIDs,
+                                onSelect: { asset in
+                                    Task { await viewModel.selectAsset(asset) }
+                                }
+                            )
+                        }
+                    }
                     .padding(.horizontal)
                     .padding(.top, 12)
                 }
@@ -40,22 +62,17 @@ private struct PhotoCarouselView: View {
     let onSelect: (PHAsset) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Library")
-                .font(.headline)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 12) {
-                    ForEach(0..<library.assets.count, id: \.self) { index in
-                        let asset = library.assets.object(at: index)
-                        AssetThumbnailButton(
-                            asset: asset,
-                            library: library,
-                            isActive: activePhotoID?.contains(asset.localIdentifier) == true,
-                            isEdited: editedPhotoIDs.contains("photos:\(asset.localIdentifier)"),
-                            onSelect: onSelect
-                        )
-                    }
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 12) {
+                ForEach(0..<library.assets.count, id: \.self) { index in
+                    let asset = library.assets.object(at: index)
+                    AssetThumbnailButton(
+                        asset: asset,
+                        library: library,
+                        isActive: activePhotoID?.contains(asset.localIdentifier) == true,
+                        isEdited: editedPhotoIDs.contains("photos:\(asset.localIdentifier)"),
+                        onSelect: onSelect
+                    )
                 }
             }
         }
