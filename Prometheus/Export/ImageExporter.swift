@@ -72,14 +72,14 @@ final class ImageExporter {
             throw ImageExporterError.invalidColorSpace
         }
 
-        // HEIF and AVIF use CIContext's native representation methods
-        // which handle VideoToolbox encoding correctly.
-        if settings.format == .heif || settings.format == .avif {
-            return try exportHEIF(
+        // AVIF requires CIContext's native HEIF10 representation because
+        // CGImageDestination fails for the AV1 codec. Metadata is not
+        // supported through this path — AVIF is a best-effort format.
+        if settings.format == .avif {
+            return try exportAVIF(
                 image: image,
                 colorSpace: targetColorSpace,
-                quality: settings.quality,
-                format: settings.format
+                quality: settings.quality
             )
         }
 
@@ -113,39 +113,23 @@ final class ImageExporter {
         return data as Data
     }
 
-    /// Export HEIF/AVIF using CIContext's native representation methods.
-    /// These go through VideoToolbox and handle the correct pixel formats.
-    nonisolated private static func exportHEIF(
+    /// Export AVIF using CIContext's HEIF10 representation (10-bit AV1).
+    /// CGImageDestination does not support the AV1 codec, so this is the
+    /// only path for AVIF. Metadata is not injected — AVIF support is best-effort.
+    nonisolated private static func exportAVIF(
         image: CIImage,
         colorSpace: CGColorSpace,
-        quality: Float,
-        format: ExportFormat
+        quality: Float
     ) throws -> Data {
         let options: [CIImageRepresentationOption: Any] = [
             CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality,
         ]
 
-        let data: Data?
-        if format == .avif {
-            // AVIF: use HEIF10 representation (10-bit) with AVIF codec
-            data = try ciContext.heif10Representation(
-                of: image,
-                colorSpace: colorSpace,
-                options: options
-            )
-        } else {
-            // HEIF: standard 8-bit HEIF
-            data = ciContext.heifRepresentation(
-                of: image,
-                format: .RGBA8,
-                colorSpace: colorSpace,
-                options: options
-            )
-        }
-
-        guard let data else {
-            throw ImageExporterError.failedToCreateCGImage
-        }
+        let data = try ciContext.heif10Representation(
+            of: image,
+            colorSpace: colorSpace,
+            options: options
+        )
         return data
     }
 
