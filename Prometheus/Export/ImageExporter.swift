@@ -113,7 +113,7 @@ final class ImageExporter {
     /// - Parameters:
     ///   - data: Encoded image data.
     ///   - format: The export format (used for resource type).
-    static func saveToPhotos(data: Data, format: ExportFormat) async throws {
+    static func saveToPhotos(data: Data, format: ExportFormat, fileName: String) async throws {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw ImageExporterError.photoLibraryUnavailable(
@@ -126,7 +126,7 @@ final class ImageExporter {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
                 let options = PHAssetResourceCreationOptions()
-                options.originalFilename = "Prometheus.\(format.fileExtension)"
+                options.originalFilename = "\(fileName).\(format.fileExtension)"
                 request.addResource(with: .photo, data: data, options: options)
             }
         } catch {

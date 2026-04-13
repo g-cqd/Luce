@@ -581,15 +581,44 @@ final class EditorViewModel {
         ).value
     }
 
+    private var exportBaseName: String {
+        let timestamp = Self.exportTimestampFormatter.string(from: Date())
+        let source = document.asset.persistentID
+
+        // Extract a meaningful name from the source identifier
+        let name: String
+        if source.hasPrefix("file:") {
+            // "file:/path/to/IMG_2515.DNG" → "IMG_2515"
+            name = URL(fileURLWithPath: String(source.dropFirst(5)))
+                .deletingPathExtension().lastPathComponent
+        } else if let model = document.asset.metadata.cameraModel {
+            // "photos:ABC123" → camera model
+            name = model.replacingOccurrences(of: " ", with: "_")
+        } else {
+            name = "Prometheus"
+        }
+
+        return "\(name)_\(timestamp)"
+    }
+
+    private static let exportTimestampFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd_HHmmss"
+        return f
+    }()
+
     func saveToPhotos() async throws {
         guard exportSettings.format.supportsPhotoLibrarySave else {
             throw ImageExporterError.unsupportedFormat(exportSettings.format)
         }
         let data = try await exportImage()
-        try await ImageExporter.saveToPhotos(data: data, format: exportSettings.format)
+        let fileName = exportBaseName
+        try await ImageExporter.saveToPhotos(data: data, format: exportSettings.format, fileName: fileName)
     }
 
     func shareImage() async throws -> [URL] {
+        let baseName = exportBaseName
+
         if exportSettings.format == .dngSidecar {
             guard let rawData = document.rawData else {
                 throw ImageExporterError.missingRawSource
@@ -598,7 +627,7 @@ final class EditorViewModel {
             let result = try ImageExporter.exportDNGWithSidecar(
                 originalData: rawData,
                 snapshot: document.photoEdit.snapshot,
-                fileName: "Prometheus_Export.dng"
+                fileName: "\(baseName).dng"
             )
             return [result.dngURL, result.xmpURL]
         }
@@ -607,7 +636,7 @@ final class EditorViewModel {
         let url = try ImageExporter.writeToTemporaryFile(
             data: data,
             format: exportSettings.format,
-            fileName: "Prometheus_Export"
+            fileName: baseName
         )
         return [url]
     }
