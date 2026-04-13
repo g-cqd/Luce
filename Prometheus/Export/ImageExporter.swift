@@ -114,6 +114,14 @@ final class ImageExporter {
     ///   - data: Encoded image data.
     ///   - format: The export format (used for resource type).
     static func saveToPhotos(data: Data, format: ExportFormat) async throws {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            throw ImageExporterError.photoLibraryUnavailable(
+                NSError(domain: "Prometheus", code: -1,
+                        userInfo: [NSLocalizedDescriptionKey: "Photo library access denied. Grant permission in Settings."])
+            )
+        }
+
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
