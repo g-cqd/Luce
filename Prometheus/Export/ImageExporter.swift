@@ -113,17 +113,15 @@ final class ImageExporter {
     /// - Parameters:
     ///   - data: Encoded image data.
     ///   - format: The export format (used for resource type).
+    @MainActor
     static func saveToPhotos(data: Data, format: ExportFormat, fileName: String) async throws {
-        // Check readWrite first (already granted for gallery), then fall back to addOnly.
-        var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        if status == .notDetermined {
-            status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-        }
-        if status != .authorized && status != .limited {
-            // Try addOnly as a fallback
-            status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        }
-        guard status == .authorized || status == .limited else {
+        // Check current status synchronously — authorization is already requested
+        // by PhotoLibraryProvider at app launch. Requesting again from an arbitrary
+        // async context triggers a dispatch queue assertion crash.
+        let rwStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        let addStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        let canWrite = rwStatus == .authorized || rwStatus == .limited || addStatus == .authorized
+        guard canWrite else {
             throw ImageExporterError.photoLibraryUnavailable(
                 NSError(domain: "Prometheus", code: -1,
                         userInfo: [NSLocalizedDescriptionKey: "Photo library access denied. Grant permission in Settings."])
@@ -131,24 +129,11 @@ final class ImageExporter {
         }
 
         let finalFileName = "\(fileName).\(format.fileExtension)"
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            PHPhotoLibrary.shared().performChanges({
-                let request = PHAssetCreationRequest.forAsset()
-                let options = PHAssetResourceCreationOptions()
-                options.originalFilename = finalFileName
-                request.addResource(with: .photo, data: data, options: options)
-            }, completionHandler: { success, error in
-                if let error {
-                    continuation.resume(throwing: ImageExporterError.photoLibraryUnavailable(error))
-                } else if success {
-                    continuation.resume()
-                } else {
-                    continuation.resume(throwing: ImageExporterError.photoLibraryUnavailable(
-                        NSError(domain: "Prometheus", code: -1,
-                                userInfo: [NSLocalizedDescriptionKey: "Failed to save photo."])
-                    ))
-                }
-            })
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetCreationRequest.forAsset()
+            let options = PHAssetResourceCreationOptions()
+            options.originalFilename = finalFileName
+            request.addResource(with: .photo, data: data, options: options)
         }
     }
 
