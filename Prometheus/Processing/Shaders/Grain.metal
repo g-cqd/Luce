@@ -89,9 +89,9 @@ kernel void grain_kernel(
     float3 rgb = float3(pixel.rgb);
 
     // Grain scale: resolution-independent via imageDiagonal normalization
-    // size=0 (fine): ~2px cells on 3000px diagonal (Ektar 100)
-    // size=1 (coarse): ~12px cells (HP5+ pushed)
-    float baseScale = mix(2.0, 12.0, params.size) * (params.imageDiagonal / 3000.0);
+    // size=0 (fine): ~1px cells on 3000px diagonal (Ektar 100)
+    // size=1 (coarse): ~5px cells (HP5+ pushed)
+    float baseScale = mix(1.0, 5.0, params.size) * (params.imageDiagonal / 3000.0);
 
     // Octaves and persistence from roughness
     int octaves = int(mix(1.0, 4.0, params.roughness));
