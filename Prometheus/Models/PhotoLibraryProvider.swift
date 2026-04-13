@@ -68,20 +68,18 @@ final class PhotoLibraryProvider: NSObject, @preconcurrency PHPhotoLibraryChange
     nonisolated func thumbnail(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
-            options.deliveryMode = .opportunistic
+            options.deliveryMode = .highQualityFormat
             options.isNetworkAccessAllowed = true
             options.resizeMode = .fast
+            options.isSynchronous = false
 
             cachingManager.requestImage(
                 for: asset,
                 targetSize: targetSize,
                 contentMode: .aspectFill,
                 options: options
-            ) { image, info in
-                let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool ?? false
-                if !isDegraded || image != nil {
-                    continuation.resume(returning: image)
-                }
+            ) { image, _ in
+                continuation.resume(returning: image)
             }
         }
     }
