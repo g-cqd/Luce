@@ -27,7 +27,8 @@ nonisolated struct GrainEffect: ImageEffect {
             colorAmount: snapshot.grainColorAmount,
             luminanceBias: snapshot.grainLuminanceBias,
             seed: 42,
-            imageDiagonal: 0  // Set in apply()
+            imageDiagonal: 0,  // Set in apply()
+            noiseMode: UInt32(snapshot.grainNoiseMode.rawValue)
         )
     }
 

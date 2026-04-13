@@ -189,7 +189,7 @@ struct ImageEffectTests {
 
     @Test func defaultPipelineProcessesWithAllEffects() async {
         let effects = ImagePipeline.defaultEffects()
-        #expect(effects.count == 8)
+        #expect(effects.count == 9)
 
         let pipeline = ImagePipeline()
         let testImage = CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))

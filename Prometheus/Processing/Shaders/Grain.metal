@@ -11,11 +11,11 @@ struct GrainParams {
     float luminanceBias;   // [0, 1] 0=uniform(digital), 0.5=film-like p(1-p), 1=extreme midtone
     uint  seed;            // random seed for spatial noise variation
     float imageDiagonal;   // resolution normalization
+    uint  noiseMode;       // 0=organic (gradient), 1=classic (value), 2=gaussian
 };
 
-// MARK: - Hash-Based Noise (PCG family)
+// MARK: - Hash Utilities
 
-/// PCG-family hash — excellent statistical properties, fast on GPU.
 static inline uint pcgHash(uint input) {
     uint state = input * 747796405u + 2891336453u;
     uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
@@ -26,17 +26,69 @@ static inline float hashToFloat(uint h) {
     return float(h) / 4294967296.0;
 }
 
-/// 2D hash noise at integer position with seed variation. Returns [-1, 1].
+static inline float2 hashToGradient(int2 pos, uint seed) {
+    uint h = pcgHash(uint(pos.x) + pcgHash(uint(pos.y) + pcgHash(seed)));
+    float angle = hashToFloat(h) * 6.2831853;
+    return float2(cos(angle), sin(angle));
+}
+
 static inline float noise2D(int2 pos, uint seed) {
     uint h = pcgHash(uint(pos.x) + pcgHash(uint(pos.y) + pcgHash(seed)));
     return hashToFloat(h) * 2.0 - 1.0;
 }
 
-/// Multi-octave grain noise with Hermite-interpolated value noise.
-/// Combines multiple frequencies for natural grain structure:
-/// - Low roughness: 1 octave, smooth (Portra-like organic grain)
-/// - High roughness: 4 octaves, harsh (pushed film / digital noise character)
-static inline float grainNoise(float2 pos, float baseScale, int octaves, float persistence, uint seed) {
+// MARK: - Quintic Smoothstep (eliminates grid artifacts)
+
+static inline float2 quintic(float2 t) {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+// MARK: - Noise Mode 0: Organic (Perlin-style Gradient Noise)
+//
+// Uses gradient noise with quintic interpolation and domain rotation
+// to eliminate the square grid artifacts of value noise. Produces
+// isotropic, film-like grain at all sizes.
+
+static inline float gradientNoise(float2 pos, float scale, uint seed) {
+    // Domain rotation (~26.6 degrees) breaks axis-aligned artifacts
+    const float2x2 rot = float2x2(0.8944, 0.4472, -0.4472, 0.8944);
+    float2 p = (rot * pos) / scale;
+
+    int2 ip = int2(floor(p));
+    float2 fp = p - float2(ip);
+    float2 u = quintic(fp);
+
+    float2 g00 = hashToGradient(ip, seed);
+    float2 g10 = hashToGradient(ip + int2(1, 0), seed);
+    float2 g01 = hashToGradient(ip + int2(0, 1), seed);
+    float2 g11 = hashToGradient(ip + int2(1, 1), seed);
+
+    float n00 = dot(g00, fp);
+    float n10 = dot(g10, fp - float2(1, 0));
+    float n01 = dot(g01, fp - float2(0, 1));
+    float n11 = dot(g11, fp - float2(1, 1));
+
+    return mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);
+}
+
+static inline float organicNoise(float2 pos, float baseScale, int octaves, float persistence, uint seed) {
+    float value = 0.0;
+    float amplitude = 1.0;
+    float totalAmplitude = 0.0;
+    float scale = baseScale;
+
+    for (int i = 0; i < octaves; i++) {
+        value += gradientNoise(pos, scale, seed + uint(i) * 31u) * amplitude;
+        totalAmplitude += amplitude;
+        amplitude *= persistence;
+        scale *= 0.5;
+    }
+    return value / totalAmplitude;
+}
+
+// MARK: - Noise Mode 1: Classic (Value Noise — original grid-based)
+
+static inline float classicNoise(float2 pos, float baseScale, int octaves, float persistence, uint seed) {
     float value = 0.0;
     float amplitude = 1.0;
     float totalAmplitude = 0.0;
@@ -46,9 +98,7 @@ static inline float grainNoise(float2 pos, float baseScale, int octaves, float p
         float2 p = pos / scale;
         int2 ip = int2(floor(p));
         float2 fp = fract(p);
-
-        // Hermite smoothing
-        float2 u = fp * fp * (3.0 - 2.0 * fp);
+        float2 u = fp * fp * (3.0 - 2.0 * fp); // Hermite
 
         float n00 = noise2D(ip, seed + uint(i) * 17u);
         float n10 = noise2D(ip + int2(1, 0), seed + uint(i) * 17u);
@@ -56,27 +106,41 @@ static inline float grainNoise(float2 pos, float baseScale, int octaves, float p
         float n11 = noise2D(ip + int2(1, 1), seed + uint(i) * 17u);
 
         float n = mix(mix(n00, n10, u.x), mix(n01, n11, u.x), u.y);
-
         value += n * amplitude;
         totalAmplitude += amplitude;
         amplitude *= persistence;
         scale *= 0.5;
     }
-
     return value / totalAmplitude;
+}
+
+// MARK: - Noise Mode 2: Gaussian (per-pixel white noise)
+//
+// No spatial correlation — each pixel is independent. Approximates
+// Gaussian distribution via Box-Muller transform for natural density.
+
+static inline float gaussianNoise(float2 pos, uint seed) {
+    uint h1 = pcgHash(uint(pos.x) + pcgHash(uint(pos.y) + pcgHash(seed)));
+    uint h2 = pcgHash(h1 + seed + 59u);
+    float u1 = max(hashToFloat(h1), 1e-6);  // avoid log(0)
+    float u2 = hashToFloat(h2);
+    // Box-Muller transform → Gaussian, clamped to [-3σ, 3σ] then normalized
+    float g = sqrt(-2.0 * log(u1)) * cos(6.2831853 * u2);
+    return clamp(g / 3.0, -1.0, 1.0);
+}
+
+// MARK: - Unified Noise Dispatch
+
+static inline float grainNoise(float2 pos, float baseScale, int octaves, float persistence, uint seed, uint mode) {
+    switch (mode) {
+        case 1:  return classicNoise(pos, baseScale, octaves, persistence, seed);
+        case 2:  return gaussianNoise(pos, seed);
+        default: return organicNoise(pos, baseScale, octaves, persistence, seed);
+    }
 }
 
 // MARK: - Kernel
 
-/// Film grain / noise simulation with luminance-dependent amplitude.
-///
-/// Film grain follows binomial variance: variance ~ p(1-p), peaking at midtones.
-/// This is fundamentally different from digital noise (Poisson, shadow-dominant).
-/// The `luminanceBias` parameter blends between uniform (digital) and film-like
-/// midtone emphasis.
-///
-/// Per-channel grain simulates the independent emulsion layers in color film,
-/// where each dye layer (cyan/magenta/yellow) has its own crystal distribution.
 kernel void grain_kernel(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
@@ -89,28 +153,26 @@ kernel void grain_kernel(
     float3 rgb = float3(pixel.rgb);
 
     // Grain scale: resolution-independent via imageDiagonal normalization
-    // size=0 (fine): ~1px cells on 3000px diagonal (Ektar 100)
-    // size=1 (coarse): ~5px cells (HP5+ pushed)
     float baseScale = mix(1.0, 5.0, params.size) * (params.imageDiagonal / 3000.0);
 
     // Octaves and persistence from roughness
     int octaves = int(mix(1.0, 4.0, params.roughness));
     float persistence = mix(0.3, 0.7, params.roughness);
 
-    // Monochrome grain (shared luminance channel)
-    float grainL = grainNoise(float2(gid), baseScale, octaves, persistence, params.seed);
+    uint mode = params.noiseMode;
 
-    // Per-channel grain for chromatic variation (independent emulsion layers)
+    // Monochrome grain
+    float grainL = grainNoise(float2(gid), baseScale, octaves, persistence, params.seed, mode);
+
+    // Per-channel grain for chromatic variation
     float3 chromaGrain = float3(
-        grainNoise(float2(gid), baseScale, octaves, persistence, params.seed + 7u),
-        grainNoise(float2(gid), baseScale, octaves, persistence, params.seed + 13u),
-        grainNoise(float2(gid), baseScale, octaves, persistence, params.seed + 23u)
+        grainNoise(float2(gid), baseScale, octaves, persistence, params.seed + 7u, mode),
+        grainNoise(float2(gid), baseScale, octaves, persistence, params.seed + 13u, mode),
+        grainNoise(float2(gid), baseScale, octaves, persistence, params.seed + 23u, mode)
     );
     float3 grain = mix(float3(grainL), chromaGrain, params.colorAmount);
 
-    // Luminance-dependent amplitude (film grain characteristic)
-    // Film: variance ~ p(1-p) = 4*lum*(1-lum), peaks at lum=0.5
-    // Digital: roughly uniform
+    // Luminance-dependent amplitude
     float lum = saturate(dot(rgb, float3(0.2289746, 0.6917385, 0.0792869)));
     float filmCurve = 4.0 * lum * (1.0 - lum);
     float lumScale = mix(1.0, filmCurve, params.luminanceBias);

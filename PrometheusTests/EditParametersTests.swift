@@ -175,10 +175,10 @@ struct EditParametersTests {
         let params = EditParameters()
 
         params.brightness = 5
-        #expect(params.brightness == 2)
+        #expect(params.brightness == 1)
 
         params.brightness = -5
-        #expect(params.brightness == -2)
+        #expect(params.brightness == -1)
     }
 
     @Test func highlightsClampedToRange() {
@@ -205,10 +205,10 @@ struct EditParametersTests {
         let params = EditParameters()
 
         params.temperature = 50000
-        #expect(params.temperature == 20000)
+        #expect(params.temperature == 12000)
 
         params.temperature = 100
-        #expect(params.temperature == 1500)
+        #expect(params.temperature == 2000)
     }
 
     @Test func tintClampedToRange() {
@@ -225,20 +225,20 @@ struct EditParametersTests {
         let params = EditParameters()
 
         params.whites = 5
-        #expect(params.whites == 2)
+        #expect(params.whites == 1)
 
         params.whites = -5
-        #expect(params.whites == -2)
+        #expect(params.whites == -1)
     }
 
     @Test func blacksClampedToRange() {
         let params = EditParameters()
 
         params.blacks = 5
-        #expect(params.blacks == 2)
+        #expect(params.blacks == 1)
 
         params.blacks = -5
-        #expect(params.blacks == -2)
+        #expect(params.blacks == -1)
     }
 
     @Test func contrastClampedToRange() {

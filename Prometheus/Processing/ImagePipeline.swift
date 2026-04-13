@@ -84,6 +84,7 @@ struct GrainParams: BitwiseCopyable, Sendable {
     var luminanceBias: Float
     var seed: UInt32
     var imageDiagonal: Float
+    var noiseMode: UInt32       // 0=organic, 1=classic, 2=gaussian
 }
 
 /// Must match `ChromaticAberrationParams` in ChromaticAberration.metal exactly.

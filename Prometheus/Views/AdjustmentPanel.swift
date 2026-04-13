@@ -409,6 +409,13 @@ struct AdjustmentPanel: View {
             )
 
             if viewModel.document.parameters.grainIntensity > 0 {
+                Picker("Noise Type", selection: renderedBinding(\.grainNoiseMode)) {
+                    ForEach(GrainNoiseMode.allCases) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+
                 slider(
                     "Size",
                     value: renderedFloatBinding(\.grainSize),
@@ -509,6 +516,16 @@ struct AdjustmentPanel: View {
         Binding(
             get: { viewModel.document.parameters[keyPath: keyPath] },
             set: { viewModel.updateRenderedParameter(keyPath, to: $0) }
+        )
+    }
+
+    private func renderedBinding<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<EditParameters, T>) -> Binding<T> {
+        Binding(
+            get: { viewModel.document.parameters[keyPath: keyPath] },
+            set: {
+                viewModel.document.parameters[keyPath: keyPath] = $0
+                viewModel.enqueueCurrentSnapshot()
+            }
         )
     }
 

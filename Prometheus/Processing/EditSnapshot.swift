@@ -70,6 +70,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
 
     // MARK: - Grain
 
+    let grainNoiseMode: GrainNoiseMode
     let grainIntensity: Float
     let grainSize: Float
     let grainRoughness: Float
@@ -131,6 +132,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.vignetteRoundness = parameters.vignetteRoundness
         self.vignetteFeather = parameters.vignetteFeather
         self.vignetteHighlightPriority = parameters.vignetteHighlightPriority
+        self.grainNoiseMode = parameters.grainNoiseMode
         self.grainIntensity = parameters.grainIntensity
         self.grainSize = parameters.grainSize
         self.grainRoughness = parameters.grainRoughness
@@ -190,6 +192,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         vignetteRoundness: Float = 0,
         vignetteFeather: Float = 0.5,
         vignetteHighlightPriority: Float = 0,
+        grainNoiseMode: GrainNoiseMode = .organic,
         grainIntensity: Float = 0,
         grainSize: Float = 0.35,
         grainRoughness: Float = 0.3,
@@ -243,6 +246,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.vignetteRoundness = vignetteRoundness
         self.vignetteFeather = vignetteFeather
         self.vignetteHighlightPriority = vignetteHighlightPriority
+        self.grainNoiseMode = grainNoiseMode
         self.grainIntensity = grainIntensity
         self.grainSize = grainSize
         self.grainRoughness = grainRoughness

@@ -1,6 +1,26 @@
 import Foundation
 import Observation
 
+/// Noise generation algorithm for film grain simulation.
+enum GrainNoiseMode: Int, CaseIterable, Identifiable, Sendable, Codable {
+    /// Perlin-style gradient noise with domain rotation. Isotropic, no grid artifacts.
+    case organic = 0
+    /// Grid-based value noise with Hermite interpolation. Digital / lo-fi character.
+    case classic = 1
+    /// Per-pixel Gaussian white noise. No spatial correlation, true random.
+    case gaussian = 2
+
+    var id: Int { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .organic: "Organic"
+        case .classic: "Classic"
+        case .gaussian: "Gaussian"
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class EditParameters {
@@ -242,6 +262,8 @@ final class EditParameters {
 
     // MARK: - Grain
 
+    var grainNoiseMode: GrainNoiseMode = .organic
+
     @ObservationIgnored private var _grainIntensity: Float = 0
     var grainIntensity: Float {
         get { access(keyPath: \.grainIntensity); return _grainIntensity }
@@ -391,6 +413,7 @@ final class EditParameters {
             || vignetteRoundness != Self.defaultVignetteRoundness
             || vignetteFeather != Self.defaultVignetteFeather
             || vignetteHighlightPriority != Self.defaultVignetteHighlightPriority
+            || grainNoiseMode != .organic
             || grainIntensity != Self.defaultGrainIntensity
             || grainSize != Self.defaultGrainSize
             || grainRoughness != Self.defaultGrainRoughness
@@ -447,6 +470,7 @@ final class EditParameters {
         vignetteRoundness = Self.defaultVignetteRoundness
         vignetteFeather = Self.defaultVignetteFeather
         vignetteHighlightPriority = Self.defaultVignetteHighlightPriority
+        grainNoiseMode = .organic
         grainIntensity = Self.defaultGrainIntensity
         grainSize = Self.defaultGrainSize
         grainRoughness = Self.defaultGrainRoughness

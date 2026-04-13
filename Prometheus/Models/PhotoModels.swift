@@ -129,6 +129,7 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
         parameters.vignetteRoundness = snapshot.vignetteRoundness
         parameters.vignetteFeather = snapshot.vignetteFeather
         parameters.vignetteHighlightPriority = snapshot.vignetteHighlightPriority
+        parameters.grainNoiseMode = snapshot.grainNoiseMode
         parameters.grainIntensity = snapshot.grainIntensity
         parameters.grainSize = snapshot.grainSize
         parameters.grainRoughness = snapshot.grainRoughness
