@@ -22,8 +22,11 @@ final class RAWProcessor {
     /// neutral white-balance temperature read from the DNG metadata.
     struct RAWLoadResult: Sendable {
         let image: CIImage
-        /// Neutral color temperature in Kelvin as reported by the RAW filter.
         let neutralTemperature: Float?
+        let supportsLensCorrection: Bool
+        let supportsMoireReduction: Bool
+        let supportsContrast: Bool
+        let supportsHighlightRecovery: Bool
     }
 
     nonisolated static func loadRAWImage(from data: Data, proRAWEnabled: Bool) -> RAWLoadResult? {
@@ -31,21 +34,37 @@ final class RAWProcessor {
             return nil
         }
 
-        // Let CIRAWFilter use DNG defaults for everything:
-        // - BaselineExposure from the DNG tag (not overridden)
-        // - Default tone curve (boostAmount ~1.0)
-        // - Gamut mapping enabled (prevents out-of-gamut clipping)
-        // This matches Preview.app / Quick Look rendering quality.
         filter.isDraftModeEnabled = false
 
-        // Capture the neutral temperature before producing the output image.
+        // When ProRAW processing is disabled, strip Apple's semantic rendering
+        // to produce a flat, linear-response image suitable for manual grading.
+        if !proRAWEnabled {
+            filter.boostAmount = 0
+            filter.isGamutMappingEnabled = false
+        }
+
+        // Query capabilities and neutral temperature before producing the image.
         let kelvin = filter.neutralTemperature
+        let supportsLens = filter.isLensCorrectionSupported
+        let supportsMoire = filter.isMoireReductionSupported
+        let supportsContrast = filter.isContrastSupported
+        var supportsHighlight = false
+        if #available(iOS 26, macOS 26, *) {
+            supportsHighlight = filter.isHighlightRecoverySupported
+        }
 
         // CIRAWFilter.outputImage is lazily evaluated and may reference the
         // filter's internal state. Insert into a no-op filter chain to force
         // Core Image to capture the image recipe independently of the filter lifetime.
         guard let output = filter.outputImage?.insertingIntermediate() else { return nil }
-        return RAWLoadResult(image: output, neutralTemperature: kelvin)
+        return RAWLoadResult(
+            image: output,
+            neutralTemperature: kelvin,
+            supportsLensCorrection: supportsLens,
+            supportsMoireReduction: supportsMoire,
+            supportsContrast: supportsContrast,
+            supportsHighlightRecovery: supportsHighlight
+        )
     }
 
     /// Decode RAW data with explicit development settings.
@@ -72,6 +91,10 @@ final class RAWProcessor {
             filter.neutralTint = tint
         }
 
+        // Tone curve
+        filter.boostAmount = settings.boostAmount
+        filter.boostShadowAmount = settings.boostShadowAmount
+
         // Noise reduction (uses DNG noise profile when available)
         filter.luminanceNoiseReductionAmount = settings.noiseReduction
         filter.colorNoiseReductionAmount = settings.colorNoiseReduction
@@ -80,9 +103,44 @@ final class RAWProcessor {
         filter.sharpnessAmount = settings.sharpness
         filter.detailAmount = settings.detail
 
+        // Contrast (local edge contrast during demosaicing)
+        if let contrast = settings.rawContrast {
+            filter.contrastAmount = contrast
+        }
+
         // Local tone mapping (Apple's Smart HDR-like processing)
         if let ltm = settings.localToneMap {
             filter.localToneMapAmount = ltm
+        }
+
+        // Shadow bias (black point)
+        if settings.shadowBias != 0 {
+            filter.shadowBias = settings.shadowBias
+        }
+
+        // Extended dynamic range
+        if settings.edrAmount > 0 {
+            filter.extendedDynamicRangeAmount = settings.edrAmount
+        }
+
+        // Moire reduction
+        if settings.moireReduction > 0 {
+            filter.moireReductionAmount = settings.moireReduction
+        }
+
+        // Lens correction
+        if let lensCorrection = settings.lensCorrectionEnabled {
+            filter.isLensCorrectionEnabled = lensCorrection
+        }
+
+        // Gamut mapping
+        filter.isGamutMappingEnabled = settings.gamutMappingEnabled
+
+        // Highlight recovery (iOS 26+)
+        if #available(iOS 26, macOS 26, *) {
+            if let hr = settings.highlightRecoveryEnabled {
+                filter.isHighlightRecoveryEnabled = hr
+            }
         }
 
         return filter.outputImage?.insertingIntermediate()

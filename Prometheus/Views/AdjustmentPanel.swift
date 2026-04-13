@@ -25,6 +25,12 @@ struct AdjustmentPanel: View {
     @ViewBuilder
     private var rawDevelopmentSection: some View {
         section("RAW Development") {
+            if viewModel.document.capabilities.supportsProRAWProcessing {
+                Toggle("ProRAW Processing", isOn: proRAWBinding())
+                    .font(.subheadline)
+                    .accessibilityHint("Applies Apple ProRAW processing to the image")
+            }
+
             slider(
                 "RAW Exposure",
                 value: rawFloatBinding(\.rawExposure),
@@ -35,16 +41,38 @@ struct AdjustmentPanel: View {
                 onEditingChanged: viewModel.setRawAdjustmentEditing
             )
 
-            Toggle("Custom White Balance", isOn: rawBoolBinding(\.rawTemperatureEnabled))
+            slider(
+                "Tone Curve",
+                value: rawFloatBinding(\.rawBoostAmount),
+                range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultRawBoostAmount,
+                format: "%.2f",
+                onEditingChanged: viewModel.setRawAdjustmentEditing
+            )
+
+            slider(
+                "Shadow Boost",
+                value: rawFloatBinding(\.rawBoostShadowAmount),
+                range: EditParameters.boostShadowRange,
+                defaultValue: EditParameters.defaultRawBoostShadowAmount,
+                step: 0.05,
+                format: "%.2f",
+                onEditingChanged: viewModel.setRawAdjustmentEditing
+            )
+
+            Toggle("Custom White Balance", isOn: Binding(
+                get: { viewModel.document.parameters.rawTemperatureEnabled },
+                set: { viewModel.updateRAWTemperatureEnabled($0) }
+            ))
                 .font(.subheadline)
                 .accessibilityHint("Enables manual temperature and tint control for RAW development")
 
             if viewModel.document.parameters.rawTemperatureEnabled {
                 slider(
-                    "RAW Temperature",
+                    "Temperature",
                     value: rawFloatBinding(\.rawTemperature),
                     range: EditParameters.temperatureRange,
-                    defaultValue: EditParameters.defaultRawTemperature,
+                    defaultValue: viewModel.document.parameters.sourceTemperature,
                     step: 100,
                     format: "%.0f K",
                     fractionDigits: 0,
@@ -52,9 +80,9 @@ struct AdjustmentPanel: View {
                 )
 
                 slider(
-                    "RAW Tint",
+                    "Tint",
                     value: rawFloatBinding(\.rawTint),
-                    range: EditParameters.rawTintRange,
+                    range: EditParameters.tintRange,
                     defaultValue: EditParameters.defaultRawTint,
                     step: 1,
                     format: "%+.0f",
@@ -73,6 +101,15 @@ struct AdjustmentPanel: View {
             )
 
             slider(
+                "Color Noise Reduction",
+                value: rawFloatBinding(\.rawColorNoiseReduction),
+                range: EditParameters.positiveUnitRange,
+                defaultValue: EditParameters.defaultRawColorNoiseReduction,
+                format: "%.2f",
+                onEditingChanged: viewModel.setRawAdjustmentEditing
+            )
+
+            slider(
                 "Sharpness",
                 value: rawFloatBinding(\.rawSharpness),
                 range: EditParameters.positiveUnitRange,
@@ -82,6 +119,26 @@ struct AdjustmentPanel: View {
             )
 
             slider(
+                "Detail",
+                value: rawFloatBinding(\.rawDetail),
+                range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultRawDetail,
+                format: "%+.2f",
+                onEditingChanged: viewModel.setRawAdjustmentEditing
+            )
+
+            if viewModel.document.capabilities.supportsRawContrast {
+                slider(
+                    "RAW Contrast",
+                    value: rawFloatBinding(\.rawContrast),
+                    range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultRawContrast,
+                    format: "%.2f",
+                    onEditingChanged: viewModel.setRawAdjustmentEditing
+                )
+            }
+
+            slider(
                 "Local Tone Map",
                 value: rawFloatBinding(\.rawLocalToneMap),
                 range: EditParameters.positiveUnitRange,
@@ -89,18 +146,55 @@ struct AdjustmentPanel: View {
                 format: "%.2f",
                 onEditingChanged: viewModel.setRawAdjustmentEditing
             )
+
+            slider(
+                "Shadow Bias",
+                value: rawFloatBinding(\.rawShadowBias),
+                range: EditParameters.unitRange,
+                defaultValue: EditParameters.defaultRawShadowBias,
+                format: "%+.2f",
+                onEditingChanged: viewModel.setRawAdjustmentEditing
+            )
+
+            slider(
+                "RAW HDR",
+                value: rawFloatBinding(\.rawEDRAmount),
+                range: EditParameters.edrRange,
+                defaultValue: EditParameters.defaultRawEDRAmount,
+                step: 0.1,
+                format: "%.1f",
+                onEditingChanged: viewModel.setRawAdjustmentEditing
+            )
+
+            if viewModel.document.capabilities.supportsMoireReduction {
+                slider(
+                    "Moire Reduction",
+                    value: rawFloatBinding(\.rawMoireReduction),
+                    range: EditParameters.positiveUnitRange,
+                    defaultValue: EditParameters.defaultRawMoireReduction,
+                    format: "%.2f",
+                    onEditingChanged: viewModel.setRawAdjustmentEditing
+                )
+            }
+
+            if viewModel.document.capabilities.supportsLensCorrection {
+                Toggle("Lens Correction", isOn: rawBoolBinding(\.rawLensCorrectionEnabled))
+                    .font(.subheadline)
+            }
+
+            Toggle("Gamut Mapping", isOn: rawBoolBinding(\.rawGamutMappingEnabled))
+                .font(.subheadline)
+
+            if viewModel.document.capabilities.supportsHighlightRecovery {
+                Toggle("Highlight Recovery", isOn: rawBoolBinding(\.rawHighlightRecoveryEnabled))
+                    .font(.subheadline)
+            }
         }
     }
 
     @ViewBuilder
     private var toneSection: some View {
         section("Tone") {
-            if viewModel.document.capabilities.supportsProRAWProcessing {
-                Toggle("ProRAW Processing", isOn: proRAWBinding())
-                    .font(.subheadline)
-                    .accessibilityHint("Applies Apple ProRAW processing to the image")
-            }
-
             slider(
                 "Exposure",
                 value: renderedFloatBinding(\.exposure),
@@ -121,7 +215,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Brightness",
                 value: renderedFloatBinding(\.brightness),
-                range: EditParameters.extendedUnitRange,
+                range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultBrightness,
                 format: "%+.2f"
             )
@@ -145,7 +239,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Whites",
                 value: renderedFloatBinding(\.whites),
-                range: EditParameters.extendedUnitRange,
+                range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultWhites,
                 format: "%+.2f"
             )
@@ -153,7 +247,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Blacks",
                 value: renderedFloatBinding(\.blacks),
-                range: EditParameters.extendedUnitRange,
+                range: EditParameters.unitRange,
                 defaultValue: EditParameters.defaultBlacks,
                 format: "%+.2f"
             )
@@ -166,7 +260,7 @@ struct AdjustmentPanel: View {
             slider(
                 "Temperature",
                 value: renderedFloatBinding(\.temperature),
-                range: EditParameters.extendedTemperatureRange,
+                range: EditParameters.temperatureRange,
                 defaultValue: EditParameters.defaultTemperature,
                 step: 100,
                 format: "%.0f K",

@@ -5,6 +5,12 @@ nonisolated struct PhotoCapabilities: Sendable, Equatable, Codable {
     var isProRAW: Bool = false
     var supportsHDRAdjustments: Bool = false
 
+    // RAW-specific capabilities (queried from CIRAWFilter at load time)
+    var supportsLensCorrection: Bool = false
+    var supportsMoireReduction: Bool = false
+    var supportsRawContrast: Bool = false
+    var supportsHighlightRecovery: Bool = false
+
     var supportsRAWDevelopment: Bool { hasRAWSource }
     var supportsProRAWProcessing: Bool { isProRAW }
     var presentations: [PhotoCapabilityPresentation] {
@@ -87,8 +93,19 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
         parameters.rawTemperature = snapshot.rawTemperature
         parameters.rawTint = snapshot.rawTint
         parameters.rawNoiseReduction = snapshot.rawNoiseReduction
+        parameters.rawColorNoiseReduction = snapshot.rawColorNoiseReduction
         parameters.rawSharpness = snapshot.rawSharpness
+        parameters.rawDetail = snapshot.rawDetail
         parameters.rawLocalToneMap = snapshot.rawLocalToneMap
+        parameters.rawBoostAmount = snapshot.rawBoostAmount
+        parameters.rawBoostShadowAmount = snapshot.rawBoostShadowAmount
+        parameters.rawShadowBias = snapshot.rawShadowBias
+        parameters.rawContrast = snapshot.rawContrast
+        parameters.rawEDRAmount = snapshot.rawEDRAmount
+        parameters.rawMoireReduction = snapshot.rawMoireReduction
+        parameters.rawLensCorrectionEnabled = snapshot.rawLensCorrectionEnabled
+        parameters.rawGamutMappingEnabled = snapshot.rawGamutMappingEnabled
+        parameters.rawHighlightRecoveryEnabled = snapshot.rawHighlightRecoveryEnabled
         parameters.exposure = snapshot.exposure
         parameters.brightness = snapshot.brightness
         parameters.highlights = snapshot.highlights

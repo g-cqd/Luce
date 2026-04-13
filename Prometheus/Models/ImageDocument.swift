@@ -21,6 +21,12 @@ final class ImageDocument {
         let sourceProperties: [String: Any]?
         let rawData: Data?
         let persistentID: String
+
+        // RAW-specific capabilities (false for non-RAW images)
+        var supportsLensCorrection: Bool = false
+        var supportsMoireReduction: Bool = false
+        var supportsRawContrast: Bool = false
+        var supportsHighlightRecovery: Bool = false
     }
 
     // MARK: - Properties
@@ -123,10 +129,13 @@ final class ImageDocument {
         let workingImage: CIImage
         let retainedRawData: Data?
         var rawNeutralTemperature: Float?
+        var rawCapabilities = (lens: false, moire: false, contrast: false, highlight: false)
         if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
             workingImage = result.image
             retainedRawData = data
             rawNeutralTemperature = result.neutralTemperature
+            rawCapabilities = (result.supportsLensCorrection, result.supportsMoireReduction,
+                               result.supportsContrast, result.supportsHighlightRecovery)
         } else {
             workingImage = ciImage
             retainedRawData = nil
@@ -160,7 +169,11 @@ final class ImageDocument {
             colorSpace: ciImage.colorSpace,
             sourceProperties: sourceProperties,
             rawData: retainedRawData,
-            persistentID: makePersistentID(from: data, sourceIdentifier: sourceIdentifier)
+            persistentID: makePersistentID(from: data, sourceIdentifier: sourceIdentifier),
+            supportsLensCorrection: rawCapabilities.lens,
+            supportsMoireReduction: rawCapabilities.moire,
+            supportsRawContrast: rawCapabilities.contrast,
+            supportsHighlightRecovery: rawCapabilities.highlight
         )
     }
 
@@ -182,7 +195,11 @@ final class ImageDocument {
             capabilities: PhotoCapabilities(
                 hasRAWSource: payload.rawData != nil,
                 isProRAW: payload.isProRAW,
-                supportsHDRAdjustments: payload.metadata.hasHDRData
+                supportsHDRAdjustments: payload.metadata.hasHDRData,
+                supportsLensCorrection: payload.supportsLensCorrection,
+                supportsMoireReduction: payload.supportsMoireReduction,
+                supportsRawContrast: payload.supportsRawContrast,
+                supportsHighlightRecovery: payload.supportsHighlightRecovery
             )
         )
 

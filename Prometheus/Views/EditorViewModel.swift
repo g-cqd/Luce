@@ -257,14 +257,24 @@ final class EditorViewModel {
     static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
         RAWDevelopSettings(
             exposure: snapshot.rawExposure,
+            boostAmount: snapshot.rawBoostAmount,
+            boostShadowAmount: snapshot.rawBoostShadowAmount,
+            shadowBias: snapshot.rawShadowBias,
+            edrAmount: snapshot.rawEDRAmount,
             temperature: snapshot.rawTemperatureEnabled ? snapshot.rawTemperature : nil,
             tint: snapshot.rawTemperatureEnabled ? snapshot.rawTint : nil,
             noiseReduction: snapshot.rawNoiseReduction,
-            colorNoiseReduction: snapshot.rawNoiseReduction,  // Shared slider for both
+            colorNoiseReduction: snapshot.rawColorNoiseReduction,
             sharpness: snapshot.rawSharpness,
+            detail: snapshot.rawDetail,
+            rawContrast: snapshot.rawContrast != EditParameters.defaultRawContrast
+                ? snapshot.rawContrast : nil,
             localToneMap: snapshot.rawLocalToneMap != EditParameters.defaultRawLocalToneMap
                 ? snapshot.rawLocalToneMap : nil,
-            detail: 0
+            lensCorrectionEnabled: snapshot.rawLensCorrectionEnabled,
+            moireReduction: snapshot.rawMoireReduction,
+            gamutMappingEnabled: snapshot.rawGamutMappingEnabled,
+            highlightRecoveryEnabled: snapshot.rawHighlightRecoveryEnabled ? true : nil
         )
     }
 
@@ -295,6 +305,17 @@ final class EditorViewModel {
 
     func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
         document.parameters[keyPath: keyPath] = value
+        scheduleCurrentRAWRedecode()
+    }
+
+    func updateRAWTemperatureEnabled(_ isEnabled: Bool) {
+        guard document.hasRAWData else { return }
+        document.parameters.rawTemperatureEnabled = isEnabled
+        // Initialize from source temperature so toggling on doesn't shift the image
+        if isEnabled {
+            document.parameters.rawTemperature = document.parameters.sourceTemperature
+            document.parameters.rawTint = 0
+        }
         scheduleCurrentRAWRedecode()
     }
 

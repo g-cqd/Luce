@@ -35,7 +35,7 @@ final class EditParameters {
     @ObservationIgnored private var _rawTint: Float = 0
     var rawTint: Float {
         get { access(keyPath: \.rawTint); return _rawTint }
-        set { setIfChanged(\.rawTint, &_rawTint, newValue, range: Self.rawTintRange) }
+        set { setIfChanged(\.rawTint, &_rawTint, newValue, range: Self.tintRange) }
     }
 
     @ObservationIgnored private var _rawNoiseReduction: Float = 0.5
@@ -56,7 +56,59 @@ final class EditParameters {
         set { setIfChanged(\.rawLocalToneMap, &_rawLocalToneMap, newValue, range: Self.positiveUnitRange) }
     }
 
-    // MARK: - Basic Adjustments
+    @ObservationIgnored private var _rawBoostAmount: Float = 1.0
+    var rawBoostAmount: Float {
+        get { access(keyPath: \.rawBoostAmount); return _rawBoostAmount }
+        set { setIfChanged(\.rawBoostAmount, &_rawBoostAmount, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _rawBoostShadowAmount: Float = 1.0
+    var rawBoostShadowAmount: Float {
+        get { access(keyPath: \.rawBoostShadowAmount); return _rawBoostShadowAmount }
+        set { setIfChanged(\.rawBoostShadowAmount, &_rawBoostShadowAmount, newValue, range: Self.boostShadowRange) }
+    }
+
+    @ObservationIgnored private var _rawShadowBias: Float = 0
+    var rawShadowBias: Float {
+        get { access(keyPath: \.rawShadowBias); return _rawShadowBias }
+        set { setIfChanged(\.rawShadowBias, &_rawShadowBias, newValue, range: Self.unitRange) }
+    }
+
+    @ObservationIgnored private var _rawContrast: Float = 0.5
+    var rawContrast: Float {
+        get { access(keyPath: \.rawContrast); return _rawContrast }
+        set { setIfChanged(\.rawContrast, &_rawContrast, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _rawDetail: Float = 0
+    var rawDetail: Float {
+        get { access(keyPath: \.rawDetail); return _rawDetail }
+        set { setIfChanged(\.rawDetail, &_rawDetail, newValue, range: Self.unitRange) }
+    }
+
+    @ObservationIgnored private var _rawColorNoiseReduction: Float = 0.5
+    var rawColorNoiseReduction: Float {
+        get { access(keyPath: \.rawColorNoiseReduction); return _rawColorNoiseReduction }
+        set { setIfChanged(\.rawColorNoiseReduction, &_rawColorNoiseReduction, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _rawEDRAmount: Float = 0
+    var rawEDRAmount: Float {
+        get { access(keyPath: \.rawEDRAmount); return _rawEDRAmount }
+        set { setIfChanged(\.rawEDRAmount, &_rawEDRAmount, newValue, range: Self.edrRange) }
+    }
+
+    @ObservationIgnored private var _rawMoireReduction: Float = 0
+    var rawMoireReduction: Float {
+        get { access(keyPath: \.rawMoireReduction); return _rawMoireReduction }
+        set { setIfChanged(\.rawMoireReduction, &_rawMoireReduction, newValue, range: Self.positiveUnitRange) }
+    }
+
+    var rawLensCorrectionEnabled: Bool = true
+    var rawGamutMappingEnabled: Bool = true
+    var rawHighlightRecoveryEnabled: Bool = false
+
+    // MARK: - Post-Process Tone (Metal pipeline)
 
     @ObservationIgnored private var _exposure: Float = 0
     var exposure: Float {
@@ -67,7 +119,7 @@ final class EditParameters {
     @ObservationIgnored private var _brightness: Float = 0
     var brightness: Float {
         get { access(keyPath: \.brightness); return _brightness }
-        set { setIfChanged(\.brightness, &_brightness, newValue, range: Self.extendedUnitRange) }
+        set { setIfChanged(\.brightness, &_brightness, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _highlights: Float = 0
@@ -85,7 +137,7 @@ final class EditParameters {
     @ObservationIgnored private var _temperature: Float = 6500
     var temperature: Float {
         get { access(keyPath: \.temperature); return _temperature }
-        set { setIfChanged(\.temperature, &_temperature, newValue, range: Self.extendedTemperatureRange) }
+        set { setIfChanged(\.temperature, &_temperature, newValue, range: Self.temperatureRange) }
     }
 
     @ObservationIgnored private var _tint: Float = 0
@@ -97,13 +149,13 @@ final class EditParameters {
     @ObservationIgnored private var _whites: Float = 0
     var whites: Float {
         get { access(keyPath: \.whites); return _whites }
-        set { setIfChanged(\.whites, &_whites, newValue, range: Self.extendedUnitRange) }
+        set { setIfChanged(\.whites, &_whites, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _blacks: Float = 0
     var blacks: Float {
         get { access(keyPath: \.blacks); return _blacks }
-        set { setIfChanged(\.blacks, &_blacks, newValue, range: Self.extendedUnitRange) }
+        set { setIfChanged(\.blacks, &_blacks, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _contrast: Float = 0
@@ -243,11 +295,10 @@ final class EditParameters {
     static let exposureRange: ClosedRange<Float> = -5...5
     static let rawExposureRange: ClosedRange<Float> = -3...3
     static let unitRange: ClosedRange<Float> = -1...1
-    static let extendedUnitRange: ClosedRange<Float> = -2...2
     static let positiveUnitRange: ClosedRange<Float> = 0...1
+    static let boostShadowRange: ClosedRange<Float> = 0...2
+    static let edrRange: ClosedRange<Float> = 0...2
     static let temperatureRange: ClosedRange<Float> = 2000...12000
-    static let extendedTemperatureRange: ClosedRange<Float> = 1500...20000
-    static let rawTintRange: ClosedRange<Float> = -100...100
     static let tintRange: ClosedRange<Float> = -150...150
 
     // MARK: - Defaults
@@ -258,6 +309,14 @@ final class EditParameters {
     static let defaultRawNoiseReduction: Float = 0.5
     static let defaultRawSharpness: Float = 0.5
     static let defaultRawLocalToneMap: Float = 0.5
+    static let defaultRawBoostAmount: Float = 1.0
+    static let defaultRawBoostShadowAmount: Float = 1.0
+    static let defaultRawShadowBias: Float = 0
+    static let defaultRawContrast: Float = 0.5
+    static let defaultRawDetail: Float = 0
+    static let defaultRawColorNoiseReduction: Float = 0.5
+    static let defaultRawEDRAmount: Float = 0
+    static let defaultRawMoireReduction: Float = 0
     static let defaultExposure: Float = 0
     static let defaultBrightness: Float = 0
     static let defaultHighlights: Float = 0
@@ -296,6 +355,17 @@ final class EditParameters {
             || rawNoiseReduction != Self.defaultRawNoiseReduction
             || rawSharpness != Self.defaultRawSharpness
             || rawLocalToneMap != Self.defaultRawLocalToneMap
+            || rawBoostAmount != Self.defaultRawBoostAmount
+            || rawBoostShadowAmount != Self.defaultRawBoostShadowAmount
+            || rawShadowBias != Self.defaultRawShadowBias
+            || rawContrast != Self.defaultRawContrast
+            || rawDetail != Self.defaultRawDetail
+            || rawColorNoiseReduction != Self.defaultRawColorNoiseReduction
+            || rawEDRAmount != Self.defaultRawEDRAmount
+            || rawMoireReduction != Self.defaultRawMoireReduction
+            || !rawLensCorrectionEnabled
+            || !rawGamutMappingEnabled
+            || rawHighlightRecoveryEnabled
             || exposure != Self.defaultExposure
             || brightness != Self.defaultBrightness
             || highlights != Self.defaultHighlights
@@ -340,6 +410,17 @@ final class EditParameters {
         rawNoiseReduction = Self.defaultRawNoiseReduction
         rawSharpness = Self.defaultRawSharpness
         rawLocalToneMap = Self.defaultRawLocalToneMap
+        rawBoostAmount = Self.defaultRawBoostAmount
+        rawBoostShadowAmount = Self.defaultRawBoostShadowAmount
+        rawShadowBias = Self.defaultRawShadowBias
+        rawContrast = Self.defaultRawContrast
+        rawDetail = Self.defaultRawDetail
+        rawColorNoiseReduction = Self.defaultRawColorNoiseReduction
+        rawEDRAmount = Self.defaultRawEDRAmount
+        rawMoireReduction = Self.defaultRawMoireReduction
+        rawLensCorrectionEnabled = true
+        rawGamutMappingEnabled = true
+        rawHighlightRecoveryEnabled = false
         exposure = Self.defaultExposure
         brightness = Self.defaultBrightness
         highlights = Self.defaultHighlights

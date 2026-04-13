@@ -14,17 +14,28 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     let sourceTemperature: Float
     let sourceHasHDRData: Bool
 
-    // MARK: - RAW Development
+    // MARK: - RAW Development (CIRAWFilter, pre-demosaicing)
 
     let rawExposure: Float
     let rawTemperatureEnabled: Bool
     let rawTemperature: Float
     let rawTint: Float
     let rawNoiseReduction: Float
+    let rawColorNoiseReduction: Float
     let rawSharpness: Float
+    let rawDetail: Float
     let rawLocalToneMap: Float
+    let rawBoostAmount: Float
+    let rawBoostShadowAmount: Float
+    let rawShadowBias: Float
+    let rawContrast: Float
+    let rawEDRAmount: Float
+    let rawMoireReduction: Float
+    let rawLensCorrectionEnabled: Bool
+    let rawGamutMappingEnabled: Bool
+    let rawHighlightRecoveryEnabled: Bool
 
-    // MARK: - Basic Adjustments
+    // MARK: - Post-Process Tone (Metal pipeline)
 
     let proRAWEnabled: Bool
     let exposure: Float
@@ -82,8 +93,19 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.rawTemperature = parameters.rawTemperature
         self.rawTint = parameters.rawTint
         self.rawNoiseReduction = parameters.rawNoiseReduction
+        self.rawColorNoiseReduction = parameters.rawColorNoiseReduction
         self.rawSharpness = parameters.rawSharpness
+        self.rawDetail = parameters.rawDetail
         self.rawLocalToneMap = parameters.rawLocalToneMap
+        self.rawBoostAmount = parameters.rawBoostAmount
+        self.rawBoostShadowAmount = parameters.rawBoostShadowAmount
+        self.rawShadowBias = parameters.rawShadowBias
+        self.rawContrast = parameters.rawContrast
+        self.rawEDRAmount = parameters.rawEDRAmount
+        self.rawMoireReduction = parameters.rawMoireReduction
+        self.rawLensCorrectionEnabled = parameters.rawLensCorrectionEnabled
+        self.rawGamutMappingEnabled = parameters.rawGamutMappingEnabled
+        self.rawHighlightRecoveryEnabled = parameters.rawHighlightRecoveryEnabled
         self.proRAWEnabled = parameters.proRAWEnabled
         self.exposure = parameters.exposure
         self.brightness = parameters.brightness
@@ -129,8 +151,19 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         rawTemperature: Float = 6500,
         rawTint: Float = 0,
         rawNoiseReduction: Float = 0.5,
+        rawColorNoiseReduction: Float = 0.5,
         rawSharpness: Float = 0.5,
+        rawDetail: Float = 0,
         rawLocalToneMap: Float = 0.5,
+        rawBoostAmount: Float = 1.0,
+        rawBoostShadowAmount: Float = 1.0,
+        rawShadowBias: Float = 0,
+        rawContrast: Float = 0.5,
+        rawEDRAmount: Float = 0,
+        rawMoireReduction: Float = 0,
+        rawLensCorrectionEnabled: Bool = true,
+        rawGamutMappingEnabled: Bool = true,
+        rawHighlightRecoveryEnabled: Bool = false,
         proRAWEnabled: Bool = true,
         exposure: Float = 0,
         brightness: Float = 0,
@@ -170,8 +203,19 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.rawTemperature = rawTemperature
         self.rawTint = rawTint
         self.rawNoiseReduction = rawNoiseReduction
+        self.rawColorNoiseReduction = rawColorNoiseReduction
         self.rawSharpness = rawSharpness
+        self.rawDetail = rawDetail
         self.rawLocalToneMap = rawLocalToneMap
+        self.rawBoostAmount = rawBoostAmount
+        self.rawBoostShadowAmount = rawBoostShadowAmount
+        self.rawShadowBias = rawShadowBias
+        self.rawContrast = rawContrast
+        self.rawEDRAmount = rawEDRAmount
+        self.rawMoireReduction = rawMoireReduction
+        self.rawLensCorrectionEnabled = rawLensCorrectionEnabled
+        self.rawGamutMappingEnabled = rawGamutMappingEnabled
+        self.rawHighlightRecoveryEnabled = rawHighlightRecoveryEnabled
         self.proRAWEnabled = proRAWEnabled
         self.exposure = exposure
         self.brightness = brightness

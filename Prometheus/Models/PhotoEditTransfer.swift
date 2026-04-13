@@ -20,8 +20,19 @@ nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable {
             parameters.rawTemperature = EditParameters.defaultRawTemperature
             parameters.rawTint = EditParameters.defaultRawTint
             parameters.rawNoiseReduction = EditParameters.defaultRawNoiseReduction
+            parameters.rawColorNoiseReduction = EditParameters.defaultRawColorNoiseReduction
             parameters.rawSharpness = EditParameters.defaultRawSharpness
+            parameters.rawDetail = EditParameters.defaultRawDetail
             parameters.rawLocalToneMap = EditParameters.defaultRawLocalToneMap
+            parameters.rawBoostAmount = EditParameters.defaultRawBoostAmount
+            parameters.rawBoostShadowAmount = EditParameters.defaultRawBoostShadowAmount
+            parameters.rawShadowBias = EditParameters.defaultRawShadowBias
+            parameters.rawContrast = EditParameters.defaultRawContrast
+            parameters.rawEDRAmount = EditParameters.defaultRawEDRAmount
+            parameters.rawMoireReduction = EditParameters.defaultRawMoireReduction
+            parameters.rawLensCorrectionEnabled = true
+            parameters.rawGamutMappingEnabled = true
+            parameters.rawHighlightRecoveryEnabled = false
         }
 
         if !capabilities.supportsProRAWProcessing {
