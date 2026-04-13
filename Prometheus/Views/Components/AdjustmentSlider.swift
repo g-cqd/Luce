@@ -90,7 +90,15 @@ struct AdjustmentSlider: View {
         )
         #if os(iOS)
         .keyboardType(.decimalPad)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { isInputFocused = false }
+                    .fontWeight(.medium)
+            }
+        }
         #endif
+        .onSubmit { isInputFocused = false }
         .contextMenu {
             Button {
                 setValue(defaultValue)
