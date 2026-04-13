@@ -114,7 +114,15 @@ final class ImageExporter {
     ///   - data: Encoded image data.
     ///   - format: The export format (used for resource type).
     static func saveToPhotos(data: Data, format: ExportFormat, fileName: String) async throws {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        // Check readWrite first (already granted for gallery), then fall back to addOnly.
+        var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if status == .notDetermined {
+            status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        }
+        if status != .authorized && status != .limited {
+            // Try addOnly as a fallback
+            status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        }
         guard status == .authorized || status == .limited else {
             throw ImageExporterError.photoLibraryUnavailable(
                 NSError(domain: "Prometheus", code: -1,
@@ -122,15 +130,25 @@ final class ImageExporter {
             )
         }
 
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
+        let finalFileName = "\(fileName).\(format.fileExtension)"
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            PHPhotoLibrary.shared().performChanges({
                 let request = PHAssetCreationRequest.forAsset()
                 let options = PHAssetResourceCreationOptions()
-                options.originalFilename = "\(fileName).\(format.fileExtension)"
+                options.originalFilename = finalFileName
                 request.addResource(with: .photo, data: data, options: options)
-            }
-        } catch {
-            throw ImageExporterError.photoLibraryUnavailable(error)
+            }, completionHandler: { success, error in
+                if let error {
+                    continuation.resume(throwing: ImageExporterError.photoLibraryUnavailable(error))
+                } else if success {
+                    continuation.resume()
+                } else {
+                    continuation.resume(throwing: ImageExporterError.photoLibraryUnavailable(
+                        NSError(domain: "Prometheus", code: -1,
+                                userInfo: [NSLocalizedDescriptionKey: "Failed to save photo."])
+                    ))
+                }
+            })
         }
     }
 
