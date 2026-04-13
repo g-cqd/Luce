@@ -256,4 +256,66 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationRedShift = chromaticAberrationRedShift
         self.chromaticAberrationBlueShift = chromaticAberrationBlueShift
     }
+
+    // MARK: - Codable (forward-compatible decoding)
+
+    /// Decodes with defaults for any missing keys, so snapshots persisted by
+    /// older app versions (before new fields were added) still load correctly.
+    init(from decoder: Decoder) throws {
+        let d = Self.identity
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sourceTemperature = try c.decodeIfPresent(Float.self, forKey: .sourceTemperature) ?? d.sourceTemperature
+        sourceHasHDRData = try c.decodeIfPresent(Bool.self, forKey: .sourceHasHDRData) ?? d.sourceHasHDRData
+        rawExposure = try c.decodeIfPresent(Float.self, forKey: .rawExposure) ?? d.rawExposure
+        rawTemperatureEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawTemperatureEnabled) ?? d.rawTemperatureEnabled
+        rawTemperature = try c.decodeIfPresent(Float.self, forKey: .rawTemperature) ?? d.rawTemperature
+        rawTint = try c.decodeIfPresent(Float.self, forKey: .rawTint) ?? d.rawTint
+        rawNoiseReduction = try c.decodeIfPresent(Float.self, forKey: .rawNoiseReduction) ?? d.rawNoiseReduction
+        rawColorNoiseReduction = try c.decodeIfPresent(Float.self, forKey: .rawColorNoiseReduction) ?? d.rawColorNoiseReduction
+        rawSharpness = try c.decodeIfPresent(Float.self, forKey: .rawSharpness) ?? d.rawSharpness
+        rawDetail = try c.decodeIfPresent(Float.self, forKey: .rawDetail) ?? d.rawDetail
+        rawLocalToneMap = try c.decodeIfPresent(Float.self, forKey: .rawLocalToneMap) ?? d.rawLocalToneMap
+        rawBoostAmount = try c.decodeIfPresent(Float.self, forKey: .rawBoostAmount) ?? d.rawBoostAmount
+        rawBoostShadowAmount = try c.decodeIfPresent(Float.self, forKey: .rawBoostShadowAmount) ?? d.rawBoostShadowAmount
+        rawShadowBias = try c.decodeIfPresent(Float.self, forKey: .rawShadowBias) ?? d.rawShadowBias
+        rawContrast = try c.decodeIfPresent(Float.self, forKey: .rawContrast) ?? d.rawContrast
+        rawEDRAmount = try c.decodeIfPresent(Float.self, forKey: .rawEDRAmount) ?? d.rawEDRAmount
+        rawMoireReduction = try c.decodeIfPresent(Float.self, forKey: .rawMoireReduction) ?? d.rawMoireReduction
+        rawLensCorrectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawLensCorrectionEnabled) ?? d.rawLensCorrectionEnabled
+        rawGamutMappingEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawGamutMappingEnabled) ?? d.rawGamutMappingEnabled
+        rawHighlightRecoveryEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawHighlightRecoveryEnabled) ?? d.rawHighlightRecoveryEnabled
+        proRAWEnabled = try c.decodeIfPresent(Bool.self, forKey: .proRAWEnabled) ?? d.proRAWEnabled
+        exposure = try c.decodeIfPresent(Float.self, forKey: .exposure) ?? d.exposure
+        brightness = try c.decodeIfPresent(Float.self, forKey: .brightness) ?? d.brightness
+        highlights = try c.decodeIfPresent(Float.self, forKey: .highlights) ?? d.highlights
+        shadows = try c.decodeIfPresent(Float.self, forKey: .shadows) ?? d.shadows
+        temperature = try c.decodeIfPresent(Float.self, forKey: .temperature) ?? d.temperature
+        tint = try c.decodeIfPresent(Float.self, forKey: .tint) ?? d.tint
+        whites = try c.decodeIfPresent(Float.self, forKey: .whites) ?? d.whites
+        blacks = try c.decodeIfPresent(Float.self, forKey: .blacks) ?? d.blacks
+        contrast = try c.decodeIfPresent(Float.self, forKey: .contrast) ?? d.contrast
+        saturation = try c.decodeIfPresent(Float.self, forKey: .saturation) ?? d.saturation
+        vibrance = try c.decodeIfPresent(Float.self, forKey: .vibrance) ?? d.vibrance
+        halationEnabled = try c.decodeIfPresent(Bool.self, forKey: .halationEnabled) ?? d.halationEnabled
+        halation = try c.decodeIfPresent(Float.self, forKey: .halation) ?? d.halation
+        clarity = try c.decodeIfPresent(Float.self, forKey: .clarity) ?? d.clarity
+        texture = try c.decodeIfPresent(Float.self, forKey: .texture) ?? d.texture
+        hdrEnabled = try c.decodeIfPresent(Bool.self, forKey: .hdrEnabled) ?? d.hdrEnabled
+        hdrIntensity = try c.decodeIfPresent(Float.self, forKey: .hdrIntensity) ?? d.hdrIntensity
+        blackAndWhiteEnabled = try c.decodeIfPresent(Bool.self, forKey: .blackAndWhiteEnabled) ?? d.blackAndWhiteEnabled
+        vignetteIntensity = try c.decodeIfPresent(Float.self, forKey: .vignetteIntensity) ?? d.vignetteIntensity
+        vignetteMidpoint = try c.decodeIfPresent(Float.self, forKey: .vignetteMidpoint) ?? d.vignetteMidpoint
+        vignetteRoundness = try c.decodeIfPresent(Float.self, forKey: .vignetteRoundness) ?? d.vignetteRoundness
+        vignetteFeather = try c.decodeIfPresent(Float.self, forKey: .vignetteFeather) ?? d.vignetteFeather
+        vignetteHighlightPriority = try c.decodeIfPresent(Float.self, forKey: .vignetteHighlightPriority) ?? d.vignetteHighlightPriority
+        grainNoiseMode = try c.decodeIfPresent(GrainNoiseMode.self, forKey: .grainNoiseMode) ?? d.grainNoiseMode
+        grainIntensity = try c.decodeIfPresent(Float.self, forKey: .grainIntensity) ?? d.grainIntensity
+        grainSize = try c.decodeIfPresent(Float.self, forKey: .grainSize) ?? d.grainSize
+        grainRoughness = try c.decodeIfPresent(Float.self, forKey: .grainRoughness) ?? d.grainRoughness
+        grainColorAmount = try c.decodeIfPresent(Float.self, forKey: .grainColorAmount) ?? d.grainColorAmount
+        grainLuminanceBias = try c.decodeIfPresent(Float.self, forKey: .grainLuminanceBias) ?? d.grainLuminanceBias
+        chromaticAberrationIntensity = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationIntensity) ?? d.chromaticAberrationIntensity
+        chromaticAberrationRedShift = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationRedShift) ?? d.chromaticAberrationRedShift
+        chromaticAberrationBlueShift = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationBlueShift) ?? d.chromaticAberrationBlueShift
+    }
 }

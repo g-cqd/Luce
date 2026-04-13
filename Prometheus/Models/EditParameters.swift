@@ -267,7 +267,7 @@ final class EditParameters {
     @ObservationIgnored private var _grainIntensity: Float = 0
     var grainIntensity: Float {
         get { access(keyPath: \.grainIntensity); return _grainIntensity }
-        set { setIfChanged(\.grainIntensity, &_grainIntensity, newValue, range: Self.positiveUnitRange) }
+        set { setIfChanged(\.grainIntensity, &_grainIntensity, newValue, range: Self.grainIntensityRange) }
     }
 
     @ObservationIgnored private var _grainSize: Float = 0.35
@@ -322,6 +322,7 @@ final class EditParameters {
     static let positiveUnitRange: ClosedRange<Float> = 0...1
     static let boostShadowRange: ClosedRange<Float> = 0...2
     static let edrRange: ClosedRange<Float> = 0...2
+    static let grainIntensityRange: ClosedRange<Float> = 0...3
     static let temperatureRange: ClosedRange<Float> = 2000...12000
     static let tintRange: ClosedRange<Float> = -150...150
 

@@ -403,8 +403,9 @@ struct AdjustmentPanel: View {
             slider(
                 "Intensity",
                 value: renderedFloatBinding(\.grainIntensity),
-                range: EditParameters.positiveUnitRange,
+                range: EditParameters.grainIntensityRange,
                 defaultValue: EditParameters.defaultGrainIntensity,
+                step: 0.05,
                 format: "%.2f"
             )
 
