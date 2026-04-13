@@ -85,10 +85,38 @@ final class PhotoLibraryProvider: NSObject, @preconcurrency PHPhotoLibraryChange
     }
     #endif
 
-    /// Loads full-resolution image data for editing.
+    /// Loads full-resolution original image data for editing.
+    ///
+    /// Prefers the RAW resource (DNG, CR2, etc.) when available so that
+    /// `RAWProcessor` and ProRAW detection work correctly. Falls back to
+    /// `requestImageDataAndOrientation(.original)` for non-RAW assets.
     nonisolated func imageData(for asset: PHAsset) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        // Check for a RAW resource first — PHAssetResource gives us the
+        // actual file bytes, not a processed representation.
+        let resources = PHAssetResource.assetResources(for: asset)
+        let rawUTIs: Set<String> = [
+            "com.adobe.raw-image",       // DNG
+            "com.canon.cr2-raw-image",
+            "com.canon.cr3-raw-image",
+            "com.nikon.raw-image",        // NEF
+            "com.sony.raw-image",         // ARW
+            "com.olympus.raw-image",      // ORF
+            "com.fuji.raw-image",         // RAF
+            "com.panasonic.raw-image",    // RW2
+        ]
+
+        let rawResource = resources.first { resource in
+            rawUTIs.contains(resource.uniformTypeIdentifier)
+        }
+
+        if let rawResource {
+            return try await loadResourceData(rawResource)
+        }
+
+        // Fallback: request original (unedited) image data via PHImageManager.
+        return try await withCheckedThrowingContinuation { continuation in
             let options = PHImageRequestOptions()
+            options.version = .original
             options.deliveryMode = .highQualityFormat
             options.isNetworkAccessAllowed = true
             options.isSynchronous = false
@@ -105,6 +133,30 @@ final class PhotoLibraryProvider: NSObject, @preconcurrency PHPhotoLibraryChange
                     continuation.resume(throwing: PhotoLibraryError.failedToLoadImageData)
                 }
             }
+        }
+    }
+
+    /// Loads raw bytes from a specific PHAssetResource.
+    private nonisolated func loadResourceData(_ resource: PHAssetResource) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            var buffer = Data()
+            let options = PHAssetResourceRequestOptions()
+            options.isNetworkAccessAllowed = true
+
+            PHAssetResourceManager.default().requestData(
+                for: resource,
+                options: options,
+                dataReceivedHandler: { chunk in
+                    buffer.append(chunk)
+                },
+                completionHandler: { error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: buffer)
+                    }
+                }
+            )
         }
     }
 
