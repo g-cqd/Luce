@@ -7,6 +7,7 @@ struct EditorView: View {
     @Bindable var viewModel: EditorViewModel
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.verticalSizeClass) private var vSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isFullscreen = false
     @State private var showInspector = true
@@ -95,16 +96,38 @@ struct EditorView: View {
 
     // MARK: - Action Bar
 
+    private var isCompact: Bool {
+        hSizeClass == .compact
+    }
+
     private var actionBar: some View {
-        HStack(spacing: 16) {
-            Button { showPhotoPicker = true } label: {
-                Label("Photo Library", systemImage: "photo.on.rectangle")
+        HStack(spacing: isCompact ? 12 : 16) {
+            if isCompact {
+                Menu {
+                    Button { showPhotoPicker = true } label: {
+                        Label("Photo Library", systemImage: "photo.on.rectangle")
+                    }
+                    Button { showFileImporter = true } label: {
+                        Label("Open File", systemImage: "folder")
+                    }
+                } label: {
+                    Label("Import", systemImage: "plus")
+                }
+            } else {
+                Button { showPhotoPicker = true } label: {
+                    Label("Photo Library", systemImage: "photo.on.rectangle")
+                }
+
+                Button { showFileImporter = true } label: {
+                    Label("Open File", systemImage: "folder")
+                }
             }
 
-            Button { showFileImporter = true } label: {
-                Label("Open File", systemImage: "folder")
-            }
-            .keyboardShortcut("o", modifiers: .command)
+            // Open File keyboard shortcut (always active)
+            Color.clear.frame(width: 0, height: 0)
+                .keyboardShortcut("o", modifiers: .command)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             if hasImage {
                 Button { viewModel.undo() } label: {
@@ -119,65 +142,129 @@ struct EditorView: View {
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!viewModel.canRedo)
 
-                Button { showResetConfirmation = true } label: {
-                    Label("Reset All Edits", systemImage: "arrow.counterclockwise")
-                }
-                .disabled(!viewModel.document.parameters.hasChanges)
-                .confirmationDialog(
-                    "Reset All Edits",
-                    isPresented: $showResetConfirmation,
-                    titleVisibility: .visible
-                ) {
-                    Button("Reset", role: .destructive) { viewModel.reset() }
+                if !isCompact {
+                    Button { showResetConfirmation = true } label: {
+                        Label("Reset All Edits", systemImage: "arrow.counterclockwise")
+                    }
+                    .disabled(!viewModel.document.parameters.hasChanges)
+                    .confirmationDialog(
+                        "Reset All Edits",
+                        isPresented: $showResetConfirmation,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Reset", role: .destructive) {
+                            HapticEngine.warning()
+                            viewModel.reset()
+                        }
+                    }
                 }
             }
 
             Spacer()
 
             if hasImage {
-                Button { showMetadata = true } label: {
-                    Label("Photo Info", systemImage: "info.circle")
-                }
-                .keyboardShortcut("i", modifiers: [.command, .shift])
+                if !isCompact {
+                    Button { showMetadata = true } label: {
+                        Label("Photo Info", systemImage: "info.circle")
+                    }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
 
-                Button { showPresets = true } label: {
-                    Label("Presets", systemImage: "square.stack")
-                }
+                    Button { showPresets = true } label: {
+                        Label("Presets", systemImage: "square.stack")
+                    }
 
-                Button { viewModel.copyCurrentEdits() } label: {
-                    Label("Copy Edits", systemImage: "doc.on.doc")
-                }
-                .keyboardShortcut("c", modifiers: .command)
+                    Button { viewModel.copyCurrentEdits() } label: {
+                        Label("Copy Edits", systemImage: "doc.on.doc")
+                    }
+                    .keyboardShortcut("c", modifiers: .command)
 
-                Button { viewModel.pasteCopiedEdits() } label: {
-                    Label("Paste Edits", systemImage: "doc.on.clipboard")
+                    Button { viewModel.pasteCopiedEdits() } label: {
+                        Label("Paste Edits", systemImage: "doc.on.clipboard")
+                    }
+                    .keyboardShortcut("v", modifiers: .command)
+                    .disabled(!viewModel.canPasteEdits)
                 }
-                .keyboardShortcut("v", modifiers: .command)
-                .disabled(!viewModel.canPasteEdits)
 
                 Button { viewModel.showExportSheet = true } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
+                .tint(.accentColor)
+
+                if isCompact {
+                    moreMenu
+                }
 
                 if hSizeClass == .regular || hSizeClass == nil {
                     Button { showInspector.toggle() } label: {
                         Label("Toggle Inspector", systemImage: "sidebar.trailing")
                     }
                     .keyboardShortcut("i", modifiers: [.command, .option])
-                }
+                    .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
 
-                Button { toggleFullscreen() } label: {
-                    Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Button { toggleFullscreen() } label: {
+                        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .keyboardShortcut("f", modifiers: [.command, .control])
                 }
-                .keyboardShortcut("f", modifiers: [.command, .control])
             }
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.plain)
-        .font(.body)
+        .buttonStyle(.borderless)
+        .font(.title3)
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.vertical, 6)
+    }
+
+    /// Overflow menu shown on compact widths to reduce toolbar crowding.
+    private var moreMenu: some View {
+        Menu {
+            Button { showMetadata = true } label: {
+                Label("Photo Info", systemImage: "info.circle")
+            }
+
+            Button { showPresets = true } label: {
+                Label("Presets", systemImage: "square.stack")
+            }
+
+            Divider()
+
+            Button { viewModel.copyCurrentEdits() } label: {
+                Label("Copy Edits", systemImage: "doc.on.doc")
+            }
+
+            Button { viewModel.pasteCopiedEdits() } label: {
+                Label("Paste Edits", systemImage: "doc.on.clipboard")
+            }
+            .disabled(!viewModel.canPasteEdits)
+
+            Divider()
+
+            Button(role: .destructive) {
+                showResetConfirmation = true
+            } label: {
+                Label("Reset All Edits", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(!viewModel.document.parameters.hasChanges)
+
+            Divider()
+
+            Button { toggleFullscreen() } label: {
+                Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+        .confirmationDialog(
+            "Reset All Edits",
+            isPresented: $showResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Reset", role: .destructive) {
+                HapticEngine.warning()
+                viewModel.reset()
+            }
+        }
     }
 
     // MARK: - Normal Layout
@@ -191,18 +278,17 @@ struct EditorView: View {
         .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
 
         #if os(macOS)
-        ZStack(alignment: .top) {
-            canvas
-                .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                    EditorInspectorView(viewModel: viewModel)
-                        .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
-                }
-
-            actionBar
-                .glassEffect(in: .capsule)
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-        }
+        canvas
+            .overlay(alignment: .top) {
+                actionBar
+                    .glassEffect(in: .capsule)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+            }
+            .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
+                EditorInspectorView(viewModel: viewModel)
+                    .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
+            }
         #else
         if isCompactPortrait {
             BottomDrawerContainer(
@@ -217,18 +303,17 @@ struct EditorView: View {
                 canvas: { canvas }
             )
         } else {
-            ZStack(alignment: .top) {
-                canvas
-                    .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                        EditorInspectorView(viewModel: viewModel)
-                            .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
-                    }
-
-                actionBar
-                    .glassEffect(in: .capsule)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-            }
+            canvas
+                .overlay(alignment: .top) {
+                    actionBar
+                        .glassEffect(in: .capsule)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                }
+                .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
+                    EditorInspectorView(viewModel: viewModel)
+                        .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
+                }
         }
         #endif
     }
@@ -248,24 +333,29 @@ struct EditorView: View {
                 Button { toggleFullscreen() } label: {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
                         .font(.title3)
-                        .padding(10)
+                        .frame(minWidth: 44, minHeight: 44)
                         .glassEffect(in: .circle)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Exit Fullscreen")
                 .padding()
                 .transition(.opacity)
             }
         }
         .background(Color.black.ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.2), value: chromeVisible)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: chromeVisible)
         .statusBarHidden(true)
     }
 
     // MARK: - Chrome
 
     private func toggleFullscreen() {
-        withAnimation(.easeInOut(duration: 0.25)) {
+        if reduceMotion {
             isFullscreen.toggle()
+        } else {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                isFullscreen.toggle()
+            }
         }
         if isFullscreen {
             scheduleChromeHide()
@@ -277,8 +367,12 @@ struct EditorView: View {
 
     private func toggleChrome() {
         chromeTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.2)) {
+        if reduceMotion {
             chromeVisible.toggle()
+        } else {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                chromeVisible.toggle()
+            }
         }
         if chromeVisible && isFullscreen {
             scheduleChromeHide()
@@ -287,13 +381,18 @@ struct EditorView: View {
 
     private func scheduleChromeHide() {
         chromeTask?.cancel()
+        guard !reduceMotion else { return }
         chromeTask = Task {
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard isFullscreen else { return }
-                withAnimation(.easeInOut(duration: 0.2)) {
+                if reduceMotion {
                     chromeVisible = false
+                } else {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        chromeVisible = false
+                    }
                 }
             }
         }
@@ -334,6 +433,7 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
     @ViewBuilder let canvas: () -> Canvas
 
     @Environment(\.displayCornerRadius) private var screenRadius
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var panelFraction: CGFloat = 0.12
     @GestureState private var dragOffset: CGFloat = 0
@@ -375,12 +475,10 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
                     actionBar()
                     Divider().opacity(0.3)
 
-                    ScrollView {
-                        panel()
-                            .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
-                    }
-                    .clipShape(Rectangle())
-                    .frame(maxHeight: .infinity)
+                    panel()
+                        .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
+                        .clipShape(Rectangle())
+                        .frame(maxHeight: .infinity)
                 }
                 .frame(height: panelHeight)
                 .frame(maxWidth: .infinity)
@@ -388,7 +486,7 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
                 .padding(.horizontal, inset)
                 .padding(.bottom, inset)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .animation(.interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
+                .animation(reduceMotion ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
             }
         }
     }
@@ -403,6 +501,9 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
         .frame(maxWidth: .infinity)
         .frame(height: 32)
         .contentShape(Rectangle())
+        .accessibilityLabel("Panel resize handle")
+        .accessibilityHint("Drag up or down to resize the panel")
+        .accessibilityAddTraits(.allowsDirectInteraction)
         .highPriorityGesture(
             DragGesture(minimumDistance: 4)
                 .updating($dragOffset) { value, state, _ in
@@ -410,8 +511,14 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
                 }
                 .onEnded { value in
                     let projected = panelFraction - value.predictedEndTranslation.height / geoHeight
-                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
-                        panelFraction = nearestDetent(to: projected, detents: Self.detents)
+                    let target = nearestDetent(to: projected, detents: Self.detents)
+                    HapticEngine.snap()
+                    if reduceMotion {
+                        panelFraction = target
+                    } else {
+                        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
+                            panelFraction = target
+                        }
                     }
                 }
         )
@@ -427,6 +534,8 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
     @ViewBuilder let actionBar: () -> ActionBar
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var panelFraction: CGFloat = 0.34
     @GestureState private var dragOffset: CGFloat = 0
@@ -454,12 +563,10 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
                     VStack(spacing: 0) {
                         actionBar()
                         Divider().opacity(0.3)
-                        ScrollView {
-                            panel()
-                                .padding(.bottom, 16)
-                        }
-                        .clipShape(Rectangle())
-                        .frame(maxHeight: .infinity)
+                        panel()
+                            .padding(.bottom, 16)
+                            .clipShape(Rectangle())
+                            .frame(maxHeight: .infinity)
                     }
                 }
                 .frame(width: panelWidth)
@@ -468,7 +575,7 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
                 .padding(.vertical, inset)
                 .padding(.trailing, inset)
                 .ignoresSafeArea(.container, edges: .trailing)
-                .animation(.interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
+                .animation(reduceMotion ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
             }
         }
     }
@@ -482,6 +589,9 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
         .frame(width: 24)
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
+        .accessibilityLabel("Panel resize handle")
+        .accessibilityHint("Drag left or right to resize the panel")
+        .accessibilityAddTraits(.allowsDirectInteraction)
         .highPriorityGesture(
             DragGesture(minimumDistance: 4)
                 .updating($dragOffset) { value, state, _ in
@@ -489,8 +599,14 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
                 }
                 .onEnded { value in
                     let projected = panelFraction + (-value.predictedEndTranslation.width / geoWidth)
-                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
-                        panelFraction = nearestDetent(to: projected, detents: Self.detents)
+                    let target = nearestDetent(to: projected, detents: Self.detents)
+                    HapticEngine.snap()
+                    if reduceMotion {
+                        panelFraction = target
+                    } else {
+                        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
+                            panelFraction = target
+                        }
                     }
                 }
         )

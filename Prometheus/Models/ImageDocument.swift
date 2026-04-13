@@ -122,9 +122,11 @@ final class ImageDocument {
         // Choose the working image source
         let workingImage: CIImage
         let retainedRawData: Data?
-        if isRAW, let rawImage = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
-            workingImage = rawImage
+        var rawNeutralTemperature: Float?
+        if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
+            workingImage = result.image
             retainedRawData = data
+            rawNeutralTemperature = result.neutralTemperature
         } else {
             workingImage = ciImage
             retainedRawData = nil
@@ -141,7 +143,12 @@ final class ImageDocument {
 
         let previewImage = Self.makePreviewImage(from: oriented)
         let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
-        let metadata = ImageMetadata.extract(from: sourceProperties ?? ciImage.properties, source: source)
+        var metadata = ImageMetadata.extract(from: sourceProperties ?? ciImage.properties, source: source)
+
+        // Use CIRAWFilter's neutral temperature when DNG metadata extraction missed it
+        if metadata.whiteBalanceKelvin == nil, let rawTemp = rawNeutralTemperature {
+            metadata.whiteBalanceKelvin = rawTemp
+        }
 
         return LoadPayload(
             originalImage: oriented,
@@ -194,9 +201,9 @@ final class ImageDocument {
     /// CIRAWFilter applies EXIF orientation internally — no manual orientation needed.
     func reloadRAW(proRAWEnabled: Bool) {
         guard let data = rawData,
-              let rawImage = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
+              let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
         else { return }
-        setWorkingImages(from: rawImage)
+        setWorkingImages(from: result.image)
     }
 
     /// Re-decodes a RAW image with the current `rawSettings`.
@@ -286,27 +293,37 @@ final class ImageDocument {
 
     /// Detects whether the image is Apple ProRAW by checking metadata.
     ///
-    /// Requires Apple maker-note evidence (SemanticsVersion). A bare DNGVersion
-    /// tag is NOT sufficient — standard DNGs from Lightroom, Camera Raw, etc.
-    /// also carry DNGVersion but are not Apple ProRAW.
+    /// Apple ProRAW is a DNG carrying an Apple maker-note (`{MakerApple}`)
+    /// dictionary. Standard DNGs (Lightroom, Camera Raw) carry `{DNG}` but
+    /// never `{MakerApple}`, so the combination is a reliable discriminator.
+    ///
+    /// MakerApple uses numeric string keys ("33", "46", etc.) rather than
+    /// named keys, so we check for the dictionary's presence rather than
+    /// a specific named entry like "SemanticsVersion".
     nonisolated private static func detectProRAW(from image: CIImage) -> Bool {
         let properties = image.properties
 
         guard let makerApple = properties["{MakerApple}"] as? [String: Any],
-              makerApple["SemanticsVersion"] != nil
+              !makerApple.isEmpty
         else {
             return false
         }
 
-        // Confirm it is actually DNG-based (ProRAW is always DNG)
+        // Require DNG container — ProRAW is always DNG-based.
+        // Check both the {DNG} sub-dictionary and {TIFF} for DNGVersion.
+        if let dngDict = properties["{DNG}"] as? [String: Any],
+           dngDict["DNGVersion"] != nil
+        {
+            return true
+        }
+
         if let tiffData = properties["{TIFF}"] as? [String: Any],
            tiffData["DNGVersion"] != nil
         {
             return true
         }
 
-        // MakerApple with SemanticsVersion alone is strong enough
-        return true
+        return false
     }
 }
 

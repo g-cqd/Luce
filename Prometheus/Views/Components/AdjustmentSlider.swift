@@ -15,6 +15,8 @@ struct AdjustmentSlider: View {
     var fractionDigits: Int = 2
     var onEditingChanged: ((Bool) -> Void)? = nil
 
+    @ScaledMetric(relativeTo: .caption) private var inputWidth: CGFloat = 52
+
     @State private var draftValue: Double?
     @FocusState private var isInputFocused: Bool
 
@@ -53,6 +55,17 @@ struct AdjustmentSlider: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
         .accessibilityValue(String(format: format, value))
+        .accessibilityAdjustableAction { direction in
+            let increment = step ?? Float(range.upperBound - range.lowerBound) / 20
+            switch direction {
+            case .increment:
+                setValue(min(value + increment, range.upperBound))
+            case .decrement:
+                setValue(max(value - increment, range.lowerBound))
+            @unknown default:
+                break
+            }
+        }
     }
 
     // MARK: - Inline Input
@@ -67,7 +80,7 @@ struct AdjustmentSlider: View {
         .font(.caption.monospacedDigit())
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.trailing)
-        .frame(width: 52)
+        .frame(width: inputWidth)
         .focused($isInputFocused)
         .padding(.horizontal, 6)
         .padding(.vertical, 3)

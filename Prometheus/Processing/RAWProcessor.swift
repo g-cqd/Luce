@@ -18,7 +18,15 @@ final class RAWProcessor {
     ///
     /// When `proRAWEnabled` is false, strips the Apple ProRAW tone curve by
     /// requesting linear-space output and disabling gamut mapping.
-    nonisolated static func loadRAWImage(from data: Data, proRAWEnabled: Bool) -> CIImage? {
+    /// Result of initial RAW loading, including the decoded image and
+    /// neutral white-balance temperature read from the DNG metadata.
+    struct RAWLoadResult: Sendable {
+        let image: CIImage
+        /// Neutral color temperature in Kelvin as reported by the RAW filter.
+        let neutralTemperature: Float?
+    }
+
+    nonisolated static func loadRAWImage(from data: Data, proRAWEnabled: Bool) -> RAWLoadResult? {
         guard let filter = CIRAWFilter(imageData: data, identifierHint: nil) else {
             return nil
         }
@@ -30,10 +38,14 @@ final class RAWProcessor {
         // This matches Preview.app / Quick Look rendering quality.
         filter.isDraftModeEnabled = false
 
+        // Capture the neutral temperature before producing the output image.
+        let kelvin = filter.neutralTemperature
+
         // CIRAWFilter.outputImage is lazily evaluated and may reference the
         // filter's internal state. Insert into a no-op filter chain to force
         // Core Image to capture the image recipe independently of the filter lifetime.
-        return filter.outputImage?.insertingIntermediate()
+        guard let output = filter.outputImage?.insertingIntermediate() else { return nil }
+        return RAWLoadResult(image: output, neutralTemperature: kelvin)
     }
 
     /// Decode RAW data with explicit development settings.

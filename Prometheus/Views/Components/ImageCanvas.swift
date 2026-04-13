@@ -10,6 +10,8 @@ struct ImageCanvas: View {
     let isProcessing: Bool
     var onSingleTap: (() -> Void)? = nil
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     @State private var zoom: CGFloat = 1.0
     @State private var offset: CGSize = .zero
 
@@ -56,13 +58,88 @@ struct ImageCanvas: View {
                     .onEnded { onSingleTap?() }
             )
             .onTapGesture(count: 2) {
-                withAnimation(.easeInOut(duration: 0.25)) {
+                if reduceMotion {
                     zoom = 1.0
                     offset = .zero
+                } else {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        zoom = 1.0
+                        offset = .zero
+                    }
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            if image != nil {
+                zoomControls
+            }
+        }
         .ignoresSafeArea()
+    }
+
+    // MARK: - Zoom Controls
+
+    private var zoomControls: some View {
+        VStack(spacing: 4) {
+            Button {
+                let newZoom = min(zoom * 1.5, 10.0)
+                if reduceMotion {
+                    zoom = newZoom
+                } else {
+                    withAnimation(.easeOut(duration: 0.2)) { zoom = newZoom }
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Zoom In")
+
+            Button {
+                if reduceMotion {
+                    zoom = 1.0
+                    offset = .zero
+                } else {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        zoom = 1.0
+                        offset = .zero
+                    }
+                }
+            } label: {
+                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Fit to Screen")
+
+            Button {
+                let newZoom = max(zoom / 1.5, 1.0)
+                if newZoom <= 1.01 {
+                    if reduceMotion {
+                        zoom = 1.0
+                        offset = .zero
+                    } else {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            zoom = 1.0
+                            offset = .zero
+                        }
+                    }
+                } else {
+                    if reduceMotion {
+                        zoom = newZoom
+                    } else {
+                        withAnimation(.easeOut(duration: 0.2)) { zoom = newZoom }
+                    }
+                }
+            } label: {
+                Image(systemName: "minus")
+                    .frame(width: 36, height: 36)
+            }
+            .accessibilityLabel("Zoom Out")
+        }
+        .font(.body.weight(.medium))
+        .foregroundStyle(.white)
+        .buttonStyle(.borderless)
+        .glassEffect(in: .capsule)
+        .padding(12)
     }
 
     // MARK: - Gestures
@@ -75,9 +152,15 @@ struct ImageCanvas: View {
             .onEnded { value in
                 let newZoom = max(1.0, min(zoom * value.magnification, 10.0))
                 if newZoom <= 1.01 {
-                    withAnimation(.easeOut(duration: 0.2)) {
+                    HapticEngine.lightImpact()
+                    if reduceMotion {
                         zoom = 1.0
                         offset = .zero
+                    } else {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            zoom = 1.0
+                            offset = .zero
+                        }
                     }
                 } else {
                     zoom = newZoom

@@ -6,7 +6,7 @@ import Testing
 @Suite("EditorViewModel Gallery Tests")
 struct EditorViewModelGalleryTests {
     @MainActor
-    @Test func galleryRetainsLoadedPhotosAndRestoresPersistedEdits() async throws {
+    @Test func loadImageSetsActivePhotoAndRestoresPersistedEdits() async throws {
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
@@ -22,10 +22,10 @@ struct EditorViewModelGalleryTests {
 
         await viewModel.loadImage(data: makePNGData(red: 0, green: 1, blue: 0), sourceIdentifier: secondID)
 
-        #expect(viewModel.galleryItems.count == 2)
         #expect(viewModel.activePhotoID == secondID)
 
-        await viewModel.selectPhoto(firstID)
+        // Reload the first image — edits should be restored from persistence
+        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
         try await Task.sleep(for: .milliseconds(100))
 
         #expect(viewModel.activePhotoID == firstID)
@@ -33,30 +33,7 @@ struct EditorViewModelGalleryTests {
     }
 
     @MainActor
-    @Test func removeGalleryItemSwitchesToNextPhoto() async throws {
-        let storeURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-            .appendingPathComponent("PhotoEdits.json")
-        let viewModel = EditorViewModel(photoEditStore: PhotoEditStore(url: storeURL))
-        defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
-
-        let firstID = "file:/tmp/\(UUID().uuidString)-1.png"
-        let secondID = "file:/tmp/\(UUID().uuidString)-2.png"
-
-        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
-        await viewModel.loadImage(data: makePNGData(red: 0, green: 1, blue: 0), sourceIdentifier: secondID)
-
-        #expect(viewModel.galleryItems.count == 2)
-        #expect(viewModel.activePhotoID == secondID)
-
-        await viewModel.removeGalleryItem(secondID)
-
-        #expect(viewModel.galleryItems.count == 1)
-        #expect(viewModel.activePhotoID == firstID)
-    }
-
-    @MainActor
-    @Test func removeLastGalleryItemClearsEditor() async throws {
+    @Test func clearActivePhotoResetsEditor() async throws {
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
@@ -66,17 +43,16 @@ struct EditorViewModelGalleryTests {
         let onlyID = "file:/tmp/\(UUID().uuidString).png"
         await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: onlyID)
 
-        #expect(viewModel.galleryItems.count == 1)
+        #expect(viewModel.activePhotoID == onlyID)
 
-        await viewModel.removeGalleryItem(onlyID)
+        viewModel.clearActivePhoto()
 
-        #expect(viewModel.galleryItems.isEmpty)
         #expect(viewModel.activePhotoID == nil)
         #expect(viewModel.document.originalImage == nil)
     }
 
     @MainActor
-    @Test func removeGalleryItemCleansBadgeAndPersistedEdit() async throws {
+    @Test func editedPhotoIDsTracksModifiedPhotos() async throws {
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
@@ -94,12 +70,6 @@ struct EditorViewModelGalleryTests {
         #expect(viewModel.editedPhotoIDs.contains(photoID))
         let savedEdit = await store.edit(for: photoID)
         #expect(savedEdit != nil)
-
-        await viewModel.removeGalleryItem(photoID)
-
-        #expect(!viewModel.editedPhotoIDs.contains(photoID))
-        let deletedEdit = await store.edit(for: photoID)
-        #expect(deletedEdit == nil)
     }
 
     private func makePNGData(red: CGFloat, green: CGFloat, blue: CGFloat) -> Data {

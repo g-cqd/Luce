@@ -37,6 +37,7 @@ struct AdjustmentPanel: View {
 
             Toggle("Custom White Balance", isOn: rawBoolBinding(\.rawTemperatureEnabled))
                 .font(.subheadline)
+                .accessibilityHint("Enables manual temperature and tint control for RAW development")
 
             if viewModel.document.parameters.rawTemperatureEnabled {
                 slider(
@@ -97,6 +98,7 @@ struct AdjustmentPanel: View {
             if viewModel.document.capabilities.supportsProRAWProcessing {
                 Toggle("ProRAW Processing", isOn: proRAWBinding())
                     .font(.subheadline)
+                    .accessibilityHint("Applies Apple ProRAW processing to the image")
             }
 
             slider(
@@ -204,6 +206,7 @@ struct AdjustmentPanel: View {
         section("Effects") {
             Toggle("Halation", isOn: renderedBoolBinding(\.halationEnabled))
                 .font(.subheadline)
+                .accessibilityHint("Simulates film halation light bleed effect")
 
             if viewModel.document.parameters.halationEnabled {
                 slider(
@@ -234,6 +237,7 @@ struct AdjustmentPanel: View {
             if viewModel.document.parameters.sourceHasHDRData {
                 Toggle("HDR", isOn: renderedBoolBinding(\.hdrEnabled))
                     .font(.subheadline)
+                    .accessibilityHint("Enables high dynamic range tone mapping")
 
                 if viewModel.document.parameters.hdrEnabled {
                     slider(

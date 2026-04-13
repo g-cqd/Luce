@@ -48,6 +48,10 @@ struct ExportSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
+            #if os(iOS)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            #endif
             .alert("Export", isPresented: $showAlert) {
                 Button("OK") {}
             } message: {
@@ -56,9 +60,10 @@ struct ExportSheet: View {
                 }
             }
             #if canImport(UIKit)
-            .sheet(isPresented: $isSharing) {
+            .fullScreenCover(isPresented: $isSharing) {
                 if !shareURLs.isEmpty {
                     ShareSheet(items: shareURLs)
+                        .ignoresSafeArea()
                 }
             }
             #else
@@ -211,6 +216,7 @@ struct ExportSheet: View {
         Task {
             do {
                 try await viewModel.saveToPhotos()
+                HapticEngine.success()
                 alertMessage = "Image saved to Photos."
                 showAlert = true
             } catch {

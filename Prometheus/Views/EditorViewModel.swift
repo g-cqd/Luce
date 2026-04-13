@@ -25,13 +25,6 @@ nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
 ///         → AsyncStream [bufferingNewest(1)] → GPU pipeline
 ///           → AsyncStream [bufferingNewest(1)] → CGImage for display
 /// ```
-struct EditorGalleryItem: Identifiable {
-    let id: String
-    let asset: PhotoAsset
-    let thumbnail: CGImage?
-    fileprivate let payload: ImageDocument.LoadPayload
-}
-
 @MainActor
 @Observable
 final class EditorViewModel {
@@ -44,10 +37,11 @@ final class EditorViewModel {
     var exportSettings = ExportSettings()
     var selectedPhotoItem: PhotosPickerItem?
     var errorMessage: String?
-    var galleryItems: [EditorGalleryItem] = []
     var activePhotoID: String?
     var presets: [PhotoEditPreset] = []
     private(set) var editedPhotoIDs: Set<String> = []
+
+    let library: PhotoLibraryProvider
 
     // MARK: - Private
 
@@ -78,14 +72,17 @@ final class EditorViewModel {
     }()
 
     init(
+        library: PhotoLibraryProvider = PhotoLibraryProvider(),
         photoEditStore: PhotoEditStore = PhotoEditStore(),
         presetStore: PhotoEditPresetStore = PhotoEditPresetStore()
     ) {
+        self.library = library
         self.photoEditStore = photoEditStore
         self.presetStore = presetStore
 
         Task { [weak self] in
             guard let self else { return }
+            await self.library.requestAccessIfNeeded()
             await self.refreshPresets()
         }
     }
@@ -165,14 +162,30 @@ final class EditorViewModel {
         }
 
         guard !Task.isCancelled else { return }
-        let thumbnail = await Self.makeThumbnail(from: payload.previewImage)
-        guard !Task.isCancelled else { return }
-        await present(payload: payload, thumbnail: thumbnail)
+        await present(payload: payload)
     }
 
-    func selectPhoto(_ persistentID: String) async {
-        guard let item = galleryItems.first(where: { $0.id == persistentID }) else { return }
-        await present(payload: item.payload, thumbnail: item.thumbnail)
+    /// Loads a PHAsset from the device library for editing.
+    func selectAsset(_ asset: PHAsset) async {
+        let assetID = asset.localIdentifier
+        guard assetID != activePhotoID else { return }
+
+        loadTask?.cancel()
+        isProcessing = true
+        errorMessage = nil
+
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let data = try await self.library.imageData(for: asset)
+                guard !Task.isCancelled else { return }
+                await self.loadImage(data: data, sourceIdentifier: "photos:\(assetID)")
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.errorMessage = error.localizedDescription
+                self.isProcessing = false
+            }
+        }
     }
 
     // MARK: - Queue-Based Processing Pipeline
@@ -433,75 +446,23 @@ final class EditorViewModel {
         commitCurrentSnapshotToHistory()
     }
 
-    private func present(payload: ImageDocument.LoadPayload, thumbnail: CGImage?) async {
+    private func present(payload: ImageDocument.LoadPayload) async {
         isEditingRAWAdjustment = false
         document = ImageDocument(payload: payload)
-        upsertGalleryItem(payload: payload, thumbnail: thumbnail)
         activePhotoID = payload.persistentID
         await restorePersistedEditIfAvailable()
         history.clear(to: document.photoEdit.snapshot)
         startProcessingPipeline()
     }
 
-    func removeGalleryItem(_ persistentID: String) async {
-        guard let index = galleryItems.firstIndex(where: { $0.id == persistentID }) else { return }
-        galleryItems.remove(at: index)
-        editedPhotoIDs.remove(persistentID)
-        try? await photoEditStore.delete(for: persistentID)
-
-        if activePhotoID == persistentID {
-            if let next = galleryItems.first {
-                await selectPhoto(next.id)
-            } else {
-                activePhotoID = nil
-                coordinator?.stop()
-                processingLoopTask?.cancel()
-                renderLoopTask?.cancel()
-                document = ImageDocument()
-                processedImage = nil
-                history.clear()
-            }
-        }
-    }
-
-    private func upsertGalleryItem(payload: ImageDocument.LoadPayload, thumbnail: CGImage?) {
-        let item = EditorGalleryItem(
-            id: payload.persistentID,
-            asset: document.asset,
-            thumbnail: thumbnail,
-            payload: payload
-        )
-
-        if let existingIndex = galleryItems.firstIndex(where: { $0.id == item.id }) {
-            galleryItems[existingIndex] = item
-            return
-        }
-
-        galleryItems.append(item)
-    }
-
-    private static func makeThumbnail(from image: CIImage) async -> CGImage? {
-        let maxDimension = max(image.extent.width, image.extent.height)
-        guard maxDimension > 0 else { return nil }
-
-        let maxThumbnailDimension: CGFloat = 180
-        let scale = min(1, maxThumbnailDimension / maxDimension)
-        let thumbnailImage: CIImage
-        if scale < 0.999 {
-            thumbnailImage = image.transformed(by: .init(scaleX: scale, y: scale))
-        } else {
-            thumbnailImage = image
-        }
-
-        let context = renderContext
-        return await Task.detached(priority: .utility) {
-            context.createCGImage(
-                thumbnailImage,
-                from: thumbnailImage.extent,
-                format: .RGBA8,
-                colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
-            )
-        }.value
+    func clearActivePhoto() {
+        activePhotoID = nil
+        coordinator?.stop()
+        processingLoopTask?.cancel()
+        renderLoopTask?.cancel()
+        document = ImageDocument()
+        processedImage = nil
+        history.clear()
     }
 
     private func scheduleCurrentRAWRedecode() {

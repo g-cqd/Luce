@@ -1,99 +1,113 @@
+import Photos
 import SwiftUI
 
 struct EditorInspectorView: View {
     let viewModel: EditorViewModel
 
     var body: some View {
-        VStack(spacing: 24) {
-            if viewModel.galleryItems.count > 1 {
-                PhotoCarouselView(
-                    items: viewModel.galleryItems,
-                    activePhotoID: viewModel.activePhotoID,
-                    editedPhotoIDs: viewModel.editedPhotoIDs,
-                    onSelect: { persistentID in
-                        Task { await viewModel.selectPhoto(persistentID) }
-                    },
-                    onRemove: { persistentID in
-                        Task { await viewModel.removeGalleryItem(persistentID) }
-                    }
-                )
-                .padding(.horizontal)
-                .padding(.top, 12)
+        ScrollView {
+            VStack(spacing: 24) {
+                if viewModel.library.assets.count > 0 {
+                    PhotoCarouselView(
+                        library: viewModel.library,
+                        activePhotoID: viewModel.activePhotoID,
+                        editedPhotoIDs: viewModel.editedPhotoIDs,
+                        onSelect: { asset in
+                            Task { await viewModel.selectAsset(asset) }
+                        }
+                    )
+                    .padding(.horizontal)
+                    .padding(.top, 12)
+                }
+
+                AdjustmentPanel(viewModel: viewModel)
+
+                Divider()
+                    .padding(.horizontal)
+
+                PhotoMetadataView(asset: viewModel.document.asset)
+                    .padding(.horizontal)
+                    .padding(.bottom, 20)
             }
-
-            AdjustmentPanel(viewModel: viewModel)
-
-            Divider()
-                .padding(.horizontal)
-
-            PhotoMetadataView(asset: viewModel.document.asset)
-                .padding(.horizontal)
-                .padding(.bottom, 20)
         }
     }
 }
 
 private struct PhotoCarouselView: View {
-    let items: [EditorGalleryItem]
+    let library: PhotoLibraryProvider
     let activePhotoID: String?
     let editedPhotoIDs: Set<String>
-    let onSelect: (String) -> Void
-    let onRemove: (String) -> Void
+    let onSelect: (PHAsset) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Gallery")
+            Text("Library")
                 .font(.headline)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(items) { item in
-                        Button {
-                            onSelect(item.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                thumbnail(for: item)
-                                    .frame(width: 92, height: 92)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .overlay(alignment: .topTrailing) {
-                                        if editedPhotoIDs.contains(item.id) {
-                                            Circle()
-                                                .fill(.blue)
-                                                .frame(width: 8, height: 8)
-                                                .padding(4)
-                                        }
-                                    }
-
-                                Text(item.asset.metadata.cameraModel ?? "Photo")
-                                    .font(.caption)
-                                    .lineLimit(1)
-                            }
-                            .padding(8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .fill(.white.opacity(activePhotoID == item.id ? 0.14 : 0.06))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .strokeBorder(.white.opacity(activePhotoID == item.id ? 0.32 : 0.08), lineWidth: 1)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Remove", role: .destructive) {
-                                onRemove(item.id)
-                            }
-                        }
+                LazyHStack(spacing: 12) {
+                    ForEach(0..<library.assets.count, id: \.self) { index in
+                        let asset = library.assets.object(at: index)
+                        AssetThumbnailButton(
+                            asset: asset,
+                            library: library,
+                            isActive: activePhotoID?.contains(asset.localIdentifier) == true,
+                            isEdited: editedPhotoIDs.contains("photos:\(asset.localIdentifier)"),
+                            onSelect: onSelect
+                        )
                     }
                 }
             }
         }
     }
+}
+
+/// A single thumbnail button in the carousel.
+/// Loads its thumbnail asynchronously via `PHCachingImageManager`.
+private struct AssetThumbnailButton: View {
+    let asset: PHAsset
+    let library: PhotoLibraryProvider
+    let isActive: Bool
+    let isEdited: Bool
+    let onSelect: (PHAsset) -> Void
+
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        Button { onSelect(asset) } label: {
+            thumbnailContent
+                .frame(width: 92, height: 92)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if isEdited {
+                        Image(systemName: "pencil.circle.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.white, .blue)
+                            .padding(2)
+                    }
+                }
+                .padding(8)
+                .background(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(.white.opacity(isActive ? 0.14 : 0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(.white.opacity(isActive ? 0.32 : 0.08), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isEdited ? "Photo, edited" : "Photo")
+        .task(id: asset.localIdentifier) {
+            let size = CGSize(width: 184, height: 184) // 2x for retina
+            thumbnail = await library.thumbnail(for: asset, targetSize: size)
+        }
+    }
 
     @ViewBuilder
-    private func thumbnail(for item: EditorGalleryItem) -> some View {
-        if let thumbnail = item.thumbnail {
-            Image(decorative: thumbnail, scale: 1, orientation: .up)
+    private var thumbnailContent: some View {
+        if let thumbnail {
+            Image(uiImage: thumbnail)
                 .resizable()
                 .scaledToFill()
         } else {
@@ -118,6 +132,10 @@ struct PhotoMetadataSheet: View {
                     .padding()
             }
             .navigationTitle("Photo Info")
+            #if os(iOS)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") {
@@ -206,6 +224,7 @@ private struct CapabilityRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: presentation.isAvailable ? "checkmark.circle.fill" : "xmark.circle")
                     .foregroundStyle(presentation.isAvailable ? .green : .secondary)
+                    .accessibilityHidden(true)
                 Text(presentation.title)
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
@@ -218,6 +237,7 @@ private struct CapabilityRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -242,5 +262,6 @@ private struct MetadataRow: View {
                 .font(.subheadline.monospacedDigit())
                 .multilineTextAlignment(.trailing)
         }
+        .accessibilityElement(children: .combine)
     }
 }
