@@ -397,13 +397,34 @@ final class ImageDocument {
         return Float(Self.maxPreviewDimension / maxDim)
     }
 
-    /// Maximum side length for the interactive preview image.
+    /// Maximum side length for the interactive fit-view preview image.
     ///
-    /// 1536 keeps the CIRAWFilter demosaic working set comfortably below
-    /// iPhone 15 Pro Max's ~1.6 GB jetsam ceiling on a 48 MP ProRAW while
-    /// still exceeding all common iPhone screen dimensions at 1× pixel
-    /// density. The full-resolution recipe is re-decoded at export time.
-    nonisolated static let maxPreviewDimension: CGFloat = 1536
+    /// Resolved once per app lifetime based on installed RAM. The ceiling
+    /// is chosen to keep the CIRAWFilter demosaic working set comfortably
+    /// below the platform's jetsam / memory ceiling when a 48 MP ProRAW is
+    /// loaded — the full-resolution recipe is re-decoded at export time.
+    ///
+    /// High-quality rendering beyond this cap is served by the on-demand
+    /// viewport ROI renderer when the user zooms in, so this value only
+    /// needs to look good at fit-to-view and modest pinch zoom levels.
+    ///
+    /// Tiers (by `ProcessInfo.processInfo.physicalMemory`):
+    ///
+    /// | RAM         | Dim    | Pixels (3:2) | Typical device                  |
+    /// | ----------- | ------ | ------------ | ------------------------------- |
+    /// | < 6 GB      | 1536   |  ~1.8 MP     | iPhone 13 / 14, older iPads     |
+    /// | < 8 GB      | 2048   |  ~3.1 MP     | iPhone 14 Pro, iPhone 15        |
+    /// | < 12 GB     | 3072   |  ~7.0 MP     | iPhone 15/16 Pro Max, iPad Pro  |
+    /// | ≥ 12 GB     | 4096   | ~12.6 MP     | Mac Catalyst, iPad Pro M4      |
+    nonisolated static let maxPreviewDimension: CGFloat = {
+        let gb = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0
+        switch gb {
+        case ..<6:  return 1536
+        case ..<8:  return 2048
+        case ..<12: return 3072
+        default:    return 4096
+        }
+    }()
 
     nonisolated private static func makePersistentID(from data: Data, sourceIdentifier: String?) -> String {
         if let sourceIdentifier, !sourceIdentifier.isEmpty {
