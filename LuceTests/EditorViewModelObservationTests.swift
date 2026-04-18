@@ -1,6 +1,6 @@
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 @Suite("EditorViewModel Routing Tests")
 struct EditorViewModelObservationTests {

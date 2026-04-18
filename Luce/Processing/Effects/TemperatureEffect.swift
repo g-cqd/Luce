@@ -47,7 +47,7 @@ nonisolated struct TemperatureEffect: ImageEffect, CoreImageEffect {
         // Apple documents `neutral` as the source white point and
         // `targetNeutral` as the desired white point, but the filter's Kelvin
         // direction is the inverse of the Lightroom-style slider semantics used
-        // by Prometheus and `CIRAWFilter.neutralTemperature`: lower
+        // by Luce and `CIRAWFilter.neutralTemperature`: lower
         // `targetNeutral.x` produces a warmer result (Apple's sample warms by
         // going from 11500K -> 4000K). To keep "slider up = warmer" aligned
         // between the Light path and RAW custom WB, we deliberately invert the

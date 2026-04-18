@@ -1,7 +1,7 @@
 import CoreGraphics
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 @Suite("CanvasTransform Tests")
 struct CanvasTransformTests {

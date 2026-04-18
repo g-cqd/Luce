@@ -1,6 +1,6 @@
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 /// Covers the one-tap export/share contract in `ExportSheet`.
 ///

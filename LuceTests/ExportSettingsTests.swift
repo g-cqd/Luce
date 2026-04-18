@@ -1,7 +1,7 @@
 import Testing
 import UniformTypeIdentifiers
 
-@testable import Prometheus
+@testable import Luce
 
 @Suite("ExportSettings Tests")
 struct ExportSettingsTests {

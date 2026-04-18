@@ -67,7 +67,7 @@ actor PhotoEditPresetStore {
             ?? FileManager.default.temporaryDirectory
 
         return baseDirectory
-            .appendingPathComponent("Prometheus", isDirectory: true)
+            .appendingPathComponent("Luce", isDirectory: true)
             .appendingPathComponent("Presets.json")
     }
 }

@@ -839,7 +839,7 @@ final class EditorViewModel {
             // "photos:ABC123" → camera model
             name = model.replacingOccurrences(of: " ", with: "_")
         } else {
-            name = "Prometheus"
+            name = "Luce"
         }
 
         return "\(name)_\(timestamp)"

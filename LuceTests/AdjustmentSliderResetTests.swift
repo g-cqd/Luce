@@ -1,6 +1,6 @@
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 /// Tests for the "Reset to Default" affordance on `AdjustmentSlider`.
 ///

@@ -3,7 +3,7 @@ import CoreImage
 import Foundation
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 /// Numerical tests for the pipeline math changes in `AdjustmentsEffect` and
 /// `TemperatureEffect`. These render 1×1 synthetic CIImages through the pure

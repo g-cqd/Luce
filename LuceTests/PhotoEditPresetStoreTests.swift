@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 @Suite("PhotoEditPresetStore Tests")
 struct PhotoEditPresetStoreTests {

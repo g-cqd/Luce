@@ -4,7 +4,7 @@ import Foundation
 import Metal
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 /// Diagnostic harness for the load + render pipeline.
 ///
@@ -13,9 +13,9 @@ import Testing
 /// having to flash the iPhone every cycle. Run on Mac Catalyst with:
 ///
 /// ```
-/// xcodebuild test -scheme Prometheus \
+/// xcodebuild test -scheme Luce \
 ///   -destination 'platform=macOS,variant=Mac Catalyst,arch=arm64' \
-///   -only-testing:PrometheusTests/MemoryDiagnostics
+///   -only-testing:LuceTests/MemoryDiagnostics
 /// ```
 ///
 /// The `phys_footprint` we report is the same number iOS jetsam reads when

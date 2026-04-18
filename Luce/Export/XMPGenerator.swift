@@ -5,7 +5,7 @@ import ImageIO
 ///
 /// The output uses the `crs:` (Camera Raw Settings) namespace for properties
 /// that have Adobe equivalents, and a `prometheus:` custom namespace for
-/// Prometheus-specific effects. Third-party tools (Lightroom, Camera Raw,
+/// Luce-specific effects. Third-party tools (Lightroom, Camera Raw,
 /// Capture One) will recognize the crs: properties and preserve the
 /// prometheus: properties without modification.
 enum XMPGenerator {
@@ -36,7 +36,7 @@ enum XMPGenerator {
             throw XMPGenerationError.namespaceRegistrationFailed(registrationError?.takeRetainedValue())
         }
 
-        // Scale Prometheus ranges to XMP ranges
+        // Scale Luce ranges to XMP ranges
         let exposure = String(format: "%+.2f", snapshot.exposure + snapshot.rawExposure)
         let contrast = Int(snapshot.contrast * 100)
         let highlights = Int(snapshot.highlights * 100)

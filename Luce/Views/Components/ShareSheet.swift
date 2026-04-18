@@ -7,7 +7,7 @@ import UIKit
 /// sheet programmatically (as opposed to via `ShareLink`, which requires the
 /// items to exist up front — incompatible with an async-generated export).
 ///
-/// Available on iOS and Mac Catalyst; both platforms in the Prometheus
+/// Available on iOS and Mac Catalyst; both platforms in the Luce
 /// target support UIKit, so no macOS branch is required.
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]

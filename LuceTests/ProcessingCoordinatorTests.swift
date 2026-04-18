@@ -1,7 +1,7 @@
 import CoreImage
 import Testing
 
-@testable import Prometheus
+@testable import Luce
 
 @Suite("ProcessingCoordinator Tests")
 struct ProcessingCoordinatorTests {

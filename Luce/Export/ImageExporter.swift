@@ -197,7 +197,7 @@ final class ImageExporter {
             .replacingOccurrences(of: ":", with: "_")
 
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("PrometheusExport-\(UUID().uuidString)")
+            .appendingPathComponent("LuceExport-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
         let dngURL = tempDir.appendingPathComponent("\(sanitized).dng")

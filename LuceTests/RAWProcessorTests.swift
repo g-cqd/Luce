@@ -3,7 +3,7 @@ import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
-@testable import Prometheus
+@testable import Luce
 
 @Suite("RAWProcessor Tests")
 struct RAWProcessorTests {
