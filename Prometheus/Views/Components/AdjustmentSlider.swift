@@ -18,6 +18,8 @@ struct AdjustmentSlider: View {
     @ScaledMetric(relativeTo: .caption) private var inputWidth: CGFloat = 52
 
     @State private var draftValue: Double?
+    @State private var previousSliderValue: Float?
+    @State private var isSliderActive = false
     @FocusState private var isInputFocused: Bool
 
     private var isModified: Bool {
@@ -33,7 +35,21 @@ struct AdjustmentSlider: View {
             get: { Double(value) },
             set: { newValue in
                 let stepped = snappedValue(for: Float(newValue))
-                value = min(max(stepped, range.lowerBound), range.upperBound)
+                let clamped = min(max(stepped, range.lowerBound), range.upperBound)
+
+                // Haptic tick when crossing the default value during slider drag
+                if isSliderActive, let prev = previousSliderValue {
+                    let crossed = (prev < defaultValue && clamped >= defaultValue) ||
+                                  (prev > defaultValue && clamped <= defaultValue)
+                    if crossed {
+                        HapticEngine.tick()
+                    }
+                }
+                if isSliderActive {
+                    previousSliderValue = clamped
+                }
+
+                value = clamped
                 draftValue = Double(value)
             }
         )
@@ -86,7 +102,7 @@ struct AdjustmentSlider: View {
         .padding(.vertical, 3)
         .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(.white.opacity(isInputFocused ? 0.1 : 0.05))
+                .fill(.primary.opacity(isInputFocused ? 0.1 : 0.05))
         )
         #if os(iOS)
         .keyboardType(.decimalPad)
@@ -120,14 +136,14 @@ struct AdjustmentSlider: View {
                 step: Double(step),
                 onEditingChanged: handleEditingChanged
             )
-                .tint(.accentColor)
+            .tint(.accentColor)
         } else {
             Slider(
                 value: doubleBinding,
                 in: doubleRange,
                 onEditingChanged: handleEditingChanged
             )
-                .tint(.accentColor)
+            .tint(.accentColor)
         }
     }
 
@@ -157,6 +173,10 @@ struct AdjustmentSlider: View {
     }
 
     private func handleEditingChanged(_ isEditing: Bool) {
+        isSliderActive = isEditing
+        if !isEditing {
+            previousSliderValue = nil
+        }
         onEditingChanged?(isEditing)
     }
 }

@@ -1,11 +1,12 @@
 import CoreImage
+import ImageIO
 import Photos
 import PhotosUI
 import Synchronization
 import SwiftUI
 
 nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
-    let value: [String: Any]?
+    let value: CGImageMetadata?
 }
 
 /// Coordinates image loading, processing, and export using non-blocking async queues.
@@ -55,8 +56,10 @@ final class EditorViewModel {
     private var persistenceTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
+    private var pendingRenderedHistoryKeyPath: PartialKeyPath<EditParameters>?
     private var history = EditHistory()
     private var isApplyingHistory = false
+    private weak var undoManager: UndoManager?
     private let photoEditStore: PhotoEditStore
     private let presetStore: PhotoEditPresetStore
 
@@ -98,9 +101,13 @@ final class EditorViewModel {
         loadTask?.cancel()
     }
 
-    var canUndo: Bool { history.canUndo }
-    var canRedo: Bool { history.canRedo }
+    var canUndo: Bool { undoManager?.canUndo ?? history.canUndo }
+    var canRedo: Bool { undoManager?.canRedo ?? history.canRedo }
     var canPasteEdits: Bool { Self.copiedEditTransfer != nil }
+
+    func setUndoManager(_ undoManager: UndoManager?) {
+        self.undoManager = undoManager
+    }
 
     // MARK: - Image Loading
 
@@ -287,12 +294,20 @@ final class EditorViewModel {
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
+        if let pendingRenderedHistoryKeyPath, pendingRenderedHistoryKeyPath != keyPath {
+            historyCommitTask?.cancel()
+            commitCurrentSnapshotToHistory()
+        }
+
+        pendingRenderedHistoryKeyPath = keyPath
         document.parameters[keyPath: keyPath] = value
         scheduleSnapshotEnqueue()
         scheduleHistoryCommit()
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
+        historyCommitTask?.cancel()
+        pendingRenderedHistoryKeyPath = nil
         document.parameters[keyPath: keyPath] = value
         scheduleSnapshotEnqueue()
         commitCurrentSnapshotToHistory()
@@ -348,7 +363,7 @@ final class EditorViewModel {
         }
     }
 
-    private func scheduleHistoryCommit(delayMilliseconds: Int = 250) {
+    private func scheduleHistoryCommit(delayMilliseconds: Int = 100) {
         guard !isApplyingHistory else { return }
 
         historyCommitTask?.cancel()
@@ -363,9 +378,59 @@ final class EditorViewModel {
 
     private func commitCurrentSnapshotToHistory() {
         guard !isApplyingHistory else { return }
-        history.push(document.photoEdit.snapshot)
+        let previousSnapshot = history.current
+        let currentSnapshot = document.photoEdit.snapshot
+        guard currentSnapshot != previousSnapshot else {
+            pendingRenderedHistoryKeyPath = nil
+            return
+        }
+
+        history.push(currentSnapshot)
+        pendingRenderedHistoryKeyPath = nil
+        registerUndo(previousSnapshot: previousSnapshot, currentSnapshot: currentSnapshot)
         updateEditedBadge()
         schedulePersistence()
+    }
+
+    private func registerUndo(previousSnapshot: EditSnapshot, currentSnapshot: EditSnapshot) {
+        guard let undoManager else { return }
+
+        undoManager.registerUndo(withTarget: self) { target in
+            target.performUndoManagerUndo(to: previousSnapshot, from: currentSnapshot)
+        }
+        undoManager.setActionName("Photo Edit")
+    }
+
+    private func performUndoManagerUndo(to snapshot: EditSnapshot, from currentSnapshot: EditSnapshot) {
+        historyCommitTask?.cancel()
+        pendingRenderedHistoryKeyPath = nil
+        if history.canUndo {
+            _ = history.undo()
+        } else {
+            history.clear(to: snapshot)
+        }
+
+        undoManager?.registerUndo(withTarget: self) { target in
+            target.performUndoManagerRedo(to: currentSnapshot, from: snapshot)
+        }
+        undoManager?.setActionName("Photo Edit")
+        applyHistorySnapshot(snapshot)
+    }
+
+    private func performUndoManagerRedo(to snapshot: EditSnapshot, from previousSnapshot: EditSnapshot) {
+        historyCommitTask?.cancel()
+        pendingRenderedHistoryKeyPath = nil
+        if history.canRedo {
+            _ = history.redo()
+        } else {
+            history.push(snapshot)
+        }
+
+        undoManager?.registerUndo(withTarget: self) { target in
+            target.performUndoManagerUndo(to: previousSnapshot, from: snapshot)
+        }
+        undoManager?.setActionName("Photo Edit")
+        applyHistorySnapshot(snapshot)
     }
 
     private func updateEditedBadge() {
@@ -469,6 +534,7 @@ final class EditorViewModel {
 
     private func present(payload: ImageDocument.LoadPayload) async {
         isEditingRAWAdjustment = false
+        undoManager?.removeAllActions(withTarget: self)
         document = ImageDocument(payload: payload)
         activePhotoID = payload.persistentID
         await restorePersistedEditIfAvailable()
@@ -478,6 +544,7 @@ final class EditorViewModel {
 
     func clearActivePhoto() {
         activePhotoID = nil
+        undoManager?.removeAllActions(withTarget: self)
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
@@ -520,13 +587,25 @@ final class EditorViewModel {
     }
 
     func undo() {
+        if let undoManager {
+            undoManager.undo()
+            return
+        }
+
         historyCommitTask?.cancel()
+        pendingRenderedHistoryKeyPath = nil
         guard let snapshot = history.undo() else { return }
         applyHistorySnapshot(snapshot)
     }
 
     func redo() {
+        if let undoManager {
+            undoManager.redo()
+            return
+        }
+
         historyCommitTask?.cancel()
+        pendingRenderedHistoryKeyPath = nil
         guard let snapshot = history.redo() else { return }
         applyHistorySnapshot(snapshot)
     }
@@ -565,7 +644,7 @@ final class EditorViewModel {
 
         let snapshot = document.photoEdit.snapshot
         let settings = exportSettings
-        let metadata = DetachedExportMetadata(value: document.sourceProperties)
+        let metadata = DetachedExportMetadata(value: document.sourceMetadata)
         let pipeline = self.pipeline
 
         return try await Task.detached(

@@ -164,7 +164,7 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
 // MARK: - ExportSettings
 
 /// Configuration for exporting an edited image.
-struct ExportSettings: Sendable {
+struct ExportSettings: Sendable, Equatable {
 
     /// The output file format.
     var format: ExportFormat = .jpeg

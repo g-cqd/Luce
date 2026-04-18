@@ -1,3 +1,4 @@
+import CoreImage
 @preconcurrency import Metal
 
 /// Context passed to each effect during pipeline execution.
@@ -94,6 +95,24 @@ extension SinglePassEffect {
             params: params,
             commandBuffer: context.commandBuffer
         )
+        return output
+    }
+}
+
+extension ImageEffect {
+    /// Renders a Core Image filter chain back into the shared Metal command buffer.
+    nonisolated func applyCoreImage(
+        input: MTLTexture,
+        context: borrowing EffectContext,
+        _ transform: (CIImage) -> CIImage
+    ) throws -> MTLTexture {
+        guard let inputImage = context.metal.makeCIImage(from: input) else {
+            throw ImagePipelineError.outputConversionFailed
+        }
+
+        let output = try context.makeTemp()
+        let result = transform(inputImage).cropped(to: inputImage.extent)
+        context.metal.render(result, to: output, commandBuffer: context.commandBuffer)
         return output
     }
 }

@@ -1,5 +1,7 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import ImageIO
+import UniformTypeIdentifiers
 
 // MARK: - RAWProcessor
 
@@ -159,46 +161,19 @@ final class RAWProcessor {
 
     // MARK: - RAW Detection
 
-    /// Detect if image data is a RAW format (DNG, CR2, ARW, NEF, ORF, RAF, etc.)
-    /// by inspecting file magic bytes and known signatures.
+    /// Returns whether an Image I/O type identifier represents a RAW image format.
+    nonisolated static func isRAWTypeIdentifier(_ identifier: String) -> Bool {
+        UTType(identifier)?.conforms(to: .rawImage) == true
+    }
+
+    /// Detect if image data is a RAW format using Image I/O's type classification.
     nonisolated static func isRAWData(_ data: Data) -> Bool {
-        guard data.count >= 12 else { return false }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return isRAWImageSource(source)
+    }
 
-        let bytes = [UInt8](data.prefix(12))
-
-        // TIFF-based RAW formats (DNG, CR2, ARW, NEF, ORF, RW2, etc.)
-        // TIFF little-endian: 49 49 2A 00
-        // TIFF big-endian:    4D 4D 00 2A
-        let isTIFF = (bytes[0] == 0x49 && bytes[1] == 0x49
-                      && bytes[2] == 0x2A && bytes[3] == 0x00)
-                  || (bytes[0] == 0x4D && bytes[1] == 0x4D
-                      && bytes[2] == 0x00 && bytes[3] == 0x2A)
-
-        if isTIFF {
-            // TIFF headers cover DNG, CR2, NEF, ARW, ORF, RW2.
-            // Standard TIFF images are rare in photo workflows; treating TIFF-based
-            // files as potential RAW is the correct heuristic for a photo editor.
-            return true
-        }
-
-        // Canon CR3 / HEIF-based RAW: ISO BMFF container starting with ftyp box.
-        // Bytes 4-7 = "ftyp", then brand like "crx " for CR3.
-        if bytes[4] == 0x66 && bytes[5] == 0x74
-            && bytes[6] == 0x79 && bytes[7] == 0x70
-            && bytes[8] == 0x63 && bytes[9] == 0x72
-            && bytes[10] == 0x78 && bytes[11] == 0x20 {
-            return true
-        }
-
-        // Fujifilm RAF: starts with "FUJIFILMCCD-RAW"
-        if data.count >= 15 {
-            let rafSignature: [UInt8] = Array("FUJIFILMCCD-RAW".utf8)
-            let prefix = [UInt8](data.prefix(15))
-            if prefix == rafSignature {
-                return true
-            }
-        }
-
-        return false
+    nonisolated static func isRAWImageSource(_ source: CGImageSource) -> Bool {
+        guard let typeIdentifier = CGImageSourceGetType(source) as String? else { return false }
+        return isRAWTypeIdentifier(typeIdentifier)
     }
 }

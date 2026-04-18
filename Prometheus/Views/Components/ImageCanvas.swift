@@ -9,8 +9,11 @@ struct ImageCanvas: View {
     let image: CGImage?
     let isProcessing: Bool
     var onSingleTap: (() -> Void)? = nil
+    var onOpenPhotoPicker: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @ScaledMetric(relativeTo: .body) private var zoomButtonSize: CGFloat = 44
 
     @State private var zoom: CGFloat = 1.0
     @State private var offset: CGSize = .zero
@@ -42,21 +45,22 @@ struct ImageCanvas: View {
                         .scaleEffect(effectiveZoom)
                         .offset(effectiveOffset)
                 } else {
-                    ContentUnavailableView(
-                        "No Image",
-                        systemImage: "photo",
-                        description: Text("Load a photo to begin editing")
-                    )
+                    ContentUnavailableView {
+                        Label("No Image", systemImage: "photo")
+                    } description: {
+                        Text("Load a photo to begin editing")
+                    } actions: {
+                        if let onOpenPhotoPicker {
+                            Button("Open Photo Library") { onOpenPhotoPicker() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
                 }
             }
             .clipped()
             .contentShape(Rectangle())
             .gesture(magnifyGesture)
             .gesture(dragGesture)
-            .simultaneousGesture(
-                TapGesture()
-                    .onEnded { onSingleTap?() }
-            )
             .onTapGesture(count: 2) {
                 if reduceMotion {
                     zoom = 1.0
@@ -68,10 +72,15 @@ struct ImageCanvas: View {
                     }
                 }
             }
-        }
-        .overlay(alignment: .topLeading) {
-            if image != nil {
-                zoomControls
+            .onTapGesture(count: 1) {
+                onSingleTap?()
+            }
+            .overlay(alignment: .topLeading) {
+                if image != nil {
+                    zoomControls
+                        .padding(.top, geo.safeAreaInsets.top)
+                        .padding(.leading, geo.safeAreaInsets.leading)
+                }
             }
         }
         .ignoresSafeArea()
@@ -90,7 +99,7 @@ struct ImageCanvas: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .frame(width: 36, height: 36)
+                    .frame(width: zoomButtonSize, height: zoomButtonSize)
             }
             .accessibilityLabel("Zoom In")
 
@@ -106,7 +115,7 @@ struct ImageCanvas: View {
                 }
             } label: {
                 Image(systemName: "arrow.down.right.and.arrow.up.left")
-                    .frame(width: 36, height: 36)
+                    .frame(width: zoomButtonSize, height: zoomButtonSize)
             }
             .accessibilityLabel("Fit to Screen")
 
@@ -131,7 +140,7 @@ struct ImageCanvas: View {
                 }
             } label: {
                 Image(systemName: "minus")
-                    .frame(width: 36, height: 36)
+                    .frame(width: zoomButtonSize, height: zoomButtonSize)
             }
             .accessibilityLabel("Zoom Out")
         }

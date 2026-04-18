@@ -2,17 +2,28 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Holds a cancellable `Task` without participating in SwiftUI's value comparison,
+/// avoiding spurious view updates when the task reference changes.
+private final class TaskHolder {
+    var task: Task<Void, Never>? {
+        willSet { task?.cancel() }
+    }
+
+    func cancel() { task?.cancel() }
+}
+
 struct EditorView: View {
 
     @Bindable var viewModel: EditorViewModel
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.verticalSizeClass) private var vSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.undoManager) private var undoManager
 
     @State private var isFullscreen = false
     @State private var showInspector = true
     @State private var chromeVisible = true
-    @State private var chromeTask: Task<Void, Never>?
+    @State private var chromeHolder = TaskHolder()
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
     @State private var showMetadata = false
@@ -78,7 +89,8 @@ struct EditorView: View {
                 viewModel.loadImage(from: url)
             }
         }
-        .onDisappear { chromeTask?.cancel() }
+        .onDisappear { chromeHolder.cancel() }
+        .onAppear { viewModel.setUndoManager(undoManager) }
         .alert(
             "Error",
             isPresented: Binding(
@@ -102,6 +114,8 @@ struct EditorView: View {
 
     private var actionBar: some View {
         HStack(spacing: isCompact ? 12 : 16) {
+
+            // --- Leading group: Import ---
             if isCompact {
                 Menu {
                     Button { showPhotoPicker = true } label: {
@@ -130,6 +144,9 @@ struct EditorView: View {
                 .accessibilityHidden(true)
 
             if hasImage {
+                // --- Leading group: History ---
+                Spacer().frame(width: isCompact ? 4 : 8)
+
                 Button { viewModel.undo() } label: {
                     Label("Undo", systemImage: "arrow.uturn.backward")
                 }
@@ -141,28 +158,12 @@ struct EditorView: View {
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!viewModel.canRedo)
-
-                if !isCompact {
-                    Button { showResetConfirmation = true } label: {
-                        Label("Reset All Edits", systemImage: "arrow.counterclockwise")
-                    }
-                    .disabled(!viewModel.document.parameters.hasChanges)
-                    .confirmationDialog(
-                        "Reset All Edits",
-                        isPresented: $showResetConfirmation,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Reset", role: .destructive) {
-                            HapticEngine.warning()
-                            viewModel.reset()
-                        }
-                    }
-                }
             }
 
             Spacer()
 
             if hasImage {
+                // --- Trailing group: Content discovery ---
                 if !isCompact {
                     Button { showMetadata = true } label: {
                         Label("Photo Info", systemImage: "info.circle")
@@ -173,28 +174,28 @@ struct EditorView: View {
                         Label("Presets", systemImage: "square.stack")
                     }
 
-                    Button { viewModel.copyCurrentEdits() } label: {
-                        Label("Copy Edits", systemImage: "doc.on.doc")
-                    }
-                    .keyboardShortcut("c", modifiers: .command)
-
-                    Button { viewModel.pasteCopiedEdits() } label: {
-                        Label("Paste Edits", systemImage: "doc.on.clipboard")
-                    }
-                    .keyboardShortcut("v", modifiers: .command)
-                    .disabled(!viewModel.canPasteEdits)
+                    Spacer().frame(width: 8)
                 }
 
+                // --- Trailing group: Primary action ---
                 Button { viewModel.showExportSheet = true } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
                 }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .tint(.accentColor)
 
+                // --- Trailing group: Fullscreen (promoted on compact) ---
                 if isCompact {
-                    moreMenu
+                    Button { toggleFullscreen() } label: {
+                        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .keyboardShortcut("f", modifiers: [.command, .control])
                 }
 
+                // --- Trailing group: More menu (all layouts) ---
+                moreMenu
+
+                // --- Trailing group: Window controls (regular only) ---
                 if hSizeClass == .regular || hSizeClass == nil {
                     Button { showInspector.toggle() } label: {
                         Label("Toggle Inspector", systemImage: "sidebar.trailing")
@@ -216,9 +217,22 @@ struct EditorView: View {
         .padding(.vertical, 6)
     }
 
-    /// Overflow menu shown on compact widths to reduce toolbar crowding.
-    private var moreMenu: some View {
-        Menu {
+    /// Compact bar shown at the drawer's minimum detent — quick actions only.
+    private var compactActionBar: some View {
+        HStack(spacing: 16) {
+            Menu {
+                Button { showPhotoPicker = true } label: {
+                    Label("Photo Library", systemImage: "photo.on.rectangle")
+                }
+                Button { showFileImporter = true } label: {
+                    Label("Open File", systemImage: "folder")
+                }
+            } label: {
+                Label("Import", systemImage: "plus")
+            }
+
+            Spacer()
+
             Button { showMetadata = true } label: {
                 Label("Photo Info", systemImage: "info.circle")
             }
@@ -227,15 +241,47 @@ struct EditorView: View {
                 Label("Presets", systemImage: "square.stack")
             }
 
-            Divider()
+            Button { viewModel.showExportSheet = true } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+            }
+            .tint(.accentColor)
+
+            Button { toggleFullscreen() } label: {
+                Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+
+            moreMenu
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .font(.title3)
+        .padding(.horizontal, 16)
+    }
+
+    /// Overflow menu for secondary actions on all layouts.
+    private var moreMenu: some View {
+        Menu {
+            if isCompact {
+                Button { showMetadata = true } label: {
+                    Label("Photo Info", systemImage: "info.circle")
+                }
+
+                Button { showPresets = true } label: {
+                    Label("Presets", systemImage: "square.stack")
+                }
+
+                Divider()
+            }
 
             Button { viewModel.copyCurrentEdits() } label: {
                 Label("Copy Edits", systemImage: "doc.on.doc")
             }
+            .keyboardShortcut("c", modifiers: .command)
 
             Button { viewModel.pasteCopiedEdits() } label: {
                 Label("Paste Edits", systemImage: "doc.on.clipboard")
             }
+            .keyboardShortcut("v", modifiers: .command)
             .disabled(!viewModel.canPasteEdits)
 
             Divider()
@@ -246,12 +292,6 @@ struct EditorView: View {
                 Label("Reset All Edits", systemImage: "arrow.counterclockwise")
             }
             .disabled(!viewModel.document.parameters.hasChanges)
-
-            Divider()
-
-            Button { toggleFullscreen() } label: {
-                Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
         } label: {
             Label("More", systemImage: "ellipsis.circle")
         }
@@ -273,7 +313,8 @@ struct EditorView: View {
     private var editorLayout: some View {
         let canvas = ImageCanvas(
             image: viewModel.processedImage,
-            isProcessing: viewModel.isProcessing
+            isProcessing: viewModel.isProcessing,
+            onOpenPhotoPicker: { showPhotoPicker = true }
         )
         .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
 
@@ -291,17 +332,39 @@ struct EditorView: View {
             }
         #else
         if isCompactPortrait {
-            BottomDrawerContainer(
-                actionBar: { actionBar },
-                panel: { if hasImage { EditorInspectorView(viewModel: viewModel) } },
-                canvas: { canvas }
-            )
+            if hasImage {
+                BottomDrawerContainer(
+                    actionBar: { actionBar },
+                    compactBar: { compactActionBar },
+                    panel: { EditorInspectorView(viewModel: viewModel) },
+                    canvas: { canvas }
+                )
+            } else {
+                canvas
+                    .overlay(alignment: .bottom) {
+                        actionBar
+                            .padding(10)
+                            .glassEffect(in: .capsule)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                    }
+            }
         } else if isCompactLandscape {
-            SideDrawerContainer(
-                actionBar: { actionBar },
-                panel: { if hasImage { EditorInspectorView(viewModel: viewModel) } },
-                canvas: { canvas }
-            )
+            if hasImage {
+                SideDrawerContainer(
+                    actionBar: { actionBar },
+                    panel: { EditorInspectorView(viewModel: viewModel) },
+                    canvas: { canvas }
+                )
+            } else {
+                canvas
+                    .overlay(alignment: .bottomTrailing) {
+                        actionBar
+                            .padding(10)
+                            .glassEffect(in: .capsule)
+                            .padding(16)
+                    }
+            }
         } else {
             canvas
                 .overlay(alignment: .top) {
@@ -360,13 +423,13 @@ struct EditorView: View {
         if isFullscreen {
             scheduleChromeHide()
         } else {
-            chromeTask?.cancel()
+            chromeHolder.cancel()
             chromeVisible = true
         }
     }
 
     private func toggleChrome() {
-        chromeTask?.cancel()
+        chromeHolder.cancel()
         if reduceMotion {
             chromeVisible.toggle()
         } else {
@@ -380,9 +443,9 @@ struct EditorView: View {
     }
 
     private func scheduleChromeHide() {
-        chromeTask?.cancel()
+        chromeHolder.cancel()
         guard !reduceMotion else { return }
-        chromeTask = Task {
+        chromeHolder.task = Task {
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled else { return }
             await MainActor.run {
@@ -424,69 +487,98 @@ struct EditorView: View {
 
 // MARK: - Bottom Drawer (Portrait Compact)
 
-/// Always-visible glass drawer. Drag handle restricted to top 32pt.
-/// Bottom corners match the device display corner radius minus the inset.
-private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: View {
+/// Edge-to-edge bottom panel with no glass container.
+/// At the minimum detent it collapses to a compact action bar.
+/// The image receives subtle bottom corner rounding and a gap from the panel.
+private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: View, Canvas: View>: View {
 
     @ViewBuilder let actionBar: () -> ActionBar
+    @ViewBuilder let compactBar: () -> CompactBar
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
 
     @Environment(\.displayCornerRadius) private var screenRadius
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var panelFraction: CGFloat = 0.12
+    @ScaledMetric(relativeTo: .body) private var handleWidth: CGFloat = 38
+    @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
+    @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 32
+
+    @State private var panelFraction: CGFloat = 0.28
     @GestureState private var dragOffset: CGFloat = 0
 
-    private static var detents: [CGFloat] { [0.10, 0.30, 0.50, 0.72] }
+    private static var detents: [CGFloat] { [0.12, 0.28, 0.50, 0.68] }
 
-    private let inset: CGFloat = 8
-    private let topRadius: CGFloat = 24
+    private let imageDrawerGap: CGFloat = 6
 
-    private var bottomRadius: CGFloat {
-        max(screenRadius - inset, 0)
+    /// Subtle corner radius for the bottom of the image, proportional to
+    /// the actual display corner radius.
+    private var imageCornerRadius: CGFloat {
+        min(max(screenRadius * 0.22, 6), 14)
+    }
+
+    private var isMinimumDetent: Bool {
+        panelFraction <= Self.detents.first! + 0.01
     }
 
     private var effectiveFraction: CGFloat {
-        clamp(panelFraction - dragOffset, min: Self.detents.first ?? 0.10, max: Self.detents.last ?? 0.72)
-    }
-
-    private var drawerShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: topRadius,
-            bottomLeadingRadius: bottomRadius,
-            bottomTrailingRadius: bottomRadius,
-            topTrailingRadius: topRadius,
-            style: .continuous
-        )
+        let raw = panelFraction - dragOffset
+        let lo = Self.detents.first ?? 0.12
+        let hi = Self.detents.last ?? 0.68
+        if raw < lo {
+            return lo - rubberBand(lo - raw, limit: 0.04)
+        } else if raw > hi {
+            return hi + rubberBand(raw - hi, limit: 0.04)
+        }
+        return raw
     }
 
     var body: some View {
         GeometryReader { geo in
             let panelHeight = geo.size.height * effectiveFraction
+            let safeBottom = geo.safeAreaInsets.bottom
 
-            ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
                 canvas()
+                    .clipShape(
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 0,
+                            bottomLeadingRadius: imageCornerRadius,
+                            bottomTrailingRadius: imageCornerRadius,
+                            topTrailingRadius: 0,
+                            style: .continuous
+                        )
+                    )
+                    .padding(.bottom, imageDrawerGap)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 VStack(spacing: 0) {
                     dragHandle(geoHeight: geo.size.height)
 
-                    actionBar()
-                    Divider().opacity(0.3)
-
-                    panel()
-                        .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
-                        .clipShape(Rectangle())
-                        .frame(maxHeight: .infinity)
+                    Group {
+                        if isMinimumDetent {
+                            compactBar()
+                        } else {
+                            VStack(spacing: 0) {
+                                actionBar()
+                                Divider().opacity(0.3)
+                                panel()
+                                    .clipShape(Rectangle())
+                                    .frame(maxHeight: .infinity)
+                            }
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isMinimumDetent)
                 }
                 .frame(height: panelHeight)
                 .frame(maxWidth: .infinity)
-                .glassEffect(in: drawerShape)
-                .padding(.horizontal, inset)
-                .padding(.bottom, inset)
-                .ignoresSafeArea(.container, edges: .bottom)
-                .animation(reduceMotion ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
+                .padding(.bottom, max(safeBottom, 8))
+            }
+            .background(Color.black)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .onChange(of: nearestDetent(to: effectiveFraction, detents: Self.detents)) { oldDetent, newDetent in
+                guard dragOffset != 0, oldDetent != newDetent else { return }
+                HapticEngine.tick()
             }
         }
     }
@@ -494,12 +586,12 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
     private func dragHandle(geoHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             Capsule()
-                .fill(.white.opacity(0.4))
-                .frame(width: 38, height: 5)
-                .padding(.vertical, 8)
+                .fill(.primary.opacity(0.4))
+                .frame(width: handleWidth, height: handleThickness)
+                .padding(.vertical, 6)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 32)
+        .frame(height: handleHitArea)
         .contentShape(Rectangle())
         .accessibilityLabel("Panel resize handle")
         .accessibilityHint("Drag up or down to resize the panel")
@@ -516,7 +608,7 @@ private struct BottomDrawerContainer<ActionBar: View, Panel: View, Canvas: View>
                     if reduceMotion {
                         panelFraction = target
                     } else {
-                        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
+                        withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.82)) {
                             panelFraction = target
                         }
                     }
@@ -537,23 +629,41 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var panelFraction: CGFloat = 0.34
+    @ScaledMetric(relativeTo: .body) private var handleLength: CGFloat = 38
+    @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
+    @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 44
+
+    @State private var panelFraction: CGFloat = 0.28
     @GestureState private var dragOffset: CGFloat = 0
 
-    private static var detents: [CGFloat] { [0.12, 0.28, 0.42] }
+    private static var detents: [CGFloat] { [0.10, 0.28, 0.36] }
 
     private let inset: CGFloat = 8
     private let cornerRadius: CGFloat = 24
 
+    private let sideShape = UnevenRoundedRectangle(
+        topLeadingRadius: 24, bottomLeadingRadius: 24,
+        bottomTrailingRadius: 0, topTrailingRadius: 0,
+        style: .continuous
+    )
+
     private var effectiveFraction: CGFloat {
-        clamp(panelFraction + dragOffset, min: Self.detents.first ?? 0.12, max: Self.detents.last ?? 0.42)
+        let raw = panelFraction + dragOffset
+        let lo = Self.detents.first ?? 0.10
+        let hi = Self.detents.last ?? 0.36
+        if raw < lo {
+            return lo - rubberBand(lo - raw, limit: 0.04)
+        } else if raw > hi {
+            return hi + rubberBand(raw - hi, limit: 0.04)
+        }
+        return raw
     }
 
     var body: some View {
         GeometryReader { geo in
             let panelWidth = geo.size.width * effectiveFraction
 
-            ZStack(alignment: .trailing) {
+            HStack(spacing: 0) {
                 canvas()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -564,29 +674,30 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
                         actionBar()
                         Divider().opacity(0.3)
                         panel()
-                            .padding(.bottom, 16)
+                            .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
                             .clipShape(Rectangle())
                             .frame(maxHeight: .infinity)
                     }
                 }
                 .frame(width: panelWidth)
                 .frame(maxHeight: .infinity)
-                .glassEffect(in: .rect(cornerRadii: .init(topLeading: cornerRadius, bottomLeading: cornerRadius, bottomTrailing: 0, topTrailing: 0), style: .continuous))
+                .clipShape(sideShape)
+                .glassEffect(in: sideShape)
                 .padding(.vertical, inset)
                 .padding(.trailing, inset)
-                .ignoresSafeArea(.container, edges: .trailing)
-                .animation(reduceMotion ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
             }
+            .ignoresSafeArea(.container, edges: .trailing)
+            .animation(reduceMotion ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
         }
     }
 
     private func sideHandle(geoWidth: CGFloat) -> some View {
         VStack {
             Capsule()
-                .fill(.white.opacity(0.4))
-                .frame(width: 5, height: 38)
+                .fill(.primary.opacity(0.4))
+                .frame(width: handleThickness, height: handleLength)
         }
-        .frame(width: 24)
+        .frame(width: handleHitArea)
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
         .accessibilityLabel("Panel resize handle")
@@ -615,8 +726,9 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
 
 // MARK: - Helpers
 
-private func clamp(_ value: CGFloat, min lo: CGFloat, max hi: CGFloat) -> CGFloat {
-    Swift.min(Swift.max(value, lo), hi)
+/// Rubber-band: diminishing overshoot capped at `limit`.
+private func rubberBand(_ distance: CGFloat, limit: CGFloat) -> CGFloat {
+    (1.0 - 1.0 / (distance / limit + 1.0)) * limit
 }
 
 private func nearestDetent(to value: CGFloat, detents: [CGFloat]) -> CGFloat {

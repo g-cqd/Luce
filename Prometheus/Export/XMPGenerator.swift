@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 /// Generates standard Adobe-compatible XMP sidecar files from EditSnapshot.
 ///
@@ -8,14 +9,33 @@ import Foundation
 /// Capture One) will recognize the crs: properties and preserve the
 /// prometheus: properties without modification.
 enum XMPGenerator {
+    nonisolated static func makeMetadata(from snapshot: EditSnapshot, rawFileName: String) throws -> CGImageMetadata {
+        let metadata = CGImageMetadataCreateMutable()
+        let cameraRawNamespace = "http://ns.adobe.com/camera-raw-settings/1.0/" as CFString
+        let cameraRawPrefix = "crs" as CFString
+        let prometheusNamespace = "http://prometheus.app/xmp/1.0/" as CFString
+        let prometheusPrefix = "prometheus" as CFString
 
-    /// Generates an XMP sidecar string from an EditSnapshot.
-    ///
-    /// - Parameters:
-    ///   - snapshot: The current edit state
-    ///   - rawFileName: Original filename (e.g., "IMG_1234.DNG")
-    /// - Returns: A complete XMP packet as a UTF-8 string
-    nonisolated static func generate(from snapshot: EditSnapshot, rawFileName: String) -> String {
+        var registrationError: Unmanaged<CFError>?
+        guard CGImageMetadataRegisterNamespaceForPrefix(
+            metadata,
+            cameraRawNamespace,
+            cameraRawPrefix,
+            &registrationError
+        ) else {
+            throw XMPGenerationError.namespaceRegistrationFailed(registrationError?.takeRetainedValue())
+        }
+
+        registrationError = nil
+        guard CGImageMetadataRegisterNamespaceForPrefix(
+            metadata,
+            prometheusNamespace,
+            prometheusPrefix,
+            &registrationError
+        ) else {
+            throw XMPGenerationError.namespaceRegistrationFailed(registrationError?.takeRetainedValue())
+        }
+
         // Scale Prometheus ranges to XMP ranges
         let exposure = String(format: "%+.2f", snapshot.exposure + snapshot.rawExposure)
         let contrast = Int(snapshot.contrast * 100)
@@ -45,77 +65,99 @@ enum XMPGenerator {
 
         let whiteBalance = snapshot.rawTemperatureEnabled ? "Custom" : "As Shot"
 
-        return """
-        <?xpacket begin="\u{FEFF}" id="W5M0MpCehiHzreSzNTczkc9d"?>
-        <x:xmpmeta xmlns:x="adobe:ns:meta/">
-         <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
-          <rdf:Description rdf:about=""
-            xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
-            xmlns:xmp="http://ns.adobe.com/xap/1.0/"
-            xmlns:prometheus="http://prometheus.app/xmp/1.0/"
-           crs:RawFileName="\(escapeXML(rawFileName))"
-           crs:Version="15.0"
-           crs:ProcessVersion="15.0"
-           crs:WhiteBalance="\(whiteBalance)"
-           crs:Temperature="\(temperature)"
-           crs:Tint="\(tint)"
-           crs:Exposure2012="\(exposure)"
-           crs:Contrast2012="\(contrast)"
-           crs:Highlights2012="\(highlights)"
-           crs:Shadows2012="\(shadows)"
-           crs:Whites2012="\(whites)"
-           crs:Blacks2012="\(blacks)"
-           crs:Clarity2012="\(clarity)"
-           crs:Vibrance="\(vibrance)"
-           crs:Saturation="\(saturation)"
-           crs:Sharpness="\(sharpness)"
-           crs:LuminanceSmoothing="\(luminanceSmoothing)"
-           crs:ColorNoiseReduction="\(colorNoiseReduction)"
-           crs:GrainAmount="\(grainAmount)"
-           crs:GrainSize="\(grainSize)"
-           crs:GrainFrequency="\(grainFrequency)"
-           crs:PostCropVignetteAmount="\(vignetteAmount)"
-           crs:PostCropVignetteMidpoint="\(vignetteMidpoint)"
-           crs:PostCropVignetteFeather="\(vignetteFeather)"
-           crs:PostCropVignetteRoundness="\(vignetteRoundness)"
-           crs:ToneCurveName2012="Linear"
-           crs:CameraProfile="Adobe Standard"
-           crs:HasSettings="True"
-           crs:HasCrop="False"
-           crs:AlreadyApplied="False"
-           prometheus:HalationEnabled="\(snapshot.halationEnabled)"
-           prometheus:HalationIntensity="\(snapshot.halation)"
-           prometheus:HDREnabled="\(snapshot.hdrEnabled)"
-           prometheus:HDRIntensity="\(snapshot.hdrIntensity)"
-           prometheus:TextureAmount="\(snapshot.texture)"
-           prometheus:ProRAWEnabled="\(snapshot.proRAWEnabled)"
-           prometheus:GrainColorAmount="\(snapshot.grainColorAmount)"
-           prometheus:GrainLuminanceBias="\(snapshot.grainLuminanceBias)"
-           prometheus:ChromaticAberrationIntensity="\(snapshot.chromaticAberrationIntensity)"
-           prometheus:ChromaticAberrationRedShift="\(snapshot.chromaticAberrationRedShift)"
-           prometheus:ChromaticAberrationBlueShift="\(snapshot.chromaticAberrationBlueShift)"
-           prometheus:VignetteHighlightPriority="\(snapshot.vignetteHighlightPriority)"
-           prometheus:RawLocalToneMap="\(snapshot.rawLocalToneMap)"
-           prometheus:Brightness="\(snapshot.brightness)">
-           <crs:ToneCurvePV2012>
-            <rdf:Seq>
-             <rdf:li>0, 0</rdf:li>
-             <rdf:li>255, 255</rdf:li>
-            </rdf:Seq>
-           </crs:ToneCurvePV2012>
-          </rdf:Description>
-         </rdf:RDF>
-        </x:xmpmeta>
-        <?xpacket end="w"?>
-        """
+        let values: [(String, CFTypeRef)] = [
+            ("crs:RawFileName", rawFileName as CFString),
+            ("crs:Version", "15.0" as CFString),
+            ("crs:ProcessVersion", "15.0" as CFString),
+            ("crs:WhiteBalance", whiteBalance as CFString),
+            ("crs:Temperature", "\(temperature)" as CFString),
+            ("crs:Tint", "\(tint)" as CFString),
+            ("crs:Exposure2012", exposure as CFString),
+            ("crs:Contrast2012", "\(contrast)" as CFString),
+            ("crs:Highlights2012", "\(highlights)" as CFString),
+            ("crs:Shadows2012", "\(shadows)" as CFString),
+            ("crs:Whites2012", "\(whites)" as CFString),
+            ("crs:Blacks2012", "\(blacks)" as CFString),
+            ("crs:Clarity2012", "\(clarity)" as CFString),
+            ("crs:Vibrance", "\(vibrance)" as CFString),
+            ("crs:Saturation", "\(saturation)" as CFString),
+            ("crs:Sharpness", "\(sharpness)" as CFString),
+            ("crs:LuminanceSmoothing", "\(luminanceSmoothing)" as CFString),
+            ("crs:ColorNoiseReduction", "\(colorNoiseReduction)" as CFString),
+            ("crs:GrainAmount", "\(grainAmount)" as CFString),
+            ("crs:GrainSize", "\(grainSize)" as CFString),
+            ("crs:GrainFrequency", "\(grainFrequency)" as CFString),
+            ("crs:PostCropVignetteAmount", "\(vignetteAmount)" as CFString),
+            ("crs:PostCropVignetteMidpoint", "\(vignetteMidpoint)" as CFString),
+            ("crs:PostCropVignetteFeather", "\(vignetteFeather)" as CFString),
+            ("crs:PostCropVignetteRoundness", "\(vignetteRoundness)" as CFString),
+            ("crs:ToneCurveName2012", "Linear" as CFString),
+            ("crs:CameraProfile", "Adobe Standard" as CFString),
+            ("crs:HasSettings", "True" as CFString),
+            ("crs:HasCrop", "False" as CFString),
+            ("crs:AlreadyApplied", "False" as CFString),
+            ("prometheus:HalationEnabled", snapshot.halationEnabled ? kCFBooleanTrue : kCFBooleanFalse),
+            ("prometheus:HalationIntensity", "\(snapshot.halation)" as CFString),
+            ("prometheus:HDREnabled", snapshot.hdrEnabled ? kCFBooleanTrue : kCFBooleanFalse),
+            ("prometheus:HDRIntensity", "\(snapshot.hdrIntensity)" as CFString),
+            ("prometheus:TextureAmount", "\(snapshot.texture)" as CFString),
+            ("prometheus:ProRAWEnabled", snapshot.proRAWEnabled ? kCFBooleanTrue : kCFBooleanFalse),
+            ("prometheus:GrainColorAmount", "\(snapshot.grainColorAmount)" as CFString),
+            ("prometheus:GrainLuminanceBias", "\(snapshot.grainLuminanceBias)" as CFString),
+            ("prometheus:ChromaticAberrationIntensity", "\(snapshot.chromaticAberrationIntensity)" as CFString),
+            ("prometheus:ChromaticAberrationRedShift", "\(snapshot.chromaticAberrationRedShift)" as CFString),
+            ("prometheus:ChromaticAberrationBlueShift", "\(snapshot.chromaticAberrationBlueShift)" as CFString),
+            ("prometheus:VignetteHighlightPriority", "\(snapshot.vignetteHighlightPriority)" as CFString),
+            ("prometheus:RawLocalToneMap", "\(snapshot.rawLocalToneMap)" as CFString),
+            ("prometheus:Brightness", "\(snapshot.brightness)" as CFString),
+        ]
+
+        for (path, value) in values {
+            guard CGImageMetadataSetValueWithPath(metadata, nil, path as CFString, value) else {
+                throw XMPGenerationError.tagWriteFailed(path)
+            }
+        }
+
+        return metadata
     }
 
-    nonisolated private static func escapeXML(_ string: String) -> String {
-        string
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+    /// Generates an XMP sidecar string from an EditSnapshot.
+    ///
+    /// - Parameters:
+    ///   - snapshot: The current edit state
+    ///   - rawFileName: Original filename (e.g., "IMG_1234.DNG")
+    /// - Returns: A complete XMP packet as a UTF-8 string
+    nonisolated static func generate(from snapshot: EditSnapshot, rawFileName: String) throws -> String {
+        let metadata = try makeMetadata(from: snapshot, rawFileName: rawFileName)
+        guard let data = CGImageMetadataCreateXMPData(metadata, nil) as Data? else {
+            throw XMPGenerationError.serializationFailed
+        }
+        guard let xmp = String(data: data, encoding: .utf8) else {
+            throw XMPGenerationError.invalidEncoding
+        }
+        return xmp
+    }
+}
+
+enum XMPGenerationError: Error, CustomStringConvertible {
+    case namespaceRegistrationFailed(CFError?)
+    case tagWriteFailed(String)
+    case serializationFailed
+    case invalidEncoding
+
+    var description: String {
+        switch self {
+        case .namespaceRegistrationFailed(let error):
+            if let error {
+                return "Failed to register XMP namespace: \(error.localizedDescription)"
+            }
+            return "Failed to register XMP namespace."
+        case .tagWriteFailed(let path):
+            return "Failed to write XMP tag at path '\(path)'."
+        case .serializationFailed:
+            return "Failed to serialize XMP metadata."
+        case .invalidEncoding:
+            return "Serialized XMP data was not valid UTF-8."
+        }
     }
 }

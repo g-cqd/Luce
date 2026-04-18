@@ -1,12 +1,8 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Metal
 
-/// Physically-motivated optical vignette based on the cos^4(theta) falloff law.
-///
-/// Multiplicative in linear light (preserves chrominance). Supports highlight
-/// priority mode that simulates optical printing behavior where bright regions
-/// resist dodging.
-///
-/// Active when vignette intensity > 0.
+/// Vignette adjustment built from Core Image's system vignette filters.
 nonisolated struct VignetteEffect: ImageEffect {
     let name = "Vignette"
 
@@ -35,14 +31,80 @@ nonisolated struct VignetteEffect: ImageEffect {
         var params = makeParameters(for: snapshot)
         params.aspectRatio = Float(context.width) / Float(context.height)
 
-        let output = try context.makeTemp()
-        try context.metal.dispatch(
-            functionName: "vignette_kernel",
-            input: input,
-            output: output,
-            params: params,
-            commandBuffer: context.commandBuffer
+        return try applyCoreImage(input: input, context: context) { image in
+            let extent = image.extent
+            let center = CGPoint(x: extent.midX, y: extent.midY)
+            let (xScale, yScale) = Self.axisScale(for: params)
+
+            let forward = Self.centeredScaleTransform(center: center, xScale: xScale, yScale: yScale)
+            let inverse = Self.centeredScaleTransform(center: center, xScale: 1 / xScale, yScale: 1 / yScale)
+
+            let radius = max(
+                1,
+                CGFloat(params.midpoint) * min(extent.width, extent.height) * 0.5
+            )
+
+            let filter = CIFilter.vignetteEffect()
+            filter.inputImage = image.transformed(by: forward)
+            filter.center = center
+            filter.radius = Float(radius)
+            filter.falloff = max(0.01, params.feather)
+            filter.intensity = params.intensity
+
+            var output = (filter.outputImage ?? image)
+                .transformed(by: inverse)
+                .cropped(to: extent)
+
+            if params.highlightPriority > 0 {
+                let mask = Self.highlightMask(from: image, priority: params.highlightPriority)
+                let blend = CIFilter.blendWithMask()
+                blend.inputImage = image
+                blend.backgroundImage = output
+                blend.maskImage = mask
+                output = blend.outputImage?.cropped(to: extent) ?? output
+            }
+
+            return output
+        }
+    }
+
+    private static func axisScale(for params: VignetteParams) -> (CGFloat, CGFloat) {
+        let aspectRatio = max(params.aspectRatio, 0.0001)
+
+        if params.roundness <= 0 {
+            let t = CGFloat(-params.roundness)
+            if aspectRatio >= 1 {
+                return (CGFloat(1 + (aspectRatio - 1) * Float(t)), 1)
+            }
+
+            return (1, CGFloat(1 + ((1 / aspectRatio) - 1) * Float(t)))
+        }
+
+        let t = CGFloat(params.roundness)
+        if aspectRatio >= 1 {
+            return (1, CGFloat(1 + (aspectRatio - 1) * Float(t)))
+        }
+
+        return (CGFloat(1 + ((1 / aspectRatio) - 1) * Float(t)), 1)
+    }
+
+    private static func centeredScaleTransform(center: CGPoint, xScale: CGFloat, yScale: CGFloat) -> CGAffineTransform {
+        CGAffineTransform(
+            a: xScale,
+            b: 0,
+            c: 0,
+            d: yScale,
+            tx: center.x - center.x * xScale,
+            ty: center.y - center.y * yScale
         )
-        return output
+    }
+
+    private static func highlightMask(from image: CIImage, priority: Float) -> CIImage {
+        let filter = CIFilter.colorControls()
+        filter.inputImage = image
+        filter.saturation = 0
+        filter.contrast = 1 + priority * 2
+        filter.brightness = -0.15 * (1 - priority)
+        return filter.outputImage ?? image
     }
 }

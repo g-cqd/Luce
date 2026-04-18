@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import Testing
 import UniformTypeIdentifiers
 
@@ -116,12 +117,14 @@ struct ImageExporterTests {
     // MARK: - Metadata Preservation
 
     @Test func exportPreservesMetadata() throws {
-        let exifData: [String: Any] = [
-            kCGImagePropertyExifLensMake as String: "TestLens",
-        ]
-        let metadata: [String: Any] = [
-            kCGImagePropertyExifDictionary as String: exifData,
-        ]
+        let metadata = CGImageMetadataCreateMutable()
+        let didSetValue = CGImageMetadataSetValueMatchingImageProperty(
+            metadata,
+            kCGImagePropertyExifDictionary,
+            kCGImagePropertyExifLensMake,
+            "TestLens" as CFString
+        )
+        #expect(didSetValue == true)
 
         var settings = ExportSettings(format: .jpeg, quality: 0.95)
         settings.preserveMetadata = true
@@ -131,6 +134,16 @@ struct ImageExporterTests {
             metadata: metadata
         )
         #expect(data.count > 0)
+
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+              let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
+        else {
+            Issue.record("Failed to inspect exported metadata")
+            return
+        }
+
+        #expect(exif[kCGImagePropertyExifLensMake as String] as? String == "TestLens")
     }
 
     @Test func exportWithoutMetadata() throws {

@@ -35,6 +35,10 @@ final class PhotoLibraryProvider: NSObject, @preconcurrency PHPhotoLibraryChange
         authorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     }
 
+    deinit {
+        PHPhotoLibrary.shared().unregisterChangeObserver(self)
+    }
+
     // MARK: - Authorization
 
     func requestAccessIfNeeded() async {

@@ -1,6 +1,7 @@
 import CoreImage
 import Foundation
 import Metal
+import Synchronization
 
 // MARK: - MetalContext Errors
 
@@ -191,6 +192,21 @@ final class MetalContext: Sendable {
         )
     }
 
+    /// Renders a CIImage into an existing Metal texture on the provided command buffer.
+    nonisolated func render(
+        _ image: CIImage,
+        to texture: MTLTexture,
+        commandBuffer: MTLCommandBuffer
+    ) {
+        ciContext.render(
+            image,
+            to: texture,
+            commandBuffer: commandBuffer,
+            bounds: image.extent,
+            colorSpace: Self.workingColorSpace
+        )
+    }
+
     // MARK: - Compute Dispatch
 
     /// Encodes a compute shader that reads from `input` and writes to `output`.
@@ -355,19 +371,14 @@ final class MetalContext: Sendable {
 // MARK: - Pipeline Cache (Thread-Safe)
 
 /// A simple thread-safe cache for `MTLComputePipelineState` objects.
-private final class PipelineCache: @unchecked Sendable {
-    nonisolated(unsafe) private var cache: [String: MTLComputePipelineState] = [:]
-    private let lock = NSLock()
+private final class PipelineCache: Sendable {
+    private let storage = Mutex<[String: MTLComputePipelineState]>([:])
 
     nonisolated func get(_ key: String) -> MTLComputePipelineState? {
-        lock.lock()
-        defer { lock.unlock() }
-        return cache[key]
+        storage.withLock { $0[key] }
     }
 
     nonisolated func set(_ key: String, state: MTLComputePipelineState) {
-        lock.lock()
-        defer { lock.unlock() }
-        cache[key] = state
+        storage.withLock { $0[key] = state }
     }
 }

@@ -1,11 +1,5 @@
 import SwiftUI
 
-#if canImport(UIKit)
-import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
-
 /// Sheet for configuring and executing image export.
 ///
 /// Export is always via the system share sheet (or Finder on macOS).
@@ -18,11 +12,16 @@ struct ExportSheet: View {
 
     @State private var isExporting: Bool = false
     @State private var shareURLs: [URL] = []
+    @State private var preparedSettings: ExportSettings?
     @State private var alertMessage: String?
     @State private var showAlert: Bool = false
 
     private var capabilities: FormatCapabilities {
         FormatCapabilities.capabilities(for: viewModel.exportSettings.format)
+    }
+
+    private var hasPreparedExport: Bool {
+        preparedSettings == viewModel.exportSettings && !shareURLs.isEmpty
     }
 
     var body: some View {
@@ -33,6 +32,9 @@ struct ExportSheet: View {
                 colorSection
                 metadataSection
                 formatInfoSection
+                if hasPreparedExport {
+                    preparedExportSection
+                }
             }
             .onAppear {
                 viewModel.exportSettings.restoreFromDefaults()
@@ -49,16 +51,14 @@ struct ExportSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if isExporting {
                         ProgressView()
+                    } else if hasPreparedExport {
+                        ShareLink(items: shareURLs) {
+                            shareLabel
+                        }
                     } else {
                         Button {
                             performExport()
-                        } label: {
-                            #if os(macOS)
-                            Label("Export", systemImage: "folder")
-                            #else
-                            Label("Share", systemImage: "square.and.arrow.up")
-                            #endif
-                        }
+                        } label: { shareLabel }
                         .disabled(isExporting)
                     }
                 }
@@ -74,22 +74,16 @@ struct ExportSheet: View {
                     Text(alertMessage)
                 }
             }
-            #if canImport(UIKit)
-            .fullScreenCover(isPresented: Binding(
-                get: { !shareURLs.isEmpty },
-                set: { if !$0 { shareURLs = [] } }
-            )) {
-                ShareSheet(items: shareURLs)
-                    .ignoresSafeArea()
-            }
-            #else
-            .onChange(of: shareURLs) {
-                guard !shareURLs.isEmpty else { return }
-                NSWorkspace.shared.activateFileViewerSelecting(shareURLs)
-                shareURLs = []
-            }
-            #endif
         }
+    }
+
+    @ViewBuilder
+    private var shareLabel: some View {
+        #if os(macOS)
+        Label(hasPreparedExport ? "Share" : "Export", systemImage: hasPreparedExport ? "square.and.arrow.up" : "folder")
+        #else
+        Label("Share", systemImage: "square.and.arrow.up")
+        #endif
     }
 
     // MARK: - Format
@@ -188,16 +182,28 @@ struct ExportSheet: View {
         }
     }
 
+    @ViewBuilder
+    private var preparedExportSection: some View {
+        Section("Ready to Share") {
+            Text("The current export has been prepared. Use the share action above to send the generated file\(shareURLs.count == 1 ? "" : "s").")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     // MARK: - Export Logic
 
     private func performExport() {
         isExporting = true
+        shareURLs = []
+        preparedSettings = nil
         Task {
             do {
                 let urls = try await viewModel.shareImage()
                 HapticEngine.success()
                 viewModel.exportSettings.saveToDefaults()
                 shareURLs = urls
+                preparedSettings = viewModel.exportSettings
             } catch {
                 alertMessage = "Export failed: \(error.localizedDescription)"
                 showAlert = true
@@ -228,18 +234,3 @@ struct ExportSheet: View {
         }
     }
 }
-
-// MARK: - ShareSheet (UIViewControllerRepresentable)
-
-/// Wraps `UIActivityViewController` for use in SwiftUI.
-#if canImport(UIKit)
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [URL]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
-}
-#endif

@@ -3,44 +3,35 @@ import SwiftUI
 
 struct EditorInspectorView: View {
     let viewModel: EditorViewModel
+    @Environment(\.horizontalSizeClass) private var hSizeClass
     @State private var showLibrary = false
 
+    private var isCompact: Bool { hSizeClass == .compact }
+
     var body: some View {
+        if isCompact {
+            compactLayout
+        } else {
+            regularLayout
+        }
+    }
+
+    /// Compact (bottom/side drawer): no metadata — accessible via Photo Info button.
+    private var compactLayout: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                libraryRow
+                AdjustmentPanel(viewModel: viewModel)
+            }
+        }
+    }
+
+    /// Regular (inspector sidebar): full scrollable panel with metadata.
+    private var regularLayout: some View {
         ScrollView {
             VStack(spacing: 24) {
-                if viewModel.library.assets.count > 0 {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                showLibrary.toggle()
-                            }
-                        } label: {
-                            HStack {
-                                Text("Library")
-                                    .font(.headline)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .rotationEffect(.degrees(showLibrary ? 90 : 0))
-                            }
-                        }
-                        .buttonStyle(.plain)
-
-                        if showLibrary {
-                            PhotoCarouselView(
-                                library: viewModel.library,
-                                activePhotoID: viewModel.activePhotoID,
-                                editedPhotoIDs: viewModel.editedPhotoIDs,
-                                onSelect: { asset in
-                                    Task { await viewModel.selectAsset(asset) }
-                                }
-                            )
-                        }
-                    }
-                    .padding(.horizontal)
+                libraryRow
                     .padding(.top, 12)
-                }
 
                 AdjustmentPanel(viewModel: viewModel)
 
@@ -51,6 +42,42 @@ struct EditorInspectorView: View {
                     .padding(.horizontal)
                     .padding(.bottom, 20)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var libraryRow: some View {
+        if viewModel.library.assets.count > 0 {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        showLibrary.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text("Library")
+                            .font(.headline)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(showLibrary ? 90 : 0))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                if showLibrary {
+                    PhotoCarouselView(
+                        library: viewModel.library,
+                        activePhotoID: viewModel.activePhotoID,
+                        editedPhotoIDs: viewModel.editedPhotoIDs,
+                        onSelect: { asset in
+                            Task { await viewModel.selectAsset(asset) }
+                        }
+                    )
+                }
+            }
+            .padding(.horizontal)
         }
     }
 }
@@ -89,12 +116,15 @@ private struct AssetThumbnailButton: View {
     let onSelect: (PHAsset) -> Void
 
     @State private var thumbnail: UIImage?
+    @ScaledMetric(relativeTo: .body) private var thumbnailSize: CGFloat = 92
+    @ScaledMetric(relativeTo: .body) private var innerRadius: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var outerRadius: CGFloat = 18
 
     var body: some View {
         Button { onSelect(asset) } label: {
             thumbnailContent
-                .frame(width: 92, height: 92)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(width: thumbnailSize, height: thumbnailSize)
+                .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if isEdited {
                         Image(systemName: "pencil.circle.fill")
@@ -105,18 +135,19 @@ private struct AssetThumbnailButton: View {
                 }
                 .padding(8)
                 .background(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(.white.opacity(isActive ? 0.14 : 0.06))
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .fill(.primary.opacity(isActive ? 0.14 : 0.06))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(isActive ? 0.32 : 0.08), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+                        .strokeBorder(.primary.opacity(isActive ? 0.32 : 0.08), lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isEdited ? "Photo, edited" : "Photo")
         .task(id: asset.localIdentifier) {
-            let size = CGSize(width: 184, height: 184) // 2x for retina
+            let side = thumbnailSize * 2 // 2x for retina
+            let size = CGSize(width: side, height: side)
             thumbnail = await library.thumbnail(for: asset, targetSize: size)
         }
     }
@@ -129,7 +160,7 @@ private struct AssetThumbnailButton: View {
                 .scaledToFill()
         } else {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.white.opacity(0.08))
+                .fill(.primary.opacity(0.08))
                 .overlay {
                     Image(systemName: "photo")
                         .foregroundStyle(.secondary)

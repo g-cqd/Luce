@@ -1,3 +1,5 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Metal
 
 /// Monochrome conversion using perceptual luminance weights.
@@ -21,13 +23,10 @@ nonisolated struct BlackAndWhiteEffect: ImageEffect {
         snapshot: EditSnapshot,
         context: borrowing EffectContext
     ) throws -> MTLTexture {
-        let output = try context.makeTemp()
-        try context.metal.dispatch(
-            functionName: "black_and_white_kernel",
-            input: input,
-            output: output,
-            commandBuffer: context.commandBuffer
-        )
-        return output
+        try applyCoreImage(input: input, context: context) { image in
+            let filter = CIFilter.photoEffectMono()
+            filter.inputImage = image
+            return filter.outputImage ?? image
+        }
     }
 }

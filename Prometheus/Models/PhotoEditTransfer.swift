@@ -1,6 +1,8 @@
+import CoreTransferable
 import Foundation
+import UniformTypeIdentifiers
 
-nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable {
+nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable, Transferable {
     var edit: PhotoEdit
 
     init(edit: PhotoEdit) {
@@ -46,10 +48,18 @@ nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable {
 
         return PhotoEdit(parameters: parameters)
     }
+
+    nonisolated static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+    }
 }
 
-nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable {
+nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable, Transferable {
     var id: String = UUID().uuidString
     var name: String
     var transfer: PhotoEditTransfer
+
+    nonisolated static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+    }
 }

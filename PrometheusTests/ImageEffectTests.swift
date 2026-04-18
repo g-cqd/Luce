@@ -1,5 +1,4 @@
 import CoreImage
-import simd
 import Testing
 
 @testable import Prometheus
@@ -64,35 +63,33 @@ struct ImageEffectTests {
         let effect = TemperatureEffect()
         let params = effect.makeParameters(for: EditSnapshot(temperature: 4500))
 
-        // Matrix should be non-identity (source 6500 != target 4500)
-        #expect(params.matrix != simd_float3x3(1))
-        // Matrix should not contain NaN
-        #expect(!params.matrix.columns.0.x.isNaN)
-        #expect(!params.matrix.columns.1.y.isNaN)
-        #expect(!params.matrix.columns.2.z.isNaN)
+        #expect(params.sourceTemperature == 6500)
+        #expect(params.sourceTint == 0)
+        #expect(params.targetTemperature == 4500)
+        #expect(params.targetTint == 0)
     }
 
-    @Test func temperatureNeutralReturnsIdentityMatrix() {
+    @Test func temperatureNeutralReturnsMatchingSourceAndTarget() {
         let effect = TemperatureEffect()
-        // When source == target (6500K), matrix should be identity
         let params = effect.makeParameters(for: EditSnapshot(temperature: 6500))
-        #expect(params.matrix == simd_float3x3(1))
+        #expect(params.sourceTemperature == params.targetTemperature)
+        #expect(params.targetTint == 0)
     }
 
-    @Test func temperatureSourceIlluminantAffectsMatrix() {
+    @Test func temperatureSourceIlluminantAffectsParameters() {
         let effect = TemperatureEffect()
-        // Same target, different source → different matrix
         let paramsDefault = effect.makeParameters(for: EditSnapshot(temperature: 4500))
         let paramsCustom = effect.makeParameters(for: EditSnapshot(sourceTemperature: 5200, temperature: 4500))
-        #expect(paramsDefault.matrix != paramsCustom.matrix)
+        #expect(paramsDefault.sourceTemperature != paramsCustom.sourceTemperature)
+        #expect(paramsDefault.targetTemperature == paramsCustom.targetTemperature)
     }
 
-    @Test func temperatureTintAffectsMatrix() {
+    @Test func temperatureTintAffectsParameters() {
         let effect = TemperatureEffect()
         let neutral = effect.makeParameters(for: EditSnapshot(temperature: 6500))
         let tinted = effect.makeParameters(for: EditSnapshot(temperature: 6500, tint: 30))
 
-        #expect(neutral.matrix != tinted.matrix)
+        #expect(neutral.targetTint != tinted.targetTint)
     }
 
     @Test func temperatureInactiveWhenTargetMatchesSource() {

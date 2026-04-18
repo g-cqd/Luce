@@ -19,6 +19,7 @@ final class ImageDocument {
         let pixelHeight: Int
         let colorSpace: CGColorSpace?
         let sourceProperties: [String: Any]?
+        let sourceMetadata: CGImageMetadata?
         let rawData: Data?
         let persistentID: String
 
@@ -55,6 +56,7 @@ final class ImageDocument {
 
     /// Full CGImageSource properties dictionary for metadata preservation in export.
     private(set) var sourceProperties: [String: Any]?
+    private(set) var sourceMetadata: CGImageMetadata?
 
     /// The editing parameters applied to this document.
     let parameters = EditParameters()
@@ -119,7 +121,7 @@ final class ImageDocument {
         // Always create a CIImage for metadata extraction (EXIF, ProRAW detection)
         guard let ciImage = CIImage(data: data) else { return nil }
 
-        let isRAW = RAWProcessor.isRAWData(data)
+        let isRAW = RAWProcessor.isRAWImageSource(source)
         let proRAW = Self.detectProRAW(from: ciImage)
 
         // Read the authoritative EXIF orientation from CGImageSource
@@ -152,6 +154,7 @@ final class ImageDocument {
 
         let previewImage = Self.makePreviewImage(from: oriented)
         let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        let sourceMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
         var metadata = ImageMetadata.extract(from: sourceProperties ?? ciImage.properties, source: source)
 
         // Use CIRAWFilter's neutral temperature when DNG metadata extraction missed it
@@ -168,6 +171,7 @@ final class ImageDocument {
             pixelHeight: Int(oriented.extent.height),
             colorSpace: ciImage.colorSpace,
             sourceProperties: sourceProperties,
+            sourceMetadata: sourceMetadata,
             rawData: retainedRawData,
             persistentID: makePersistentID(from: data, sourceIdentifier: sourceIdentifier),
             supportsLensCorrection: rawCapabilities.lens,
@@ -186,6 +190,7 @@ final class ImageDocument {
         pixelHeight = payload.pixelHeight
         colorSpace = payload.colorSpace
         sourceProperties = payload.sourceProperties
+        sourceMetadata = payload.sourceMetadata
         rawData = payload.rawData
         asset = PhotoAsset(
             persistentID: payload.persistentID,

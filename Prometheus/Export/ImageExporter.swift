@@ -61,12 +61,12 @@ final class ImageExporter {
     /// - Parameters:
     ///   - image: A CIImage in the working color space (Extended Linear Display P3).
     ///   - settings: Export configuration (format, quality, color space, etc.).
-    ///   - metadata: Optional image metadata dictionaries (EXIF, IPTC, etc.).
+    ///   - metadata: Optional source metadata for preservation.
     /// - Returns: Encoded image data in the requested format.
     nonisolated static func export(
         image: CIImage,
         settings: ExportSettings,
-        metadata: [String: Any]? = nil
+        metadata: CGImageMetadata? = nil
     ) throws -> Data {
         guard let targetColorSpace = settings.colorSpace.cgColorSpace else {
             throw ImageExporterError.invalidColorSpace
@@ -103,8 +103,12 @@ final class ImageExporter {
             throw ImageExporterError.failedToCreateDestination
         }
 
-        let properties = buildProperties(for: settings, metadata: metadata)
-        CGImageDestinationAddImage(destination, cgImage, properties as CFDictionary)
+        let options = buildDestinationOptions(for: settings)
+        if settings.preserveMetadata, let metadata {
+            CGImageDestinationAddImageAndMetadata(destination, cgImage, metadata, options as CFDictionary)
+        } else {
+            CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
+        }
 
         guard CGImageDestinationFinalize(destination) else {
             throw ImageExporterError.failedToFinalizeDestination
@@ -203,7 +207,7 @@ final class ImageExporter {
         try originalData.write(to: dngURL, options: .atomic)
 
         // Generate XMP sidecar
-        let xmpContent = XMPGenerator.generate(from: snapshot, rawFileName: "\(sanitized).dng")
+        let xmpContent = try XMPGenerator.generate(from: snapshot, rawFileName: "\(sanitized).dng")
         try xmpContent.write(to: xmpURL, atomically: true, encoding: .utf8)
 
         return (dngURL, xmpURL)
@@ -265,17 +269,16 @@ final class ImageExporter {
         return cgImage
     }
 
-    /// Build the properties dictionary for CGImageDestination based on format and settings.
-    nonisolated private static func buildProperties(
-        for settings: ExportSettings,
-        metadata: [String: Any]?
+    /// Build the options dictionary for CGImageDestination based on format and settings.
+    nonisolated private static func buildDestinationOptions(
+        for settings: ExportSettings
     ) -> [CFString: Any] {
-        var properties: [CFString: Any] = [:]
+        var options: [CFString: Any] = [:]
 
         // Format-specific properties
         switch settings.format {
         case .jpeg:
-            properties[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
         case .png:
             var pngProperties: [CFString: Any] = [
@@ -284,21 +287,21 @@ final class ImageExporter {
             if settings.bitDepth == 16 {
                 pngProperties[kCGImagePropertyDepth] = 16
             }
-            properties[kCGImagePropertyPNGDictionary] = pngProperties
+            options[kCGImagePropertyPNGDictionary] = pngProperties
 
         case .tiff:
-            properties[kCGImagePropertyTIFFDictionary] = [
+            options[kCGImagePropertyTIFFDictionary] = [
                 kCGImagePropertyTIFFCompression: 5,  // LZW
             ] as [CFString: Any]
 
         case .jpeg2000:
-            properties[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
         case .heif:
-            properties[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
         case .avif:
-            properties[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
         case .dngSidecar:
             break  // Not used for CGImageDestination — DNG export uses separate method
@@ -307,36 +310,8 @@ final class ImageExporter {
         // Orientation: pixels are already baked to .up at load time.
         // Explicitly set orientation to prevent source EXIF tags from
         // causing double-rotation in the output file.
-        properties[kCGImagePropertyOrientation] = CGImagePropertyOrientation.up.rawValue
+        options[kCGImagePropertyOrientation] = CGImagePropertyOrientation.up.rawValue
 
-        // Metadata preservation
-        if settings.preserveMetadata, let metadata {
-            if let exif = metadata[kCGImagePropertyExifDictionary as String] {
-                properties[kCGImagePropertyExifDictionary] = exif
-            }
-            if let iptc = metadata[kCGImagePropertyIPTCDictionary as String] {
-                properties[kCGImagePropertyIPTCDictionary] = iptc
-            }
-            if let tiff = metadata[kCGImagePropertyTIFFDictionary as String] {
-                // Merge with existing TIFF properties, but strip orientation
-                var mergedTIFF: [CFString: Any] = [:]
-                if let existingTIFF = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-                    mergedTIFF = existingTIFF
-                }
-                if let tiffDict = tiff as? [CFString: Any] {
-                    for (key, value) in tiffDict {
-                        mergedTIFF[key] = value
-                    }
-                }
-                // Remove orientation from TIFF dict — already set at top level
-                mergedTIFF.removeValue(forKey: kCGImagePropertyTIFFOrientation)
-                properties[kCGImagePropertyTIFFDictionary] = mergedTIFF
-            }
-            if let gps = metadata[kCGImagePropertyGPSDictionary as String] {
-                properties[kCGImagePropertyGPSDictionary] = gps
-            }
-        }
-
-        return properties
+        return options
     }
 }
