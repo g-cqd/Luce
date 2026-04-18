@@ -33,6 +33,10 @@ final class EditorViewModel {
 
     var document = ImageDocument()
     var processedImage: CGImage?
+    /// High-quality overlay for the currently-zoomed viewport. `nil` when the
+    /// user is at fit-view, when a zoom/pan gesture is in flight (stale), or
+    /// when the HQ render is still pending.
+    var hqOverlay: ImageCanvas.HQOverlay?
     var isProcessing: Bool = false
     var showExportSheet: Bool = false
     var exportSettings = ExportSettings()
@@ -46,11 +50,13 @@ final class EditorViewModel {
     // MARK: - Private
 
     private let pipeline = ImagePipeline()
+    private let hqRenderer: HQPreviewRenderer
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
+    private var hqRenderTask: Task<Void, Never>?
     private var historyCommitTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
@@ -81,6 +87,7 @@ final class EditorViewModel {
         self.library = library
         self.photoEditStore = photoEditStore
         self.presetStore = presetStore
+        self.hqRenderer = HQPreviewRenderer(pipeline: self.pipeline)
 
         Task { [weak self] in
             guard let self else { return }
@@ -95,6 +102,7 @@ final class EditorViewModel {
         renderLoopTask?.cancel()
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
+        hqRenderTask?.cancel()
         historyCommitTask?.cancel()
         persistenceTask?.cancel()
         loadTask?.cancel()
@@ -302,6 +310,10 @@ final class EditorViewModel {
             snapshot.hdrEnabled = false
         }
         isProcessing = true
+        // The existing HQ overlay was rendered against an older snapshot;
+        // drop it and cancel any in-flight render so the user never sees a
+        // stale HQ overlay sitting on top of a freshly-adjusted base image.
+        invalidateHQOverlay()
         coordinator.enqueue(snapshot)
     }
 
@@ -609,9 +621,85 @@ final class EditorViewModel {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
+        invalidateHQOverlay()
         document = ImageDocument()
         processedImage = nil
         history.clear()
+    }
+
+    // MARK: - HQ Viewport (on-demand high-quality zoom)
+
+    /// The canvas reports its visible area here when a zoom/pan gesture
+    /// settles. Full-unit `normalizedRect` means fit-view — in that case the
+    /// HQ overlay is dropped entirely since the Tier 0 preview is already as
+    /// sharp as the display at those coordinates. Otherwise a crop of
+    /// `document.originalImage` at `normalizedRect` is rendered through the
+    /// pipeline at `pixelSize` and published as `hqOverlay`.
+    ///
+    /// Requests are latest-wins: a fresh call cancels the in-flight task and
+    /// bumps the renderer's generation so any result from the stale task is
+    /// discarded even if it finishes after the new one starts.
+    func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
+        // Fit-view sentinel → clear any overlay, don't render.
+        if normalizedRect.width >= 0.9999, normalizedRect.height >= 0.9999 {
+            invalidateHQOverlay()
+            return
+        }
+
+        guard let source = document.originalImage else {
+            invalidateHQOverlay()
+            return
+        }
+
+        // Map normalized top-left content coords → CIImage bottom-left extent.
+        let extent = source.extent
+        let flippedMinY = 1.0 - normalizedRect.maxY
+        let sourceRect = CGRect(
+            x: extent.minX + normalizedRect.minX * extent.width,
+            y: extent.minY + flippedMinY * extent.height,
+            width: normalizedRect.width * extent.width,
+            height: normalizedRect.height * extent.height
+        )
+
+        // Skip if the pixel target is degenerate. An HQ request smaller than
+        // a handful of pixels can't read anything useful.
+        guard pixelSize.width >= 4, pixelSize.height >= 4 else {
+            invalidateHQOverlay()
+            return
+        }
+
+        var snapshot = document.photoEdit.snapshot
+        if AppSettings.shared.disableHDRRendering {
+            snapshot.hdrEnabled = false
+        }
+
+        let request = HQPreviewRenderer.Request(
+            sourceRect: sourceRect,
+            pixelSize: pixelSize,
+            snapshot: snapshot
+        )
+
+        hqRenderTask?.cancel()
+        let renderer = hqRenderer
+        hqRenderTask = Task { [weak self] in
+            let result = try? await renderer.render(source: source, request: request)
+            guard let self, !Task.isCancelled else { return }
+            guard let result else { return }
+            // Ignore results whose snapshot has been superseded — the live
+            // edit may have changed between request and completion.
+            guard result.snapshot == self.document.photoEdit.snapshot else { return }
+            self.hqOverlay = ImageCanvas.HQOverlay(
+                image: result.image,
+                normalizedRect: normalizedRect
+            )
+        }
+    }
+
+    private func invalidateHQOverlay() {
+        hqRenderTask?.cancel()
+        hqRenderTask = nil
+        hqOverlay = nil
+        Task { [hqRenderer] in await hqRenderer.invalidate() }
     }
 
     private func scheduleCurrentRAWRedecode() {

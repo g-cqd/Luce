@@ -43,6 +43,56 @@ enum CanvasTransform {
         return CGSize(width: cx, height: cy)
     }
 
+    /// Returns the portion of the displayed content that is currently visible
+    /// in the viewport, as a rect in normalized top-left content coordinates
+    /// (`[0, 1] × [0, 1]`).
+    ///
+    /// Inverts `fittedSize → scaleEffect(zoom) → offset` from SwiftUI's
+    /// display path, then intersects the resulting rect with the viewport to
+    /// clip areas that are letterboxed or panned out of view.
+    ///
+    /// The result feeds the HQ viewport renderer: multiply by the source
+    /// image's pixel dimensions to get the region to render at full quality.
+    ///
+    /// Returns the unit rect `(0, 0, 1, 1)` for degenerate inputs.
+    static func visibleNormalizedRect(
+        contentSize: CGSize,
+        viewport: CGSize,
+        zoom: CGFloat,
+        offset: CGSize
+    ) -> CGRect {
+        let fitted = fittedSize(content: contentSize, in: viewport)
+        let scaledW = fitted.width * zoom
+        let scaledH = fitted.height * zoom
+        guard scaledW > 0, scaledH > 0,
+              viewport.width > 0, viewport.height > 0 else {
+            return CGRect(x: 0, y: 0, width: 1, height: 1)
+        }
+
+        // Content-rendered rect origin in viewport coords.
+        let renderedX = (viewport.width - scaledW) / 2 + offset.width
+        let renderedY = (viewport.height - scaledH) / 2 + offset.height
+
+        // Intersect with the viewport to clip letterboxing / pan slack.
+        let rendered = CGRect(x: renderedX, y: renderedY, width: scaledW, height: scaledH)
+        let visible = rendered.intersection(CGRect(origin: .zero, size: viewport))
+        guard !visible.isNull, visible.width > 0, visible.height > 0 else {
+            return CGRect(x: 0, y: 0, width: 1, height: 1)
+        }
+
+        // Map the visible viewport-space rect back to normalized content coords.
+        let nx = (visible.minX - renderedX) / scaledW
+        let ny = (visible.minY - renderedY) / scaledH
+        let nw = visible.width / scaledW
+        let nh = visible.height / scaledH
+
+        // Clamp to [0, 1] to absorb floating-point drift.
+        let clamped = CGRect(x: max(0, nx), y: max(0, ny),
+                             width: min(1 - max(0, nx), nw),
+                             height: min(1 - max(0, ny), nh))
+        return clamped
+    }
+
     /// Compute the offset needed to keep a focal point visually fixed when
     /// zoom changes from `previousZoom` to `newZoom`.
     ///

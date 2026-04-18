@@ -360,7 +360,11 @@ struct EditorView: View {
         let canvas = ImageCanvas(
             image: viewModel.processedImage,
             isProcessing: viewModel.isProcessing,
-            onOpenPhotoPicker: { showPhotoPicker = true }
+            hqOverlay: viewModel.hqOverlay,
+            onOpenPhotoPicker: { showPhotoPicker = true },
+            onViewportSettled: { rect, pixelSize in
+                viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+            }
         )
         .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
 
@@ -472,7 +476,11 @@ struct EditorView: View {
             ImageCanvas(
                 image: viewModel.processedImage,
                 isProcessing: viewModel.isProcessing,
-                onSingleTap: toggleChrome
+                hqOverlay: viewModel.hqOverlay,
+                onSingleTap: toggleChrome,
+                onViewportSettled: { rect, pixelSize in
+                    viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+                }
             )
             .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
 
