@@ -99,4 +99,38 @@ struct EditSnapshotTests {
         let snapshot = EditSnapshot(from: params)
         #expect(snapshot == EditSnapshot.identity)
     }
+
+    @MainActor
+    @Test func baselineRoundTripRestoresCapturedState() {
+        // Capture an arbitrary baseline …
+        let params = EditParameters()
+        params.exposure = 1.4
+        params.contrast = 0.6
+        params.temperature = 5400
+        params.tint = -8
+        params.halationEnabled = true
+        params.halation = 0.55
+        params.configureSourceTemperature(5400)
+        let baseline = EditSnapshot(from: params)
+
+        // … mutate the parameters arbitrarily …
+        params.exposure = -2.0
+        params.contrast = -0.4
+        params.temperature = 8000
+        params.tint = 30
+        params.halation = 0.1
+
+        // … then "reset" by applying the baseline back via PhotoEdit.
+        PhotoEdit(snapshot: baseline).apply(to: params)
+
+        // The parameter set should now be byte-identical to the baseline.
+        let roundTripped = EditSnapshot(from: params)
+        #expect(roundTripped == baseline)
+        #expect(params.exposure == 1.4)
+        #expect(params.contrast == 0.6)
+        #expect(params.temperature == 5400)
+        #expect(params.tint == -8)
+        #expect(params.halationEnabled == true)
+        #expect(params.halation == 0.55)
+    }
 }

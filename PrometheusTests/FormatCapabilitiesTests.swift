@@ -64,9 +64,11 @@ struct FormatCapabilitiesTests {
 
     // MARK: - Color Space Support
 
-    @Test func jpegSupportsOnlySRGB() {
+    @Test func jpegSupportsSRGBAndDisplayP3() {
         let caps = FormatCapabilities.capabilities(for: .jpeg)
-        #expect(caps.colorSpaceSupport == [.sRGB])
+        #expect(caps.colorSpaceSupport.contains(.sRGB))
+        #expect(caps.colorSpaceSupport.contains(.displayP3))
+        #expect(!caps.colorSpaceSupport.contains(.adobeRGB))
     }
 
     @Test func pngSupportsAllColorSpaces() {

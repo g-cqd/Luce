@@ -69,6 +69,20 @@ final class ProcessingCoordinator: Sendable {
     /// and yields results to the render stream. Automatically deduplicates
     /// identical consecutive snapshots.
     func start(with sourceImage: CIImage) async {
+        // Materialize the source texture once for the life of this pipeline
+        // session. Previously `processSnapshot` re-materialized it from the
+        // CIImage on every snapshot, allocating a fresh preview-sized MTLTexture
+        // (~32 MB RGBA16F at 2048px) plus an extra committed command buffer per
+        // slider frame. The source pixels never change between snapshots, so the
+        // upload is hoisted here and reused.
+        let inputTexture: MTLTexture?
+        do {
+            inputTexture = try await metal.makeTexture(from: sourceImage)
+        } catch {
+            print("[ProcessingCoordinator] Failed to upload source texture: \(error)")
+            inputTexture = nil
+        }
+
         for await snapshot in editStream {
             // Deduplicate: skip if identical to last processed snapshot
             let isDuplicate = lastProcessedSnapshot.withLock { last in
@@ -81,7 +95,11 @@ final class ProcessingCoordinator: Sendable {
             isProcessing.store(true, ordering: .releasing)
 
             do {
-                let result = try await processSnapshot(snapshot, image: sourceImage)
+                let result = try await processSnapshot(
+                    snapshot,
+                    image: sourceImage,
+                    cachedInput: inputTexture
+                )
                 renderContinuation.yield(result)
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
@@ -105,8 +123,28 @@ final class ProcessingCoordinator: Sendable {
     // MARK: - Pipeline Execution
 
     /// Execute all active effects on the source image with the given snapshot.
-    private func processSnapshot(_ snapshot: EditSnapshot, image: CIImage) async throws -> CIImage {
-        let inputTexture = try await metal.makeTexture(from: image)
+    private func processSnapshot(
+        _ snapshot: EditSnapshot,
+        image: CIImage,
+        cachedInput: MTLTexture?
+    ) async throws -> CIImage {
+        // Fast path: when the snapshot is fully neutral (e.g. right after
+        // loading a photo, before any slider moves) skip texture upload and
+        // GPU work entirely. The UI needs the source image to display, so
+        // yield it directly without materializing any intermediate texture.
+        if !effects.contains(where: { $0.isActive(for: snapshot) }) {
+            return image
+        }
+
+        // Reuse the pipeline-scoped texture uploaded at `start(with:)` time
+        // whenever available. Only re-upload if the cached one is missing
+        // (initial upload failed) or stale.
+        let inputTexture: MTLTexture
+        if let cachedInput {
+            inputTexture = cachedInput
+        } else {
+            inputTexture = try await metal.makeTexture(from: image)
+        }
         let width = inputTexture.width
         let height = inputTexture.height
 

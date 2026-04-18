@@ -56,7 +56,11 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     let halation: Float
     let clarity: Float
     let texture: Float
-    let hdrEnabled: Bool
+    /// `var` (not `let`) so callers can override on a local copy before
+    /// enqueuing — currently used by the global "Disable HDR rendering"
+    /// app setting in `EditorViewModel.enqueueCurrentSnapshot()`. Snapshots
+    /// are still passed by value, so consumers see an immutable copy.
+    var hdrEnabled: Bool
     let hdrIntensity: Float
     let blackAndWhiteEnabled: Bool
 

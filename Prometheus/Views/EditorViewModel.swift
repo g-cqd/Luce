@@ -36,7 +36,6 @@ final class EditorViewModel {
     var isProcessing: Bool = false
     var showExportSheet: Bool = false
     var exportSettings = ExportSettings()
-    var selectedPhotoItem: PhotosPickerItem?
     var errorMessage: String?
     var activePhotoID: String?
     var presets: [PhotoEditPreset] = []
@@ -112,7 +111,6 @@ final class EditorViewModel {
     // MARK: - Image Loading
 
     func loadImage(from item: PhotosPickerItem) async {
-        loadTask?.cancel()
         isProcessing = true
         errorMessage = nil
 
@@ -124,7 +122,10 @@ final class EditorViewModel {
             }
 
             await loadImage(data: data, sourceIdentifier: item.itemIdentifier.map { "photos:\($0)" })
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
             isProcessing = false
         }
@@ -223,14 +224,17 @@ final class EditorViewModel {
             for await processedCIImage in newCoordinator.renderStream {
                 guard let self, !Task.isCancelled else { break }
 
-                // Render CIImage → CGImage on a background thread
+                // Render CIImage → CGImage on a background thread.
+                // The output color space is read from user settings so the
+                // user can pin the preview to sRGB if desired.
                 let ctx = Self.renderContext
+                let outputColorSpace = AppSettings.shared.previewColorSpace.cgColorSpace
                 let cgImage = await Task.detached(priority: .userInitiated) {
                     ctx.createCGImage(
                         processedCIImage,
                         from: processedCIImage.extent,
                         format: .RGBAh,
-                        colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
+                        colorSpace: outputColorSpace
                     )
                 }.value
 
@@ -286,9 +290,17 @@ final class EditorViewModel {
     }
 
     /// Captures the current parameters as a snapshot and sends to the processing queue.
+    ///
+    /// When the user has globally disabled HDR rendering via app settings,
+    /// `hdrEnabled` is forced to false in the snapshot used for processing.
+    /// The underlying `EditParameters` are untouched so the per-photo edit is
+    /// preserved across the toggle.
     func enqueueCurrentSnapshot() {
         guard let coordinator else { return }
-        let snapshot = document.photoEdit.snapshot
+        var snapshot = document.photoEdit.snapshot
+        if AppSettings.shared.disableHDRRendering {
+            snapshot.hdrEnabled = false
+        }
         isProcessing = true
         coordinator.enqueue(snapshot)
     }
@@ -326,10 +338,13 @@ final class EditorViewModel {
     func updateRAWTemperatureEnabled(_ isEnabled: Bool) {
         guard document.hasRAWData else { return }
         document.parameters.rawTemperatureEnabled = isEnabled
-        // Initialize from source temperature so toggling on doesn't shift the image
+        // Seed the controls from the decoder's neutral state so toggling on
+        // is visually neutral. The neutrals are captured by RAWProcessor at
+        // load time; fall back to the inferred source temperature if missing.
         if isEnabled {
-            document.parameters.rawTemperature = document.parameters.sourceTemperature
-            document.parameters.rawTint = 0
+            document.parameters.rawTemperature =
+                document.rawNeutralTemperature ?? document.parameters.sourceTemperature
+            document.parameters.rawTint = document.rawNeutralTint ?? 0
         }
         scheduleCurrentRAWRedecode()
     }
@@ -533,6 +548,27 @@ final class EditorViewModel {
     }
 
     private func present(payload: ImageDocument.LoadPayload) async {
+        // Flush any pending edit on the OUTGOING photo before we swap the
+        // document out from under the persistence task. Without this, fast
+        // switching between photos drops in-flight slider edits because
+        // historyCommitTask / persistenceTask reference `document` lazily and
+        // would commit / save the NEW document's no-op state instead.
+        await flushPendingEditPersistence()
+
+        // Tear the previous pipeline down BEFORE replacing `document`. The
+        // running coordinator captures the previous CIImage strongly via its
+        // `start(with:)` body; swapping the document without first stopping
+        // the coordinator keeps both old and new images alive (and keeps the
+        // old GPU work queued), which compounds across switches.
+        coordinator?.stop()
+        coordinator = nil
+        processingLoopTask?.cancel()
+        processingLoopTask = nil
+        renderLoopTask?.cancel()
+        renderLoopTask = nil
+        enqueueTask?.cancel()
+        rawDecodeTask?.cancel()
+
         isEditingRAWAdjustment = false
         undoManager?.removeAllActions(withTarget: self)
         document = ImageDocument(payload: payload)
@@ -540,6 +576,31 @@ final class EditorViewModel {
         await restorePersistedEditIfAvailable()
         history.clear(to: document.photoEdit.snapshot)
         startProcessingPipeline()
+    }
+
+    /// Synchronously commits any pending in-flight edit to history and
+    /// persists it before we move on to a different photo. The debounced
+    /// `historyCommitTask` / `persistenceTask` chain (~400ms total) would
+    /// otherwise lose edits made within that window of a photo switch.
+    private func flushPendingEditPersistence() async {
+        guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
+
+        // Cancel the debounce delays — we want the commit to happen NOW.
+        historyCommitTask?.cancel()
+        historyCommitTask = nil
+        persistenceTask?.cancel()
+        persistenceTask = nil
+
+        commitCurrentSnapshotToHistory()
+
+        // commitCurrentSnapshotToHistory schedules a fresh persistenceTask if
+        // anything changed; await it so the disk write completes before the
+        // document is swapped (otherwise the captured `document.photoEdit`
+        // inside the task body would still be valid, but waiting eliminates
+        // any chance of disk I/O racing with a subsequent switch).
+        if let task = persistenceTask {
+            await task.value
+        }
     }
 
     func clearActivePhoto() {
@@ -715,7 +776,10 @@ final class EditorViewModel {
 
     func reset() {
         historyCommitTask?.cancel()
-        PhotoEdit.identity.apply(to: document.parameters)
+        // Reset to the per-photo baseline (load-time neutral state), not to
+        // app-global defaults. This preserves the photo's white balance,
+        // RAW-neutral seeds, and any other photo-derived starting values.
+        PhotoEdit(snapshot: document.baselineSnapshot).apply(to: document.parameters)
         isEditingRAWAdjustment = false
         updateEditedBadge()
 

@@ -42,12 +42,10 @@ struct FormatCapabilities: Sendable {
     /// Color spaces supported by this format.
     var colorSpaceSupport: [ExportColorSpace] {
         switch format {
-        case .jpeg:
-            [.sRGB]
+        case .jpeg, .jpeg2000, .heif, .avif:
+            [.sRGB, .displayP3]
         case .png, .tiff:
             ExportColorSpace.allCases.map { $0 }
-        case .jpeg2000, .heif, .avif:
-            [.sRGB, .displayP3]
         case .dngSidecar:
             []
         }

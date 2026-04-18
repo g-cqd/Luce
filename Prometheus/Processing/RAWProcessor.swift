@@ -21,22 +21,39 @@ final class RAWProcessor {
     /// When `proRAWEnabled` is false, strips the Apple ProRAW tone curve by
     /// requesting linear-space output and disabling gamut mapping.
     /// Result of initial RAW loading, including the decoded image and
-    /// neutral white-balance temperature read from the DNG metadata.
+    /// the decoder's neutral white-balance state.
+    ///
+    /// `neutralTemperature` and `neutralTint` reflect the values that
+    /// `CIRAWFilter` is *currently* using to render. Seeding the user-facing
+    /// custom WB controls from these makes the "Custom White Balance" toggle
+    /// visually neutral until the user actually moves a slider.
     struct RAWLoadResult: Sendable {
         let image: CIImage
         let neutralTemperature: Float?
+        let neutralTint: Float?
         let supportsLensCorrection: Bool
         let supportsMoireReduction: Bool
         let supportsContrast: Bool
         let supportsHighlightRecovery: Bool
     }
 
-    nonisolated static func loadRAWImage(from data: Data, proRAWEnabled: Bool) -> RAWLoadResult? {
+    nonisolated static func loadRAWImage(
+        from data: Data,
+        proRAWEnabled: Bool,
+        scaleFactor: Float? = nil
+    ) -> RAWLoadResult? {
         guard let filter = CIRAWFilter(imageData: data, identifierHint: nil) else {
             return nil
         }
 
         filter.isDraftModeEnabled = false
+
+        // Pre-downscale at the demosaicing stage when caller asks for a preview.
+        // Setting `scaleFactor` avoids materializing the full-resolution RAW
+        // intermediate that a subsequent Lanczos pass would otherwise require.
+        if let scaleFactor, scaleFactor > 0, scaleFactor < 1 {
+            filter.scaleFactor = scaleFactor
+        }
 
         // When ProRAW processing is disabled, strip Apple's semantic rendering
         // to produce a flat, linear-response image suitable for manual grading.
@@ -45,8 +62,11 @@ final class RAWProcessor {
             filter.isGamutMappingEnabled = false
         }
 
-        // Query capabilities and neutral temperature before producing the image.
+        // Query capabilities and the decoder's neutral white balance before
+        // producing the image. Both temperature and tint are needed to seed
+        // the custom WB controls without visually shifting the image.
         let kelvin = filter.neutralTemperature
+        let neutralTint = filter.neutralTint
         let supportsLens = filter.isLensCorrectionSupported
         let supportsMoire = filter.isMoireReductionSupported
         let supportsContrast = filter.isContrastSupported
@@ -62,6 +82,7 @@ final class RAWProcessor {
         return RAWLoadResult(
             image: output,
             neutralTemperature: kelvin,
+            neutralTint: neutralTint,
             supportsLensCorrection: supportsLens,
             supportsMoireReduction: supportsMoire,
             supportsContrast: supportsContrast,

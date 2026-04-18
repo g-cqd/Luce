@@ -106,13 +106,10 @@ struct AdjustmentSlider: View {
         )
         #if os(iOS)
         .keyboardType(.decimalPad)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { isInputFocused = false }
-                    .fontWeight(.medium)
-            }
-        }
+        // Publish a dismiss action via @FocusedValue. A single ancestor view
+        // (EditorView) attaches the keyboard's Done button by reading this
+        // value — that way the toolbar is added once, not once per slider.
+        .focusedValue(\.adjustmentFieldDismissAction, { isInputFocused = false })
         #endif
         .onSubmit { isInputFocused = false }
         .contextMenu {

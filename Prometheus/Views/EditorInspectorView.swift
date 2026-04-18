@@ -17,10 +17,11 @@ struct EditorInspectorView: View {
     }
 
     /// Compact (bottom/side drawer): no metadata — accessible via Photo Info button.
+    /// The library is hosted as a separate shelf in `EditorView` for compact layouts,
+    /// so it doesn't appear in this scroll content.
     private var compactLayout: some View {
         ScrollView {
             VStack(spacing: 0) {
-                libraryRow
                 AdjustmentPanel(viewModel: viewModel)
             }
         }
@@ -82,15 +83,18 @@ struct EditorInspectorView: View {
     }
 }
 
-private struct PhotoCarouselView: View {
+struct PhotoCarouselView: View {
     let library: PhotoLibraryProvider
     let activePhotoID: String?
     let editedPhotoIDs: Set<String>
     let onSelect: (PHAsset) -> Void
 
     var body: some View {
+        // Tight spacing between thumbnails; the LazyHStack hugs them so the
+        // carousel as a whole is only as tall as the thumbnail plus a few
+        // points of vertical breathing room from the parent drawer.
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: 12) {
+            LazyHStack(spacing: 6) {
                 ForEach(0..<library.assets.count, id: \.self) { index in
                     let asset = library.assets.object(at: index)
                     AssetThumbnailButton(
@@ -102,6 +106,8 @@ private struct PhotoCarouselView: View {
                     )
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
         }
     }
 }
@@ -116,31 +122,32 @@ private struct AssetThumbnailButton: View {
     let onSelect: (PHAsset) -> Void
 
     @State private var thumbnail: UIImage?
-    @ScaledMetric(relativeTo: .body) private var thumbnailSize: CGFloat = 92
-    @ScaledMetric(relativeTo: .body) private var innerRadius: CGFloat = 14
-    @ScaledMetric(relativeTo: .body) private var outerRadius: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var thumbnailSize: CGFloat = 80
+    @ScaledMetric(relativeTo: .body) private var cornerRadius: CGFloat = 10
 
     var body: some View {
+        // No outer container or background — the thumbnail itself is the
+        // entire button surface. Active state is communicated by a tinted
+        // ring on the same shape as the thumbnail clip, so nothing extra
+        // is added vertically.
         Button { onSelect(asset) } label: {
             thumbnailContent
                 .frame(width: thumbnailSize, height: thumbnailSize)
-                .clipShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if isEdited {
                         Image(systemName: "pencil.circle.fill")
                             .font(.caption2)
                             .foregroundStyle(.white, .blue)
-                            .padding(2)
+                            .padding(3)
                     }
                 }
-                .padding(8)
-                .background(
-                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                        .fill(.primary.opacity(isActive ? 0.14 : 0.06))
-                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                        .strokeBorder(.primary.opacity(isActive ? 0.32 : 0.08), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            isActive ? Color.accentColor : Color.clear,
+                            lineWidth: 2
+                        )
                 )
         }
         .buttonStyle(.plain)

@@ -4,12 +4,25 @@ import UniformTypeIdentifiers
 
 /// Holds a cancellable `Task` without participating in SwiftUI's value comparison,
 /// avoiding spurious view updates when the task reference changes.
+@MainActor
 private final class TaskHolder {
-    var task: Task<Void, Never>? {
+    private var generation: UInt = 0
+
+    private var task: Task<Void, Never>? {
         willSet { task?.cancel() }
     }
 
-    func cancel() { task?.cancel() }
+    func replace(with operation: @escaping @MainActor () async -> Void) {
+        generation &+= 1
+        let currentGeneration = generation
+        task = Task { [weak self] in
+            await operation()
+            guard let self, self.generation == currentGeneration else { return }
+            self.task = nil
+        }
+    }
+
+    func cancel() { task = nil }
 }
 
 struct EditorView: View {
@@ -24,11 +37,18 @@ struct EditorView: View {
     @State private var showInspector = true
     @State private var chromeVisible = true
     @State private var chromeHolder = TaskHolder()
+    @State private var photoImportHolder = TaskHolder()
     @State private var showPhotoPicker = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var showFileImporter = false
     @State private var showMetadata = false
     @State private var showPresets = false
     @State private var showResetConfirmation = false
+    @State private var showCompactLibrary = false
+
+    /// Dismiss action of the currently-focused adjustment text field, if any.
+    /// Drives the single shared keyboard toolbar.
+    @FocusedValue(\.adjustmentFieldDismissAction) private var dismissAdjustmentField
 
     private var hasImage: Bool {
         viewModel.document.originalImage != nil
@@ -50,7 +70,6 @@ struct EditorView: View {
                 editorLayout
             }
         }
-        .ignoresSafeArea()
         .toolbar(isFullscreen ? .visible : .hidden, for: .navigationBar)
         .toolbar {
             if isFullscreen {
@@ -60,6 +79,19 @@ struct EditorView: View {
                     }
                 }
             }
+            #if os(iOS)
+            // Single keyboard toolbar shared by every adjustment text field.
+            // Only contributes when a field is actually focused (FocusedValue
+            // is nil otherwise), and lives at the root so SwiftUI can't
+            // accumulate one per slider in the panel.
+            if let dismissAdjustmentField {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done", action: dismissAdjustmentField)
+                        .fontWeight(.medium)
+                }
+            }
+            #endif
         }
         .sheet(isPresented: $viewModel.showExportSheet) {
             ExportSheet(viewModel: viewModel)
@@ -72,12 +104,16 @@ struct EditorView: View {
         }
         .photosPicker(
             isPresented: $showPhotoPicker,
-            selection: $viewModel.selectedPhotoItem,
+            selection: $selectedPhotoItem,
             matching: .images
         )
-        .onChange(of: viewModel.selectedPhotoItem) {
-            if let item = viewModel.selectedPhotoItem {
-                Task { await viewModel.loadImage(from: item) }
+        .onChange(of: selectedPhotoItem) { _, item in
+            guard let item else { return }
+            photoImportHolder.replace {
+                // Clearing the bound selection while PhotosPicker is still
+                // dismissing can wedge the picker handoff on first import.
+                await viewModel.loadImage(from: item)
+                selectedPhotoItem = nil
             }
         }
         .fileImporter(
@@ -89,7 +125,10 @@ struct EditorView: View {
                 viewModel.loadImage(from: url)
             }
         }
-        .onDisappear { chromeHolder.cancel() }
+        .onDisappear {
+            chromeHolder.cancel()
+            photoImportHolder.cancel()
+        }
         .onAppear { viewModel.setUndoManager(undoManager) }
         .alert(
             "Error",
@@ -125,7 +164,7 @@ struct EditorView: View {
                         Label("Open File", systemImage: "folder")
                     }
                 } label: {
-                    Label("Import", systemImage: "plus")
+                    Label("Import", systemImage: "photo.badge.plus")
                 }
             } else {
                 Button { showPhotoPicker = true } label: {
@@ -164,7 +203,16 @@ struct EditorView: View {
 
             if hasImage {
                 // --- Trailing group: Content discovery ---
-                if !isCompact {
+                if isCompact {
+                    Button { toggleCompactLibrary() } label: {
+                        Label(
+                            showCompactLibrary ? "Hide Library" : "Show Library",
+                            systemImage: showCompactLibrary ? "xmark" : "photo.stack"
+                        )
+                        .contentTransition(.symbolEffect(.replace))
+                    }
+                    .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
+                } else {
                     Button { showMetadata = true } label: {
                         Label("Photo Info", systemImage: "info.circle")
                     }
@@ -228,10 +276,19 @@ struct EditorView: View {
                     Label("Open File", systemImage: "folder")
                 }
             } label: {
-                Label("Import", systemImage: "plus")
+                Label("Import", systemImage: "photo.badge.plus")
             }
 
             Spacer()
+
+            Button { toggleCompactLibrary() } label: {
+                Label(
+                    showCompactLibrary ? "Hide Library" : "Show Library",
+                    systemImage: showCompactLibrary ? "xmark" : "photo.stack"
+                )
+                .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
 
             Button { showMetadata = true } label: {
                 Label("Photo Info", systemImage: "info.circle")
@@ -334,8 +391,10 @@ struct EditorView: View {
         if isCompactPortrait {
             if hasImage {
                 BottomDrawerContainer(
+                    libraryOpen: showCompactLibrary,
                     actionBar: { actionBar },
                     compactBar: { compactActionBar },
+                    librarySection: { compactLibrarySectionContent },
                     panel: { EditorInspectorView(viewModel: viewModel) },
                     canvas: { canvas }
                 )
@@ -348,11 +407,14 @@ struct EditorView: View {
                             .padding(.horizontal, 16)
                             .padding(.bottom, 16)
                     }
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
         } else if isCompactLandscape {
             if hasImage {
                 SideDrawerContainer(
+                    libraryOpen: showCompactLibrary,
                     actionBar: { actionBar },
+                    librarySection: { compactLibrarySectionContent },
                     panel: { EditorInspectorView(viewModel: viewModel) },
                     canvas: { canvas }
                 )
@@ -364,6 +426,7 @@ struct EditorView: View {
                             .glassEffect(in: .capsule)
                             .padding(16)
                     }
+                    .ignoresSafeArea(.container, edges: .bottom)
             }
         } else {
             canvas
@@ -379,6 +442,38 @@ struct EditorView: View {
                 }
         }
         #endif
+    }
+
+    // MARK: - Compact Library Section
+
+    /// Inline carousel rendered inside the drawer body, just above the action
+    /// bar. No glass — the drawer itself is on a black surface so the carousel
+    /// reads as part of it. The Library toolbar button doubles as the close
+    /// affordance via a symbol-replace morph, so no in-carousel close button.
+    @ViewBuilder
+    private var compactLibrarySectionContent: some View {
+        if showCompactLibrary {
+            PhotoCarouselView(
+                library: viewModel.library,
+                activePhotoID: viewModel.activePhotoID,
+                editedPhotoIDs: viewModel.editedPhotoIDs,
+                onSelect: { asset in
+                    Task { await viewModel.selectAsset(asset) }
+                }
+            )
+            .frame(maxWidth: .infinity)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        }
+    }
+
+    private func toggleCompactLibrary() {
+        if reduceMotion {
+            showCompactLibrary.toggle()
+        } else {
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                showCompactLibrary.toggle()
+            }
+        }
     }
 
     // MARK: - Fullscreen Layout
@@ -406,6 +501,7 @@ struct EditorView: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
+        .ignoresSafeArea()
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: chromeVisible)
         .statusBarHidden(true)
     }
@@ -445,17 +541,15 @@ struct EditorView: View {
     private func scheduleChromeHide() {
         chromeHolder.cancel()
         guard !reduceMotion else { return }
-        chromeHolder.task = Task {
+        chromeHolder.replace {
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                guard isFullscreen else { return }
-                if reduceMotion {
+            guard isFullscreen else { return }
+            if reduceMotion {
+                chromeVisible = false
+            } else {
+                withAnimation(.easeInOut(duration: 0.2)) {
                     chromeVisible = false
-                } else {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        chromeVisible = false
-                    }
                 }
             }
         }
@@ -490,10 +584,18 @@ struct EditorView: View {
 /// Edge-to-edge bottom panel with no glass container.
 /// At the minimum detent it collapses to a compact action bar.
 /// The image receives subtle bottom corner rounding and a gap from the panel.
-private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: View, Canvas: View>: View {
+///
+/// Drag uses `@State` (not `@GestureState`) so the live position commits to a
+/// single source of truth during the drag — `withAnimation` in `.onEnded`
+/// then animates from the released position to the target detent without the
+/// one-frame snap-back that `@GestureState` causes when it resets to its
+/// initial value before the animation registers.
+private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibrarySection: View, Panel: View, Canvas: View>: View {
 
+    let libraryOpen: Bool
     @ViewBuilder let actionBar: () -> ActionBar
     @ViewBuilder let compactBar: () -> CompactBar
+    @ViewBuilder let librarySection: () -> LibrarySection
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
 
@@ -502,14 +604,25 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: V
 
     @ScaledMetric(relativeTo: .body) private var handleWidth: CGFloat = 38
     @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
-    @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 28
 
-    @State private var panelFraction: CGFloat = 0.28
-    @GestureState private var dragOffset: CGFloat = 0
+    /// Currently displayed fraction of the geometry height. Mutated live
+    /// during drag and animated on release.
+    @State private var fraction: CGFloat = 0.28
+    /// The fraction at the moment the drag started, used by the settle logic
+    /// to apply directional bias.
+    @State private var dragStartFraction: CGFloat?
+    /// The last settled detent. Drives the compact-bar swap so it doesn't
+    /// flicker mid-drag near the minimum.
+    @State private var settledDetent: CGFloat = 0.28
 
     private static var detents: [CGFloat] { [0.12, 0.28, 0.50, 0.68] }
+    private static var rubberBandLimit: CGFloat { 0.04 }
+    /// When the library opens, ensure the drawer is at least this tall so the
+    /// carousel has visible breathing room.
+    private static var libraryOpenMinDetent: CGFloat { 0.28 }
 
-    private let imageDrawerGap: CGFloat = 6
+    private let imageDrawerGap: CGFloat = 4
 
     /// Subtle corner radius for the bottom of the image, proportional to
     /// the actual display corner radius.
@@ -518,24 +631,12 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: V
     }
 
     private var isMinimumDetent: Bool {
-        panelFraction <= Self.detents.first! + 0.01
-    }
-
-    private var effectiveFraction: CGFloat {
-        let raw = panelFraction - dragOffset
-        let lo = Self.detents.first ?? 0.12
-        let hi = Self.detents.last ?? 0.68
-        if raw < lo {
-            return lo - rubberBand(lo - raw, limit: 0.04)
-        } else if raw > hi {
-            return hi + rubberBand(raw - hi, limit: 0.04)
-        }
-        return raw
+        settledDetent <= (Self.detents.first ?? 0) + 0.001
     }
 
     var body: some View {
         GeometryReader { geo in
-            let panelHeight = geo.size.height * effectiveFraction
+            let panelHeight = geo.size.height * fraction
             let safeBottom = geo.safeAreaInsets.bottom
 
             VStack(spacing: 0) {
@@ -555,9 +656,16 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: V
                 VStack(spacing: 0) {
                     dragHandle(geoHeight: geo.size.height)
 
+                    // Carousel (when open) sits inside the drawer above the
+                    // action bar. The drawer's black surface is the backdrop —
+                    // no glass needed.
+                    librarySection()
+                        .padding(.horizontal, 12)
+
                     Group {
                         if isMinimumDetent {
                             compactBar()
+                                .padding(.vertical, 4)
                         } else {
                             VStack(spacing: 0) {
                                 actionBar()
@@ -576,9 +684,17 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: V
             }
             .background(Color.black)
             .ignoresSafeArea(.container, edges: .bottom)
-            .onChange(of: nearestDetent(to: effectiveFraction, detents: Self.detents)) { oldDetent, newDetent in
-                guard dragOffset != 0, oldDetent != newDetent else { return }
-                HapticEngine.tick()
+            .onChange(of: libraryOpen) { _, isOpen in
+                guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
+                let target = Self.libraryOpenMinDetent
+                settledDetent = target
+                if reduceMotion {
+                    fraction = target
+                } else {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        fraction = target
+                    }
+                }
             }
         }
     }
@@ -597,23 +713,46 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: V
         .accessibilityHint("Drag up or down to resize the panel")
         .accessibilityAddTraits(.allowsDirectInteraction)
         .highPriorityGesture(
-            DragGesture(minimumDistance: 4)
-                .updating($dragOffset) { value, state, _ in
-                    state = value.translation.height / geoHeight
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let baseline = dragStartFraction ?? fraction
+                    if dragStartFraction == nil { dragStartFraction = baseline }
+                    let delta = -value.translation.height / geoHeight
+                    fraction = clamped(baseline + delta)
                 }
                 .onEnded { value in
-                    let projected = panelFraction - value.predictedEndTranslation.height / geoHeight
-                    let target = nearestDetent(to: projected, detents: Self.detents)
+                    let baseline = dragStartFraction ?? fraction
+                    let velocity = -value.velocity.height / geoHeight
+                    let target = DrawerMath.settleTarget(
+                        position: fraction,
+                        velocity: velocity,
+                        startPosition: baseline,
+                        detents: Self.detents
+                    )
+                    dragStartFraction = nil
                     HapticEngine.snap()
+                    settledDetent = target
                     if reduceMotion {
-                        panelFraction = target
+                        fraction = target
                     } else {
-                        withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.82)) {
-                            panelFraction = target
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                            fraction = target
                         }
                     }
                 }
         )
+    }
+
+    /// Apply rubber-band resistance outside the legal range.
+    private func clamped(_ raw: CGFloat) -> CGFloat {
+        let lo = Self.detents.first ?? 0
+        let hi = Self.detents.last ?? 1
+        if raw < lo {
+            return lo - DrawerMath.rubberBand(lo - raw, limit: Self.rubberBandLimit)
+        } else if raw > hi {
+            return hi + DrawerMath.rubberBand(raw - hi, limit: Self.rubberBandLimit)
+        }
+        return raw
     }
 }
 
@@ -621,9 +760,14 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, Panel: V
 
 /// Side drawer for landscape. All corners use explicit 24pt since neither
 /// edge is flush with the device screen corners.
-private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: View {
+///
+/// Same drag-state pattern as `BottomDrawerContainer`: live `@State` fraction
+/// committed during `.onChanged` so the release animation has no snap-back.
+private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, Canvas: View>: View {
 
+    let libraryOpen: Bool
     @ViewBuilder let actionBar: () -> ActionBar
+    @ViewBuilder let librarySection: () -> LibrarySection
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
 
@@ -633,10 +777,12 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
     @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
     @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 44
 
-    @State private var panelFraction: CGFloat = 0.28
-    @GestureState private var dragOffset: CGFloat = 0
+    @State private var fraction: CGFloat = 0.28
+    @State private var dragStartFraction: CGFloat?
 
     private static var detents: [CGFloat] { [0.10, 0.28, 0.36] }
+    private static var rubberBandLimit: CGFloat { 0.04 }
+    private static var libraryOpenMinDetent: CGFloat { 0.28 }
 
     private let inset: CGFloat = 8
     private let cornerRadius: CGFloat = 24
@@ -647,21 +793,9 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
         style: .continuous
     )
 
-    private var effectiveFraction: CGFloat {
-        let raw = panelFraction + dragOffset
-        let lo = Self.detents.first ?? 0.10
-        let hi = Self.detents.last ?? 0.36
-        if raw < lo {
-            return lo - rubberBand(lo - raw, limit: 0.04)
-        } else if raw > hi {
-            return hi + rubberBand(raw - hi, limit: 0.04)
-        }
-        return raw
-    }
-
     var body: some View {
         GeometryReader { geo in
-            let panelWidth = geo.size.width * effectiveFraction
+            let panelWidth = geo.size.width * fraction
 
             HStack(spacing: 0) {
                 canvas()
@@ -673,6 +807,12 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
                     VStack(spacing: 0) {
                         actionBar()
                         Divider().opacity(0.3)
+                        // Carousel sits inside the drawer above the panel
+                        // when open, on the drawer's own surface — no extra
+                        // glass.
+                        librarySection()
+                            .padding(.horizontal, 8)
+                            .padding(.top, 6)
                         panel()
                             .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
                             .clipShape(Rectangle())
@@ -687,7 +827,17 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
                 .padding(.trailing, inset)
             }
             .ignoresSafeArea(.container, edges: .trailing)
-            .animation(reduceMotion ? nil : .interactiveSpring(response: 0.2, dampingFraction: 0.86), value: effectiveFraction)
+            .onChange(of: libraryOpen) { _, isOpen in
+                guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
+                let target = Self.libraryOpenMinDetent
+                if reduceMotion {
+                    fraction = target
+                } else {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                        fraction = target
+                    }
+                }
+            }
         }
     }
 
@@ -704,33 +854,46 @@ private struct SideDrawerContainer<ActionBar: View, Panel: View, Canvas: View>: 
         .accessibilityHint("Drag left or right to resize the panel")
         .accessibilityAddTraits(.allowsDirectInteraction)
         .highPriorityGesture(
-            DragGesture(minimumDistance: 4)
-                .updating($dragOffset) { value, state, _ in
-                    state = -value.translation.width / geoWidth
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let baseline = dragStartFraction ?? fraction
+                    if dragStartFraction == nil { dragStartFraction = baseline }
+                    let delta = -value.translation.width / geoWidth
+                    fraction = clamped(baseline + delta)
                 }
                 .onEnded { value in
-                    let projected = panelFraction + (-value.predictedEndTranslation.width / geoWidth)
-                    let target = nearestDetent(to: projected, detents: Self.detents)
+                    let baseline = dragStartFraction ?? fraction
+                    let velocity = -value.velocity.width / geoWidth
+                    let target = DrawerMath.settleTarget(
+                        position: fraction,
+                        velocity: velocity,
+                        startPosition: baseline,
+                        detents: Self.detents
+                    )
+                    dragStartFraction = nil
                     HapticEngine.snap()
                     if reduceMotion {
-                        panelFraction = target
+                        fraction = target
                     } else {
-                        withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.86)) {
-                            panelFraction = target
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            fraction = target
                         }
                     }
                 }
         )
     }
+
+    private func clamped(_ raw: CGFloat) -> CGFloat {
+        let lo = Self.detents.first ?? 0
+        let hi = Self.detents.last ?? 1
+        if raw < lo {
+            return lo - DrawerMath.rubberBand(lo - raw, limit: Self.rubberBandLimit)
+        } else if raw > hi {
+            return hi + DrawerMath.rubberBand(raw - hi, limit: Self.rubberBandLimit)
+        }
+        return raw
+    }
 }
 
-// MARK: - Helpers
-
-/// Rubber-band: diminishing overshoot capped at `limit`.
-private func rubberBand(_ distance: CGFloat, limit: CGFloat) -> CGFloat {
-    (1.0 - 1.0 / (distance / limit + 1.0)) * limit
-}
-
-private func nearestDetent(to value: CGFloat, detents: [CGFloat]) -> CGFloat {
-    detents.min(by: { abs($0 - value) < abs($1 - value) }) ?? value
-}
+// Drawer math (`rubberBand`, `nearestDetent`) lives in `DrawerMath` so the
+// bottom and side drawers share one tested implementation.

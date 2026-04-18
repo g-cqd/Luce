@@ -11,7 +11,7 @@ import UIKit
 /// library changes to keep the fetch result current.
 @MainActor
 @Observable
-final class PhotoLibraryProvider: NSObject, @preconcurrency PHPhotoLibraryChangeObserver {
+final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
 
     // MARK: - Public State
 

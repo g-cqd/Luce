@@ -2,6 +2,9 @@ import CoreImage
 import Foundation
 import Metal
 import Synchronization
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - MetalContext Errors
 
@@ -100,13 +103,46 @@ final class MetalContext: Sendable {
         }
         self.library = library
 
+        // `cacheIntermediates: true` lets Core Image reuse the N-1 filter
+        // graph intermediates that make up the tone/WB composite render.
+        // With caching disabled the CI planner re-materializes each stage
+        // inside every `ciContext.render`, and on a ProRAW preview that
+        // costs multiples of the preview-sized RGBA16F footprint — the
+        // dominant contributor to the iPhone 15 Pro Max OOM.
+        //
+        // The classic downside (caches growing unbounded under memory
+        // pressure) is mitigated by `handleMemoryWarning()` below, which
+        // drops the caches the moment the OS asks us to.
         self.ciContext = CIContext(
             mtlDevice: device,
             options: [
                 .workingColorSpace: MetalContext.workingColorSpace,
-                .cacheIntermediates: false,
+                .cacheIntermediates: true,
             ]
         )
+
+        registerMemoryWarningObserver()
+    }
+
+    /// Drops the `CIContext`'s internal caches. Safe to call from any
+    /// thread — `CIContext.clearCaches()` is documented thread-safe.
+    nonisolated func clearCaches() {
+        ciContext.clearCaches()
+    }
+
+    private func registerMemoryWarningObserver() {
+#if canImport(UIKit)
+        // Capture the ciContext directly so the handler doesn't retain
+        // `self` and doesn't need to reach through a main-actor hop.
+        let context = ciContext
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: nil
+        ) { _ in
+            context.clearCaches()
+        }
+#endif
     }
 
     // MARK: - Pipeline State Management

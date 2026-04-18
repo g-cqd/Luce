@@ -28,6 +28,12 @@ final class ImageDocument {
         var supportsMoireReduction: Bool = false
         var supportsRawContrast: Bool = false
         var supportsHighlightRecovery: Bool = false
+
+        // Decoder-neutral white balance, captured from CIRAWFilter at load time.
+        // nil for non-RAW images. Used to seed the custom WB controls so that
+        // toggling "Custom White Balance" on is visually neutral.
+        var rawNeutralTemperature: Float?
+        var rawNeutralTint: Float?
     }
 
     // MARK: - Properties
@@ -67,6 +73,17 @@ final class ImageDocument {
 
     /// Retained raw data for RAW images, enabling re-decode on settings change.
     private(set) var rawData: Data?
+
+    /// CIRAWFilter's neutral white balance at load time. Used to seed the
+    /// custom WB controls so flipping the toggle on doesn't shift the image.
+    /// Nil for non-RAW images.
+    private(set) var rawNeutralTemperature: Float?
+    private(set) var rawNeutralTint: Float?
+
+    /// Per-photo neutral baseline. Reset operations resolve against this
+    /// snapshot rather than `EditSnapshot.identity`, so "reset" returns to
+    /// the photo's load-time appearance rather than app-global defaults.
+    private(set) var baselineSnapshot: EditSnapshot = .identity
 
     /// Whether this document has raw data available for RAW-level adjustments.
     var hasRAWData: Bool { rawData != nil }
@@ -108,7 +125,8 @@ final class ImageDocument {
     /// Loads image data and extracts metadata.
     ///
     /// Routes RAW/ProRAW images through `RAWProcessor` for scene-linear decoding.
-    /// Standard images use `CIImage(data:)`. In both cases, EXIF orientation is
+    /// Standard images are created from `CGImageSource` so we can inspect metadata
+    /// before forcing a full Core Image decode. In both cases, EXIF orientation is
     /// baked into the pixel data so Metal textures render correctly.
     private func loadFromData(_ data: Data) {
         guard let payload = Self.makeLoadPayload(from: data) else { return }
@@ -117,29 +135,34 @@ final class ImageDocument {
 
     nonisolated static func makeLoadPayload(from data: Data, sourceIdentifier: String? = nil) -> LoadPayload? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-
-        // Always create a CIImage for metadata extraction (EXIF, ProRAW detection)
-        guard let ciImage = CIImage(data: data) else { return nil }
+        let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        let sourceMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
 
         let isRAW = RAWProcessor.isRAWImageSource(source)
-        let proRAW = Self.detectProRAW(from: ciImage)
+        let proRAW = Self.detectProRAW(from: sourceProperties)
 
         // Read the authoritative EXIF orientation from CGImageSource
         let exifOrientation = Self.readOrientation(from: source)
 
-        // Choose the working image source
+        // Decode the working image once. For RAW, `CIRAWFilter.outputImage`
+        // is lazy — materialization only happens when the image is first
+        // rendered. The Lanczos preview below shares the same underlying
+        // recipe, so there is no second demosaic pass.
         let workingImage: CIImage
         let retainedRawData: Data?
         var rawNeutralTemperature: Float?
+        var rawNeutralTint: Float?
         var rawCapabilities = (lens: false, moire: false, contrast: false, highlight: false)
+
         if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
             workingImage = result.image
             retainedRawData = data
             rawNeutralTemperature = result.neutralTemperature
+            rawNeutralTint = result.neutralTint
             rawCapabilities = (result.supportsLensCorrection, result.supportsMoireReduction,
                                result.supportsContrast, result.supportsHighlightRecovery)
         } else {
-            workingImage = ciImage
+            workingImage = CIImage(cgImageSource: source, index: 0, options: nil)
             retainedRawData = nil
         }
 
@@ -153,9 +176,9 @@ final class ImageDocument {
         }
 
         let previewImage = Self.makePreviewImage(from: oriented)
-        let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
-        let sourceMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
-        var metadata = ImageMetadata.extract(from: sourceProperties ?? ciImage.properties, source: source)
+        // Avoid falling back to `workingImage.properties` — on a RAW that access
+        // can drive CIRAWFilter to run file-level metadata/decoding synchronously.
+        var metadata = ImageMetadata.extract(from: sourceProperties ?? [:], source: source)
 
         // Use CIRAWFilter's neutral temperature when DNG metadata extraction missed it
         if metadata.whiteBalanceKelvin == nil, let rawTemp = rawNeutralTemperature {
@@ -169,7 +192,7 @@ final class ImageDocument {
             metadata: metadata,
             pixelWidth: Int(oriented.extent.width),
             pixelHeight: Int(oriented.extent.height),
-            colorSpace: ciImage.colorSpace,
+            colorSpace: oriented.colorSpace ?? workingImage.colorSpace,
             sourceProperties: sourceProperties,
             sourceMetadata: sourceMetadata,
             rawData: retainedRawData,
@@ -177,7 +200,9 @@ final class ImageDocument {
             supportsLensCorrection: rawCapabilities.lens,
             supportsMoireReduction: rawCapabilities.moire,
             supportsRawContrast: rawCapabilities.contrast,
-            supportsHighlightRecovery: rawCapabilities.highlight
+            supportsHighlightRecovery: rawCapabilities.highlight,
+            rawNeutralTemperature: rawNeutralTemperature,
+            rawNeutralTint: rawNeutralTint
         )
     }
 
@@ -192,6 +217,8 @@ final class ImageDocument {
         sourceProperties = payload.sourceProperties
         sourceMetadata = payload.sourceMetadata
         rawData = payload.rawData
+        rawNeutralTemperature = payload.rawNeutralTemperature
+        rawNeutralTint = payload.rawNeutralTint
         asset = PhotoAsset(
             persistentID: payload.persistentID,
             metadata: payload.metadata,
@@ -217,6 +244,28 @@ final class ImageDocument {
             // producing an unwanted Bradford adaptation.
             parameters.temperature = sourceKelvin
         }
+
+        // Pre-seed the custom-WB sliders from the decoder's neutral state so
+        // the "Custom White Balance" toggle is visually neutral when flipped on.
+        // The toggle itself remains off; `buildRAWSettings()` only sends these
+        // through to CIRAWFilter when enabled.
+        if let neutralKelvin = payload.rawNeutralTemperature {
+            parameters.rawTemperature = neutralKelvin
+        }
+        if let neutralTint = payload.rawNeutralTint {
+            parameters.rawTint = neutralTint
+        }
+
+        // Capture the per-photo baseline once parameters have been seeded with
+        // all photo-derived neutrals. Reset operations resolve against this.
+        baselineSnapshot = EditSnapshot(from: parameters)
+    }
+
+    /// Re-captures the baseline from the current parameters. Use after any
+    /// flow that intentionally redefines the neutral starting state (e.g. a
+    /// future RAW reload that changes the decoder's neutral WB).
+    func captureBaseline() {
+        baselineSnapshot = EditSnapshot(from: parameters)
     }
 
     /// Re-decodes a RAW image with updated ProRAW settings.
@@ -244,12 +293,14 @@ final class ImageDocument {
         pixelHeight = Int(image.extent.height)
     }
 
+    /// Maximum side length for the interactive preview image.
+    nonisolated static let maxPreviewDimension: CGFloat = 2048
+
     nonisolated private static func makePreviewImage(from image: CIImage) -> CIImage {
         let maxDimension = max(image.extent.width, image.extent.height)
         guard maxDimension > 0 else { return image }
 
-        let maxPreviewDimension: CGFloat = 2048
-        let scale = min(1, maxPreviewDimension / maxDimension)
+        let scale = min(1, Self.maxPreviewDimension / maxDimension)
         guard scale < 0.999 else { return image }
 
         let filter = CIFilter.lanczosScaleTransform()
@@ -322,8 +373,8 @@ final class ImageDocument {
     /// MakerApple uses numeric string keys ("33", "46", etc.) rather than
     /// named keys, so we check for the dictionary's presence rather than
     /// a specific named entry like "SemanticsVersion".
-    nonisolated private static func detectProRAW(from image: CIImage) -> Bool {
-        let properties = image.properties
+    nonisolated private static func detectProRAW(from properties: [String: Any]?) -> Bool {
+        guard let properties else { return false }
 
         guard let makerApple = properties["{MakerApple}"] as? [String: Any],
               !makerApple.isEmpty

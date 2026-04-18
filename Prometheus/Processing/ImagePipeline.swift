@@ -124,9 +124,17 @@ final class ImagePipeline: Sendable {
     /// Shared by both `ImagePipeline` and `ProcessingCoordinator` to maintain
     /// a single source of truth for the effect ordering.
     static func defaultEffects() -> ContiguousArray<AnyImageEffect> {
+        // Adjustments and Temperature are both pure Core Image filter
+        // chains. Batching them into a single `CompositeCoreImageEffect`
+        // collapses two `ciContext.render` calls + two RGBA16F
+        // intermediate textures into one, which is the dominant cost on
+        // memory-constrained devices (iPhone 15 Pro Max OOM during
+        // preview rendering of ProRAW assets).
         ContiguousArray([
-            AnyImageEffect(AdjustmentsEffect()),
-            AnyImageEffect(TemperatureEffect()),
+            AnyImageEffect(CompositeCoreImageEffect(
+                name: "Tone",
+                effects: [AdjustmentsEffect(), TemperatureEffect()]
+            )),
             AnyImageEffect(HalationEffect()),
             AnyImageEffect(LocalContrastEffect()),
             AnyImageEffect(HDREffect()),
