@@ -25,6 +25,9 @@ struct EditorInspectorView: View {
                 AdjustmentPanel(viewModel: viewModel)
             }
         }
+        #if os(iOS)
+        .scrollDismissesKeyboard(.interactively)
+        #endif
     }
 
     /// Regular (inspector sidebar): full scrollable panel with metadata.
@@ -44,6 +47,9 @@ struct EditorInspectorView: View {
                     .padding(.bottom, 20)
             }
         }
+        #if os(iOS)
+        .scrollDismissesKeyboard(.interactively)
+        #endif
     }
 
     @ViewBuilder

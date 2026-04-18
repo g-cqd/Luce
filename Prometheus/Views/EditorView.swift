@@ -46,10 +46,6 @@ struct EditorView: View {
     @State private var showResetConfirmation = false
     @State private var showCompactLibrary = false
 
-    /// Dismiss action of the currently-focused adjustment text field, if any.
-    /// Drives the single shared keyboard toolbar.
-    @FocusedValue(\.adjustmentFieldDismissAction) private var dismissAdjustmentField
-
     private var hasImage: Bool {
         viewModel.document.originalImage != nil
     }
@@ -79,19 +75,12 @@ struct EditorView: View {
                     }
                 }
             }
-            #if os(iOS)
-            // Single keyboard toolbar shared by every adjustment text field.
-            // Only contributes when a field is actually focused (FocusedValue
-            // is nil otherwise), and lives at the root so SwiftUI can't
-            // accumulate one per slider in the panel.
-            if let dismissAdjustmentField {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done", action: dismissAdjustmentField)
-                        .fontWeight(.medium)
-                }
-            }
-            #endif
+            // NOTE: Intentionally no ToolbarItemGroup(placement: .keyboard).
+            // Inserting it on iOS 26 triggers a UIKit observation feedback
+            // loop on _UIFloatingBarContainerView / ScrollPocketCollectorModel
+            // that bleeds memory until jetsam. Keyboard dismisses via
+            // scrollDismissesKeyboard(.interactively) on the inspector scroll
+            // and tap-outside on the canvas.
         }
         .sheet(isPresented: $viewModel.showExportSheet) {
             ExportSheet(viewModel: viewModel)

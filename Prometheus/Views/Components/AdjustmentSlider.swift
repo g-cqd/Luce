@@ -86,8 +86,9 @@ struct AdjustmentSlider: View {
 
     // MARK: - Inline Input
 
+    @ViewBuilder
     private var inlineInput: some View {
-        TextField(
+        let field = TextField(
             title,
             value: inputBinding,
             format: .number.precision(.fractionLength(0...fractionDigits))
@@ -106,10 +107,6 @@ struct AdjustmentSlider: View {
         )
         #if os(iOS)
         .keyboardType(.decimalPad)
-        // Publish a dismiss action via @FocusedValue. A single ancestor view
-        // (EditorView) attaches the keyboard's Done button by reading this
-        // value — that way the toolbar is added once, not once per slider.
-        .focusedValue(\.adjustmentFieldDismissAction, { isInputFocused = false })
         #endif
         .onSubmit { isInputFocused = false }
         .contextMenu {
@@ -120,6 +117,13 @@ struct AdjustmentSlider: View {
             }
             .disabled(!isModified)
         }
+
+        // NOTE: No `.focusedValue` publish. See EditorView for why the
+        // keyboard toolbar was removed; the previous `() -> Void`
+        // FocusedValue payload caused a SwiftUI change storm, and even a
+        // Bool payload triggered a UIKit feedback loop when it gated a
+        // `ToolbarItemGroup(placement: .keyboard)` on iOS 26.
+        field
     }
 
     // MARK: - Native Slider

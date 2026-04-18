@@ -40,13 +40,18 @@ final class RAWProcessor {
     nonisolated static func loadRAWImage(
         from data: Data,
         proRAWEnabled: Bool,
-        scaleFactor: Float? = nil
+        scaleFactor: Float? = nil,
+        draft: Bool = false
     ) -> RAWLoadResult? {
         guard let filter = CIRAWFilter(imageData: data, identifierHint: nil) else {
             return nil
         }
 
-        filter.isDraftModeEnabled = false
+        // Callers request `draft: true` for the preview-scaled load — it
+        // skips the heavy noise-reduction / lens-correction passes that
+        // materialize large transient float buffers even after the output
+        // has been pre-scaled via `scaleFactor`.
+        filter.isDraftModeEnabled = draft
 
         // Pre-downscale at the demosaicing stage when caller asks for a preview.
         // Setting `scaleFactor` avoids materializing the full-resolution RAW
@@ -94,12 +99,24 @@ final class RAWProcessor {
     ///
     /// Maps `RAWDevelopSettings` to `CIRAWFilter` properties for true RAW-level
     /// adjustments. Use `draft: true` during slider dragging for 3-5x faster preview.
-    nonisolated static func decode(from data: Data, settings: RAWDevelopSettings, draft: Bool = false) -> CIImage? {
+    nonisolated static func decode(
+        from data: Data,
+        settings: RAWDevelopSettings,
+        draft: Bool = false,
+        scaleFactor: Float? = nil
+    ) -> CIImage? {
         guard let filter = CIRAWFilter(imageData: data, identifierHint: nil) else {
             return nil
         }
 
         filter.isDraftModeEnabled = draft
+
+        // Pre-downscale the demosaic when the caller wants preview-sized
+        // output. Avoids the full-resolution transient that a subsequent
+        // Lanczos-on-recipe pass would otherwise force at render time.
+        if let scaleFactor, scaleFactor > 0, scaleFactor < 1 {
+            filter.scaleFactor = scaleFactor
+        }
 
         // Exposure: additive EV on top of DNG BaselineExposure
         if settings.exposure != 0 {

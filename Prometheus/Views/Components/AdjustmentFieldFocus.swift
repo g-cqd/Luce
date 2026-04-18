@@ -9,12 +9,18 @@ import SwiftUI
 /// This lets a single ancestor view attach one keyboard toolbar instead of
 /// every slider attaching its own (which SwiftUI accumulates, producing one
 /// Done button per text field in the panel).
+/// Value is `Bool` (Equatable) — NOT `() -> Void`. Publishing a fresh closure
+/// from every body eval creates a `@FocusedValue` change storm: SwiftUI can't
+/// diff closures, so the observer re-renders on every CA commit, which
+/// re-publishes, and memory (MALLOC_SMALL) bleeds linearly until jetsam.
+/// Dismissal is dispatched via `UIResponder.resignFirstResponder` instead of
+/// calling a per-field closure.
 struct AdjustmentFieldDismissActionKey: FocusedValueKey {
-    typealias Value = () -> Void
+    typealias Value = Bool
 }
 
 extension FocusedValues {
-    var adjustmentFieldDismissAction: (() -> Void)? {
+    var adjustmentFieldFocused: Bool? {
         get { self[AdjustmentFieldDismissActionKey.self] }
         set { self[AdjustmentFieldDismissActionKey.self] = newValue }
     }

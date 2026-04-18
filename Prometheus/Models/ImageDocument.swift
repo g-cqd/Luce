@@ -144,38 +144,114 @@ final class ImageDocument {
         // Read the authoritative EXIF orientation from CGImageSource
         let exifOrientation = Self.readOrientation(from: source)
 
-        // Decode the working image once. For RAW, `CIRAWFilter.outputImage`
-        // is lazy — materialization only happens when the image is first
-        // rendered. The Lanczos preview below shares the same underlying
-        // recipe, so there is no second demosaic pass.
-        let workingImage: CIImage
+        // Decode the working image. The full-resolution `originalImage`
+        // remains a lazy CIImage recipe — it only materializes when the
+        // export path renders it. The `previewImage` is decoded eagerly
+        // at preview resolution so the interactive editor never has to
+        // hold the full-resolution decoded buffer in memory.
+        let originalImage: CIImage
+        let previewImage: CIImage
         let retainedRawData: Data?
         var rawNeutralTemperature: Float?
         var rawNeutralTint: Float?
         var rawCapabilities = (lens: false, moire: false, contrast: false, highlight: false)
 
         if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
-            workingImage = result.image
+            // CIRAWFilter handles its own decode and applies EXIF
+            // orientation internally. `result.image` is a lazy recipe —
+            // accessing `.extent` is free, rendering it materializes the
+            // full-resolution demosaic (which is exactly what we want for
+            // export, and exactly what we must AVOID for the preview).
+            originalImage = result.image
+
+            // Use ImageIO's embedded thumbnail for the INITIAL preview.
+            // CIRAWFilter's demosaic graph carries ~1 GB of working-set
+            // overhead on a 48 MP ProRAW even when `scaleFactor` cuts the
+            // output dimensions — that footprint pushes iPhone 15 Pro Max
+            // close to the jetsam ceiling on first load. The embedded
+            // preview (a camera-supplied JPEG, ~15 MP on Apple ProRAW) is
+            // visually indistinguishable at editor zoom levels. When the
+            // user first moves a RAW slider, `redecodeRAW` swaps this
+            // preview for the CIRAWFilter output — the allocation cost
+            // is then amortized by the interactive edit context rather
+            // than hitting a cold load.
+            //
+            // `kCGImageSourceCreateThumbnailWithTransform` applies EXIF
+            // orientation into the pixels, matching `result.image`'s
+            // orientation behaviour.
+            let thumbnailOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
+            ]
+            if let thumb = CGImageSourceCreateThumbnailAtIndex(
+                source, 0, thumbnailOptions as CFDictionary
+            ) {
+                previewImage = CIImage(cgImage: thumb)
+            } else {
+                // Fallback: no embedded thumbnail. Decode CIRAWFilter at
+                // preview scale so we never force a full-resolution
+                // demosaic via Lanczos-on-full-res-recipe.
+                let extent = result.image.extent
+                let maxDim = max(extent.width, extent.height)
+                let previewScale: Float? = maxDim > Self.maxPreviewDimension
+                    ? Float(Self.maxPreviewDimension / maxDim)
+                    : nil
+                if let previewScale,
+                   let scaled = RAWProcessor.loadRAWImage(
+                       from: data, proRAWEnabled: true,
+                       scaleFactor: previewScale, draft: true
+                   ) {
+                    previewImage = scaled.image
+                } else {
+                    previewImage = result.image
+                }
+            }
             retainedRawData = data
             rawNeutralTemperature = result.neutralTemperature
             rawNeutralTint = result.neutralTint
             rawCapabilities = (result.supportsLensCorrection, result.supportsMoireReduction,
                                result.supportsContrast, result.supportsHighlightRecovery)
         } else {
-            workingImage = CIImage(cgImageSource: source, index: 0, options: nil)
+            // Non-RAW (HEIC / JPEG / PNG …). `CIImage(cgImageSource:)`
+            // is lazy, but feeding it through `lanczosScaleTransform`
+            // forces a full-resolution decode at render time — a 48 MP
+            // HEIC pushes a 200+ MB transient buffer through the GPU
+            // upload path and OOMs on iPhone 15 Pro Max.
+            //
+            // ImageIO's thumbnail API decodes directly at the target
+            // dimension by leveraging codec-level scale support
+            // (HEIC tile decode, JPEG 1/8–1/2 DCT scaling), so the
+            // full buffer never exists. EXIF orientation is baked in
+            // by `kCGImageSourceCreateThumbnailWithTransform`.
+            let lazyFullRes = CIImage(cgImageSource: source, index: 0, options: nil)
+            if let orientation = exifOrientation {
+                originalImage = lazyFullRes.oriented(orientation)
+            } else {
+                originalImage = lazyFullRes
+            }
+
+            let thumbnailOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
+            ]
+            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+                source, 0, thumbnailOptions as CFDictionary
+            ) else {
+                return nil
+            }
+            previewImage = CIImage(cgImage: thumbnail)
             retainedRawData = nil
         }
 
-        // Bake EXIF orientation into pixel data.
-        // CIRAWFilter already applies EXIF orientation for RAW files, so skip for those.
-        let oriented: CIImage
-        if !isRAW, let orientation = exifOrientation {
-            oriented = workingImage.oriented(orientation)
-        } else {
-            oriented = workingImage
-        }
-
-        let previewImage = Self.makePreviewImage(from: oriented)
+        // `oriented` mirrors the historical naming used by the metadata
+        // and dimension extraction below — for non-RAW this is the
+        // full-resolution lazy recipe, for RAW it's the CIRAWFilter
+        // output (already orientation-corrected internally).
+        let oriented = originalImage
         // Avoid falling back to `workingImage.properties` — on a RAW that access
         // can drive CIRAWFilter to run file-level metadata/decoding synchronously.
         var metadata = ImageMetadata.extract(from: sourceProperties ?? [:], source: source)
@@ -192,7 +268,7 @@ final class ImageDocument {
             metadata: metadata,
             pixelWidth: Int(oriented.extent.width),
             pixelHeight: Int(oriented.extent.height),
-            colorSpace: oriented.colorSpace ?? workingImage.colorSpace,
+            colorSpace: oriented.colorSpace,
             sourceProperties: sourceProperties,
             sourceMetadata: sourceMetadata,
             rawData: retainedRawData,
@@ -274,7 +350,13 @@ final class ImageDocument {
         guard let data = rawData,
               let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
         else { return }
-        setWorkingImages(from: result.image)
+        let scaled = Self.previewScaleFactor(for: result.image.extent).map { scale in
+            RAWProcessor.loadRAWImage(
+                from: data, proRAWEnabled: proRAWEnabled,
+                scaleFactor: scale, draft: true
+            )?.image
+        } ?? nil
+        setWorkingImages(originalImage: result.image, previewImage: scaled ?? result.image)
     }
 
     /// Re-decodes a RAW image with the current `rawSettings`.
@@ -283,32 +365,45 @@ final class ImageDocument {
         guard let data = rawData,
               let rawImage = RAWProcessor.decode(from: data, settings: rawSettings, draft: draft)
         else { return }
-        setWorkingImages(from: rawImage)
+
+        // Decode a separate pre-scaled CIRAWFilter for the interactive
+        // preview so rendering never forces a full-resolution demosaic.
+        // The full-res `rawImage` stays a lazy recipe for export.
+        let scaledPreview: CIImage?
+        if let scale = Self.previewScaleFactor(for: rawImage.extent) {
+            scaledPreview = RAWProcessor.decode(
+                from: data, settings: rawSettings,
+                draft: true, scaleFactor: scale
+            )
+        } else {
+            scaledPreview = nil
+        }
+
+        setWorkingImages(originalImage: rawImage, previewImage: scaledPreview ?? rawImage)
     }
 
-    private func setWorkingImages(from image: CIImage) {
-        originalImage = image
-        previewImage = Self.makePreviewImage(from: image)
-        pixelWidth = Int(image.extent.width)
-        pixelHeight = Int(image.extent.height)
+    private func setWorkingImages(originalImage: CIImage, previewImage: CIImage) {
+        self.originalImage = originalImage
+        self.previewImage = previewImage
+        pixelWidth = Int(originalImage.extent.width)
+        pixelHeight = Int(originalImage.extent.height)
+    }
+
+    /// Returns a scale factor to shrink `extent` down to `maxPreviewDimension`,
+    /// or `nil` if the image is already small enough.
+    nonisolated private static func previewScaleFactor(for extent: CGRect) -> Float? {
+        let maxDim = max(extent.width, extent.height)
+        guard maxDim > Self.maxPreviewDimension else { return nil }
+        return Float(Self.maxPreviewDimension / maxDim)
     }
 
     /// Maximum side length for the interactive preview image.
-    nonisolated static let maxPreviewDimension: CGFloat = 2048
-
-    nonisolated private static func makePreviewImage(from image: CIImage) -> CIImage {
-        let maxDimension = max(image.extent.width, image.extent.height)
-        guard maxDimension > 0 else { return image }
-
-        let scale = min(1, Self.maxPreviewDimension / maxDimension)
-        guard scale < 0.999 else { return image }
-
-        let filter = CIFilter.lanczosScaleTransform()
-        filter.inputImage = image
-        filter.scale = Float(scale)
-        filter.aspectRatio = 1
-        return filter.outputImage?.insertingIntermediate() ?? image
-    }
+    ///
+    /// 1536 keeps the CIRAWFilter demosaic working set comfortably below
+    /// iPhone 15 Pro Max's ~1.6 GB jetsam ceiling on a 48 MP ProRAW while
+    /// still exceeding all common iPhone screen dimensions at 1× pixel
+    /// density. The full-resolution recipe is re-decoded at export time.
+    nonisolated static let maxPreviewDimension: CGFloat = 1536
 
     nonisolated private static func makePersistentID(from data: Data, sourceIdentifier: String?) -> String {
         if let sourceIdentifier, !sourceIdentifier.isEmpty {
