@@ -38,6 +38,10 @@ final class EditorViewModel {
     /// when the HQ render is still pending.
     var hqOverlay: ImageCanvas.HQOverlay?
     var isProcessing: Bool = false
+    /// True while an undo or redo invocation is in flight. Used by the UI to
+    /// disable the toolbar buttons during settlement so a burst of rapid taps
+    /// can't re-enter the UndoManager callback and underflow its group stack.
+    private(set) var isApplyingUndoRedo: Bool = false
     var showExportSheet: Bool = false
     var exportSettings = ExportSettings()
     var errorMessage: String?
@@ -736,6 +740,14 @@ final class EditorViewModel {
     }
 
     func undo() {
+        // Re-entry guard: rapid taps on the toolbar button, or a synchronous
+        // re-invoke from within the UndoManager callback, can underflow the
+        // UndoManager's internal group stack and crash. The flag is observed
+        // by the UI to keep the button disabled during settlement.
+        guard !isApplyingUndoRedo else { return }
+        isApplyingUndoRedo = true
+        defer { isApplyingUndoRedo = false }
+
         if let undoManager {
             undoManager.undo()
             return
@@ -748,6 +760,10 @@ final class EditorViewModel {
     }
 
     func redo() {
+        guard !isApplyingUndoRedo else { return }
+        isApplyingUndoRedo = true
+        defer { isApplyingUndoRedo = false }
+
         if let undoManager {
             undoManager.redo()
             return

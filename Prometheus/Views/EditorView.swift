@@ -179,13 +179,13 @@ struct EditorView: View {
                     Label("Undo", systemImage: "arrow.uturn.backward")
                 }
                 .keyboardShortcut("z", modifiers: .command)
-                .disabled(!viewModel.canUndo)
+                .disabled(!viewModel.canUndo || viewModel.isApplyingUndoRedo)
 
                 Button { viewModel.redo() } label: {
                     Label("Redo", systemImage: "arrow.uturn.forward")
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!viewModel.canRedo)
+                .disabled(!viewModel.canRedo || viewModel.isApplyingUndoRedo)
             }
 
             Spacer()
@@ -587,6 +587,13 @@ struct EditorView: View {
 /// then animates from the released position to the target detent without the
 /// one-frame snap-back that `@GestureState` causes when it resets to its
 /// initial value before the animation registers.
+///
+/// The drawer's visible body is pinned at the maximum detent height and
+/// translated via `.offset(y:)` during drag, rather than resized with
+/// `.frame(height:)`. Resizing the frame every drag event would re-invoke
+/// layout on the entire ~15-slider subtree at 120 Hz; offset is applied
+/// post-layout at the compositor level and skips layout entirely. Only a
+/// lightweight `Color.clear` spacer changes size to shrink the canvas area.
 private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibrarySection: View, Panel: View, Canvas: View>: View {
 
     let libraryOpen: Bool
@@ -612,6 +619,16 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibraryS
     /// The last settled detent. Drives the compact-bar swap so it doesn't
     /// flicker mid-drag near the minimum.
     @State private var settledDetent: CGFloat = 0.28
+    /// Settled detent at the moment the library started to open, so that
+    /// closing the library can restore the drawer to where it was rather
+    /// than stranding it at the forced library-open minimum.
+    @State private var preLibraryDetent: CGFloat?
+    /// Container height cached from `onGeometryChange`. Updated only when
+    /// the actual geometry changes (rotation, size class flip), never on
+    /// drag-induced body re-evaluation — that is the whole point of using
+    /// `onGeometryChange` over `GeometryReader` here.
+    @State private var containerHeight: CGFloat = 0
+    @State private var safeBottomInset: CGFloat = 0
 
     private static var detents: [CGFloat] { [0.12, 0.28, 0.50, 0.68] }
     private static var rubberBandLimit: CGFloat { 0.04 }
@@ -631,68 +648,114 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibraryS
         settledDetent <= (Self.detents.first ?? 0) + 0.001
     }
 
+    /// Extra fraction used for the drawer's internal fixed height so that
+    /// rubber-band overshoot past the maximum detent still has layout room
+    /// to render without popping.
+    private static var layoutHeadroom: CGFloat { rubberBandLimit }
+
     var body: some View {
-        GeometryReader { geo in
-            let panelHeight = geo.size.height * fraction
-            let safeBottom = geo.safeAreaInsets.bottom
+        let bottomPadding = max(safeBottomInset, 8)
+        let layoutFraction = min(1.0, (Self.detents.last ?? 1.0) + Self.layoutHeadroom)
+        let layoutHeight = containerHeight * layoutFraction
+        let visibleHeight = max(0, containerHeight * fraction)
+        let hiddenAmount = max(0, layoutHeight - visibleHeight)
 
-            VStack(spacing: 0) {
-                canvas()
-                    .clipShape(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 0,
-                            bottomLeadingRadius: imageCornerRadius,
-                            bottomTrailingRadius: imageCornerRadius,
-                            topTrailingRadius: 0,
-                            style: .continuous
-                        )
+        VStack(spacing: 0) {
+            canvas()
+                .clipShape(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 0,
+                        bottomLeadingRadius: imageCornerRadius,
+                        bottomTrailingRadius: imageCornerRadius,
+                        topTrailingRadius: 0,
+                        style: .continuous
                     )
-                    .padding(.bottom, imageDrawerGap)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                )
+                .padding(.bottom, imageDrawerGap)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VStack(spacing: 0) {
-                    dragHandle(geoHeight: geo.size.height)
-
-                    // Carousel (when open) sits inside the drawer above the
-                    // action bar. The drawer's black surface is the backdrop —
-                    // no glass needed.
-                    librarySection()
-                        .padding(.horizontal, 12)
-
-                    Group {
-                        if isMinimumDetent {
-                            compactBar()
-                                .padding(.vertical, 4)
-                        } else {
-                            VStack(spacing: 0) {
-                                actionBar()
-                                Divider().opacity(0.3)
-                                panel()
-                                    .clipShape(Rectangle())
-                                    .frame(maxHeight: .infinity)
-                            }
-                        }
-                    }
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isMinimumDetent)
-                }
-                .frame(height: panelHeight)
+            // Lightweight spacer that reserves the visible portion of the
+            // drawer. Only this `Color.clear` frame resizes during drag;
+            // the drawer itself lives in an overlay at a fixed height.
+            Color.clear
+                .frame(height: visibleHeight + bottomPadding)
+        }
+        .overlay(alignment: .bottom) {
+            drawerSubtree(bottomPadding: bottomPadding, geoHeight: containerHeight)
+                .frame(height: layoutHeight, alignment: .top)
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, max(safeBottom, 8))
-            }
-            .background(Color.black)
-            .ignoresSafeArea(.container, edges: .bottom)
-            .onChange(of: libraryOpen) { _, isOpen in
-                guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
+                .padding(.bottom, bottomPadding)
+                .background(Color.black)
+                .offset(y: hiddenAmount)
+        }
+        .background(Color.black)
+        .ignoresSafeArea(.container, edges: .bottom)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newValue in
+            containerHeight = newValue
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
+            safeBottomInset = newValue
+        }
+        // Smooths initial mount (0 → real values on first onGeometryChange
+        // fire) and any spurious safe-area / container republishes the
+        // layout cascade may emit during drag. `fraction` is not in this
+        // value, so drag-induced fraction changes stay instantaneous.
+        .animation(.smooth, value: containerHeight + safeBottomInset)
+        .onChange(of: libraryOpen) { _, isOpen in
+            if isOpen {
+                // Only auto-expand if the drawer is below the library's
+                // comfortable minimum. Remember the current settled
+                // detent so we can restore it on close.
+                guard fraction < Self.libraryOpenMinDetent else { return }
+                preLibraryDetent = settledDetent
                 let target = Self.libraryOpenMinDetent
                 settledDetent = target
-                if reduceMotion {
+                withAnimation(reduceMotion ? nil : DrawerAnimation.libraryOpen) {
                     fraction = target
+                }
+            } else if let previous = preLibraryDetent {
+                // Only restore if the drawer hasn't been manually moved
+                // past the library-open minimum since auto-expand.
+                let snappedToLibraryMin = abs(fraction - Self.libraryOpenMinDetent) < 0.001
+                preLibraryDetent = nil
+                guard snappedToLibraryMin, previous < Self.libraryOpenMinDetent else { return }
+                settledDetent = previous
+                withAnimation(reduceMotion ? nil : DrawerAnimation.libraryOpen) {
+                    fraction = previous
+                }
+            }
+        }
+    }
+
+    /// The drawer's visible body. Laid out once at the maximum drawer height
+    /// and translated via the parent's `.offset(y:)`, so drag events don't
+    /// re-invoke layout on the slider subtree.
+    @ViewBuilder
+    private func drawerSubtree(bottomPadding: CGFloat, geoHeight: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            dragHandle(geoHeight: geoHeight)
+
+            // Carousel (when open) sits inside the drawer above the action
+            // bar. The drawer's black surface is the backdrop — no glass
+            // needed.
+            librarySection()
+                .padding(.horizontal, 12)
+
+            Group {
+                if isMinimumDetent {
+                    compactBar()
+                        .padding(.vertical, 4)
                 } else {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        fraction = target
+                    VStack(spacing: 0) {
+                        actionBar()
+                        Divider().opacity(0.3)
+                        panel()
+                            .clipShape(Rectangle())
+                            .frame(maxHeight: .infinity)
                     }
                 }
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isMinimumDetent)
         }
     }
 
@@ -715,7 +778,14 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibraryS
                     let baseline = dragStartFraction ?? fraction
                     if dragStartFraction == nil { dragStartFraction = baseline }
                     let delta = -value.translation.height / geoHeight
-                    fraction = clamped(baseline + delta)
+                    // Disable implicit animations during drag so any ambient
+                    // `.animation(value:)` in the tree can't interpolate the
+                    // per-frame fraction update into visible stutter.
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) {
+                        fraction = clamped(baseline + delta)
+                    }
                 }
                 .onEnded { value in
                     let baseline = dragStartFraction ?? fraction
@@ -729,12 +799,11 @@ private struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibraryS
                     dragStartFraction = nil
                     HapticEngine.snap()
                     settledDetent = target
-                    if reduceMotion {
+                    // A manual drag invalidates the library-open restore
+                    // target — the user has chosen their own resting place.
+                    preLibraryDetent = nil
+                    withAnimation(reduceMotion ? nil : DrawerAnimation.dragRelease) {
                         fraction = target
-                    } else {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
-                            fraction = target
-                        }
                     }
                 }
         )
@@ -776,6 +845,10 @@ private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel:
 
     @State private var fraction: CGFloat = 0.28
     @State private var dragStartFraction: CGFloat?
+    /// Container width cached from `onGeometryChange`. Updated only when
+    /// geometry actually changes, not on drag-induced body re-evaluation.
+    @State private var containerWidth: CGFloat = 0
+    @State private var safeBottomInset: CGFloat = 0
 
     private static var detents: [CGFloat] { [0.10, 0.28, 0.36] }
     private static var rubberBandLimit: CGFloat { 0.04 }
@@ -790,50 +863,66 @@ private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel:
         style: .continuous
     )
 
+    /// Extra fraction added to the drawer's internal fixed width so that
+    /// rubber-band overshoot past the maximum detent has room to render.
+    private static var layoutHeadroom: CGFloat { rubberBandLimit }
+
     var body: some View {
-        GeometryReader { geo in
-            let panelWidth = geo.size.width * fraction
+        let layoutFraction = min(1.0, (Self.detents.last ?? 1.0) + Self.layoutHeadroom)
+        let layoutWidth = containerWidth * layoutFraction
+        let visibleWidth = max(0, containerWidth * fraction)
+        let hiddenAmount = max(0, layoutWidth - visibleWidth)
 
+        HStack(spacing: 0) {
+            canvas()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // Reserves on-screen space for the drawer. Only this spacer's
+            // width changes during drag; the drawer itself stays at
+            // `layoutWidth` so its glass shape never recomposites.
+            Color.clear
+                .frame(width: visibleWidth)
+        }
+        .overlay(alignment: .trailing) {
             HStack(spacing: 0) {
-                canvas()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                sideHandle(geoWidth: containerWidth)
 
-                HStack(spacing: 0) {
-                    sideHandle(geoWidth: geo.size.width)
-
-                    VStack(spacing: 0) {
-                        actionBar()
-                        Divider().opacity(0.3)
-                        // Carousel sits inside the drawer above the panel
-                        // when open, on the drawer's own surface — no extra
-                        // glass.
-                        librarySection()
-                            .padding(.horizontal, 8)
-                            .padding(.top, 6)
-                        panel()
-                            .padding(.bottom, max(geo.safeAreaInsets.bottom, 16))
-                            .clipShape(Rectangle())
-                            .frame(maxHeight: .infinity)
-                    }
+                VStack(spacing: 0) {
+                    actionBar()
+                    Divider().opacity(0.3)
+                    // Carousel sits inside the drawer above the panel
+                    // when open, on the drawer's own surface — no extra
+                    // glass.
+                    librarySection()
+                        .padding(.horizontal, 8)
+                        .padding(.top, 6)
+                    panel()
+                        .padding(.bottom, max(safeBottomInset, 16))
+                        .clipShape(Rectangle())
+                        .frame(maxHeight: .infinity)
                 }
-                .frame(width: panelWidth)
-                .frame(maxHeight: .infinity)
-                .clipShape(sideShape)
-                .glassEffect(in: sideShape)
-                .padding(.vertical, inset)
-                .padding(.trailing, inset)
             }
-            .ignoresSafeArea(.container, edges: .trailing)
-            .onChange(of: libraryOpen) { _, isOpen in
-                guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
-                let target = Self.libraryOpenMinDetent
-                if reduceMotion {
-                    fraction = target
-                } else {
-                    withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                        fraction = target
-                    }
-                }
+            .frame(width: layoutWidth)
+            .frame(maxHeight: .infinity)
+            .clipShape(sideShape)
+            .glassEffect(in: sideShape)
+            .padding(.vertical, inset)
+            .padding(.trailing, inset)
+            .offset(x: hiddenAmount)
+        }
+        .ignoresSafeArea(.container, edges: .trailing)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newValue in
+            containerWidth = newValue
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
+            safeBottomInset = newValue
+        }
+        .animation(.smooth, value: containerWidth + safeBottomInset)
+        .onChange(of: libraryOpen) { _, isOpen in
+            guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
+            let target = Self.libraryOpenMinDetent
+            withAnimation(reduceMotion ? nil : DrawerAnimation.libraryOpen) {
+                fraction = target
             }
         }
     }
@@ -856,7 +945,11 @@ private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel:
                     let baseline = dragStartFraction ?? fraction
                     if dragStartFraction == nil { dragStartFraction = baseline }
                     let delta = -value.translation.width / geoWidth
-                    fraction = clamped(baseline + delta)
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) {
+                        fraction = clamped(baseline + delta)
+                    }
                 }
                 .onEnded { value in
                     let baseline = dragStartFraction ?? fraction
@@ -869,12 +962,8 @@ private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel:
                     )
                     dragStartFraction = nil
                     HapticEngine.snap()
-                    if reduceMotion {
+                    withAnimation(reduceMotion ? nil : DrawerAnimation.dragRelease) {
                         fraction = target
-                    } else {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            fraction = target
-                        }
                     }
                 }
         )

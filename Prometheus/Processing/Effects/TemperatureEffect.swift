@@ -44,13 +44,16 @@ nonisolated struct TemperatureEffect: ImageEffect, CoreImageEffect {
         let params = makeParameters(for: snapshot)
         let filter = CIFilter.temperatureAndTint()
         filter.inputImage = image
-        // CIFilter.temperatureAndTint reads `neutral` as the source
-        // illuminant assumption and `targetNeutral` as the desired output
-        // neutral; raising `targetNeutral` cools the image. To match the
-        // Lightroom / CIRAWFilter.neutralTemperature convention used by
-        // the RAW custom-WB slider — where increasing the slider warms
-        // the image — we set the user-facing temperature as `neutral`
-        // and the photo's actual reference temperature as `targetNeutral`.
+        // Apple documents `neutral` as the source white point and
+        // `targetNeutral` as the desired white point, but the filter's Kelvin
+        // direction is the inverse of the Lightroom-style slider semantics used
+        // by Prometheus and `CIRAWFilter.neutralTemperature`: lower
+        // `targetNeutral.x` produces a warmer result (Apple's sample warms by
+        // going from 11500K -> 4000K). To keep "slider up = warmer" aligned
+        // between the Light path and RAW custom WB, we deliberately invert the
+        // assignment here: the user-facing target temperature becomes the
+        // filter's source white point, while the photo's as-shot/source white
+        // point becomes the desired output white point.
         filter.neutral = CIVector(x: CGFloat(params.targetTemperature), y: CGFloat(params.targetTint))
         filter.targetNeutral = CIVector(x: CGFloat(params.sourceTemperature), y: CGFloat(params.sourceTint))
         return filter.outputImage ?? image

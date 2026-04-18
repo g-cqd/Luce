@@ -5,6 +5,10 @@ import SwiftUI
 /// Export is always via the system share sheet (or Finder on macOS).
 /// Settings persist across sessions via UserDefaults so the last
 /// successful export configuration is reused by default.
+///
+/// The toolbar exposes a single "Export" affordance: one tap performs the
+/// async export and immediately presents the system share sheet, collapsing
+/// the legacy two-tap (Export → Share) flow.
 struct ExportSheet: View {
 
     @Bindable var viewModel: EditorViewModel
@@ -12,33 +16,32 @@ struct ExportSheet: View {
 
     @State private var isExporting: Bool = false
     @State private var shareURLs: [URL] = []
-    @State private var preparedSettings: ExportSettings?
+    @State private var showingSystemShare: Bool = false
     @State private var alertMessage: String?
     @State private var showAlert: Bool = false
+    @State private var exportPreview: CGImage?
 
     private var capabilities: FormatCapabilities {
         FormatCapabilities.capabilities(for: viewModel.exportSettings.format)
     }
 
-    private var hasPreparedExport: Bool {
-        preparedSettings == viewModel.exportSettings && !shareURLs.isEmpty
-    }
-
     var body: some View {
         NavigationStack {
             Form {
+                exportPreviewSection
                 formatSection
                 qualitySection
                 colorSection
                 metadataSection
                 formatInfoSection
-                if hasPreparedExport {
-                    preparedExportSection
-                }
             }
             .onAppear {
                 viewModel.exportSettings.restoreFromDefaults()
                 constrainSettingsForFormat(viewModel.exportSettings.format)
+                exportPreview = viewModel.processedImage
+            }
+            .onChange(of: viewModel.processedImage) { _, newValue in
+                exportPreview = newValue
             }
             .navigationTitle("Export")
             #if os(iOS)
@@ -51,14 +54,12 @@ struct ExportSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     if isExporting {
                         ProgressView()
-                    } else if hasPreparedExport {
-                        ShareLink(items: shareURLs) {
-                            shareLabel
-                        }
                     } else {
                         Button {
-                            performExport()
-                        } label: { shareLabel }
+                            Task { await performExportAndShare() }
+                        } label: {
+                            Label("Export", systemImage: "square.and.arrow.up")
+                        }
                         .disabled(isExporting)
                     }
                 }
@@ -74,16 +75,41 @@ struct ExportSheet: View {
                     Text(alertMessage)
                 }
             }
+            #if canImport(UIKit)
+            .sheet(isPresented: $showingSystemShare) {
+                ShareSheet(items: shareURLs) {
+                    showingSystemShare = false
+                    dismiss()
+                }
+            }
+            #endif
         }
     }
 
+    // MARK: - Preview
+
     @ViewBuilder
-    private var shareLabel: some View {
-        #if os(macOS)
-        Label(hasPreparedExport ? "Share" : "Export", systemImage: hasPreparedExport ? "square.and.arrow.up" : "folder")
-        #else
-        Label("Share", systemImage: "square.and.arrow.up")
-        #endif
+    private var exportPreviewSection: some View {
+        Section {
+            Group {
+                if let preview = exportPreview {
+                    Image(decorative: preview, scale: 1)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxHeight: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityLabel("Export preview")
+                } else {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(.secondary.opacity(0.15))
+                        .frame(height: 160)
+                        .overlay { ProgressView() }
+                        .accessibilityLabel("Preparing export preview")
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+            .listRowBackground(Color.clear)
+        }
     }
 
     // MARK: - Format
@@ -182,33 +208,28 @@ struct ExportSheet: View {
         }
     }
 
-    @ViewBuilder
-    private var preparedExportSection: some View {
-        Section("Ready to Share") {
-            Text("The current export has been prepared. Use the share action above to send the generated file\(shareURLs.count == 1 ? "" : "s").")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-    }
-
     // MARK: - Export Logic
 
-    private func performExport() {
+    /// Single-tap export + share.
+    ///
+    /// Debounced by `isExporting`: the toolbar swaps the button for a
+    /// `ProgressView` while the async work runs, so additional taps are
+    /// physically unreachable. On success the system share sheet is raised
+    /// via `showingSystemShare`; on failure an alert surfaces the message.
+    private func performExportAndShare() async {
+        guard !isExporting else { return }
         isExporting = true
-        shareURLs = []
-        preparedSettings = nil
-        Task {
-            do {
-                let urls = try await viewModel.shareImage()
-                HapticEngine.success()
-                viewModel.exportSettings.saveToDefaults()
-                shareURLs = urls
-                preparedSettings = viewModel.exportSettings
-            } catch {
-                alertMessage = "Export failed: \(error.localizedDescription)"
-                showAlert = true
-            }
-            isExporting = false
+        defer { isExporting = false }
+
+        do {
+            let urls = try await viewModel.shareImage()
+            HapticEngine.success()
+            viewModel.exportSettings.saveToDefaults()
+            shareURLs = urls
+            showingSystemShare = true
+        } catch {
+            alertMessage = "Export failed: \(error.localizedDescription)"
+            showAlert = true
         }
     }
 

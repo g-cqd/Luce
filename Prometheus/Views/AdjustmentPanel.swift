@@ -138,7 +138,7 @@ struct AdjustmentPanel: View {
             "Exposure",
             value: renderedFloatBinding(\.exposure),
             range: EditParameters.exposureRange,
-            defaultValue: baseline.exposure,
+            baseline: baseline.exposure,
             step: 0.05,
             format: "%+.2f"
         )
@@ -147,7 +147,7 @@ struct AdjustmentPanel: View {
             "Contrast",
             value: renderedFloatBinding(\.contrast),
             range: EditParameters.unitRange,
-            defaultValue: baseline.contrast,
+            baseline: baseline.contrast,
             format: "%+.2f"
         )
 
@@ -155,7 +155,7 @@ struct AdjustmentPanel: View {
             "Brightness",
             value: renderedFloatBinding(\.brightness),
             range: EditParameters.unitRange,
-            defaultValue: baseline.brightness,
+            baseline: baseline.brightness,
             format: "%+.2f"
         )
 
@@ -163,7 +163,7 @@ struct AdjustmentPanel: View {
             "Highlights",
             value: renderedFloatBinding(\.highlights),
             range: EditParameters.unitRange,
-            defaultValue: baseline.highlights,
+            baseline: baseline.highlights,
             format: "%+.2f"
         )
 
@@ -171,7 +171,7 @@ struct AdjustmentPanel: View {
             "Shadows",
             value: renderedFloatBinding(\.shadows),
             range: EditParameters.unitRange,
-            defaultValue: baseline.shadows,
+            baseline: baseline.shadows,
             format: "%+.2f"
         )
 
@@ -179,7 +179,7 @@ struct AdjustmentPanel: View {
             "Whites",
             value: renderedFloatBinding(\.whites),
             range: EditParameters.unitRange,
-            defaultValue: baseline.whites,
+            baseline: baseline.whites,
             format: "%+.2f"
         )
 
@@ -187,7 +187,7 @@ struct AdjustmentPanel: View {
             "Blacks",
             value: renderedFloatBinding(\.blacks),
             range: EditParameters.unitRange,
-            defaultValue: baseline.blacks,
+            baseline: baseline.blacks,
             format: "%+.2f"
         )
     }
@@ -200,7 +200,7 @@ struct AdjustmentPanel: View {
             "Temperature",
             value: renderedFloatBinding(\.temperature),
             range: EditParameters.temperatureRange,
-            defaultValue: baseline.temperature,
+            baseline: baseline.temperature,
             step: 100,
             format: "%.0f K",
             fractionDigits: 0
@@ -210,7 +210,7 @@ struct AdjustmentPanel: View {
             "Tint",
             value: renderedFloatBinding(\.tint),
             range: EditParameters.tintRange,
-            defaultValue: baseline.tint,
+            baseline: baseline.tint,
             step: 1,
             format: "%+.0f",
             fractionDigits: 0
@@ -220,7 +220,7 @@ struct AdjustmentPanel: View {
             "Saturation",
             value: renderedFloatBinding(\.saturation),
             range: EditParameters.unitRange,
-            defaultValue: baseline.saturation,
+            baseline: baseline.saturation,
             format: "%+.2f"
         )
 
@@ -228,7 +228,7 @@ struct AdjustmentPanel: View {
             "Vibrance",
             value: renderedFloatBinding(\.vibrance),
             range: EditParameters.unitRange,
-            defaultValue: baseline.vibrance,
+            baseline: baseline.vibrance,
             format: "%+.2f"
         )
     }
@@ -241,7 +241,7 @@ struct AdjustmentPanel: View {
             "Clarity",
             value: renderedFloatBinding(\.clarity),
             range: EditParameters.unitRange,
-            defaultValue: baseline.clarity,
+            baseline: baseline.clarity,
             format: "%+.2f"
         )
 
@@ -249,7 +249,7 @@ struct AdjustmentPanel: View {
             "Texture",
             value: renderedFloatBinding(\.texture),
             range: EditParameters.unitRange,
-            defaultValue: baseline.texture,
+            baseline: baseline.texture,
             format: "%+.2f"
         )
 
@@ -262,7 +262,7 @@ struct AdjustmentPanel: View {
                 "Halation Intensity",
                 value: renderedFloatBinding(\.halation),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.halation,
+                baseline: baseline.halation,
                 format: "%.2f"
             )
         }
@@ -277,7 +277,7 @@ struct AdjustmentPanel: View {
                     "HDR Intensity",
                     value: renderedFloatBinding(\.hdrIntensity),
                     range: EditParameters.positiveUnitRange,
-                    defaultValue: baseline.hdrIntensity,
+                    baseline: baseline.hdrIntensity,
                     format: "%.2f"
                 )
             }
@@ -300,7 +300,7 @@ struct AdjustmentPanel: View {
             "Intensity",
             value: renderedFloatBinding(\.vignetteIntensity),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.vignetteIntensity,
+            baseline: baseline.vignetteIntensity,
             format: "%.2f"
         )
 
@@ -309,7 +309,7 @@ struct AdjustmentPanel: View {
                 "Midpoint",
                 value: renderedFloatBinding(\.vignetteMidpoint),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.vignetteMidpoint,
+                baseline: baseline.vignetteMidpoint,
                 format: "%.2f"
             )
 
@@ -317,7 +317,7 @@ struct AdjustmentPanel: View {
                 "Roundness",
                 value: renderedFloatBinding(\.vignetteRoundness),
                 range: EditParameters.unitRange,
-                defaultValue: baseline.vignetteRoundness,
+                baseline: baseline.vignetteRoundness,
                 format: "%+.2f"
             )
 
@@ -325,7 +325,7 @@ struct AdjustmentPanel: View {
                 "Feather",
                 value: renderedFloatBinding(\.vignetteFeather),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.vignetteFeather,
+                baseline: baseline.vignetteFeather,
                 format: "%.2f"
             )
 
@@ -333,7 +333,7 @@ struct AdjustmentPanel: View {
                 "Highlight Priority",
                 value: renderedFloatBinding(\.vignetteHighlightPriority),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.vignetteHighlightPriority,
+                baseline: baseline.vignetteHighlightPriority,
                 format: "%.2f"
             )
         }
@@ -348,7 +348,7 @@ struct AdjustmentPanel: View {
             "Intensity",
             value: renderedFloatBinding(\.chromaticAberrationIntensity),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.chromaticAberrationIntensity,
+            baseline: baseline.chromaticAberrationIntensity,
             format: "%.2f"
         )
 
@@ -357,7 +357,7 @@ struct AdjustmentPanel: View {
                 "Red Shift",
                 value: renderedFloatBinding(\.chromaticAberrationRedShift),
                 range: EditParameters.unitRange,
-                defaultValue: baseline.chromaticAberrationRedShift,
+                baseline: baseline.chromaticAberrationRedShift,
                 format: "%+.2f"
             )
 
@@ -365,7 +365,7 @@ struct AdjustmentPanel: View {
                 "Blue Shift",
                 value: renderedFloatBinding(\.chromaticAberrationBlueShift),
                 range: EditParameters.unitRange,
-                defaultValue: baseline.chromaticAberrationBlueShift,
+                baseline: baseline.chromaticAberrationBlueShift,
                 format: "%+.2f"
             )
         }
@@ -379,7 +379,7 @@ struct AdjustmentPanel: View {
             "Intensity",
             value: renderedFloatBinding(\.grainIntensity),
             range: EditParameters.grainIntensityRange,
-            defaultValue: baseline.grainIntensity,
+            baseline: baseline.grainIntensity,
             step: 0.05,
             format: "%.2f"
         )
@@ -397,7 +397,7 @@ struct AdjustmentPanel: View {
                 "Size",
                 value: renderedFloatBinding(\.grainSize),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.grainSize,
+                baseline: baseline.grainSize,
                 format: "%.2f"
             )
 
@@ -405,7 +405,7 @@ struct AdjustmentPanel: View {
                 "Roughness",
                 value: renderedFloatBinding(\.grainRoughness),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.grainRoughness,
+                baseline: baseline.grainRoughness,
                 format: "%.2f"
             )
 
@@ -413,7 +413,7 @@ struct AdjustmentPanel: View {
                 "Color Amount",
                 value: renderedFloatBinding(\.grainColorAmount),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.grainColorAmount,
+                baseline: baseline.grainColorAmount,
                 format: "%.2f"
             )
 
@@ -421,7 +421,7 @@ struct AdjustmentPanel: View {
                 "Luminance Bias",
                 value: renderedFloatBinding(\.grainLuminanceBias),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.grainLuminanceBias,
+                baseline: baseline.grainLuminanceBias,
                 format: "%.2f"
             )
         }
@@ -441,7 +441,7 @@ struct AdjustmentPanel: View {
             "RAW Exposure",
             value: rawFloatBinding(\.rawExposure),
             range: EditParameters.rawExposureRange,
-            defaultValue: baseline.rawExposure,
+            baseline: baseline.rawExposure,
             step: 0.05,
             format: "%+.2f EV",
             onEditingChanged: viewModel.setRawAdjustmentEditing
@@ -451,7 +451,7 @@ struct AdjustmentPanel: View {
             "Tone Curve",
             value: rawFloatBinding(\.rawBoostAmount),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.rawBoostAmount,
+            baseline: baseline.rawBoostAmount,
             format: "%.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -460,7 +460,7 @@ struct AdjustmentPanel: View {
             "Shadow Boost",
             value: rawFloatBinding(\.rawBoostShadowAmount),
             range: EditParameters.boostShadowRange,
-            defaultValue: baseline.rawBoostShadowAmount,
+            baseline: baseline.rawBoostShadowAmount,
             step: 0.05,
             format: "%.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
@@ -478,7 +478,7 @@ struct AdjustmentPanel: View {
                 "Temperature",
                 value: rawFloatBinding(\.rawTemperature),
                 range: EditParameters.temperatureRange,
-                defaultValue: baseline.rawTemperature,
+                baseline: baseline.rawTemperature,
                 step: 100,
                 format: "%.0f K",
                 fractionDigits: 0,
@@ -489,7 +489,7 @@ struct AdjustmentPanel: View {
                 "Tint",
                 value: rawFloatBinding(\.rawTint),
                 range: EditParameters.tintRange,
-                defaultValue: baseline.rawTint,
+                baseline: baseline.rawTint,
                 step: 1,
                 format: "%+.0f",
                 fractionDigits: 0,
@@ -501,7 +501,7 @@ struct AdjustmentPanel: View {
             "Noise Reduction",
             value: rawFloatBinding(\.rawNoiseReduction),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.rawNoiseReduction,
+            baseline: baseline.rawNoiseReduction,
             format: "%.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -510,7 +510,7 @@ struct AdjustmentPanel: View {
             "Color Noise Reduction",
             value: rawFloatBinding(\.rawColorNoiseReduction),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.rawColorNoiseReduction,
+            baseline: baseline.rawColorNoiseReduction,
             format: "%.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -519,7 +519,7 @@ struct AdjustmentPanel: View {
             "Sharpness",
             value: rawFloatBinding(\.rawSharpness),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.rawSharpness,
+            baseline: baseline.rawSharpness,
             format: "%.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -528,7 +528,7 @@ struct AdjustmentPanel: View {
             "Detail",
             value: rawFloatBinding(\.rawDetail),
             range: EditParameters.unitRange,
-            defaultValue: baseline.rawDetail,
+            baseline: baseline.rawDetail,
             format: "%+.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -538,7 +538,7 @@ struct AdjustmentPanel: View {
                 "RAW Contrast",
                 value: rawFloatBinding(\.rawContrast),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.rawContrast,
+                baseline: baseline.rawContrast,
                 format: "%.2f",
                 onEditingChanged: viewModel.setRawAdjustmentEditing
             )
@@ -548,7 +548,7 @@ struct AdjustmentPanel: View {
             "Local Tone Map",
             value: rawFloatBinding(\.rawLocalToneMap),
             range: EditParameters.positiveUnitRange,
-            defaultValue: baseline.rawLocalToneMap,
+            baseline: baseline.rawLocalToneMap,
             format: "%.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -557,7 +557,7 @@ struct AdjustmentPanel: View {
             "Shadow Bias",
             value: rawFloatBinding(\.rawShadowBias),
             range: EditParameters.unitRange,
-            defaultValue: baseline.rawShadowBias,
+            baseline: baseline.rawShadowBias,
             format: "%+.2f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
         )
@@ -566,7 +566,7 @@ struct AdjustmentPanel: View {
             "RAW HDR",
             value: rawFloatBinding(\.rawEDRAmount),
             range: EditParameters.edrRange,
-            defaultValue: baseline.rawEDRAmount,
+            baseline: baseline.rawEDRAmount,
             step: 0.1,
             format: "%.1f",
             onEditingChanged: viewModel.setRawAdjustmentEditing
@@ -577,7 +577,7 @@ struct AdjustmentPanel: View {
                 "Moire Reduction",
                 value: rawFloatBinding(\.rawMoireReduction),
                 range: EditParameters.positiveUnitRange,
-                defaultValue: baseline.rawMoireReduction,
+                baseline: baseline.rawMoireReduction,
                 format: "%.2f",
                 onEditingChanged: viewModel.setRawAdjustmentEditing
             )
@@ -606,7 +606,7 @@ struct AdjustmentPanel: View {
         _ title: String,
         value: Binding<Float>,
         range: ClosedRange<Float>,
-        defaultValue: Float,
+        baseline: Float,
         step: Float? = nil,
         format: String,
         fractionDigits: Int = 2,
@@ -616,7 +616,7 @@ struct AdjustmentPanel: View {
             title: title,
             value: value,
             range: range,
-            defaultValue: defaultValue,
+            baseline: baseline,
             step: step,
             format: format,
             fractionDigits: fractionDigits,

@@ -2,14 +2,15 @@ import SwiftUI
 
 /// A slider row using a native `Slider` control with inline numeric input.
 ///
-/// Reset is available via context menu on the value label. The text field
-/// blends in as a minimal inline number rather than a prominent input.
+/// Reset is available via context menu (long-press/right-click the row) or by
+/// double-tapping the title. The text field blends in as a minimal inline
+/// number rather than a prominent input.
 struct AdjustmentSlider: View {
 
     let title: String
     @Binding var value: Float
     let range: ClosedRange<Float>
-    let defaultValue: Float
+    let baseline: Float
     var step: Float? = nil
     var format: String = "%.2f"
     var fractionDigits: Int = 2
@@ -23,7 +24,7 @@ struct AdjustmentSlider: View {
     @FocusState private var isInputFocused: Bool
 
     private var isModified: Bool {
-        abs(value - defaultValue) > 0.0001
+        abs(value - baseline) > 0.0001
     }
 
     private var doubleRange: ClosedRange<Double> {
@@ -37,10 +38,10 @@ struct AdjustmentSlider: View {
                 let stepped = snappedValue(for: Float(newValue))
                 let clamped = min(max(stepped, range.lowerBound), range.upperBound)
 
-                // Haptic tick when crossing the default value during slider drag
+                // Haptic tick when crossing the baseline value during slider drag
                 if isSliderActive, let prev = previousSliderValue {
-                    let crossed = (prev < defaultValue && clamped >= defaultValue) ||
-                                  (prev > defaultValue && clamped <= defaultValue)
+                    let crossed = (prev < baseline && clamped >= baseline) ||
+                                  (prev > baseline && clamped <= baseline)
                     if crossed {
                         HapticEngine.tick()
                     }
@@ -60,6 +61,11 @@ struct AdjustmentSlider: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title)
                     .font(.subheadline)
+                    .onTapGesture(count: 2) {
+                        guard isModified else { return }
+                        setValue(baseline)
+                        HapticEngine.tick()
+                    }
 
                 Spacer(minLength: 4)
 
@@ -81,6 +87,14 @@ struct AdjustmentSlider: View {
             @unknown default:
                 break
             }
+        }
+        .contextMenu {
+            Button {
+                setValue(baseline)
+            } label: {
+                Label("Reset to Default", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(!isModified)
         }
     }
 
@@ -109,14 +123,6 @@ struct AdjustmentSlider: View {
         .keyboardType(.decimalPad)
         #endif
         .onSubmit { isInputFocused = false }
-        .contextMenu {
-            Button {
-                setValue(defaultValue)
-            } label: {
-                Label("Reset to Default", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(!isModified)
-        }
 
         // NOTE: No `.focusedValue` publish. See EditorView for why the
         // keyboard toolbar was removed; the previous `() -> Void`

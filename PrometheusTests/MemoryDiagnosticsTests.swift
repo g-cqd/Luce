@@ -38,7 +38,10 @@ struct MemoryDiagnosticsTests {
     @Test("ProRAW DNG load + preview render stays within memory budget")
     func proRAWLoadPath() async throws {
         guard let url = Self.sampleURL() else {
-            Issue.record("Sample DNG not found at \(Self.defaultDNGPath); skipping. Set PROMETHEUS_TEST_DNG to override.")
+            Issue.record(
+                "Sample DNG not found at \(Self.defaultDNGPath); skipping. Set PROMETHEUS_TEST_DNG to override.",
+                severity: .warning
+            )
             return
         }
 
@@ -167,4 +170,3 @@ private final class MemoryProbe {
         return (UInt64(info.phys_footprint), UInt64(info.resident_size))
     }
 }
-

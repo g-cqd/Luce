@@ -8,9 +8,9 @@ struct ImageEffectTests {
 
     // MARK: - Adjustments
 
-    @Test func adjustmentsAlwaysActive() {
+    @Test func adjustmentsInactiveAtIdentityAndActiveWhenNeeded() {
         let effect = AdjustmentsEffect()
-        #expect(effect.isActive(for: .identity))
+        #expect(!effect.isActive(for: .identity))
         #expect(effect.isActive(for: EditSnapshot(exposure: 2.0)))
     }
 
@@ -186,7 +186,9 @@ struct ImageEffectTests {
 
     @Test func defaultPipelineProcessesWithAllEffects() async {
         let effects = ImagePipeline.defaultEffects()
-        #expect(effects.count == 9)
+        // Adjustments + Temperature now run inside one composite Core Image
+        // stage, so the default chain has 8 top-level effects.
+        #expect(effects.count == 8)
 
         let pipeline = ImagePipeline()
         let testImage = CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))

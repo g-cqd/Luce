@@ -1,4 +1,23 @@
 import CoreGraphics
+import SwiftUI
+
+/// Shared spring animations for drawer transitions.
+///
+/// Kept in one place so the bottom and side drawers — and the library-open
+/// auto-expand transition — feel consistent. Earlier the bottom drawer used
+/// `.spring(0.32, 0.84)` while the side drawer and library-open used
+/// `.spring(0.34, 0.86)`, making perceived snappiness inconsistent.
+enum DrawerAnimation {
+    /// Spring applied when a drag gesture releases. Slightly quicker than
+    /// the library-open spring so the drawer feels responsive to finger
+    /// input, without overshooting enough to require rubber-banding.
+    static let dragRelease: Animation = .smooth
+
+    /// Spring applied when the library carousel forces the drawer up to its
+    /// minimum visible detent. Shares response/damping with `dragRelease`
+    /// so consecutive transitions feel uniform.
+    static let libraryOpen: Animation = .smooth
+}
 
 /// Pure detent and rubber-band math shared by the bottom and side drawers.
 ///
