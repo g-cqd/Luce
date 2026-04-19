@@ -35,8 +35,7 @@ struct EditorView: View {
 
     @State private var isFullscreen = false
     @State private var showInspector = true
-    @State private var chromeVisible = true
-    @State private var chromeHolder = TaskHolder()
+    @State private var chrome = ChromeController()
     @State private var photoImportHolder = TaskHolder()
     @State private var showPhotoPicker = false
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -115,7 +114,7 @@ struct EditorView: View {
             }
         }
         .onDisappear {
-            chromeHolder.cancel()
+            chrome.cancel()
             photoImportHolder.cancel()
         }
         .onAppear { viewModel.setUndoManager(undoManager) }
@@ -298,35 +297,17 @@ struct EditorView: View {
     // MARK: - Fullscreen Layout
 
     private var fullscreenLayout: some View {
-        ZStack(alignment: .topTrailing) {
-            ImageCanvas(
-                image: viewModel.processedImage,
-                isProcessing: viewModel.isProcessing,
-                hqOverlay: viewModel.hqOverlay,
-                onSingleTap: toggleChrome,
-                onViewportSettled: { rect, pixelSize in
-                    viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
-                }
-            )
-            .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
-
-            if chromeVisible {
-                Button { toggleFullscreen() } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.title3)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .glassEffect(in: .circle)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Exit Fullscreen")
-                .padding()
-                .transition(.opacity)
-            }
-        }
-        .background(Color.black.ignoresSafeArea())
-        .ignoresSafeArea()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: chromeVisible)
-        .statusBarHidden(true)
+        FullscreenCanvasChrome(
+            image: viewModel.processedImage,
+            isProcessing: viewModel.isProcessing,
+            hqOverlay: viewModel.hqOverlay,
+            onViewportSettled: { rect, pixelSize in
+                viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+            },
+            onDropProviders: handleDrop,
+            onExitFullscreen: toggleFullscreen,
+            chrome: chrome
+        )
     }
 
     // MARK: - Chrome
@@ -340,41 +321,9 @@ struct EditorView: View {
             }
         }
         if isFullscreen {
-            scheduleChromeHide()
+            chrome.scheduleHide(reduceMotion: reduceMotion)
         } else {
-            chromeHolder.cancel()
-            chromeVisible = true
-        }
-    }
-
-    private func toggleChrome() {
-        chromeHolder.cancel()
-        if reduceMotion {
-            chromeVisible.toggle()
-        } else {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                chromeVisible.toggle()
-            }
-        }
-        if chromeVisible && isFullscreen {
-            scheduleChromeHide()
-        }
-    }
-
-    private func scheduleChromeHide() {
-        chromeHolder.cancel()
-        guard !reduceMotion else { return }
-        chromeHolder.replace {
-            try? await Task.sleep(for: .seconds(2.2))
-            guard !Task.isCancelled else { return }
-            guard isFullscreen else { return }
-            if reduceMotion {
-                chromeVisible = false
-            } else {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    chromeVisible = false
-                }
-            }
+            chrome.reset()
         }
     }
 
