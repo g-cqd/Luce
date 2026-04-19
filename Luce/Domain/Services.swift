@@ -1,0 +1,122 @@
+@preconcurrency import CoreImage
+@preconcurrency import CoreGraphics
+import Foundation
+@preconcurrency import ImageIO
+
+/// Protocol declarations for the domain services carved out of
+/// `EditorViewModel`.
+///
+/// Each service lives behind a protocol so:
+///   * **Presenters** depend on the protocol, never on the concrete class.
+///   * **Previews** and **tests** inject in-memory fakes that conform to the
+///     same protocol, unlocking SwiftUI previews that never touch Metal,
+///     Photos, or disk.
+///   * **Swapping implementations** (e.g. a new ExportService backend) never
+///     ripples beyond one file.
+///
+/// This file contains only *shape* — concrete implementations live next to
+/// each protocol in `Luce/Domain/<Name>Service.swift`.
+
+// MARK: - Export
+
+/// Wraps the non-`Sendable` Apple graphics types an export operation needs
+/// so they can be captured in detached async work without a Sendable wall.
+///
+/// `CIImage` and `CGImageMetadata` are thread-safe in practice (Apple ships
+/// them across threads routinely in its own APIs) but are not tagged
+/// `Sendable`. The wrapper makes that implicit assumption explicit at the
+/// exactly one place it matters.
+nonisolated struct ExportRequest: @unchecked Sendable {
+
+    /// Working-color-space image to process. `nil` when the caller requests
+    /// a DNG-with-XMP sidecar — in that case `rawData` must be non-nil.
+    let image: CIImage?
+
+    /// Raw DNG bytes, required for `ExportFormat.dngSidecar`.
+    let rawData: Data?
+
+    /// Frozen edit state to bake into the output.
+    let snapshot: EditSnapshot
+
+    /// Source EXIF / XMP metadata to preserve when `settings.preserveMetadata`
+    /// is true. Unused by DNG + sidecar (the DNG preserves its own metadata
+    /// in the RAW container).
+    let metadata: CGImageMetadata?
+
+    /// Format, quality, bit depth, color space, metadata-preservation toggle.
+    let settings: ExportSettings
+
+    /// Base file name (no extension) used for the share-sheet URL(s).
+    let baseName: String
+
+    init(
+        image: CIImage?,
+        rawData: Data?,
+        snapshot: EditSnapshot,
+        metadata: CGImageMetadata?,
+        settings: ExportSettings,
+        baseName: String
+    ) {
+        self.image = image
+        self.rawData = rawData
+        self.snapshot = snapshot
+        self.metadata = metadata
+        self.settings = settings
+        self.baseName = baseName
+    }
+}
+
+/// Errors surfaced by `ExportServicing` conformers. Concrete implementations
+/// may still throw lower-level errors (`ImageExporterError`,
+/// `ImagePipelineError`) — this type exists so presenters can distinguish
+/// "bad input" from downstream failures without inspecting types.
+enum ExportServiceError: Error, LocalizedError {
+    case missingImage
+    case missingRAWData
+
+    var errorDescription: String? {
+        switch self {
+        case .missingImage: "Export source image is missing."
+        case .missingRAWData: "Original RAW data is missing — DNG + sidecar export requires the source RAW."
+        }
+    }
+}
+
+/// Turns an `ExportRequest` into either encoded image data or an array of
+/// file URLs suitable for a system share sheet.
+protocol ExportServicing: Sendable {
+
+    /// Encode the request as a single `Data` blob in the requested format.
+    ///
+    /// `sending` transfers ownership of the request across the actor
+    /// boundary so the `@unchecked Sendable` promise on `ExportRequest`
+    /// holds even though its graphics fields (`CIImage`, `CGImageMetadata`)
+    /// are not individually `Sendable`.
+    func export(_ request: sending ExportRequest) async throws -> Data
+
+    /// Encode + write to a temporary file (or files, for DNG + sidecar) and
+    /// return the URL(s) ready for a `UIActivityViewController`.
+    func share(_ request: sending ExportRequest) async throws -> [URL]
+}
+
+// MARK: - Presets
+
+/// Read/write access to the user's preset library.
+///
+/// The concrete live implementation wraps `PhotoEditPresetStore` (an actor
+/// that serializes JSON to `Application Support`). Fakes substitute an
+/// in-memory dictionary so previews and tests stay off disk.
+protocol PresetServicing: Sendable {
+
+    /// All presets sorted by the same order the store guarantees
+    /// (case-insensitive by name).
+    func all() async -> [PhotoEditPreset]
+
+    /// Upsert a preset by id. Throws if the underlying store cannot persist
+    /// (disk error, quota, etc.).
+    func save(_ preset: PhotoEditPreset) async throws
+
+    /// Remove a preset by id. Throws on persistence error. A missing id is
+    /// a silent no-op (idempotent).
+    func delete(id: PhotoEditPreset.ID) async throws
+}
