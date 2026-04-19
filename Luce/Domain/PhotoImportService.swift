@@ -6,9 +6,9 @@ import SwiftUI
 /// Builds `ImageDocument.LoadPayload` values from the four supported
 /// import sources (PhotosPicker, file URL, PHAsset, raw Data).
 ///
-/// Extracted from `EditorViewModel` so import logic lives in one place
+/// Extracted from `EditorPresenter` so import logic lives in one place
 /// with a `Sendable` surface the caller can drive from any actor.
-/// The service never touches `EditorViewModel` state — orchestration
+/// The service never touches `EditorPresenter` state — orchestration
 /// (cancellation, `isProcessing`, error surfacing) remains with the
 /// caller, which lets the service stay trivially testable.
 enum PhotoImportService {

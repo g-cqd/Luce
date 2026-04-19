@@ -7,7 +7,7 @@ import Photos
 /// error-surface for selection failures.
 ///
 /// Deliberately does not own the actual image-data / pipeline loading
-/// flow — that still lives on `EditorViewModel` while the strangler-fig
+/// flow — that still lives on `EditorPresenter` while the strangler-fig
 /// refactor is in progress. The presenter calls the injected
 /// `onSelect` handler with the chosen `PHAsset`; the handler is
 /// responsible for turning the asset into an edit document.
@@ -20,7 +20,7 @@ import Photos
 final class LibraryPresenter {
 
     /// Handles the heavy lifting once the user picks an asset — typically
-    /// a call through to `EditorViewModel.selectAsset(_:)`. Async so the
+    /// a call through to `EditorPresenter.selectAsset(_:)`. Async so the
     /// presenter can observe completion (`isLoadingAsset` flips back).
     typealias SelectHandler = @MainActor (PHAsset) async -> Void
 
@@ -34,7 +34,7 @@ final class LibraryPresenter {
     private(set) var isLoadingAsset: Bool = false
 
     /// Non-nil when an alert should be shown. Set by `onSelectAsset` when
-    /// the handler throws (reserved — the current EditorViewModel path
+    /// the handler throws (reserved — the current EditorPresenter path
     /// does not throw, but keeps the surface ready for Phase 2f).
     var alertMessage: String?
 

@@ -13,7 +13,7 @@ struct AdjustmentSliderResetTests {
 
     @MainActor
     @Test func resetRestoresPhotoBaselineTemperature() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         // Seed a photo whose as-shot neutral is 5500K, then capture that as
         // the per-photo baseline.
@@ -38,7 +38,7 @@ struct AdjustmentSliderResetTests {
 
     @MainActor
     @Test func resetRestoresZeroForNonBaselinedField() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         // Brightness has no per-photo baseline: `EditSnapshot.identity`
         // carries 0, which is what reset should restore.

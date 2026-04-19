@@ -3,13 +3,13 @@ import Testing
 @testable import Luce
 
 /// Tests for `UndoController` — the focused controller extracted from
-/// `EditorViewModel` that owns history, the `UndoManager` bridge, and
+/// `EditorPresenter` that owns history, the `UndoManager` bridge, and
 /// the re-entry guards.
 ///
 /// These tests exercise the controller in isolation with a deterministic
 /// apply handler that records each applied snapshot. The UndoManager
 /// bridge is not exercised here — the integration with an app-level
-/// `UndoManager` is covered indirectly by `EditorViewModelHistoryTests`.
+/// `UndoManager` is covered indirectly by `EditorPresenterHistoryTests`.
 @Suite("UndoController")
 struct UndoControllerTests {
 

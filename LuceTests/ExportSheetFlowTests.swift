@@ -19,7 +19,7 @@ struct ExportSheetFlowTests {
 
     @Test("shareImage throws when there is no loaded image")
     func shareImageThrowsOnEmptyViewModel() async {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         await #expect(throws: (any Error).self) {
             _ = try await viewModel.shareImage()

@@ -3,14 +3,14 @@ import Testing
 
 @testable import Luce
 
-@Suite("EditorViewModel Gallery Tests")
-struct EditorViewModelGalleryTests {
+@Suite("EditorPresenter Gallery Tests")
+struct EditorPresenterGalleryTests {
     @MainActor
     @Test func loadImageSetsActivePhotoAndRestoresPersistedEdits() async throws {
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
-        let viewModel = EditorViewModel(photoEditStore: PhotoEditStore(url: storeURL))
+        let viewModel = EditorPresenter(photoEditStore: PhotoEditStore(url: storeURL))
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
         let firstID = "file:/tmp/\(UUID().uuidString)-1.png"
@@ -37,7 +37,7 @@ struct EditorViewModelGalleryTests {
         let storeURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
-        let viewModel = EditorViewModel(photoEditStore: PhotoEditStore(url: storeURL))
+        let viewModel = EditorPresenter(photoEditStore: PhotoEditStore(url: storeURL))
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
         let onlyID = "file:/tmp/\(UUID().uuidString).png"
@@ -57,7 +57,7 @@ struct EditorViewModelGalleryTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
         let store = PhotoEditStore(url: storeURL)
-        let viewModel = EditorViewModel(photoEditStore: store)
+        let viewModel = EditorPresenter(photoEditStore: store)
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
         let photoID = "file:/tmp/\(UUID().uuidString).png"

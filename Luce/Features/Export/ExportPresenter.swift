@@ -12,7 +12,7 @@ import Observation
 /// beyond calling into its injected `ExportServicing`. The caller provides
 /// a way to build an `ExportRequest` from the live document (see
 /// `requestProvider`), which keeps the presenter oblivious to
-/// `EditorViewModel` / `ImageDocument`.
+/// `EditorPresenter` / `ImageDocument`.
 ///
 /// Threading: `@MainActor` — all mutations happen from the main actor, so
 /// SwiftUI's `@Bindable` can drive bindings safely. The service itself is

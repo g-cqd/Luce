@@ -4,7 +4,7 @@ import Testing
 @testable import Luce
 
 /// Tests for `HQViewportController` — the focused controller that owns
-/// the HQ overlay surface extracted from `EditorViewModel`.
+/// the HQ overlay surface extracted from `EditorPresenter`.
 ///
 /// These tests exercise the paths that short-circuit before the
 /// `HQPreviewRenderer` actor is awoken: fit-view, degenerate pixel

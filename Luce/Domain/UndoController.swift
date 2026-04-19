@@ -4,7 +4,7 @@ import Foundation
 /// `UndoManager` bridge, the "applying history" and "undo in flight"
 /// re-entry guards, and the debounced commit scheduler.
 ///
-/// Extracted from `EditorViewModel` so presenters can forward
+/// Extracted from `EditorPresenter` so presenters can forward
 /// toolbar intents into a focused, testable controller. The controller
 /// only carries state the undo flow depends on; applying a snapshot
 /// (re-rendering the pipeline / swapping the document) is delegated
@@ -12,7 +12,7 @@ import Foundation
 ///
 /// Threading: `@MainActor` — all state mutation happens on the main
 /// queue, mirroring the call sites in SwiftUI views and the legacy
-/// `EditorViewModel`.
+/// `EditorPresenter`.
 @MainActor
 final class UndoController {
 
@@ -42,7 +42,7 @@ final class UndoController {
 
     /// Called with the snapshot to reinstate on `undo()` / `redo()`.
     /// Set lazily after init because the closure typically captures
-    /// the owning `EditorViewModel` weakly.
+    /// the owning `EditorPresenter` weakly.
     private var applyHandler: (@MainActor (EditSnapshot) -> Void)?
 
     init() {}

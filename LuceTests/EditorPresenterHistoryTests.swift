@@ -2,11 +2,11 @@ import Testing
 
 @testable import Luce
 
-@Suite("EditorViewModel History Tests")
-struct EditorViewModelHistoryTests {
+@Suite("EditorPresenter History Tests")
+struct EditorPresenterHistoryTests {
     @MainActor
     @Test func undoAndRedoRestoreRenderedEdits() async throws {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         viewModel.updateRenderedParameter(\.exposure, to: 1.25)
         try await Task.sleep(for: .milliseconds(400))
@@ -29,7 +29,7 @@ struct EditorViewModelHistoryTests {
         // Guards the UndoManager-bridge re-entry: hitting undo many times in
         // tight succession — faster than the pipeline can settle — must not
         // underflow the UndoManager's group stack or corrupt history state.
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         for i in 0..<5 {
             viewModel.updateRenderedParameter(\.exposure, to: Float(i + 1) * 0.2)
@@ -54,7 +54,7 @@ struct EditorViewModelHistoryTests {
     @Test func undoIsGatedByApplyingFlag() async throws {
         // Directly verifies the re-entry guard: while isApplyingUndoRedo is
         // true, further calls to undo()/redo() are dropped.
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         viewModel.updateRenderedParameter(\.exposure, to: 0.6)
         try await waitUntil(
@@ -75,7 +75,7 @@ struct EditorViewModelHistoryTests {
 
     @MainActor
     @Test func newEditAfterUndoDropsRedoBranch() async throws {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
 
         viewModel.updateRenderedParameter(\.exposure, to: 0.8)
         try await Task.sleep(for: .milliseconds(400))

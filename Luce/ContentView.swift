@@ -2,11 +2,11 @@ import SwiftUI
 
 struct ContentView: View {
 
-    @State private var viewModel = EditorViewModel()
+    @State private var presenter = EditorPresenter()
 
     var body: some View {
         NavigationStack {
-            EditorView(viewModel: viewModel)
+            EditorView(presenter: presenter)
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar(.hidden, for: .navigationBar)
         }

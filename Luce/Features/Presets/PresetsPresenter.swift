@@ -12,7 +12,7 @@ import Observation
 /// a `transferProvider` closure that produces a `PhotoEditTransfer`
 /// snapshot on demand, and an `onApply` closure that routes an applied
 /// preset back into the editor. That keeps the presenter free of any
-/// `EditorViewModel` / `ImageDocument` dependency.
+/// `EditorPresenter` / `ImageDocument` dependency.
 @MainActor
 @Observable
 final class PresetsPresenter {

@@ -16,7 +16,7 @@ import SwiftUI
 ///     that wire those intents directly into SwiftUI controls.
 ///
 /// `commitCurrentSnapshotToHistory()` is exposed so the owning
-/// orchestrator (today `EditorViewModel`, tomorrow `EditorPresenter`)
+/// orchestrator (today `EditorPresenter`, tomorrow `EditorPresenter`)
 /// can force a commit after reset / applyTransfer / photo switch.
 ///
 /// Threading: `@MainActor`. The presenter holds `session` and

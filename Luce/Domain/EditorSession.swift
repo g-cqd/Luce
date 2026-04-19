@@ -6,11 +6,11 @@ import Foundation
 /// that feed the GPU and consume rendered frames, plus the debounced
 /// RAW-redecode and persistence schedulers.
 ///
-/// Extracted from `EditorViewModel` so undo, HQ, and export can keep
+/// Extracted from `EditorPresenter` so undo, HQ, and export can keep
 /// composing without knowing how the pipeline is stitched together.
 /// The session does not know about `UndoController`, the HQ overlay,
 /// or preset/export flows — the owning orchestrator (today
-/// `EditorViewModel`, tomorrow `EditorPresenter`) wires those via
+/// `EditorPresenter`, tomorrow `EditorPresenter`) wires those via
 /// injected callbacks (`onPipelineRestarted`, `onDocumentInstalled`,
 /// `onSnapshotCommitted`).
 ///

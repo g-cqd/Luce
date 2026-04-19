@@ -10,7 +10,7 @@ import SwiftUI
 /// - **Regular**: a scrollable column with an expandable Library carousel, the
 ///   `AdjustmentPanel`, a divider, and the full `PhotoMetadataList`.
 struct InspectorScreen: View {
-    let viewModel: EditorViewModel
+    let presenter: EditorPresenter
 
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @State private var showLibrary = false
@@ -31,7 +31,7 @@ struct InspectorScreen: View {
     private var compactLayout: some View {
         ScrollView {
             VStack(spacing: 0) {
-                AdjustmentPanel(adjustments: viewModel.adjustments)
+                AdjustmentPanel(adjustments: presenter.adjustments)
             }
         }
         #if os(iOS)
@@ -46,12 +46,12 @@ struct InspectorScreen: View {
                 libraryRow
                     .padding(.top, 12)
 
-                AdjustmentPanel(adjustments: viewModel.adjustments)
+                AdjustmentPanel(adjustments: presenter.adjustments)
 
                 Divider()
                     .padding(.horizontal)
 
-                PhotoMetadataList(asset: viewModel.document.asset)
+                PhotoMetadataList(asset: presenter.document.asset)
                     .padding(.horizontal)
                     .padding(.bottom, 20)
             }
@@ -63,7 +63,7 @@ struct InspectorScreen: View {
 
     @ViewBuilder
     private var libraryRow: some View {
-        if viewModel.library.assets.count > 0 {
+        if presenter.library.assets.count > 0 {
             VStack(alignment: .leading, spacing: 12) {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -84,11 +84,11 @@ struct InspectorScreen: View {
 
                 if showLibrary {
                     PhotoCarousel(
-                        library: viewModel.library,
-                        activePhotoID: viewModel.activePhotoID,
-                        editedPhotoIDs: viewModel.editedPhotoIDs,
+                        library: presenter.library,
+                        activePhotoID: presenter.activePhotoID,
+                        editedPhotoIDs: presenter.editedPhotoIDs,
                         onSelect: { asset in
-                            Task { await viewModel.selectAsset(asset) }
+                            Task { await presenter.selectAsset(asset) }
                         }
                     )
                 }

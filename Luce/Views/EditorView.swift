@@ -3,7 +3,7 @@ import SwiftUI
 
 struct EditorView: View {
 
-    @Bindable var viewModel: EditorViewModel
+    @Bindable var presenter: EditorPresenter
     @Environment(\.horizontalSizeClass) private var hSizeClass
     @Environment(\.verticalSizeClass) private var vSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,7 +18,7 @@ struct EditorView: View {
     @State private var showCompactLibrary = false
 
     private var hasImage: Bool {
-        viewModel.document.originalImage != nil
+        presenter.document.originalImage != nil
     }
 
     private var isCompactPortrait: Bool {
@@ -54,34 +54,34 @@ struct EditorView: View {
             // scrollDismissesKeyboard(.interactively) on the inspector scroll
             // and tap-outside on the canvas.
         }
-        .sheet(isPresented: $viewModel.showExportSheet) {
-            ExportSheetContent(viewModel: viewModel)
+        .sheet(isPresented: $presenter.showExportSheet) {
+            ExportSheetContent(presenter: presenter)
         }
         .sheet(isPresented: $showMetadata) {
-            PhotoMetadataSheet(asset: viewModel.document.asset)
+            PhotoMetadataSheet(asset: presenter.document.asset)
         }
         .sheet(isPresented: $showPresets) {
-            PresetsSheetContent(viewModel: viewModel)
+            PresetsSheetContent(presenter: presenter)
         }
         .editorImportSources(
             coordinator: importCoordinator,
-            onLoadPhotoItem: { item in await viewModel.loadImage(from: item) },
-            onLoadURL: { url in viewModel.loadImage(from: url) }
+            onLoadPhotoItem: { item in await presenter.loadImage(from: item) },
+            onLoadURL: { url in presenter.loadImage(from: url) }
         )
         .onDisappear {
             chrome.cancel()
         }
-        .onAppear { viewModel.setUndoManager(undoManager) }
+        .onAppear { presenter.setUndoManager(undoManager) }
         .alert(
             "Error",
             isPresented: Binding(
-                get: { viewModel.errorMessage != nil },
-                set: { if !$0 { viewModel.errorMessage = nil } }
+                get: { presenter.errorMessage != nil },
+                set: { if !$0 { presenter.errorMessage = nil } }
             )
         ) {
-            Button("OK") { viewModel.errorMessage = nil }
+            Button("OK") { presenter.errorMessage = nil }
         } message: {
-            if let message = viewModel.errorMessage {
+            if let message = presenter.errorMessage {
                 Text(message)
             }
         }
@@ -98,44 +98,44 @@ struct EditorView: View {
             hasImage: hasImage,
             isCompact: isCompact,
             isRegular: hSizeClass == .regular || hSizeClass == nil,
-            canUndo: viewModel.canUndo,
-            canRedo: viewModel.canRedo,
-            isApplyingUndoRedo: viewModel.isApplyingUndoRedo,
-            canPasteEdits: viewModel.canPasteEdits,
-            hasChanges: viewModel.document.parameters.hasChanges,
+            canUndo: presenter.canUndo,
+            canRedo: presenter.canRedo,
+            isApplyingUndoRedo: presenter.isApplyingUndoRedo,
+            canPasteEdits: presenter.canPasteEdits,
+            hasChanges: presenter.document.parameters.hasChanges,
             showCompactLibrary: showCompactLibrary,
             showInspector: showInspector,
             onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onShowFileImporter: { importCoordinator.showFileImporter = true },
-            onUndo: { viewModel.undo() },
-            onRedo: { viewModel.redo() },
+            onUndo: { presenter.undo() },
+            onRedo: { presenter.redo() },
             onToggleCompactLibrary: toggleCompactLibrary,
             onShowMetadata: { showMetadata = true },
             onShowPresets: { showPresets = true },
-            onShowExport: { viewModel.showExportSheet = true },
+            onShowExport: { presenter.showExportSheet = true },
             onToggleFullscreen: toggleFullscreen,
             onToggleInspector: { showInspector.toggle() },
-            onCopyEdits: { viewModel.copyCurrentEdits() },
-            onPasteEdits: { viewModel.pasteCopiedEdits() },
-            onReset: { viewModel.reset() }
+            onCopyEdits: { presenter.copyCurrentEdits() },
+            onPasteEdits: { presenter.pasteCopiedEdits() },
+            onReset: { presenter.reset() }
         )
     }
 
     private var compactActionBar: some View {
         CompactActionBar(
             showCompactLibrary: showCompactLibrary,
-            canPasteEdits: viewModel.canPasteEdits,
-            hasChanges: viewModel.document.parameters.hasChanges,
+            canPasteEdits: presenter.canPasteEdits,
+            hasChanges: presenter.document.parameters.hasChanges,
             onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onShowFileImporter: { importCoordinator.showFileImporter = true },
             onToggleCompactLibrary: toggleCompactLibrary,
             onShowMetadata: { showMetadata = true },
             onShowPresets: { showPresets = true },
-            onShowExport: { viewModel.showExportSheet = true },
+            onShowExport: { presenter.showExportSheet = true },
             onToggleFullscreen: toggleFullscreen,
-            onCopyEdits: { viewModel.copyCurrentEdits() },
-            onPasteEdits: { viewModel.pasteCopiedEdits() },
-            onReset: { viewModel.reset() }
+            onCopyEdits: { presenter.copyCurrentEdits() },
+            onPasteEdits: { presenter.pasteCopiedEdits() },
+            onReset: { presenter.reset() }
         )
     }
 
@@ -144,12 +144,12 @@ struct EditorView: View {
     @ViewBuilder
     private var editorLayout: some View {
         let canvas = ImageCanvas(
-            image: viewModel.processedImage,
-            isProcessing: viewModel.isProcessing,
-            hqOverlay: viewModel.hqOverlay,
+            image: presenter.processedImage,
+            isProcessing: presenter.isProcessing,
+            hqOverlay: presenter.hqOverlay,
             onOpenPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onViewportSettled: { rect, pixelSize in
-                viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+                presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             }
         )
         // Drop target is attached at the body root via `.editorImportSources`.
@@ -163,7 +163,7 @@ struct EditorView: View {
                     .padding(.top, 8)
             }
             .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                InspectorScreen(viewModel: viewModel)
+                InspectorScreen(presenter: presenter)
                     .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
             }
         #else
@@ -174,7 +174,7 @@ struct EditorView: View {
                     actionBar: { actionBar },
                     compactBar: { compactActionBar },
                     librarySection: { compactLibrarySectionContent },
-                    panel: { InspectorScreen(viewModel: viewModel) },
+                    panel: { InspectorScreen(presenter: presenter) },
                     canvas: { canvas }
                 )
             } else {
@@ -194,7 +194,7 @@ struct EditorView: View {
                     libraryOpen: showCompactLibrary,
                     actionBar: { actionBar },
                     librarySection: { compactLibrarySectionContent },
-                    panel: { InspectorScreen(viewModel: viewModel) },
+                    panel: { InspectorScreen(presenter: presenter) },
                     canvas: { canvas }
                 )
             } else {
@@ -216,7 +216,7 @@ struct EditorView: View {
                         .padding(.top, 8)
                 }
                 .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                    InspectorScreen(viewModel: viewModel)
+                    InspectorScreen(presenter: presenter)
                         .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
                 }
         }
@@ -232,7 +232,7 @@ struct EditorView: View {
     @ViewBuilder
     private var compactLibrarySectionContent: some View {
         if showCompactLibrary {
-            CompactLibrarySection(viewModel: viewModel)
+            CompactLibrarySection(presenter: presenter)
                 .frame(maxWidth: .infinity)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
@@ -252,11 +252,11 @@ struct EditorView: View {
 
     private var fullscreenLayout: some View {
         FullscreenCanvasChrome(
-            image: viewModel.processedImage,
-            isProcessing: viewModel.isProcessing,
-            hqOverlay: viewModel.hqOverlay,
+            image: presenter.processedImage,
+            isProcessing: presenter.isProcessing,
+            hqOverlay: presenter.hqOverlay,
             onViewportSettled: { rect, pixelSize in
-                viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+                presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             },
             onExitFullscreen: toggleFullscreen,
             chrome: chrome
@@ -698,53 +698,53 @@ private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel:
 /// The presenter is constructed once in `init` and stored in `@State`, so it
 /// survives the parent's body recomputations but resets every time the sheet
 /// is re-presented. The presenter's `previewImage` is kept in sync with
-/// `viewModel.processedImage` by a small `onChange` bridge — the presenter
-/// itself has no dependency on `EditorViewModel`.
+/// `presenter.processedImage` by a small `onChange` bridge — the presenter
+/// itself has no dependency on `EditorPresenter`.
 private struct ExportSheetContent: View {
 
-    @Bindable var viewModel: EditorViewModel
-    @State private var presenter: ExportPresenter
+    @Bindable var presenter: EditorPresenter
+    @State private var exportPresenter: ExportPresenter
 
-    init(viewModel: EditorViewModel) {
-        self.viewModel = viewModel
-        self._presenter = State(
-            wrappedValue: Self.makePresenter(viewModel: viewModel)
+    init(presenter: EditorPresenter) {
+        self.presenter = presenter
+        self._exportPresenter = State(
+            wrappedValue: Self.makePresenter(presenter: presenter)
         )
     }
 
     var body: some View {
-        ExportScreen(presenter: presenter)
+        ExportScreen(presenter: exportPresenter)
             .onAppear {
-                presenter.previewImage = viewModel.processedImage
+                exportPresenter.previewImage = presenter.processedImage
             }
-            .onChange(of: viewModel.processedImage) { _, newValue in
-                presenter.previewImage = newValue
+            .onChange(of: presenter.processedImage) { _, newValue in
+                exportPresenter.previewImage = newValue
             }
     }
 
-    private static func makePresenter(viewModel: EditorViewModel) -> ExportPresenter {
+    private static func makePresenter(presenter: EditorPresenter) -> ExportPresenter {
         ExportPresenter(
-            settings: viewModel.exportSettings,
+            settings: presenter.exportSettings,
             capabilities: ExportCapabilities(
-                hasRAWSource: viewModel.document.capabilities.hasRAWSource
+                hasRAWSource: presenter.document.capabilities.hasRAWSource
             ),
-            service: ExportService(pipeline: viewModel.pipeline),
-            requestProvider: { [weak viewModel] currentSettings in
-                guard let viewModel,
-                      let originalImage = viewModel.document.originalImage
+            service: ExportService(pipeline: presenter.pipeline),
+            requestProvider: { [weak presenter] currentSettings in
+                guard let presenter,
+                      let originalImage = presenter.document.originalImage
                 else { return nil }
                 return ExportRequest(
                     image: originalImage,
-                    rawData: viewModel.document.rawData,
-                    snapshot: viewModel.document.photoEdit.snapshot,
-                    metadata: viewModel.document.sourceMetadata,
+                    rawData: presenter.document.rawData,
+                    snapshot: presenter.document.photoEdit.snapshot,
+                    metadata: presenter.document.sourceMetadata,
                     settings: currentSettings,
-                    baseName: viewModel.exportBaseName
+                    baseName: presenter.exportBaseName
                 )
             },
-            persistSettings: { [weak viewModel] settings in
+            persistSettings: { [weak presenter] settings in
                 Task { @MainActor in
-                    viewModel?.exportSettings = settings
+                    presenter?.exportSettings = settings
                     settings.saveToDefaults()
                 }
             }
@@ -761,29 +761,29 @@ private struct ExportSheetContent: View {
 /// of tap.
 private struct PresetsSheetContent: View {
 
-    @Bindable var viewModel: EditorViewModel
-    @State private var presenter: PresetsPresenter
+    @Bindable var presenter: EditorPresenter
+    @State private var presetsPresenter: PresetsPresenter
 
-    init(viewModel: EditorViewModel) {
-        self.viewModel = viewModel
-        self._presenter = State(
-            wrappedValue: Self.makePresenter(viewModel: viewModel)
+    init(presenter: EditorPresenter) {
+        self.presenter = presenter
+        self._presetsPresenter = State(
+            wrappedValue: Self.makePresenter(presenter: presenter)
         )
     }
 
     var body: some View {
-        PresetsScreen(presenter: presenter)
+        PresetsScreen(presenter: presetsPresenter)
     }
 
-    private static func makePresenter(viewModel: EditorViewModel) -> PresetsPresenter {
+    private static func makePresenter(presenter: EditorPresenter) -> PresetsPresenter {
         PresetsPresenter(
             service: PresetService(),
-            transferProvider: { [weak viewModel] in
-                guard let viewModel else { return nil }
-                return PhotoEditTransfer(edit: viewModel.document.photoEdit)
+            transferProvider: { [weak presenter] in
+                guard let presenter else { return nil }
+                return PhotoEditTransfer(edit: presenter.document.photoEdit)
             },
-            onApply: { [weak viewModel] transfer in
-                viewModel?.applyTransfer(transfer)
+            onApply: { [weak presenter] transfer in
+                presenter?.applyTransfer(transfer)
             }
         )
     }
@@ -797,35 +797,35 @@ private struct PresetsSheetContent: View {
 /// recomputations while the drawer is open. It delegates asset loading
 /// back to the view model via the injected `onSelect` handler — during
 /// the strangler-fig migration the pipeline side of that work still
-/// lives on `EditorViewModel.selectAsset`.
+/// lives on `EditorPresenter.selectAsset`.
 private struct CompactLibrarySection: View {
 
-    @Bindable var viewModel: EditorViewModel
-    @State private var presenter: LibraryPresenter
+    @Bindable var presenter: EditorPresenter
+    @State private var libraryPresenter: LibraryPresenter
 
-    init(viewModel: EditorViewModel) {
-        self.viewModel = viewModel
-        self._presenter = State(
-            wrappedValue: Self.makePresenter(viewModel: viewModel)
+    init(presenter: EditorPresenter) {
+        self.presenter = presenter
+        self._libraryPresenter = State(
+            wrappedValue: Self.makePresenter(presenter: presenter)
         )
     }
 
     var body: some View {
         PhotoCarousel(
-            library: presenter.library,
-            activePhotoID: viewModel.activePhotoID,
-            editedPhotoIDs: viewModel.editedPhotoIDs,
+            library: libraryPresenter.library,
+            activePhotoID: presenter.activePhotoID,
+            editedPhotoIDs: presenter.editedPhotoIDs,
             onSelect: { asset in
-                Task { await presenter.onSelectAsset(asset) }
+                Task { await libraryPresenter.onSelectAsset(asset) }
             }
         )
     }
 
-    private static func makePresenter(viewModel: EditorViewModel) -> LibraryPresenter {
+    private static func makePresenter(presenter: EditorPresenter) -> LibraryPresenter {
         LibraryPresenter(
-            library: viewModel.library,
-            onSelect: { [weak viewModel] asset in
-                await viewModel?.selectAsset(asset)
+            library: presenter.library,
+            onSelect: { [weak presenter] asset in
+                await presenter?.selectAsset(asset)
             }
         )
     }

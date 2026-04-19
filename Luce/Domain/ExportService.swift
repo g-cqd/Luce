@@ -4,9 +4,9 @@ import Foundation
 /// Live implementation of `ExportServicing`. Owns an `ImagePipeline` and
 /// delegates encoding / file-writing to `ImageExporter`.
 ///
-/// Faithfully mirrors the current `EditorViewModel.shareImage` / `exportImage`
+/// Faithfully mirrors the current `EditorPresenter.shareImage` / `exportImage`
 /// flow so the strangler-fig migration can switch call sites without any
-/// behavior change. See `EditorViewModel.swift` (Views/) for the original.
+/// behavior change. See `EditorPresenter.swift` (Views/) for the original.
 final class ExportService: ExportServicing {
 
     private let pipeline: ImagePipeline

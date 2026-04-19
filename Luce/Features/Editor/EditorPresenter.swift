@@ -8,23 +8,20 @@ nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
     let value: CGImageMetadata?
 }
 
-/// Thin facade that composes the editor's domain components (pipeline
-/// `EditorSession`, `UndoController`, `HQViewportController`) and
-/// surfaces them to `EditorView`.
+/// Top-level `@Observable` presenter composing `EditorSession`,
+/// `UndoController`, `HQViewportController`, `AdjustmentPresenter`, and
+/// `PhotoLibraryProvider`, plus orchestration for import, export,
+/// presets, clipboard, `applyTransfer`, and `reset`.
 ///
-/// The VM no longer owns pipeline state; `EditorSession` does. The VM
-/// retains the import orchestration (`loadImage` variants), export
-/// settings / flows, preset store access, and the clipboard bridge —
-/// all areas that haven't moved to their own presenter yet.
-///
-/// This is a transitional surface (strangler-fig): `EditorView` still
-/// depends on it, and the facade forwards reads/writes to the sub-
-/// components. It will be retired in Phase 2g once the typed
-/// adjustment presenter lands and the last EditorView call-site flips
-/// to `EditorPresenter`.
+/// The presenter owns no pipeline state of its own — each composed
+/// sub-component is authoritative for its slice (session owns the
+/// document, undo controller owns history, HQ controller owns the
+/// zoom overlay, adjustment presenter owns parameter bindings). The
+/// presenter wires them together at `init` and exposes the surface
+/// consumed by `EditorScreen`.
 @MainActor
 @Observable
-final class EditorViewModel {
+final class EditorPresenter {
     // MARK: - Composed sub-components
 
     let session: EditorSession
@@ -32,7 +29,7 @@ final class EditorViewModel {
     let undoController: UndoController
     let adjustments: AdjustmentPresenter
 
-    // MARK: - Published State owned by the VM
+    // MARK: - Published State owned by the Presenter
 
     var showExportSheet: Bool = false
     var exportSettings = ExportSettings()
@@ -65,7 +62,7 @@ final class EditorViewModel {
     /// High-quality overlay for the currently-zoomed viewport. `nil` at
     /// fit-view, while a zoom/pan gesture is in flight, or until the
     /// first HQ render completes. Computed read-through to
-    /// `HQViewportController.overlay`; both VM and controller are
+    /// `HQViewportController.overlay`; both presenter and controller are
     /// `@Observable` so SwiftUI's tracker observes both.
     var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
 
@@ -110,7 +107,7 @@ final class EditorViewModel {
             self?.session.applyHistorySnapshot(snapshot)
         }
 
-        // HQ stale-snapshot oracle. Both VM and session are
+        // HQ stale-snapshot oracle. Both presenter and session are
         // @MainActor so the closure reads the live document.
         hqViewportController.setCurrentSnapshotProvider { [weak self] in
             self?.session.document.photoEdit.snapshot ?? .identity
@@ -258,10 +255,10 @@ final class EditorViewModel {
     // MARK: - Parameter intents (forwarded to AdjustmentPresenter)
     //
     // These pass-throughs exist so call-sites that haven't been
-    // migrated yet (notably the VM-backed test suites) keep working.
-    // New call-sites should route through `viewModel.adjustments`
-    // directly — the typed bindings there drop the `EditorViewModel`
-    // dependency entirely.
+    // migrated yet (notably the presenter-backed test suites) keep
+    // working. New call-sites should route through
+    // `presenter.adjustments` directly — the typed bindings there drop
+    // the `EditorPresenter` dependency entirely.
 
     /// Captures the current parameters as a snapshot and enqueues it
     /// for processing. HDR handling and HQ-overlay invalidation are

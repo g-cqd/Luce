@@ -6,7 +6,7 @@ import Foundation
 /// `HQPreviewRenderer` (actor), the render-task lifecycle, generation
 /// bookkeeping, and the observable `overlay` state.
 ///
-/// Extracted from `EditorViewModel` so the canvas pipeline has a
+/// Extracted from `EditorPresenter` so the canvas pipeline has a
 /// focused collaborator and the VM no longer carries CoreImage
 /// viewport math. The VM wires a snapshot-provider closure at
 /// construction time; this lets the controller drop late-arriving

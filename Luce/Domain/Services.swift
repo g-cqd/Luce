@@ -4,7 +4,7 @@ import Foundation
 @preconcurrency import ImageIO
 
 /// Protocol declarations for the domain services carved out of
-/// `EditorViewModel`.
+/// `EditorPresenter`.
 ///
 /// Each service lives behind a protocol so:
 ///   * **Presenters** depend on the protocol, never on the concrete class.

@@ -26,7 +26,7 @@ struct RAWBaselineTests {
 
     @MainActor
     @Test func togglingCustomWBOnYieldsNeutralRAWDevelopSettings() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
         viewModel.document = ImageDocument(payload: makePayload(neutralTemperature: 5500, neutralTint: 12))
 
         // Toggle off (the default): build settings has temp/tint nil — the
@@ -56,7 +56,7 @@ struct RAWBaselineTests {
         // When the decoder doesn't expose a neutral (rare), the toggle should
         // seed from the inferred sourceTemperature so behaviour degrades
         // sensibly rather than slamming to 6500K.
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
         var metadata = ImageMetadata()
         metadata.whiteBalanceKelvin = 5100
         let payload = makePayload(neutralTemperature: nil, neutralTint: nil, metadata: metadata)

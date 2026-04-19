@@ -3,12 +3,12 @@ import Testing
 
 @testable import Luce
 
-@Suite("EditorViewModel Baseline Tests")
-struct EditorViewModelBaselineTests {
+@Suite("EditorPresenter Baseline Tests")
+struct EditorPresenterBaselineTests {
 
     @MainActor
     @Test func resetReturnsParametersToPerPhotoBaseline() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
         viewModel.document = ImageDocument(payload: makePayload(whiteBalanceKelvin: 5400))
 
         // Sanity check: baseline captured the seeded source temperature.
@@ -30,7 +30,7 @@ struct EditorViewModelBaselineTests {
 
     @MainActor
     @Test func resetPreservesPhotoSourceTemperatureNotDefault() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
         viewModel.document = ImageDocument(payload: makePayload(whiteBalanceKelvin: 4800))
 
         viewModel.document.parameters.temperature = 9500
@@ -43,7 +43,7 @@ struct EditorViewModelBaselineTests {
 
     @MainActor
     @Test func resetIsAStableFixedPoint() {
-        let viewModel = EditorViewModel()
+        let viewModel = EditorPresenter()
         viewModel.document = ImageDocument(payload: makePayload(whiteBalanceKelvin: 5200))
 
         // Resetting twice produces the same state as resetting once.

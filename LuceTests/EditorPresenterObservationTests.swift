@@ -2,8 +2,8 @@ import Testing
 
 @testable import Luce
 
-@Suite("EditorViewModel Routing Tests")
-struct EditorViewModelObservationTests {
+@Suite("EditorPresenter Routing Tests")
+struct EditorPresenterObservationTests {
     @Test func buildRAWSettingsOmitsTemperatureAndTintWhenCustomWhiteBalanceIsDisabled() {
         let snapshot = EditSnapshot(
             rawExposure: 0.5,
@@ -15,7 +15,7 @@ struct EditorViewModelObservationTests {
             rawLocalToneMap: 0.9
         )
 
-        let settings = EditorViewModel.buildRAWSettings(from: snapshot)
+        let settings = EditorPresenter.buildRAWSettings(from: snapshot)
 
         #expect(settings.exposure == 0.5)
         #expect(settings.temperature == nil)
@@ -32,21 +32,21 @@ struct EditorViewModelObservationTests {
             rawTint: 24
         )
 
-        let settings = EditorViewModel.buildRAWSettings(from: snapshot)
+        let settings = EditorPresenter.buildRAWSettings(from: snapshot)
 
         #expect(settings.temperature == 3200)
         #expect(settings.tint == 24)
     }
 
     @Test func rawRedecodePlanUsesDraftWhileEditing() {
-        let plan = EditorViewModel.rawRedecodePlan(isEditingRAWAdjustment: true)
+        let plan = EditorPresenter.rawRedecodePlan(isEditingRAWAdjustment: true)
 
-        #expect(plan == EditorViewModel.RAWRedecodePlan(draft: true, delayMilliseconds: 100))
+        #expect(plan == EditorPresenter.RAWRedecodePlan(draft: true, delayMilliseconds: 100))
     }
 
     @Test func rawRedecodePlanCommitsImmediatelyWhenEditingEnds() {
-        let plan = EditorViewModel.rawRedecodePlan(isEditingRAWAdjustment: false)
+        let plan = EditorPresenter.rawRedecodePlan(isEditingRAWAdjustment: false)
 
-        #expect(plan == EditorViewModel.RAWRedecodePlan(draft: false, delayMilliseconds: 0))
+        #expect(plan == EditorPresenter.RAWRedecodePlan(draft: false, delayMilliseconds: 0))
     }
 }
