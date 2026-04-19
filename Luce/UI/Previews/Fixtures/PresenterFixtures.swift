@@ -67,6 +67,23 @@ extension PresenterFixtures {
     }
 }
 
+// MARK: - Adjustments
+
+@MainActor
+extension PresenterFixtures {
+
+    /// Adjustment presenter backed by a fresh EditorSession + UndoController —
+    /// identity document, no RAW data. Previews of individual sections should
+    /// write starting values onto `presenter.document.parameters` directly
+    /// before passing into a section.
+    static func adjustmentPresenter() -> AdjustmentPresenter {
+        AdjustmentPresenter(
+            session: EditorSession(),
+            undoController: UndoController()
+        )
+    }
+}
+
 // MARK: - Library
 
 @MainActor
