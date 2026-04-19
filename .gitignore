@@ -1,0 +1,16 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+*.xcuserdata/
+*.xcworkspace/xcuserdata/
+**/xcuserdata/
+
+# Claude Code local settings
+.claude/
+
+# SwiftPM
+.build/
+Packages/
+.swiftpm/
