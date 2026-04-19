@@ -1,0 +1,227 @@
+import SwiftUI
+
+/// A generic, domain-agnostic slider row with a title, inline numeric input,
+/// baseline-aware haptics, and an accessibility adjustable action.
+///
+/// `ValueSlider` is the primitive that drives adjustment rows across the app:
+/// the caller supplies a binding, a range, and a *baseline* — the value the
+/// row snaps to for "reset" and the value a haptic tick fires at when the
+/// slider drags across it.
+///
+/// Design notes
+/// ------------
+/// * **Generic over `BinaryFloatingPoint`**: callers can bind `Float`,
+///   `Double`, or `CGFloat` directly. Internally, values are bridged through
+///   `Double` because `Slider` is `Double`-typed.
+/// * **Haptics via environment** — the slider calls
+///   `Environment(\.haptics).tick()` when drag crosses `baseline`, and when
+///   the user double-taps the title to reset. Preview/test hosts inject
+///   `NoopHaptics()` to silence.
+/// * **Reset affordances** — double-tap the title (mirrors Figma-style
+///   reset-to-default) or long-press the row for a context menu item. Both
+///   paths are no-ops when the value already equals `baseline`.
+/// * **Accessibility** — the row is a single adjustable element. VoiceOver
+///   reads `title` as the label and the formatted value as the value.
+///   Increment/decrement use `step` when provided, else 1/20th of the range.
+struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryFloatingPoint {
+
+    let title: String
+    @Binding var value: Value
+    let range: ClosedRange<Value>
+    let baseline: Value
+    var step: Value? = nil
+    /// `printf`-style format used for the accessibility value string.
+    var format: String = "%.2f"
+    /// Fractional digits for the inline text field. Does not affect slider
+    /// snapping — use `step` for that.
+    var fractionDigits: Int = 2
+    var onEditingChanged: ((Bool) -> Void)? = nil
+
+    @Environment(\.haptics) private var haptics
+
+    @ScaledMetric(relativeTo: .caption) private var inputWidth: CGFloat = 52
+
+    @State private var previousSliderValue: Double?
+    @State private var isSliderActive = false
+
+    private var isModified: Bool {
+        abs(value - baseline) > Value(0.0001)
+    }
+
+    private var doubleRange: ClosedRange<Double> {
+        Double(range.lowerBound)...Double(range.upperBound)
+    }
+
+    /// `step` bridged to `Double` once, outside any SwiftUI-isolated closure,
+    /// so that closures don't transitively capture `Value.Type` (non-Sendable
+    /// under Swift 6 strict concurrency) via `Double.init` specialized on
+    /// `Value`.
+    private var doubleStep: Double? {
+        guard let step else { return nil }
+        return Double(step)
+    }
+
+    /// Bridge between the generic `Value` binding and the `Double`-typed
+    /// `Slider`. Clamps, snaps to `step`, and emits a haptic tick when drag
+    /// crosses `baseline`.
+    private var doubleBinding: Binding<Double> {
+        let step = doubleStep
+        return Binding<Double>(
+            get: { Double(value) },
+            set: { newValue in
+                let stepped = ValueSliderMath.snapped(newValue, step: step)
+                let clamped = min(max(stepped, doubleRange.lowerBound), doubleRange.upperBound)
+
+                if isSliderActive, let prev = previousSliderValue {
+                    let base = Double(baseline)
+                    let crossed = (prev < base && clamped >= base) ||
+                                  (prev > base && clamped <= base)
+                    if crossed {
+                        haptics.tick()
+                    }
+                }
+                if isSliderActive {
+                    previousSliderValue = clamped
+                }
+
+                value = Value(clamped)
+            }
+        )
+    }
+
+    /// Binding surfaced to `FormattedNumberField`; committed input writes
+    /// through `setValue` so clamping / snapping runs uniformly.
+    private var fieldBinding: Binding<Double> {
+        Binding<Double>(
+            get: { Double(value) },
+            set: { setValue(Value($0)) }
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.subheadline)
+                    .onTapGesture(count: 2) {
+                        guard isModified else { return }
+                        setValue(baseline)
+                        haptics.tick()
+                    }
+
+                Spacer(minLength: 4)
+
+                FormattedNumberField(
+                    accessibilityLabel: title,
+                    value: fieldBinding,
+                    fractionDigits: fractionDigits,
+                    width: inputWidth
+                )
+            }
+
+            nativeSlider
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .accessibilityValue(String(format: format, Double(value)))
+        .accessibilityAdjustableAction { direction in
+            let increment = step ?? (range.upperBound - range.lowerBound) / 20
+            switch direction {
+            case .increment:
+                setValue(min(value + increment, range.upperBound))
+            case .decrement:
+                setValue(max(value - increment, range.lowerBound))
+            @unknown default:
+                break
+            }
+        }
+        .contextMenu {
+            Button {
+                setValue(baseline)
+            } label: {
+                Label("Reset to Default", systemImage: "arrow.counterclockwise")
+            }
+            .disabled(!isModified)
+        }
+    }
+
+    // MARK: - Native slider
+
+    @ViewBuilder
+    private var nativeSlider: some View {
+        if let step {
+            Slider(
+                value: doubleBinding,
+                in: doubleRange,
+                step: Double(step),
+                onEditingChanged: handleEditingChanged
+            )
+            .tint(.accentColor)
+        } else {
+            Slider(
+                value: doubleBinding,
+                in: doubleRange,
+                onEditingChanged: handleEditingChanged
+            )
+            .tint(.accentColor)
+        }
+    }
+
+    // MARK: - Commit path
+
+    private func setValue(_ newValue: Value) {
+        let stepped = ValueSliderMath.snapped(
+            Double(newValue),
+            step: doubleStep
+        )
+        let clamped = min(max(stepped, doubleRange.lowerBound), doubleRange.upperBound)
+        value = Value(clamped)
+    }
+
+    private func handleEditingChanged(_ isEditing: Bool) {
+        isSliderActive = isEditing
+        if !isEditing {
+            previousSliderValue = nil
+        }
+        onEditingChanged?(isEditing)
+    }
+
+    // MARK: - Pure math (exposed for tests)
+
+    /// Thin forwarder to `ValueSliderMath.snapped` so existing tests that call
+    /// `ValueSlider<Double>.snapped(...)` keep working.
+    static func snapped(_ value: Double, step: Double?) -> Double {
+        ValueSliderMath.snapped(value, step: step)
+    }
+
+    /// Thin forwarder to `ValueSliderMath.crossedBaseline`.
+    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool {
+        ValueSliderMath.crossedBaseline(from: previous, to: current, baseline: baseline)
+    }
+}
+
+// MARK: - Non-generic math namespace
+
+/// Pure, non-generic helpers used by `ValueSlider`'s isolated closures.
+///
+/// Extracted out of the generic `ValueSlider<Value>` type so that call sites
+/// inside `@MainActor`-isolated SwiftUI closures (Binding setters, view
+/// modifiers) don't transitively capture `Value.Type` — which is not
+/// `Sendable` under Swift 6 strict concurrency.
+enum ValueSliderMath {
+
+    /// Snaps `value` to the nearest multiple of `step` anchored at 0.
+    /// When `step` is nil or non-positive, returns `value` unchanged.
+    static func snapped(_ value: Double, step: Double?) -> Double {
+        guard let step, step > 0 else { return value }
+        let steps = (value / step).rounded()
+        return steps * step
+    }
+
+    /// Returns `true` when a drag from `previous` to `current` crossed
+    /// `baseline` in either direction (inclusive on the arrival side).
+    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool {
+        (previous < baseline && current >= baseline) ||
+        (previous > baseline && current <= baseline)
+    }
+}
