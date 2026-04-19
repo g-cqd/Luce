@@ -1,29 +1,5 @@
 import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
-
-/// Holds a cancellable `Task` without participating in SwiftUI's value comparison,
-/// avoiding spurious view updates when the task reference changes.
-@MainActor
-private final class TaskHolder {
-    private var generation: UInt = 0
-
-    private var task: Task<Void, Never>? {
-        willSet { task?.cancel() }
-    }
-
-    func replace(with operation: @escaping @MainActor () async -> Void) {
-        generation &+= 1
-        let currentGeneration = generation
-        task = Task { [weak self] in
-            await operation()
-            guard let self, self.generation == currentGeneration else { return }
-            self.task = nil
-        }
-    }
-
-    func cancel() { task = nil }
-}
 
 struct EditorView: View {
 
@@ -36,10 +12,7 @@ struct EditorView: View {
     @State private var isFullscreen = false
     @State private var showInspector = true
     @State private var chrome = ChromeController()
-    @State private var photoImportHolder = TaskHolder()
-    @State private var showPhotoPicker = false
-    @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var showFileImporter = false
+    @State private var importCoordinator = EditorImportCoordinator()
     @State private var showMetadata = false
     @State private var showPresets = false
     @State private var showCompactLibrary = false
@@ -90,32 +63,13 @@ struct EditorView: View {
         .sheet(isPresented: $showPresets) {
             PresetsSheetContent(viewModel: viewModel)
         }
-        .photosPicker(
-            isPresented: $showPhotoPicker,
-            selection: $selectedPhotoItem,
-            matching: .images
+        .editorImportSources(
+            coordinator: importCoordinator,
+            onLoadPhotoItem: { item in await viewModel.loadImage(from: item) },
+            onLoadURL: { url in viewModel.loadImage(from: url) }
         )
-        .onChange(of: selectedPhotoItem) { _, item in
-            guard let item else { return }
-            photoImportHolder.replace {
-                // Clearing the bound selection while PhotosPicker is still
-                // dismissing can wedge the picker handoff on first import.
-                await viewModel.loadImage(from: item)
-                selectedPhotoItem = nil
-            }
-        }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: Self.supportedImageTypes,
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                viewModel.loadImage(from: url)
-            }
-        }
         .onDisappear {
             chrome.cancel()
-            photoImportHolder.cancel()
         }
         .onAppear { viewModel.setUndoManager(undoManager) }
         .alert(
@@ -151,8 +105,8 @@ struct EditorView: View {
             hasChanges: viewModel.document.parameters.hasChanges,
             showCompactLibrary: showCompactLibrary,
             showInspector: showInspector,
-            onShowPhotoPicker: { showPhotoPicker = true },
-            onShowFileImporter: { showFileImporter = true },
+            onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
+            onShowFileImporter: { importCoordinator.showFileImporter = true },
             onUndo: { viewModel.undo() },
             onRedo: { viewModel.redo() },
             onToggleCompactLibrary: toggleCompactLibrary,
@@ -172,8 +126,8 @@ struct EditorView: View {
             showCompactLibrary: showCompactLibrary,
             canPasteEdits: viewModel.canPasteEdits,
             hasChanges: viewModel.document.parameters.hasChanges,
-            onShowPhotoPicker: { showPhotoPicker = true },
-            onShowFileImporter: { showFileImporter = true },
+            onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
+            onShowFileImporter: { importCoordinator.showFileImporter = true },
             onToggleCompactLibrary: toggleCompactLibrary,
             onShowMetadata: { showMetadata = true },
             onShowPresets: { showPresets = true },
@@ -193,12 +147,12 @@ struct EditorView: View {
             image: viewModel.processedImage,
             isProcessing: viewModel.isProcessing,
             hqOverlay: viewModel.hqOverlay,
-            onOpenPhotoPicker: { showPhotoPicker = true },
+            onOpenPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onViewportSettled: { rect, pixelSize in
                 viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             }
         )
-        .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
+        // Drop target is attached at the body root via `.editorImportSources`.
 
         #if os(macOS)
         canvas
@@ -304,7 +258,6 @@ struct EditorView: View {
             onViewportSettled: { rect, pixelSize in
                 viewModel.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             },
-            onDropProviders: handleDrop,
             onExitFullscreen: toggleFullscreen,
             chrome: chrome
         )
@@ -327,28 +280,6 @@ struct EditorView: View {
         }
     }
 
-    // MARK: - Drop
-
-    private func handleDrop(providers: [NSItemProvider]) -> Bool {
-        guard let provider = providers.first else { return false }
-
-        let imageTypes: [UTType] = Self.supportedImageTypes
-        guard let matchedType = imageTypes.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else {
-            return false
-        }
-
-        provider.loadFileRepresentation(forTypeIdentifier: matchedType.identifier) { url, _ in
-            guard let url else { return }
-            Task { @MainActor in
-                viewModel.loadImage(from: url)
-            }
-        }
-        return true
-    }
-
-    private static let supportedImageTypes: [UTType] = [
-        .image, .rawImage, .heic, .heif, .tiff, .bmp, .png, .jpeg,
-    ]
 }
 
 // MARK: - Bottom Drawer (Portrait Compact)

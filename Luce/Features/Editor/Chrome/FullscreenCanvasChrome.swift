@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Fullscreen wrapper around the edited `ImageCanvas`.
 ///
@@ -12,13 +11,16 @@ import UniformTypeIdentifiers
 /// is a pure projection of `chrome.isVisible` with an exit callback. The
 /// hosting view (`EditorView`) manages entry/exit and coordinates the
 /// controller's `reset()` on exit and `scheduleHide` on entry.
+///
+/// Drop handling is not the chrome's responsibility — it is attached at the
+/// editor's body root via `.editorImportSources(...)` and propagates into
+/// the canvas through the view hierarchy.
 struct FullscreenCanvasChrome: View {
 
     let image: CGImage?
     let isProcessing: Bool
     let hqOverlay: ImageCanvas.HQOverlay?
     let onViewportSettled: (CGRect, CGSize) -> Void
-    let onDropProviders: ([NSItemProvider]) -> Bool
     let onExitFullscreen: () -> Void
     @Bindable var chrome: ChromeController
 
@@ -33,7 +35,6 @@ struct FullscreenCanvasChrome: View {
                 onSingleTap: handleSingleTap,
                 onViewportSettled: onViewportSettled
             )
-            .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: onDropProviders)
 
             if chrome.isVisible {
                 Button(action: onExitFullscreen) {

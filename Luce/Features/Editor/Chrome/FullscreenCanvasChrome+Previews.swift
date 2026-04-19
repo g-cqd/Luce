@@ -9,7 +9,6 @@ import SwiftUI
             isProcessing: false,
             hqOverlay: nil,
             onViewportSettled: { _, _ in },
-            onDropProviders: { _ in false },
             onExitFullscreen: {},
             chrome: chrome
         )
@@ -25,7 +24,6 @@ import SwiftUI
             isProcessing: false,
             hqOverlay: nil,
             onViewportSettled: { _, _ in },
-            onDropProviders: { _ in false },
             onExitFullscreen: {},
             chrome: chrome
         )
