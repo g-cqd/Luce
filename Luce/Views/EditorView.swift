@@ -58,6 +58,7 @@ struct EditorView: View {
         vSizeClass == .compact && hSizeClass == .compact
     }
 
+
     var body: some View {
         Group {
             if isFullscreen {
@@ -83,13 +84,13 @@ struct EditorView: View {
             // and tap-outside on the canvas.
         }
         .sheet(isPresented: $viewModel.showExportSheet) {
-            ExportSheet(viewModel: viewModel)
+            ExportSheetContent(viewModel: viewModel)
         }
         .sheet(isPresented: $showMetadata) {
             PhotoMetadataSheet(asset: viewModel.document.asset)
         }
         .sheet(isPresented: $showPresets) {
-            PresetLibrarySheet(viewModel: viewModel)
+            PresetsSheetContent(viewModel: viewModel)
         }
         .photosPicker(
             isPresented: $showPhotoPicker,
@@ -446,16 +447,9 @@ struct EditorView: View {
     @ViewBuilder
     private var compactLibrarySectionContent: some View {
         if showCompactLibrary {
-            PhotoCarouselView(
-                library: viewModel.library,
-                activePhotoID: viewModel.activePhotoID,
-                editedPhotoIDs: viewModel.editedPhotoIDs,
-                onSelect: { asset in
-                    Task { await viewModel.selectAsset(asset) }
-                }
-            )
-            .frame(maxWidth: .infinity)
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            CompactLibrarySection(viewModel: viewModel)
+                .frame(maxWidth: .infinity)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
@@ -983,3 +977,144 @@ private struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel:
 
 // Drawer math (`rubberBand`, `nearestDetent`) lives in `DrawerMath` so the
 // bottom and side drawers share one tested implementation.
+
+// MARK: - Export sheet content
+
+/// Hosts the `ExportPresenter` for the lifetime of a single sheet
+/// presentation.
+///
+/// The presenter is constructed once in `init` and stored in `@State`, so it
+/// survives the parent's body recomputations but resets every time the sheet
+/// is re-presented. The presenter's `previewImage` is kept in sync with
+/// `viewModel.processedImage` by a small `onChange` bridge — the presenter
+/// itself has no dependency on `EditorViewModel`.
+private struct ExportSheetContent: View {
+
+    @Bindable var viewModel: EditorViewModel
+    @State private var presenter: ExportPresenter
+
+    init(viewModel: EditorViewModel) {
+        self.viewModel = viewModel
+        self._presenter = State(
+            wrappedValue: Self.makePresenter(viewModel: viewModel)
+        )
+    }
+
+    var body: some View {
+        ExportScreen(presenter: presenter)
+            .onAppear {
+                presenter.previewImage = viewModel.processedImage
+            }
+            .onChange(of: viewModel.processedImage) { _, newValue in
+                presenter.previewImage = newValue
+            }
+    }
+
+    private static func makePresenter(viewModel: EditorViewModel) -> ExportPresenter {
+        ExportPresenter(
+            settings: viewModel.exportSettings,
+            capabilities: ExportCapabilities(
+                hasRAWSource: viewModel.document.capabilities.hasRAWSource
+            ),
+            service: ExportService(pipeline: viewModel.pipeline),
+            requestProvider: { [weak viewModel] currentSettings in
+                guard let viewModel,
+                      let originalImage = viewModel.document.originalImage
+                else { return nil }
+                return ExportRequest(
+                    image: originalImage,
+                    rawData: viewModel.document.rawData,
+                    snapshot: viewModel.document.photoEdit.snapshot,
+                    metadata: viewModel.document.sourceMetadata,
+                    settings: currentSettings,
+                    baseName: viewModel.exportBaseName
+                )
+            },
+            persistSettings: { [weak viewModel] settings in
+                Task { @MainActor in
+                    viewModel?.exportSettings = settings
+                    settings.saveToDefaults()
+                }
+            }
+        )
+    }
+}
+
+// MARK: - Presets sheet content
+
+/// Hosts the `PresetsPresenter` for the lifetime of a single sheet
+/// presentation. The presenter wraps a `PresetService` (live disk-backed
+/// store) and forwards applied presets back into the view model via
+/// `applyPreset`. Save snapshots the current `photoEdit` at the moment
+/// of tap.
+private struct PresetsSheetContent: View {
+
+    @Bindable var viewModel: EditorViewModel
+    @State private var presenter: PresetsPresenter
+
+    init(viewModel: EditorViewModel) {
+        self.viewModel = viewModel
+        self._presenter = State(
+            wrappedValue: Self.makePresenter(viewModel: viewModel)
+        )
+    }
+
+    var body: some View {
+        PresetsScreen(presenter: presenter)
+    }
+
+    private static func makePresenter(viewModel: EditorViewModel) -> PresetsPresenter {
+        PresetsPresenter(
+            service: PresetService(),
+            transferProvider: { [weak viewModel] in
+                guard let viewModel else { return nil }
+                return PhotoEditTransfer(edit: viewModel.document.photoEdit)
+            },
+            onApply: { [weak viewModel] transfer in
+                viewModel?.applyTransfer(transfer)
+            }
+        )
+    }
+}
+
+// MARK: - Compact Library section
+
+/// Hosts the `LibraryPresenter` for the drawer's inline photo carousel.
+///
+/// The presenter is stored in `@State` so it survives the parent's body
+/// recomputations while the drawer is open. It delegates asset loading
+/// back to the view model via the injected `onSelect` handler — during
+/// the strangler-fig migration the pipeline side of that work still
+/// lives on `EditorViewModel.selectAsset`.
+private struct CompactLibrarySection: View {
+
+    @Bindable var viewModel: EditorViewModel
+    @State private var presenter: LibraryPresenter
+
+    init(viewModel: EditorViewModel) {
+        self.viewModel = viewModel
+        self._presenter = State(
+            wrappedValue: Self.makePresenter(viewModel: viewModel)
+        )
+    }
+
+    var body: some View {
+        PhotoCarouselView(
+            library: presenter.library,
+            activePhotoID: viewModel.activePhotoID,
+            editedPhotoIDs: viewModel.editedPhotoIDs,
+            onSelect: { asset in
+                Task { await presenter.onSelectAsset(asset) }
+            }
+        )
+    }
+
+    private static func makePresenter(viewModel: EditorViewModel) -> LibraryPresenter {
+        LibraryPresenter(
+            library: viewModel.library,
+            onSelect: { [weak viewModel] asset in
+                await viewModel?.selectAsset(asset)
+            }
+        )
+    }
+}

@@ -53,7 +53,7 @@ final class EditorViewModel {
 
     // MARK: - Private
 
-    private let pipeline = ImagePipeline()
+    let pipeline = ImagePipeline()
     private let hqRenderer: HQPreviewRenderer
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
@@ -538,7 +538,7 @@ final class EditorViewModel {
         await refreshPresets()
     }
 
-    private func applyTransfer(_ transfer: PhotoEditTransfer) {
+    func applyTransfer(_ transfer: PhotoEditTransfer) {
         historyCommitTask?.cancel()
         let filteredEdit = transfer.filtered(for: document.capabilities)
         filteredEdit.apply(to: document.parameters)
@@ -825,7 +825,7 @@ final class EditorViewModel {
         ).value
     }
 
-    private var exportBaseName: String {
+    var exportBaseName: String {
         let timestamp = Self.exportTimestampFormatter.string(from: Date())
         let source = document.asset.persistentID
 

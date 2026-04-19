@@ -14,6 +14,7 @@ struct LuceApp: App {
             ContentView()
                 .preferredColorScheme(.dark)
                 .trackDisplayCornerRadius()
+                .trackPlatformCapabilities()
         }
     }
 }
