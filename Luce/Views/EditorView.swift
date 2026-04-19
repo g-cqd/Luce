@@ -43,7 +43,6 @@ struct EditorView: View {
     @State private var showFileImporter = false
     @State private var showMetadata = false
     @State private var showPresets = false
-    @State private var showResetConfirmation = false
     @State private var showCompactLibrary = false
 
     private var hasImage: Bool {
@@ -142,216 +141,49 @@ struct EditorView: View {
     }
 
     private var actionBar: some View {
-        HStack(spacing: isCompact ? 12 : 16) {
-
-            // --- Leading group: Import ---
-            if isCompact {
-                Menu {
-                    Button { showPhotoPicker = true } label: {
-                        Label("Photo Library", systemImage: "photo.on.rectangle")
-                    }
-                    Button { showFileImporter = true } label: {
-                        Label("Open File", systemImage: "folder")
-                    }
-                } label: {
-                    Label("Import", systemImage: "photo.badge.plus")
-                }
-            } else {
-                Button { showPhotoPicker = true } label: {
-                    Label("Photo Library", systemImage: "photo.on.rectangle")
-                }
-
-                Button { showFileImporter = true } label: {
-                    Label("Open File", systemImage: "folder")
-                }
-            }
-
-            // Open File keyboard shortcut (always active)
-            Color.clear.frame(width: 0, height: 0)
-                .keyboardShortcut("o", modifiers: .command)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            if hasImage {
-                // --- Leading group: History ---
-                Spacer().frame(width: isCompact ? 4 : 8)
-
-                Button { viewModel.undo() } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward")
-                }
-                .keyboardShortcut("z", modifiers: .command)
-                .disabled(!viewModel.canUndo || viewModel.isApplyingUndoRedo)
-
-                Button { viewModel.redo() } label: {
-                    Label("Redo", systemImage: "arrow.uturn.forward")
-                }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!viewModel.canRedo || viewModel.isApplyingUndoRedo)
-            }
-
-            Spacer()
-
-            if hasImage {
-                // --- Trailing group: Content discovery ---
-                if isCompact {
-                    Button { toggleCompactLibrary() } label: {
-                        Label(
-                            showCompactLibrary ? "Hide Library" : "Show Library",
-                            systemImage: showCompactLibrary ? "xmark" : "photo.stack"
-                        )
-                        .contentTransition(.symbolEffect(.replace))
-                    }
-                    .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
-                } else {
-                    Button { showMetadata = true } label: {
-                        Label("Photo Info", systemImage: "info.circle")
-                    }
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-
-                    Button { showPresets = true } label: {
-                        Label("Presets", systemImage: "square.stack")
-                    }
-
-                    Spacer().frame(width: 8)
-                }
-
-                // --- Trailing group: Primary action ---
-                Button { viewModel.showExportSheet = true } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
-                }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                .tint(.accentColor)
-
-                // --- Trailing group: Fullscreen (promoted on compact) ---
-                if isCompact {
-                    Button { toggleFullscreen() } label: {
-                        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .keyboardShortcut("f", modifiers: [.command, .control])
-                }
-
-                // --- Trailing group: More menu (all layouts) ---
-                moreMenu
-
-                // --- Trailing group: Window controls (regular only) ---
-                if hSizeClass == .regular || hSizeClass == nil {
-                    Button { showInspector.toggle() } label: {
-                        Label("Toggle Inspector", systemImage: "sidebar.trailing")
-                    }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
-                    .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
-
-                    Button { toggleFullscreen() } label: {
-                        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .keyboardShortcut("f", modifiers: [.command, .control])
-                }
-            }
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .font(.title3)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+        EditorActionBar(
+            hasImage: hasImage,
+            isCompact: isCompact,
+            isRegular: hSizeClass == .regular || hSizeClass == nil,
+            canUndo: viewModel.canUndo,
+            canRedo: viewModel.canRedo,
+            isApplyingUndoRedo: viewModel.isApplyingUndoRedo,
+            canPasteEdits: viewModel.canPasteEdits,
+            hasChanges: viewModel.document.parameters.hasChanges,
+            showCompactLibrary: showCompactLibrary,
+            showInspector: showInspector,
+            onShowPhotoPicker: { showPhotoPicker = true },
+            onShowFileImporter: { showFileImporter = true },
+            onUndo: { viewModel.undo() },
+            onRedo: { viewModel.redo() },
+            onToggleCompactLibrary: toggleCompactLibrary,
+            onShowMetadata: { showMetadata = true },
+            onShowPresets: { showPresets = true },
+            onShowExport: { viewModel.showExportSheet = true },
+            onToggleFullscreen: toggleFullscreen,
+            onToggleInspector: { showInspector.toggle() },
+            onCopyEdits: { viewModel.copyCurrentEdits() },
+            onPasteEdits: { viewModel.pasteCopiedEdits() },
+            onReset: { viewModel.reset() }
+        )
     }
 
-    /// Compact bar shown at the drawer's minimum detent — quick actions only.
     private var compactActionBar: some View {
-        HStack(spacing: 16) {
-            Menu {
-                Button { showPhotoPicker = true } label: {
-                    Label("Photo Library", systemImage: "photo.on.rectangle")
-                }
-                Button { showFileImporter = true } label: {
-                    Label("Open File", systemImage: "folder")
-                }
-            } label: {
-                Label("Import", systemImage: "photo.badge.plus")
-            }
-
-            Spacer()
-
-            Button { toggleCompactLibrary() } label: {
-                Label(
-                    showCompactLibrary ? "Hide Library" : "Show Library",
-                    systemImage: showCompactLibrary ? "xmark" : "photo.stack"
-                )
-                .contentTransition(.symbolEffect(.replace))
-            }
-            .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
-
-            Button { showMetadata = true } label: {
-                Label("Photo Info", systemImage: "info.circle")
-            }
-
-            Button { showPresets = true } label: {
-                Label("Presets", systemImage: "square.stack")
-            }
-
-            Button { viewModel.showExportSheet = true } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-            }
-            .tint(.accentColor)
-
-            Button { toggleFullscreen() } label: {
-                Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-
-            moreMenu
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .font(.title3)
-        .padding(.horizontal, 16)
-    }
-
-    /// Overflow menu for secondary actions on all layouts.
-    private var moreMenu: some View {
-        Menu {
-            if isCompact {
-                Button { showMetadata = true } label: {
-                    Label("Photo Info", systemImage: "info.circle")
-                }
-
-                Button { showPresets = true } label: {
-                    Label("Presets", systemImage: "square.stack")
-                }
-
-                Divider()
-            }
-
-            Button { viewModel.copyCurrentEdits() } label: {
-                Label("Copy Edits", systemImage: "doc.on.doc")
-            }
-            .keyboardShortcut("c", modifiers: .command)
-
-            Button { viewModel.pasteCopiedEdits() } label: {
-                Label("Paste Edits", systemImage: "doc.on.clipboard")
-            }
-            .keyboardShortcut("v", modifiers: .command)
-            .disabled(!viewModel.canPasteEdits)
-
-            Divider()
-
-            Button(role: .destructive) {
-                showResetConfirmation = true
-            } label: {
-                Label("Reset All Edits", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(!viewModel.document.parameters.hasChanges)
-        } label: {
-            Label("More", systemImage: "ellipsis.circle")
-        }
-        .confirmationDialog(
-            "Reset All Edits",
-            isPresented: $showResetConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Reset", role: .destructive) {
-                HapticEngine.warning()
-                viewModel.reset()
-            }
-        }
+        CompactActionBar(
+            showCompactLibrary: showCompactLibrary,
+            canPasteEdits: viewModel.canPasteEdits,
+            hasChanges: viewModel.document.parameters.hasChanges,
+            onShowPhotoPicker: { showPhotoPicker = true },
+            onShowFileImporter: { showFileImporter = true },
+            onToggleCompactLibrary: toggleCompactLibrary,
+            onShowMetadata: { showMetadata = true },
+            onShowPresets: { showPresets = true },
+            onShowExport: { viewModel.showExportSheet = true },
+            onToggleFullscreen: toggleFullscreen,
+            onCopyEdits: { viewModel.copyCurrentEdits() },
+            onPasteEdits: { viewModel.pasteCopiedEdits() },
+            onReset: { viewModel.reset() }
+        )
     }
 
     // MARK: - Normal Layout
