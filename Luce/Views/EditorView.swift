@@ -378,7 +378,7 @@ struct EditorView: View {
                     .padding(.top, 8)
             }
             .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                EditorInspectorView(viewModel: viewModel)
+                InspectorScreen(viewModel: viewModel)
                     .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
             }
         #else
@@ -389,7 +389,7 @@ struct EditorView: View {
                     actionBar: { actionBar },
                     compactBar: { compactActionBar },
                     librarySection: { compactLibrarySectionContent },
-                    panel: { EditorInspectorView(viewModel: viewModel) },
+                    panel: { InspectorScreen(viewModel: viewModel) },
                     canvas: { canvas }
                 )
             } else {
@@ -409,7 +409,7 @@ struct EditorView: View {
                     libraryOpen: showCompactLibrary,
                     actionBar: { actionBar },
                     librarySection: { compactLibrarySectionContent },
-                    panel: { EditorInspectorView(viewModel: viewModel) },
+                    panel: { InspectorScreen(viewModel: viewModel) },
                     canvas: { canvas }
                 )
             } else {
@@ -431,7 +431,7 @@ struct EditorView: View {
                         .padding(.top, 8)
                 }
                 .inspector(isPresented: hasImage ? $showInspector : .constant(false)) {
-                    EditorInspectorView(viewModel: viewModel)
+                    InspectorScreen(viewModel: viewModel)
                         .inspectorColumnWidth(min: 260, ideal: 320, max: 450)
                 }
         }
@@ -1099,7 +1099,7 @@ private struct CompactLibrarySection: View {
     }
 
     var body: some View {
-        PhotoCarouselView(
+        PhotoCarousel(
             library: presenter.library,
             activePhotoID: viewModel.activePhotoID,
             editedPhotoIDs: viewModel.editedPhotoIDs,
