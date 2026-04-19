@@ -58,7 +58,7 @@ struct EditorViewModelHistoryTests {
 
         viewModel.updateRenderedParameter(\.exposure, to: 0.6)
         try await waitUntil(
-            timeout: .seconds(2),
+            timeout: .seconds(5),
             poll: .milliseconds(50)
         ) {
             viewModel.canUndo

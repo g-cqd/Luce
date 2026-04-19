@@ -41,7 +41,7 @@ final class EditorViewModel {
     /// True while an undo or redo invocation is in flight. Used by the UI to
     /// disable the toolbar buttons during settlement so a burst of rapid taps
     /// can't re-enter the UndoManager callback and underflow its group stack.
-    private(set) var isApplyingUndoRedo: Bool = false
+    var isApplyingUndoRedo: Bool { undoController.isApplyingUndoRedo }
     var showExportSheet: Bool = false
     var exportSettings = ExportSettings()
     var errorMessage: String?
@@ -61,14 +61,10 @@ final class EditorViewModel {
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
     private var hqRenderTask: Task<Void, Never>?
-    private var historyCommitTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
-    private var pendingRenderedHistoryKeyPath: PartialKeyPath<EditParameters>?
-    private var history = EditHistory()
-    private var isApplyingHistory = false
-    private weak var undoManager: UndoManager?
+    let undoController: UndoController
     private let photoEditStore: PhotoEditStore
     private let presetStore: PhotoEditPresetStore
 
@@ -92,6 +88,14 @@ final class EditorViewModel {
         self.photoEditStore = photoEditStore
         self.presetStore = presetStore
         self.hqRenderer = HQPreviewRenderer(pipeline: self.pipeline)
+        self.undoController = UndoController()
+
+        // Wire the apply handler with a weak self — UndoController stays
+        // decoupled from EditorViewModel and the closure can be replaced in
+        // tests if needed.
+        undoController.setApplyHandler { [weak self] snapshot in
+            self?.applyHistorySnapshot(snapshot)
+        }
 
         Task { [weak self] in
             guard let self else { return }
@@ -107,17 +111,16 @@ final class EditorViewModel {
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
         hqRenderTask?.cancel()
-        historyCommitTask?.cancel()
         persistenceTask?.cancel()
         loadTask?.cancel()
     }
 
-    var canUndo: Bool { undoManager?.canUndo ?? history.canUndo }
-    var canRedo: Bool { undoManager?.canRedo ?? history.canRedo }
+    var canUndo: Bool { undoController.canUndo }
+    var canRedo: Bool { undoController.canRedo }
     var canPasteEdits: Bool { Self.copiedEditTransfer != nil }
 
     func setUndoManager(_ undoManager: UndoManager?) {
-        self.undoManager = undoManager
+        undoController.setUndoManager(undoManager)
     }
 
     // MARK: - Image Loading
@@ -322,20 +325,20 @@ final class EditorViewModel {
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
-        if let pendingRenderedHistoryKeyPath, pendingRenderedHistoryKeyPath != keyPath {
-            historyCommitTask?.cancel()
+        if let pending = undoController.pendingKeyPath, pending != keyPath {
+            undoController.cancelScheduledCommit()
             commitCurrentSnapshotToHistory()
         }
 
-        pendingRenderedHistoryKeyPath = keyPath
+        undoController.pendingKeyPath = keyPath
         document.parameters[keyPath: keyPath] = value
         scheduleSnapshotEnqueue()
         scheduleHistoryCommit()
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
-        historyCommitTask?.cancel()
-        pendingRenderedHistoryKeyPath = nil
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
         document.parameters[keyPath: keyPath] = value
         scheduleSnapshotEnqueue()
         commitCurrentSnapshotToHistory()
@@ -395,73 +398,16 @@ final class EditorViewModel {
     }
 
     private func scheduleHistoryCommit(delayMilliseconds: Int = 100) {
-        guard !isApplyingHistory else { return }
-
-        historyCommitTask?.cancel()
-        historyCommitTask = Task { [weak self] in
-            if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.commitCurrentSnapshotToHistory()
+        undoController.scheduleCommit(delayMilliseconds: delayMilliseconds) { [weak self] in
+            self?.commitCurrentSnapshotToHistory()
         }
     }
 
     private func commitCurrentSnapshotToHistory() {
-        guard !isApplyingHistory else { return }
-        let previousSnapshot = history.current
-        let currentSnapshot = document.photoEdit.snapshot
-        guard currentSnapshot != previousSnapshot else {
-            pendingRenderedHistoryKeyPath = nil
-            return
+        undoController.commit(current: document.photoEdit.snapshot) { [weak self] _, _ in
+            self?.updateEditedBadge()
+            self?.schedulePersistence()
         }
-
-        history.push(currentSnapshot)
-        pendingRenderedHistoryKeyPath = nil
-        registerUndo(previousSnapshot: previousSnapshot, currentSnapshot: currentSnapshot)
-        updateEditedBadge()
-        schedulePersistence()
-    }
-
-    private func registerUndo(previousSnapshot: EditSnapshot, currentSnapshot: EditSnapshot) {
-        guard let undoManager else { return }
-
-        undoManager.registerUndo(withTarget: self) { target in
-            target.performUndoManagerUndo(to: previousSnapshot, from: currentSnapshot)
-        }
-        undoManager.setActionName("Photo Edit")
-    }
-
-    private func performUndoManagerUndo(to snapshot: EditSnapshot, from currentSnapshot: EditSnapshot) {
-        historyCommitTask?.cancel()
-        pendingRenderedHistoryKeyPath = nil
-        if history.canUndo {
-            _ = history.undo()
-        } else {
-            history.clear(to: snapshot)
-        }
-
-        undoManager?.registerUndo(withTarget: self) { target in
-            target.performUndoManagerRedo(to: currentSnapshot, from: snapshot)
-        }
-        undoManager?.setActionName("Photo Edit")
-        applyHistorySnapshot(snapshot)
-    }
-
-    private func performUndoManagerRedo(to snapshot: EditSnapshot, from previousSnapshot: EditSnapshot) {
-        historyCommitTask?.cancel()
-        pendingRenderedHistoryKeyPath = nil
-        if history.canRedo {
-            _ = history.redo()
-        } else {
-            history.push(snapshot)
-        }
-
-        undoManager?.registerUndo(withTarget: self) { target in
-            target.performUndoManagerUndo(to: previousSnapshot, from: snapshot)
-        }
-        undoManager?.setActionName("Photo Edit")
-        applyHistorySnapshot(snapshot)
     }
 
     private func updateEditedBadge() {
@@ -539,7 +485,7 @@ final class EditorViewModel {
     }
 
     func applyTransfer(_ transfer: PhotoEditTransfer) {
-        historyCommitTask?.cancel()
+        undoController.cancelScheduledCommit()
         let filteredEdit = transfer.filtered(for: document.capabilities)
         filteredEdit.apply(to: document.parameters)
         isEditingRAWAdjustment = false
@@ -586,11 +532,11 @@ final class EditorViewModel {
         rawDecodeTask?.cancel()
 
         isEditingRAWAdjustment = false
-        undoManager?.removeAllActions(withTarget: self)
+        undoController.removeAllUndoActions()
         document = ImageDocument(payload: payload)
         activePhotoID = payload.persistentID
         await restorePersistedEditIfAvailable()
-        history.clear(to: document.photoEdit.snapshot)
+        undoController.clear(to: document.photoEdit.snapshot)
         startProcessingPipeline()
     }
 
@@ -602,8 +548,7 @@ final class EditorViewModel {
         guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
 
         // Cancel the debounce delays — we want the commit to happen NOW.
-        historyCommitTask?.cancel()
-        historyCommitTask = nil
+        undoController.cancelScheduledCommit()
         persistenceTask?.cancel()
         persistenceTask = nil
 
@@ -621,14 +566,14 @@ final class EditorViewModel {
 
     func clearActivePhoto() {
         activePhotoID = nil
-        undoManager?.removeAllActions(withTarget: self)
+        undoController.removeAllUndoActions()
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
         invalidateHQOverlay()
         document = ImageDocument()
         processedImage = nil
-        history.clear()
+        undoController.clear()
     }
 
     // MARK: - HQ Viewport (on-demand high-quality zoom)
@@ -740,47 +685,21 @@ final class EditorViewModel {
     }
 
     func undo() {
-        // Re-entry guard: rapid taps on the toolbar button, or a synchronous
-        // re-invoke from within the UndoManager callback, can underflow the
-        // UndoManager's internal group stack and crash. The flag is observed
-        // by the UI to keep the button disabled during settlement.
-        guard !isApplyingUndoRedo else { return }
-        isApplyingUndoRedo = true
-        defer { isApplyingUndoRedo = false }
-
-        if let undoManager {
-            undoManager.undo()
-            return
-        }
-
-        historyCommitTask?.cancel()
-        pendingRenderedHistoryKeyPath = nil
-        guard let snapshot = history.undo() else { return }
-        applyHistorySnapshot(snapshot)
+        undoController.undo()
     }
 
     func redo() {
-        guard !isApplyingUndoRedo else { return }
-        isApplyingUndoRedo = true
-        defer { isApplyingUndoRedo = false }
-
-        if let undoManager {
-            undoManager.redo()
-            return
-        }
-
-        historyCommitTask?.cancel()
-        pendingRenderedHistoryKeyPath = nil
-        guard let snapshot = history.redo() else { return }
-        applyHistorySnapshot(snapshot)
+        undoController.redo()
     }
 
+    /// Apply-history callback wired into `UndoController.setApplyHandler`.
+    /// The controller guarantees `undoController.isApplyingHistory` is true while this
+    /// runs, which suppresses the self-triggered commit that the re-rendered
+    /// parameters would otherwise schedule.
     private func applyHistorySnapshot(_ snapshot: EditSnapshot) {
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
         isEditingRAWAdjustment = false
-        isApplyingHistory = true
-        defer { isApplyingHistory = false }
 
         PhotoEdit(snapshot: snapshot).apply(to: document.parameters)
 
@@ -879,7 +798,7 @@ final class EditorViewModel {
     // MARK: - Reset
 
     func reset() {
-        historyCommitTask?.cancel()
+        undoController.cancelScheduledCommit()
         // Reset to the per-photo baseline (load-time neutral state), not to
         // app-global defaults. This preserves the photo's white balance,
         // RAW-neutral seeds, and any other photo-derived starting values.
