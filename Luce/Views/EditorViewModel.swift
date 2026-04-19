@@ -138,13 +138,13 @@ final class EditorViewModel {
         errorMessage = nil
 
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let payload = try await PhotoImportService.loadPayload(from: item) else {
                 errorMessage = "Unable to load image data."
                 isProcessing = false
                 return
             }
-
-            await loadImage(data: data, sourceIdentifier: item.itemIdentifier.map { "photos:\($0)" })
+            guard !Task.isCancelled else { return }
+            await present(payload: payload)
         } catch is CancellationError {
             return
         } catch {
@@ -162,17 +162,15 @@ final class EditorViewModel {
 
         loadTask = Task { [weak self, url] in
             guard let self else { return }
-
-            let didAccess = url.startAccessingSecurityScopedResource()
-            defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-
             do {
-                let data = try await Task.detached(
-                    priority: .userInitiated,
-                    operation: { try Data(contentsOf: url) }
-                ).value
+                let payload = try await PhotoImportService.loadPayload(fromFileURL: url)
                 guard !Task.isCancelled else { return }
-                await self.loadImage(data: data, sourceIdentifier: "file:\(url.standardizedFileURL.path)")
+                guard let payload else {
+                    self.errorMessage = "Unable to decode image."
+                    self.isProcessing = false
+                    return
+                }
+                await self.present(payload: payload)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.errorMessage = error.localizedDescription
@@ -183,10 +181,10 @@ final class EditorViewModel {
 
     /// Shared image loading from raw data (called from already-async contexts).
     func loadImage(data: Data, sourceIdentifier: String? = nil) async {
-        guard let payload = await Task.detached(
-            priority: .userInitiated,
-            operation: { ImageDocument.makeLoadPayload(from: data, sourceIdentifier: sourceIdentifier) }
-        ).value else {
+        guard let payload = await PhotoImportService.loadPayload(
+            fromData: data,
+            sourceIdentifier: sourceIdentifier
+        ) else {
             errorMessage = "Unable to decode image."
             isProcessing = false
             return
@@ -205,12 +203,20 @@ final class EditorViewModel {
         isProcessing = true
         errorMessage = nil
 
-        loadTask = Task { [weak self] in
+        loadTask = Task { [weak self, library] in
             guard let self else { return }
             do {
-                let data = try await self.library.imageData(for: asset)
+                let payload = try await PhotoImportService.loadPayload(
+                    from: asset,
+                    library: library
+                )
                 guard !Task.isCancelled else { return }
-                await self.loadImage(data: data, sourceIdentifier: "photos:\(assetID)")
+                guard let payload else {
+                    self.errorMessage = "Unable to decode image."
+                    self.isProcessing = false
+                    return
+                }
+                await self.present(payload: payload)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.errorMessage = error.localizedDescription
