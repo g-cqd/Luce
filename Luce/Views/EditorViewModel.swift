@@ -36,7 +36,11 @@ final class EditorViewModel {
     /// High-quality overlay for the currently-zoomed viewport. `nil` when the
     /// user is at fit-view, when a zoom/pan gesture is in flight (stale), or
     /// when the HQ render is still pending.
-    var hqOverlay: ImageCanvas.HQOverlay?
+    ///
+    /// Computed read-through to `HQViewportController.overlay`. Both the VM
+    /// and the controller are `@Observable`; SwiftUI's tracker registers
+    /// dependencies on both so reads from a view body update correctly.
+    var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
     var isProcessing: Bool = false
     /// True while an undo or redo invocation is in flight. Used by the UI to
     /// disable the toolbar buttons during settlement so a burst of rapid taps
@@ -54,13 +58,12 @@ final class EditorViewModel {
     // MARK: - Private
 
     let pipeline = ImagePipeline()
-    private let hqRenderer: HQPreviewRenderer
+    let hqViewportController: HQViewportController
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
-    private var hqRenderTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
     private var isEditingRAWAdjustment: Bool = false
@@ -87,7 +90,7 @@ final class EditorViewModel {
         self.library = library
         self.photoEditStore = photoEditStore
         self.presetStore = presetStore
-        self.hqRenderer = HQPreviewRenderer(pipeline: self.pipeline)
+        self.hqViewportController = HQViewportController(pipeline: self.pipeline)
         self.undoController = UndoController()
 
         // Wire the apply handler with a weak self — UndoController stays
@@ -95,6 +98,12 @@ final class EditorViewModel {
         // tests if needed.
         undoController.setApplyHandler { [weak self] snapshot in
             self?.applyHistorySnapshot(snapshot)
+        }
+
+        // Give the HQ controller a live-snapshot oracle so late-arriving
+        // renders can be dropped if the user edited during the window.
+        hqViewportController.setCurrentSnapshotProvider { [weak self] in
+            self?.document.photoEdit.snapshot ?? .identity
         }
 
         Task { [weak self] in
@@ -110,7 +119,6 @@ final class EditorViewModel {
         renderLoopTask?.cancel()
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
-        hqRenderTask?.cancel()
         persistenceTask?.cancel()
         loadTask?.cancel()
     }
@@ -320,7 +328,7 @@ final class EditorViewModel {
         // The existing HQ overlay was rendered against an older snapshot;
         // drop it and cancel any in-flight render so the user never sees a
         // stale HQ overlay sitting on top of a freshly-adjusted base image.
-        invalidateHQOverlay()
+        hqViewportController.invalidate()
         coordinator.enqueue(snapshot)
     }
 
@@ -570,7 +578,7 @@ final class EditorViewModel {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
-        invalidateHQOverlay()
+        hqViewportController.invalidate()
         document = ImageDocument()
         processedImage = nil
         undoController.clear()
@@ -579,76 +587,22 @@ final class EditorViewModel {
     // MARK: - HQ Viewport (on-demand high-quality zoom)
 
     /// The canvas reports its visible area here when a zoom/pan gesture
-    /// settles. Full-unit `normalizedRect` means fit-view — in that case the
-    /// HQ overlay is dropped entirely since the Tier 0 preview is already as
-    /// sharp as the display at those coordinates. Otherwise a crop of
-    /// `document.originalImage` at `normalizedRect` is rendered through the
-    /// pipeline at `pixelSize` and published as `hqOverlay`.
-    ///
-    /// Requests are latest-wins: a fresh call cancels the in-flight task and
-    /// bumps the renderer's generation so any result from the stale task is
-    /// discarded even if it finishes after the new one starts.
+    /// settles. Delegates to `HQViewportController`, which owns the
+    /// renderer, the render-task lifecycle, and the stale-result drop.
+    /// The VM's job is to build the snapshot (honoring the HDR toggle)
+    /// and hand it off.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
-        // Fit-view sentinel → clear any overlay, don't render.
-        if normalizedRect.width >= 0.9999, normalizedRect.height >= 0.9999 {
-            invalidateHQOverlay()
-            return
-        }
-
-        guard let source = document.originalImage else {
-            invalidateHQOverlay()
-            return
-        }
-
-        // Map normalized top-left content coords → CIImage bottom-left extent.
-        let extent = source.extent
-        let flippedMinY = 1.0 - normalizedRect.maxY
-        let sourceRect = CGRect(
-            x: extent.minX + normalizedRect.minX * extent.width,
-            y: extent.minY + flippedMinY * extent.height,
-            width: normalizedRect.width * extent.width,
-            height: normalizedRect.height * extent.height
-        )
-
-        // Skip if the pixel target is degenerate. An HQ request smaller than
-        // a handful of pixels can't read anything useful.
-        guard pixelSize.width >= 4, pixelSize.height >= 4 else {
-            invalidateHQOverlay()
-            return
-        }
-
         var snapshot = document.photoEdit.snapshot
         if AppSettings.shared.disableHDRRendering {
             snapshot.hdrEnabled = false
         }
 
-        let request = HQPreviewRenderer.Request(
-            sourceRect: sourceRect,
+        hqViewportController.updateViewport(
+            normalizedRect: normalizedRect,
             pixelSize: pixelSize,
+            source: document.originalImage,
             snapshot: snapshot
         )
-
-        hqRenderTask?.cancel()
-        let renderer = hqRenderer
-        hqRenderTask = Task { [weak self] in
-            let result = try? await renderer.render(source: source, request: request)
-            guard let self, !Task.isCancelled else { return }
-            guard let result else { return }
-            // Ignore results whose snapshot has been superseded — the live
-            // edit may have changed between request and completion.
-            guard result.snapshot == self.document.photoEdit.snapshot else { return }
-            self.hqOverlay = ImageCanvas.HQOverlay(
-                image: result.image,
-                normalizedRect: normalizedRect
-            )
-        }
-    }
-
-    private func invalidateHQOverlay() {
-        hqRenderTask?.cancel()
-        hqRenderTask = nil
-        hqOverlay = nil
-        Task { [hqRenderer] in await hqRenderer.invalidate() }
     }
 
     private func scheduleCurrentRAWRedecode() {
