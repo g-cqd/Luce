@@ -22,7 +22,7 @@ struct EditorInspectorView: View {
     private var compactLayout: some View {
         ScrollView {
             VStack(spacing: 0) {
-                AdjustmentPanel(viewModel: viewModel)
+                AdjustmentPanel(adjustments: viewModel.adjustments)
             }
         }
         #if os(iOS)
@@ -37,7 +37,7 @@ struct EditorInspectorView: View {
                 libraryRow
                     .padding(.top, 12)
 
-                AdjustmentPanel(viewModel: viewModel)
+                AdjustmentPanel(adjustments: viewModel.adjustments)
 
                 Divider()
                     .padding(.horizontal)

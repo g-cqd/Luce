@@ -32,23 +32,26 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable {
 
 // MARK: - Adjustment Panel
 
-/// Tabbed adjustment controls used inside both the bottom drawer and side panel.
+/// Tabbed adjustment controls used inside both the bottom drawer and
+/// side panel. Bindings are produced by `AdjustmentPresenter` which
+/// owns the routing into `EditorSession` and `UndoController` — this
+/// view is therefore unaware of the pipeline / undo machinery.
 struct AdjustmentPanel: View {
 
-    let viewModel: EditorViewModel
+    let adjustments: AdjustmentPresenter
 
     @State private var selectedCategory: AdjustmentCategory = .light
 
-    /// Per-photo neutral baseline. Slider "reset to default" snaps to this
-    /// snapshot's values rather than `EditParameters.default*` constants, so
-    /// reset returns to the photo's load-time appearance.
-    private var baseline: EditSnapshot {
-        viewModel.document.baselineSnapshot
-    }
+    /// Per-photo neutral baseline. Slider "reset to default" snaps to
+    /// this snapshot's values rather than `EditParameters.default*`
+    /// constants so reset returns to the photo's load-time appearance.
+    private var baseline: EditSnapshot { adjustments.baseline }
+
+    private var document: ImageDocument { adjustments.document }
 
     private var visibleCategories: [AdjustmentCategory] {
         var cats: [AdjustmentCategory] = []
-        if viewModel.document.capabilities.supportsRAWDevelopment {
+        if document.capabilities.supportsRAWDevelopment {
             cats.append(.raw)
         }
         cats.append(contentsOf: [.light, .color, .effects, .optics, .film])
@@ -67,7 +70,7 @@ struct AdjustmentPanel: View {
                 .transition(.opacity)
         }
         .animation(.easeInOut(duration: 0.15), value: selectedCategory)
-        .onChange(of: viewModel.document.capabilities.supportsRAWDevelopment) { _, supportsRAW in
+        .onChange(of: document.capabilities.supportsRAWDevelopment) { _, supportsRAW in
             if !supportsRAW && selectedCategory == .raw {
                 selectedCategory = .light
             }
@@ -136,7 +139,7 @@ struct AdjustmentPanel: View {
     private var lightContent: some View {
         slider(
             "Exposure",
-            value: renderedFloatBinding(\.exposure),
+            value: adjustments.renderedFloat(\.exposure),
             range: EditParameters.exposureRange,
             baseline: baseline.exposure,
             step: 0.05,
@@ -145,7 +148,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Contrast",
-            value: renderedFloatBinding(\.contrast),
+            value: adjustments.renderedFloat(\.contrast),
             range: EditParameters.unitRange,
             baseline: baseline.contrast,
             format: "%+.2f"
@@ -153,7 +156,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Brightness",
-            value: renderedFloatBinding(\.brightness),
+            value: adjustments.renderedFloat(\.brightness),
             range: EditParameters.unitRange,
             baseline: baseline.brightness,
             format: "%+.2f"
@@ -161,7 +164,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Highlights",
-            value: renderedFloatBinding(\.highlights),
+            value: adjustments.renderedFloat(\.highlights),
             range: EditParameters.unitRange,
             baseline: baseline.highlights,
             format: "%+.2f"
@@ -169,7 +172,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Shadows",
-            value: renderedFloatBinding(\.shadows),
+            value: adjustments.renderedFloat(\.shadows),
             range: EditParameters.unitRange,
             baseline: baseline.shadows,
             format: "%+.2f"
@@ -177,7 +180,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Whites",
-            value: renderedFloatBinding(\.whites),
+            value: adjustments.renderedFloat(\.whites),
             range: EditParameters.unitRange,
             baseline: baseline.whites,
             format: "%+.2f"
@@ -185,7 +188,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Blacks",
-            value: renderedFloatBinding(\.blacks),
+            value: adjustments.renderedFloat(\.blacks),
             range: EditParameters.unitRange,
             baseline: baseline.blacks,
             format: "%+.2f"
@@ -198,7 +201,7 @@ struct AdjustmentPanel: View {
     private var colorContent: some View {
         slider(
             "Temperature",
-            value: renderedFloatBinding(\.temperature),
+            value: adjustments.renderedFloat(\.temperature),
             range: EditParameters.temperatureRange,
             baseline: baseline.temperature,
             step: 100,
@@ -208,7 +211,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Tint",
-            value: renderedFloatBinding(\.tint),
+            value: adjustments.renderedFloat(\.tint),
             range: EditParameters.tintRange,
             baseline: baseline.tint,
             step: 1,
@@ -218,7 +221,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Saturation",
-            value: renderedFloatBinding(\.saturation),
+            value: adjustments.renderedFloat(\.saturation),
             range: EditParameters.unitRange,
             baseline: baseline.saturation,
             format: "%+.2f"
@@ -226,7 +229,7 @@ struct AdjustmentPanel: View {
 
         slider(
             "Vibrance",
-            value: renderedFloatBinding(\.vibrance),
+            value: adjustments.renderedFloat(\.vibrance),
             range: EditParameters.unitRange,
             baseline: baseline.vibrance,
             format: "%+.2f"
@@ -239,7 +242,7 @@ struct AdjustmentPanel: View {
     private var effectsContent: some View {
         slider(
             "Clarity",
-            value: renderedFloatBinding(\.clarity),
+            value: adjustments.renderedFloat(\.clarity),
             range: EditParameters.unitRange,
             baseline: baseline.clarity,
             format: "%+.2f"
@@ -247,35 +250,35 @@ struct AdjustmentPanel: View {
 
         slider(
             "Texture",
-            value: renderedFloatBinding(\.texture),
+            value: adjustments.renderedFloat(\.texture),
             range: EditParameters.unitRange,
             baseline: baseline.texture,
             format: "%+.2f"
         )
 
-        Toggle("Halation", isOn: renderedBoolBinding(\.halationEnabled))
+        Toggle("Halation", isOn: adjustments.renderedBool(\.halationEnabled))
             .font(.subheadline)
             .accessibilityHint("Simulates film halation light bleed effect")
 
-        if viewModel.document.parameters.halationEnabled {
+        if document.parameters.halationEnabled {
             slider(
                 "Halation Intensity",
-                value: renderedFloatBinding(\.halation),
+                value: adjustments.renderedFloat(\.halation),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.halation,
                 format: "%.2f"
             )
         }
 
-        if viewModel.document.parameters.sourceHasHDRData {
-            Toggle("HDR", isOn: renderedBoolBinding(\.hdrEnabled))
+        if document.parameters.sourceHasHDRData {
+            Toggle("HDR", isOn: adjustments.renderedBool(\.hdrEnabled))
                 .font(.subheadline)
                 .accessibilityHint("Enables high dynamic range tone mapping")
 
-            if viewModel.document.parameters.hdrEnabled {
+            if document.parameters.hdrEnabled {
                 slider(
                     "HDR Intensity",
-                    value: renderedFloatBinding(\.hdrIntensity),
+                    value: adjustments.renderedFloat(\.hdrIntensity),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.hdrIntensity,
                     format: "%.2f"
@@ -283,7 +286,7 @@ struct AdjustmentPanel: View {
             }
         }
 
-        Toggle("Black & White", isOn: renderedBoolBinding(\.blackAndWhiteEnabled))
+        Toggle("Black & White", isOn: adjustments.renderedBool(\.blackAndWhiteEnabled))
             .font(.subheadline)
             .accessibilityHint("Converts the image to monochrome")
     }
@@ -298,16 +301,16 @@ struct AdjustmentPanel: View {
 
         slider(
             "Intensity",
-            value: renderedFloatBinding(\.vignetteIntensity),
+            value: adjustments.renderedFloat(\.vignetteIntensity),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.vignetteIntensity,
             format: "%.2f"
         )
 
-        if viewModel.document.parameters.vignetteIntensity > 0 {
+        if document.parameters.vignetteIntensity > 0 {
             slider(
                 "Midpoint",
-                value: renderedFloatBinding(\.vignetteMidpoint),
+                value: adjustments.renderedFloat(\.vignetteMidpoint),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.vignetteMidpoint,
                 format: "%.2f"
@@ -315,7 +318,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Roundness",
-                value: renderedFloatBinding(\.vignetteRoundness),
+                value: adjustments.renderedFloat(\.vignetteRoundness),
                 range: EditParameters.unitRange,
                 baseline: baseline.vignetteRoundness,
                 format: "%+.2f"
@@ -323,7 +326,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Feather",
-                value: renderedFloatBinding(\.vignetteFeather),
+                value: adjustments.renderedFloat(\.vignetteFeather),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.vignetteFeather,
                 format: "%.2f"
@@ -331,7 +334,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Highlight Priority",
-                value: renderedFloatBinding(\.vignetteHighlightPriority),
+                value: adjustments.renderedFloat(\.vignetteHighlightPriority),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.vignetteHighlightPriority,
                 format: "%.2f"
@@ -346,16 +349,16 @@ struct AdjustmentPanel: View {
 
         slider(
             "Intensity",
-            value: renderedFloatBinding(\.chromaticAberrationIntensity),
+            value: adjustments.renderedFloat(\.chromaticAberrationIntensity),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.chromaticAberrationIntensity,
             format: "%.2f"
         )
 
-        if viewModel.document.parameters.chromaticAberrationIntensity > 0 {
+        if document.parameters.chromaticAberrationIntensity > 0 {
             slider(
                 "Red Shift",
-                value: renderedFloatBinding(\.chromaticAberrationRedShift),
+                value: adjustments.renderedFloat(\.chromaticAberrationRedShift),
                 range: EditParameters.unitRange,
                 baseline: baseline.chromaticAberrationRedShift,
                 format: "%+.2f"
@@ -363,7 +366,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Blue Shift",
-                value: renderedFloatBinding(\.chromaticAberrationBlueShift),
+                value: adjustments.renderedFloat(\.chromaticAberrationBlueShift),
                 range: EditParameters.unitRange,
                 baseline: baseline.chromaticAberrationBlueShift,
                 format: "%+.2f"
@@ -377,15 +380,15 @@ struct AdjustmentPanel: View {
     private var filmContent: some View {
         slider(
             "Intensity",
-            value: renderedFloatBinding(\.grainIntensity),
+            value: adjustments.renderedFloat(\.grainIntensity),
             range: EditParameters.grainIntensityRange,
             baseline: baseline.grainIntensity,
             step: 0.05,
             format: "%.2f"
         )
 
-        if viewModel.document.parameters.grainIntensity > 0 {
-            Picker("Noise Type", selection: renderedBinding(\.grainNoiseMode)) {
+        if document.parameters.grainIntensity > 0 {
+            Picker("Noise Type", selection: adjustments.rendered(\.grainNoiseMode)) {
                 ForEach(GrainNoiseMode.allCases) { mode in
                     Text(mode.displayName).tag(mode)
                 }
@@ -395,7 +398,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Size",
-                value: renderedFloatBinding(\.grainSize),
+                value: adjustments.renderedFloat(\.grainSize),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.grainSize,
                 format: "%.2f"
@@ -403,7 +406,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Roughness",
-                value: renderedFloatBinding(\.grainRoughness),
+                value: adjustments.renderedFloat(\.grainRoughness),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.grainRoughness,
                 format: "%.2f"
@@ -411,7 +414,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Color Amount",
-                value: renderedFloatBinding(\.grainColorAmount),
+                value: adjustments.renderedFloat(\.grainColorAmount),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.grainColorAmount,
                 format: "%.2f"
@@ -419,7 +422,7 @@ struct AdjustmentPanel: View {
 
             slider(
                 "Luminance Bias",
-                value: renderedFloatBinding(\.grainLuminanceBias),
+                value: adjustments.renderedFloat(\.grainLuminanceBias),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.grainLuminanceBias,
                 format: "%.2f"
@@ -431,170 +434,167 @@ struct AdjustmentPanel: View {
 
     @ViewBuilder
     private var rawDevelopmentContent: some View {
-        if viewModel.document.capabilities.supportsProRAWProcessing {
-            Toggle("ProRAW Processing", isOn: proRAWBinding())
+        if document.capabilities.supportsProRAWProcessing {
+            Toggle("ProRAW Processing", isOn: adjustments.proRAWEnabled())
                 .font(.subheadline)
                 .accessibilityHint("Applies Apple ProRAW processing to the image")
         }
 
         slider(
             "RAW Exposure",
-            value: rawFloatBinding(\.rawExposure),
+            value: adjustments.rawFloat(\.rawExposure),
             range: EditParameters.rawExposureRange,
             baseline: baseline.rawExposure,
             step: 0.05,
             format: "%+.2f EV",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "Tone Curve",
-            value: rawFloatBinding(\.rawBoostAmount),
+            value: adjustments.rawFloat(\.rawBoostAmount),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.rawBoostAmount,
             format: "%.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "Shadow Boost",
-            value: rawFloatBinding(\.rawBoostShadowAmount),
+            value: adjustments.rawFloat(\.rawBoostShadowAmount),
             range: EditParameters.boostShadowRange,
             baseline: baseline.rawBoostShadowAmount,
             step: 0.05,
             format: "%.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
-        Toggle("Custom White Balance", isOn: Binding(
-            get: { viewModel.document.parameters.rawTemperatureEnabled },
-            set: { viewModel.updateRAWTemperatureEnabled($0) }
-        ))
+        Toggle("Custom White Balance", isOn: adjustments.rawTemperatureEnabled())
             .font(.subheadline)
             .accessibilityHint("Enables manual temperature and tint control for RAW development")
 
-        if viewModel.document.parameters.rawTemperatureEnabled {
+        if document.parameters.rawTemperatureEnabled {
             slider(
                 "Temperature",
-                value: rawFloatBinding(\.rawTemperature),
+                value: adjustments.rawFloat(\.rawTemperature),
                 range: EditParameters.temperatureRange,
                 baseline: baseline.rawTemperature,
                 step: 100,
                 format: "%.0f K",
                 fractionDigits: 0,
-                onEditingChanged: viewModel.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
             slider(
                 "Tint",
-                value: rawFloatBinding(\.rawTint),
+                value: adjustments.rawFloat(\.rawTint),
                 range: EditParameters.tintRange,
                 baseline: baseline.rawTint,
                 step: 1,
                 format: "%+.0f",
                 fractionDigits: 0,
-                onEditingChanged: viewModel.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing
             )
         }
 
         slider(
             "Noise Reduction",
-            value: rawFloatBinding(\.rawNoiseReduction),
+            value: adjustments.rawFloat(\.rawNoiseReduction),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.rawNoiseReduction,
             format: "%.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "Color Noise Reduction",
-            value: rawFloatBinding(\.rawColorNoiseReduction),
+            value: adjustments.rawFloat(\.rawColorNoiseReduction),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.rawColorNoiseReduction,
             format: "%.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "Sharpness",
-            value: rawFloatBinding(\.rawSharpness),
+            value: adjustments.rawFloat(\.rawSharpness),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.rawSharpness,
             format: "%.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "Detail",
-            value: rawFloatBinding(\.rawDetail),
+            value: adjustments.rawFloat(\.rawDetail),
             range: EditParameters.unitRange,
             baseline: baseline.rawDetail,
             format: "%+.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
-        if viewModel.document.capabilities.supportsRawContrast {
+        if document.capabilities.supportsRawContrast {
             slider(
                 "RAW Contrast",
-                value: rawFloatBinding(\.rawContrast),
+                value: adjustments.rawFloat(\.rawContrast),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawContrast,
                 format: "%.2f",
-                onEditingChanged: viewModel.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing
             )
         }
 
         slider(
             "Local Tone Map",
-            value: rawFloatBinding(\.rawLocalToneMap),
+            value: adjustments.rawFloat(\.rawLocalToneMap),
             range: EditParameters.positiveUnitRange,
             baseline: baseline.rawLocalToneMap,
             format: "%.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "Shadow Bias",
-            value: rawFloatBinding(\.rawShadowBias),
+            value: adjustments.rawFloat(\.rawShadowBias),
             range: EditParameters.unitRange,
             baseline: baseline.rawShadowBias,
             format: "%+.2f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
         slider(
             "RAW HDR",
-            value: rawFloatBinding(\.rawEDRAmount),
+            value: adjustments.rawFloat(\.rawEDRAmount),
             range: EditParameters.edrRange,
             baseline: baseline.rawEDRAmount,
             step: 0.1,
             format: "%.1f",
-            onEditingChanged: viewModel.setRawAdjustmentEditing
+            onEditingChanged: adjustments.setRawAdjustmentEditing
         )
 
-        if viewModel.document.capabilities.supportsMoireReduction {
+        if document.capabilities.supportsMoireReduction {
             slider(
                 "Moire Reduction",
-                value: rawFloatBinding(\.rawMoireReduction),
+                value: adjustments.rawFloat(\.rawMoireReduction),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawMoireReduction,
                 format: "%.2f",
-                onEditingChanged: viewModel.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing
             )
         }
 
-        if viewModel.document.capabilities.supportsLensCorrection {
-            Toggle("Lens Correction", isOn: rawBoolBinding(\.rawLensCorrectionEnabled))
+        if document.capabilities.supportsLensCorrection {
+            Toggle("Lens Correction", isOn: adjustments.rawBool(\.rawLensCorrectionEnabled))
                 .font(.subheadline)
                 .accessibilityHint("Applies lens distortion and chromatic aberration correction")
         }
 
-        Toggle("Gamut Mapping", isOn: rawBoolBinding(\.rawGamutMappingEnabled))
+        Toggle("Gamut Mapping", isOn: adjustments.rawBool(\.rawGamutMappingEnabled))
             .font(.subheadline)
             .accessibilityHint("Maps out-of-gamut colors for the target color space")
 
-        if viewModel.document.capabilities.supportsHighlightRecovery {
-            Toggle("Highlight Recovery", isOn: rawBoolBinding(\.rawHighlightRecoveryEnabled))
+        if document.capabilities.supportsHighlightRecovery {
+            Toggle("Highlight Recovery", isOn: adjustments.rawBool(\.rawHighlightRecoveryEnabled))
                 .font(.subheadline)
                 .accessibilityHint("Recovers clipped highlight detail from RAW data")
         }
@@ -621,51 +621,6 @@ struct AdjustmentPanel: View {
             format: format,
             fractionDigits: fractionDigits,
             onEditingChanged: onEditingChanged
-        )
-    }
-
-    private func renderedFloatBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>) -> Binding<Float> {
-        Binding(
-            get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: { viewModel.updateRenderedParameter(keyPath, to: $0) }
-        )
-    }
-
-    private func renderedBinding<T: Equatable>(_ keyPath: ReferenceWritableKeyPath<EditParameters, T>) -> Binding<T> {
-        Binding(
-            get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: {
-                viewModel.document.parameters[keyPath: keyPath] = $0
-                viewModel.enqueueCurrentSnapshot()
-            }
-        )
-    }
-
-    private func renderedBoolBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: { viewModel.updateRenderedParameter(keyPath, to: $0) }
-        )
-    }
-
-    private func rawFloatBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>) -> Binding<Float> {
-        Binding(
-            get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: { viewModel.updateRAWParameter(keyPath, to: $0) }
-        )
-    }
-
-    private func rawBoolBinding(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { viewModel.document.parameters[keyPath: keyPath] },
-            set: { viewModel.updateRAWParameter(keyPath, to: $0) }
-        )
-    }
-
-    private func proRAWBinding() -> Binding<Bool> {
-        Binding(
-            get: { viewModel.document.parameters.proRAWEnabled },
-            set: { viewModel.updateProRAWEnabled($0) }
         )
     }
 }

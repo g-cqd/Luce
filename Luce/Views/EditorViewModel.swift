@@ -30,6 +30,7 @@ final class EditorViewModel {
     let session: EditorSession
     let hqViewportController: HQViewportController
     let undoController: UndoController
+    let adjustments: AdjustmentPresenter
 
     // MARK: - Published State owned by the VM
 
@@ -93,9 +94,15 @@ final class EditorViewModel {
     ) {
         self.library = library
         self.presetStore = presetStore
-        self.session = EditorSession(photoEditStore: photoEditStore)
-        self.hqViewportController = HQViewportController(pipeline: self.session.pipeline)
-        self.undoController = UndoController()
+        let session = EditorSession(photoEditStore: photoEditStore)
+        let undoController = UndoController()
+        self.session = session
+        self.hqViewportController = HQViewportController(pipeline: session.pipeline)
+        self.undoController = undoController
+        self.adjustments = AdjustmentPresenter(
+            session: session,
+            undoController: undoController
+        )
 
         // Apply-history callback — the undo controller drives this on
         // undo() / redo(). The session performs the pipeline work.
@@ -248,102 +255,47 @@ final class EditorViewModel {
         EditorSession.buildRAWSettings(from: snapshot)
     }
 
-    // MARK: - Pipeline intents (forwarded to session)
+    // MARK: - Parameter intents (forwarded to AdjustmentPresenter)
+    //
+    // These pass-throughs exist so call-sites that haven't been
+    // migrated yet (notably the VM-backed test suites) keep working.
+    // New call-sites should route through `viewModel.adjustments`
+    // directly — the typed bindings there drop the `EditorViewModel`
+    // dependency entirely.
 
     /// Captures the current parameters as a snapshot and enqueues it
     /// for processing. HDR handling and HQ-overlay invalidation are
     /// inside the session.
     func enqueueCurrentSnapshot() {
-        session.enqueueCurrentSnapshot()
+        adjustments.enqueueCurrentSnapshot()
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
-        if let pending = undoController.pendingKeyPath, pending != keyPath {
-            undoController.cancelScheduledCommit()
-            commitCurrentSnapshotToHistory()
-        }
-
-        undoController.pendingKeyPath = keyPath
-        session.document.parameters[keyPath: keyPath] = value
-        session.scheduleSnapshotEnqueue()
-        scheduleHistoryCommit()
+        adjustments.updateRenderedParameter(keyPath, to: value)
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
-        undoController.cancelScheduledCommit()
-        undoController.pendingKeyPath = nil
-        session.document.parameters[keyPath: keyPath] = value
-        session.scheduleSnapshotEnqueue()
-        commitCurrentSnapshotToHistory()
+        adjustments.updateRenderedParameter(keyPath, to: value)
     }
 
     func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
-        session.document.parameters[keyPath: keyPath] = value
-        scheduleCurrentRAWRedecode()
+        adjustments.updateRAWParameter(keyPath, to: value)
     }
 
     func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
-        session.document.parameters[keyPath: keyPath] = value
-        scheduleCurrentRAWRedecode()
+        adjustments.updateRAWParameter(keyPath, to: value)
     }
 
     func updateRAWTemperatureEnabled(_ isEnabled: Bool) {
-        guard session.document.hasRAWData else { return }
-        session.document.parameters.rawTemperatureEnabled = isEnabled
-        // Seed the controls from the decoder's neutral state so toggling
-        // on is visually neutral. The neutrals are captured by
-        // RAWProcessor at load time; fall back to the inferred source
-        // temperature if missing.
-        if isEnabled {
-            session.document.parameters.rawTemperature =
-                session.document.rawNeutralTemperature
-                ?? session.document.parameters.sourceTemperature
-            session.document.parameters.rawTint = session.document.rawNeutralTint ?? 0
-        }
-        scheduleCurrentRAWRedecode()
+        adjustments.updateRAWTemperatureEnabled(isEnabled)
     }
 
     func updateProRAWEnabled(_ isEnabled: Bool) {
-        guard session.document.parameters.proRAWEnabled != isEnabled else { return }
-
-        session.document.parameters.proRAWEnabled = isEnabled
-        session.isProcessing = true
-        session.document.reloadRAW(proRAWEnabled: isEnabled)
-        session.startProcessingPipeline()
-        commitCurrentSnapshotToHistory()
+        adjustments.updateProRAWEnabled(isEnabled)
     }
 
     func setRawAdjustmentEditing(_ isEditing: Bool) {
-        session.setRawAdjustmentEditing(isEditing)
-    }
-
-    // MARK: - History commit scheduling
-
-    private func scheduleHistoryCommit(delayMilliseconds: Int = 100) {
-        undoController.scheduleCommit(delayMilliseconds: delayMilliseconds) { [weak self] in
-            self?.commitCurrentSnapshotToHistory()
-        }
-    }
-
-    private func commitCurrentSnapshotToHistory() {
-        undoController.commit(current: session.document.photoEdit.snapshot) { [weak self] _, _ in
-            self?.session.updateEditedBadge()
-            self?.session.schedulePersistence()
-        }
-    }
-
-    /// VM-level RAW redecode: forwards to the session and schedules the
-    /// non-RAW-path history commit debounce. The session fires
-    /// `onNonDraftCommitted` when a non-draft decode lands so the
-    /// settled snapshot still reaches history.
-    private func scheduleCurrentRAWRedecode() {
-        let hadRAW = session.document.hasRAWData
-        session.scheduleCurrentRAWRedecode { [weak self] in
-            self?.commitCurrentSnapshotToHistory()
-        }
-        if !hadRAW {
-            scheduleHistoryCommit()
-        }
+        adjustments.setRawAdjustmentEditing(isEditing)
     }
 
     // MARK: - Presets / copy-paste
@@ -391,7 +343,7 @@ final class EditorViewModel {
         if session.document.isProRAW {
             session.document.reloadRAW(proRAWEnabled: session.document.parameters.proRAWEnabled)
             session.startProcessingPipeline()
-            commitCurrentSnapshotToHistory()
+            adjustments.commitCurrentSnapshotToHistory()
             return
         }
 
@@ -399,12 +351,12 @@ final class EditorViewModel {
             session.document.rawSettings = session.buildRAWSettings()
             session.document.redecodeRAW(draft: false)
             session.startProcessingPipeline()
-            commitCurrentSnapshotToHistory()
+            adjustments.commitCurrentSnapshotToHistory()
             return
         }
 
         session.enqueueCurrentSnapshot()
-        commitCurrentSnapshotToHistory()
+        adjustments.commitCurrentSnapshotToHistory()
     }
 
     // MARK: - Lifecycle / photo switch
@@ -416,7 +368,7 @@ final class EditorViewModel {
     func flushPendingEditPersistence() async {
         undoController.cancelScheduledCommit()
         await session.flushPendingEditPersistence { [weak self] in
-            self?.commitCurrentSnapshotToHistory()
+            self?.adjustments.commitCurrentSnapshotToHistory()
         }
     }
 
@@ -538,6 +490,6 @@ final class EditorViewModel {
     func reset() {
         undoController.cancelScheduledCommit()
         session.resetToBaseline()
-        commitCurrentSnapshotToHistory()
+        adjustments.commitCurrentSnapshotToHistory()
     }
 }
