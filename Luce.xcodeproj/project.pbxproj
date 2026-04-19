@@ -6,6 +6,10 @@
 	objectVersion = 90;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		460935202F734E1600AE1A5E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -43,6 +47,7 @@
 		460935212F734E1600AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -104,6 +109,9 @@
 				460935282F734E1600AE1A5E /* LuceTests */,
 			);
 			name = LuceTests;
+			packageProductDependencies = (
+				460935322F734E1600AE1A5E /* SnapshotTesting */,
+			);
 			productName = LuceTests;
 			productReference = 460935242F734E1600AE1A5E /* LuceTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -136,6 +144,9 @@
 			);
 			mainGroup = 460935072F734E1500AE1A5E;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
+			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
 			projectDirPath = "";
@@ -451,6 +462,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.17.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		460935322F734E1600AE1A5E /* SnapshotTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
+			productName = SnapshotTesting;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 460935082F734E1500AE1A5E /* Project object */;
 }
