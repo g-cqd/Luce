@@ -38,6 +38,7 @@ struct ImageCanvas: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.haptics) private var haptics
 
     @State private var zoom: CGFloat = 1.0
     @State private var offset: CGSize = .zero
@@ -203,7 +204,7 @@ struct ImageCanvas: View {
             .onEnded { value in
                 let newZoom = max(1.0, min(zoom * value.magnification, Self.maxZoom))
                 if newZoom <= 1.0 + Self.zoomEpsilon {
-                    HapticEngine.lightImpact()
+                    haptics.lightImpact()
                     // Snap synchronously: the on-screen image was already at
                     // zoom 1 throughout the pinch-out (because effectiveZoom
                     // clamps to 1). Animating zoom from its committed value

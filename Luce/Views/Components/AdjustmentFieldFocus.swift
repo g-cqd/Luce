@@ -3,7 +3,7 @@ import SwiftUI
 /// Carries the dismiss action of the currently-focused adjustment text field.
 ///
 /// `.focusedValue` only propagates the value of the modifier on the actively
-/// focused view, so attaching it on every `AdjustmentSlider` is safe — the
+/// focused view, so attaching it on every `ValueSlider` is safe — the
 /// reader sees a non-nil action only while one of those fields is focused.
 ///
 /// This lets a single ancestor view attach one keyboard toolbar instead of

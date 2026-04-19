@@ -16,7 +16,7 @@ struct OpticsSection: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Intensity",
                 value: adjustments.renderedFloat(\.vignetteIntensity),
                 range: EditParameters.positiveUnitRange,
@@ -25,7 +25,7 @@ struct OpticsSection: View {
             )
 
             if document.parameters.vignetteIntensity > 0 {
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Midpoint",
                     value: adjustments.renderedFloat(\.vignetteMidpoint),
                     range: EditParameters.positiveUnitRange,
@@ -33,7 +33,7 @@ struct OpticsSection: View {
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Roundness",
                     value: adjustments.renderedFloat(\.vignetteRoundness),
                     range: EditParameters.unitRange,
@@ -41,7 +41,7 @@ struct OpticsSection: View {
                     format: "%+.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Feather",
                     value: adjustments.renderedFloat(\.vignetteFeather),
                     range: EditParameters.positiveUnitRange,
@@ -49,7 +49,7 @@ struct OpticsSection: View {
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Highlight Priority",
                     value: adjustments.renderedFloat(\.vignetteHighlightPriority),
                     range: EditParameters.positiveUnitRange,
@@ -64,7 +64,7 @@ struct OpticsSection: View {
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Intensity",
                 value: adjustments.renderedFloat(\.chromaticAberrationIntensity),
                 range: EditParameters.positiveUnitRange,
@@ -73,7 +73,7 @@ struct OpticsSection: View {
             )
 
             if document.parameters.chromaticAberrationIntensity > 0 {
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Red Shift",
                     value: adjustments.renderedFloat(\.chromaticAberrationRedShift),
                     range: EditParameters.unitRange,
@@ -81,7 +81,7 @@ struct OpticsSection: View {
                     format: "%+.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Blue Shift",
                     value: adjustments.renderedFloat(\.chromaticAberrationBlueShift),
                     range: EditParameters.unitRange,

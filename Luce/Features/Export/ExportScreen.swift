@@ -20,6 +20,7 @@ struct ExportScreen: View {
 
     @Bindable var presenter: ExportPresenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.haptics) private var haptics
 
     private var capabilities: FormatCapabilities {
         presenter.formatCapabilities
@@ -104,7 +105,7 @@ struct ExportScreen: View {
     private func performExport() async {
         await presenter.onTapExport()
         if presenter.alertMessage == nil, !presenter.shareURLs.isEmpty {
-            HapticEngine.success()
+            haptics.success()
         }
     }
 }

@@ -11,7 +11,7 @@ struct FilmSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Intensity",
                 value: adjustments.renderedFloat(\.grainIntensity),
                 range: EditParameters.grainIntensityRange,
@@ -29,7 +29,7 @@ struct FilmSection: View {
                 .pickerStyle(.segmented)
                 .accessibilityLabel("Noise Type")
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Size",
                     value: adjustments.renderedFloat(\.grainSize),
                     range: EditParameters.positiveUnitRange,
@@ -37,7 +37,7 @@ struct FilmSection: View {
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Roughness",
                     value: adjustments.renderedFloat(\.grainRoughness),
                     range: EditParameters.positiveUnitRange,
@@ -45,7 +45,7 @@ struct FilmSection: View {
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Color Amount",
                     value: adjustments.renderedFloat(\.grainColorAmount),
                     range: EditParameters.positiveUnitRange,
@@ -53,7 +53,7 @@ struct FilmSection: View {
                     format: "%.2f"
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Luminance Bias",
                     value: adjustments.renderedFloat(\.grainLuminanceBias),
                     range: EditParameters.positiveUnitRange,

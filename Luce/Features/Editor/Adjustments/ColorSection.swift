@@ -9,7 +9,7 @@ struct ColorSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Temperature",
                 value: adjustments.renderedFloat(\.temperature),
                 range: EditParameters.temperatureRange,
@@ -19,7 +19,7 @@ struct ColorSection: View {
                 fractionDigits: 0
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Tint",
                 value: adjustments.renderedFloat(\.tint),
                 range: EditParameters.tintRange,
@@ -29,7 +29,7 @@ struct ColorSection: View {
                 fractionDigits: 0
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Saturation",
                 value: adjustments.renderedFloat(\.saturation),
                 range: EditParameters.unitRange,
@@ -37,7 +37,7 @@ struct ColorSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Vibrance",
                 value: adjustments.renderedFloat(\.vibrance),
                 range: EditParameters.unitRange,

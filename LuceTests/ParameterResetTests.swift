@@ -2,14 +2,15 @@ import Testing
 
 @testable import Luce
 
-/// Tests for the "Reset to Default" affordance on `AdjustmentSlider`.
+/// Tests for the "Reset to Default" affordance on adjustment rows.
 ///
-/// The view itself is a thin binding-driven SwiftUI row; the reset *semantics*
-/// live in the view model. These tests drive the same entry point the reset
-/// button's action invokes (value binding → `updateRenderedParameter`) and
-/// verify the effective parameter state matches the per-photo baseline.
-@Suite("Adjustment Slider Reset Tests")
-struct AdjustmentSliderResetTests {
+/// The row view itself is a thin binding-driven SwiftUI control; the reset
+/// *semantics* live in the view model. These tests drive the same entry
+/// point the reset button's action invokes (value binding →
+/// `updateRenderedParameter`) and verify the effective parameter state
+/// matches the per-photo baseline.
+@Suite("Parameter Reset Tests")
+struct ParameterResetTests {
 
     @MainActor
     @Test func resetRestoresPhotoBaselineTemperature() {

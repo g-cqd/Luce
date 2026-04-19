@@ -8,13 +8,15 @@ struct CategoryTabBar: View {
     let categories: [AdjustmentCategory]
     @Binding var selection: AdjustmentCategory
 
+    @Environment(\.haptics) private var haptics
+
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(categories) { category in
                     Button {
                         selection = category
-                        HapticEngine.lightImpact()
+                        haptics.lightImpact()
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: category.icon)

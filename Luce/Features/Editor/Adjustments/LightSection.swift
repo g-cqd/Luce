@@ -10,7 +10,7 @@ struct LightSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Exposure",
                 value: adjustments.renderedFloat(\.exposure),
                 range: EditParameters.exposureRange,
@@ -19,7 +19,7 @@ struct LightSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Contrast",
                 value: adjustments.renderedFloat(\.contrast),
                 range: EditParameters.unitRange,
@@ -27,7 +27,7 @@ struct LightSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Brightness",
                 value: adjustments.renderedFloat(\.brightness),
                 range: EditParameters.unitRange,
@@ -35,7 +35,7 @@ struct LightSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Highlights",
                 value: adjustments.renderedFloat(\.highlights),
                 range: EditParameters.unitRange,
@@ -43,7 +43,7 @@ struct LightSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Shadows",
                 value: adjustments.renderedFloat(\.shadows),
                 range: EditParameters.unitRange,
@@ -51,7 +51,7 @@ struct LightSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Whites",
                 value: adjustments.renderedFloat(\.whites),
                 range: EditParameters.unitRange,
@@ -59,7 +59,7 @@ struct LightSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Blacks",
                 value: adjustments.renderedFloat(\.blacks),
                 range: EditParameters.unitRange,

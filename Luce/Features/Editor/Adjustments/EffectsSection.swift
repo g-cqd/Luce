@@ -12,7 +12,7 @@ struct EffectsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Clarity",
                 value: adjustments.renderedFloat(\.clarity),
                 range: EditParameters.unitRange,
@@ -20,7 +20,7 @@ struct EffectsSection: View {
                 format: "%+.2f"
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Texture",
                 value: adjustments.renderedFloat(\.texture),
                 range: EditParameters.unitRange,
@@ -33,7 +33,7 @@ struct EffectsSection: View {
                 .accessibilityHint("Simulates film halation light bleed effect")
 
             if document.parameters.halationEnabled {
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Halation Intensity",
                     value: adjustments.renderedFloat(\.halation),
                     range: EditParameters.positiveUnitRange,
@@ -48,7 +48,7 @@ struct EffectsSection: View {
                     .accessibilityHint("Enables high dynamic range tone mapping")
 
                 if document.parameters.hdrEnabled {
-                    AdjustmentSlider(
+                    ValueSlider(
                         title: "HDR Intensity",
                         value: adjustments.renderedFloat(\.hdrIntensity),
                         range: EditParameters.positiveUnitRange,

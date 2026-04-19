@@ -29,6 +29,7 @@ struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibrarySection: 
 
     @Environment(\.displayCornerRadius) private var screenRadius
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.haptics) private var haptics
 
     @ScaledMetric(relativeTo: .body) private var handleWidth: CGFloat = 38
     @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
@@ -221,7 +222,7 @@ struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibrarySection: 
                         detents: Self.detents
                     )
                     dragStartFraction = nil
-                    HapticEngine.snap()
+                    haptics.snap()
                     settledDetent = target
                     // A manual drag invalidates the library-open restore
                     // target — the user has chosen their own resting place.

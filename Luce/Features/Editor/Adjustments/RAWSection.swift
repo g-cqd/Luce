@@ -24,7 +24,7 @@ struct RAWSection: View {
                     .accessibilityHint("Applies Apple ProRAW processing to the image")
             }
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "RAW Exposure",
                 value: adjustments.rawFloat(\.rawExposure),
                 range: EditParameters.rawExposureRange,
@@ -34,7 +34,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Tone Curve",
                 value: adjustments.rawFloat(\.rawBoostAmount),
                 range: EditParameters.positiveUnitRange,
@@ -43,7 +43,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Shadow Boost",
                 value: adjustments.rawFloat(\.rawBoostShadowAmount),
                 range: EditParameters.boostShadowRange,
@@ -58,7 +58,7 @@ struct RAWSection: View {
                 .accessibilityHint("Enables manual temperature and tint control for RAW development")
 
             if document.parameters.rawTemperatureEnabled {
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Temperature",
                     value: adjustments.rawFloat(\.rawTemperature),
                     range: EditParameters.temperatureRange,
@@ -69,7 +69,7 @@ struct RAWSection: View {
                     onEditingChanged: adjustments.setRawAdjustmentEditing
                 )
 
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Tint",
                     value: adjustments.rawFloat(\.rawTint),
                     range: EditParameters.tintRange,
@@ -81,7 +81,7 @@ struct RAWSection: View {
                 )
             }
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Noise Reduction",
                 value: adjustments.rawFloat(\.rawNoiseReduction),
                 range: EditParameters.positiveUnitRange,
@@ -90,7 +90,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Color Noise Reduction",
                 value: adjustments.rawFloat(\.rawColorNoiseReduction),
                 range: EditParameters.positiveUnitRange,
@@ -99,7 +99,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Sharpness",
                 value: adjustments.rawFloat(\.rawSharpness),
                 range: EditParameters.positiveUnitRange,
@@ -108,7 +108,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Detail",
                 value: adjustments.rawFloat(\.rawDetail),
                 range: EditParameters.unitRange,
@@ -118,7 +118,7 @@ struct RAWSection: View {
             )
 
             if document.capabilities.supportsRawContrast {
-                AdjustmentSlider(
+                ValueSlider(
                     title: "RAW Contrast",
                     value: adjustments.rawFloat(\.rawContrast),
                     range: EditParameters.positiveUnitRange,
@@ -128,7 +128,7 @@ struct RAWSection: View {
                 )
             }
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Local Tone Map",
                 value: adjustments.rawFloat(\.rawLocalToneMap),
                 range: EditParameters.positiveUnitRange,
@@ -137,7 +137,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "Shadow Bias",
                 value: adjustments.rawFloat(\.rawShadowBias),
                 range: EditParameters.unitRange,
@@ -146,7 +146,7 @@ struct RAWSection: View {
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
 
-            AdjustmentSlider(
+            ValueSlider(
                 title: "RAW HDR",
                 value: adjustments.rawFloat(\.rawEDRAmount),
                 range: EditParameters.edrRange,
@@ -157,7 +157,7 @@ struct RAWSection: View {
             )
 
             if document.capabilities.supportsMoireReduction {
-                AdjustmentSlider(
+                ValueSlider(
                     title: "Moire Reduction",
                     value: adjustments.rawFloat(\.rawMoireReduction),
                     range: EditParameters.positiveUnitRange,

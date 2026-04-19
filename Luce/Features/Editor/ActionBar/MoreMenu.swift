@@ -20,6 +20,8 @@ struct MoreMenu: View {
     let onPasteEdits: () -> Void
     let onReset: () -> Void
 
+    @Environment(\.haptics) private var haptics
+
     @State private var showResetConfirmation = false
 
     var body: some View {
@@ -64,7 +66,7 @@ struct MoreMenu: View {
             titleVisibility: .visible
         ) {
             Button("Reset", role: .destructive) {
-                HapticEngine.warning()
+                haptics.warning()
                 onReset()
             }
         }

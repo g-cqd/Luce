@@ -16,6 +16,7 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
     @ViewBuilder let canvas: () -> Canvas
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.haptics) private var haptics
 
     @ScaledMetric(relativeTo: .body) private var handleLength: CGFloat = 38
     @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
@@ -139,7 +140,7 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
                         detents: Self.detents
                     )
                     dragStartFraction = nil
-                    HapticEngine.snap()
+                    haptics.snap()
                     withAnimation(reduceMotion ? nil : DrawerAnimation.dragRelease) {
                         fraction = target
                     }

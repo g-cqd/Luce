@@ -38,8 +38,8 @@ final class AdjustmentPresenter {
     /// conditional content (e.g. `if halationEnabled { … }`).
     var document: ImageDocument { session.document }
 
-    /// Per-photo baseline snapshot. `AdjustmentSlider` "reset to
-    /// default" snaps to these values rather than the global
+    /// Per-photo baseline snapshot. `ValueSlider` "reset to default"
+    /// snaps to these values rather than the global
     /// `EditParameters.default*` constants so reset preserves the
     /// photo's load-time appearance.
     var baseline: EditSnapshot { session.document.baselineSnapshot }
