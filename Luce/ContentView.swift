@@ -6,7 +6,7 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack {
-            EditorView(presenter: presenter)
+            EditorScreen(presenter: presenter)
                 .toolbarTitleDisplayMode(.inline)
                 .toolbar(.hidden, for: .navigationBar)
         }

@@ -1,0 +1,36 @@
+import SwiftUI
+
+/// Hosts the `PresetsPresenter` for the lifetime of a single sheet
+/// presentation. The presenter wraps a `PresetService` (live disk-backed
+/// store) and forwards applied presets back into the editor presenter via
+/// `applyPreset`. Save snapshots the current `photoEdit` at the moment
+/// of tap.
+struct PresetsSheetContent: View {
+
+    @Bindable var presenter: EditorPresenter
+    @State private var presetsPresenter: PresetsPresenter
+
+    init(presenter: EditorPresenter) {
+        self.presenter = presenter
+        self._presetsPresenter = State(
+            wrappedValue: Self.makePresenter(presenter: presenter)
+        )
+    }
+
+    var body: some View {
+        PresetsScreen(presenter: presetsPresenter)
+    }
+
+    private static func makePresenter(presenter: EditorPresenter) -> PresetsPresenter {
+        PresetsPresenter(
+            service: PresetService(),
+            transferProvider: { [weak presenter] in
+                guard let presenter else { return nil }
+                return PhotoEditTransfer(edit: presenter.document.photoEdit)
+            },
+            onApply: { [weak presenter] transfer in
+                presenter?.applyTransfer(transfer)
+            }
+        )
+    }
+}
