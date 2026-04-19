@@ -11,14 +11,11 @@ import SwiftUI
 ///   (`requestProvider` closure)
 /// * orchestrating the service call, alert, and share-sheet URLs.
 ///
-/// The view itself owns no business logic — it is pure `@Bindable` bindings
-/// plus intents. When the share-sheet URLs become non-empty, the view
-/// presents a `UIActivityViewController`; when `alertMessage` is non-nil,
-/// the view presents an alert.
-///
-/// The layout mirrors the old `ExportSheet` section-by-section so visual
-/// parity is preserved during the strangler-fig migration. Re-composition
-/// into extracted `*Section` components happens in Phase 3.
+/// The view itself is a thin composer: it wires six decomposed section
+/// components (see `Components/`) into a `Form` inside a `NavigationStack`
+/// and owns the toolbar, alert, and share-sheet presentation. When the
+/// share-sheet URLs become non-empty, the view presents a
+/// `UIActivityViewController`; when `alertMessage` is non-nil, an alert.
 struct ExportScreen: View {
 
     @Bindable var presenter: ExportPresenter
@@ -31,12 +28,22 @@ struct ExportScreen: View {
     var body: some View {
         NavigationStack {
             Form {
-                previewSection
-                formatSection
-                qualitySection
-                colorSection
-                metadataSection
-                formatInfoSection
+                ExportPreviewSurface(previewImage: presenter.previewImage)
+                ExportFormatPicker(
+                    selection: $presenter.settings.format,
+                    formats: presenter.availableFormats,
+                    onChange: { presenter.onFormatChange(to: $0) }
+                )
+                ExportQualityControls(
+                    settings: $presenter.settings,
+                    bitDepthOptions: capabilities.bitDepthOptions
+                )
+                ExportColorControls(
+                    settings: $presenter.settings,
+                    colorSpaces: capabilities.colorSpaceSupport
+                )
+                ExportMetadataControls(settings: $presenter.settings)
+                ExportFormatInfoCard(capabilities: capabilities)
             }
             .navigationTitle("Export")
             #if os(iOS)
@@ -89,117 +96,6 @@ struct ExportScreen: View {
                 }
             }
             #endif
-        }
-    }
-
-    // MARK: - Sections
-
-    @ViewBuilder
-    private var previewSection: some View {
-        Section {
-            Group {
-                if let preview = presenter.previewImage {
-                    Image(decorative: preview, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxHeight: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .accessibilityLabel("Export preview")
-                } else {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.secondary.opacity(0.15))
-                        .frame(height: 160)
-                        .overlay { ProgressView() }
-                        .accessibilityLabel("Preparing export preview")
-                }
-            }
-            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-            .listRowBackground(Color.clear)
-        }
-    }
-
-    @ViewBuilder
-    private var formatSection: some View {
-        Section("Format") {
-            Picker("Format", selection: $presenter.settings.format) {
-                ForEach(presenter.availableFormats) { format in
-                    Text(format.displayName).tag(format)
-                }
-            }
-            .onChange(of: presenter.settings.format) { _, newFormat in
-                presenter.onFormatChange(to: newFormat)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var qualitySection: some View {
-        Section("Quality") {
-            if presenter.settings.format.supportsQuality {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Quality")
-                        Spacer()
-                        Text("\(Int(presenter.settings.quality * 100))%")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(
-                        value: $presenter.settings.quality,
-                        in: 0...1,
-                        step: 0.05
-                    )
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Quality")
-                .accessibilityValue("\(Int(presenter.settings.quality * 100)) percent")
-            }
-
-            if presenter.settings.format.supportsBitDepth {
-                Picker("Bit Depth", selection: $presenter.settings.bitDepth) {
-                    ForEach(capabilities.bitDepthOptions, id: \.self) { depth in
-                        Text("\(depth)-bit").tag(depth)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var colorSection: some View {
-        Section("Color") {
-            if presenter.settings.format.supportsColorSpaceSelection {
-                Picker("Color Space", selection: $presenter.settings.colorSpace) {
-                    ForEach(capabilities.colorSpaceSupport) { space in
-                        Text(space.displayName).tag(space)
-                    }
-                }
-                Toggle("Embed Color Profile", isOn: $presenter.settings.embedColorProfile)
-            } else {
-                LabeledContent("Color Handling", value: "Uses original RAW color data")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var metadataSection: some View {
-        Section("Metadata") {
-            if presenter.settings.format.supportsMetadataPreservation {
-                Toggle("Preserve Metadata", isOn: $presenter.settings.preserveMetadata)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var formatInfoSection: some View {
-        Section("Format Information") {
-            Text(capabilities.settingsSummary)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            LabeledContent("Compression", value: capabilities.compressionDescription)
-            LabeledContent("Max Resolution", value: capabilities.maxResolution)
-            LabeledContent("Alpha", value: capabilities.alphaDescription)
-            LabeledContent("Quality", value: capabilities.qualityDescription)
         }
     }
 
