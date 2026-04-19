@@ -2,85 +2,89 @@ import CoreImage
 import ImageIO
 import Photos
 import PhotosUI
-import Synchronization
 import SwiftUI
 
 nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
     let value: CGImageMetadata?
 }
 
-/// Coordinates image loading, processing, and export using non-blocking async queues.
+/// Thin facade that composes the editor's domain components (pipeline
+/// `EditorSession`, `UndoController`, `HQViewportController`) and
+/// surfaces them to `EditorView`.
 ///
-/// ## Architecture
+/// The VM no longer owns pipeline state; `EditorSession` does. The VM
+/// retains the import orchestration (`loadImage` variants), export
+/// settings / flows, preset store access, and the clipboard bridge —
+/// all areas that haven't moved to their own presenter yet.
 ///
-/// Parameter changes are routed explicitly from the controls, coalesced into
-/// `EditSnapshot` values when needed, and fed through a `ProcessingCoordinator`. The coordinator
-/// deduplicates identical snapshots, runs the Metal pipeline on a background thread,
-/// and yields rendered frames through an `AsyncStream`. The UI consumes frames as
-/// they arrive — never blocking, never dropping user interactions.
-///
-/// ```
-/// UI slider drag
-///   → explicit control routing
-///     → ProcessingCoordinator.enqueue(snapshot)
-///         → AsyncStream [bufferingNewest(1)] → GPU pipeline
-///           → AsyncStream [bufferingNewest(1)] → CGImage for display
-/// ```
+/// This is a transitional surface (strangler-fig): `EditorView` still
+/// depends on it, and the facade forwards reads/writes to the sub-
+/// components. It will be retired in Phase 2g once the typed
+/// adjustment presenter lands and the last EditorView call-site flips
+/// to `EditorPresenter`.
 @MainActor
 @Observable
 final class EditorViewModel {
-    // MARK: - Published State
+    // MARK: - Composed sub-components
 
-    var document = ImageDocument()
-    var processedImage: CGImage?
-    /// High-quality overlay for the currently-zoomed viewport. `nil` when the
-    /// user is at fit-view, when a zoom/pan gesture is in flight (stale), or
-    /// when the HQ render is still pending.
-    ///
-    /// Computed read-through to `HQViewportController.overlay`. Both the VM
-    /// and the controller are `@Observable`; SwiftUI's tracker registers
-    /// dependencies on both so reads from a view body update correctly.
-    var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
-    var isProcessing: Bool = false
-    /// True while an undo or redo invocation is in flight. Used by the UI to
-    /// disable the toolbar buttons during settlement so a burst of rapid taps
-    /// can't re-enter the UndoManager callback and underflow its group stack.
-    var isApplyingUndoRedo: Bool { undoController.isApplyingUndoRedo }
+    let session: EditorSession
+    let hqViewportController: HQViewportController
+    let undoController: UndoController
+
+    // MARK: - Published State owned by the VM
+
     var showExportSheet: Bool = false
     var exportSettings = ExportSettings()
     var errorMessage: String?
-    var activePhotoID: String?
     var presets: [PhotoEditPreset] = []
-    private(set) var editedPhotoIDs: Set<String> = []
 
     let library: PhotoLibraryProvider
 
+    // MARK: - Pass-throughs to EditorSession
+
+    var document: ImageDocument {
+        get { session.document }
+        set { session.document = newValue }
+    }
+    var processedImage: CGImage? {
+        get { session.processedImage }
+        set { session.processedImage = newValue }
+    }
+    var isProcessing: Bool {
+        get { session.isProcessing }
+        set { session.isProcessing = newValue }
+    }
+    var activePhotoID: String? {
+        get { session.activePhotoID }
+        set { session.activePhotoID = newValue }
+    }
+    var editedPhotoIDs: Set<String> { session.editedPhotoIDs }
+    var pipeline: ImagePipeline { session.pipeline }
+
+    /// High-quality overlay for the currently-zoomed viewport. `nil` at
+    /// fit-view, while a zoom/pan gesture is in flight, or until the
+    /// first HQ render completes. Computed read-through to
+    /// `HQViewportController.overlay`; both VM and controller are
+    /// `@Observable` so SwiftUI's tracker observes both.
+    var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
+
+    /// True while an undo or redo is in flight. Used by the UI to
+    /// disable toolbar buttons during settlement so a burst of rapid
+    /// taps can't re-enter the UndoManager callback.
+    var isApplyingUndoRedo: Bool { undoController.isApplyingUndoRedo }
+
+    var canUndo: Bool { undoController.canUndo }
+    var canRedo: Bool { undoController.canRedo }
+    var canPasteEdits: Bool { Self.copiedEditTransfer != nil }
+
     // MARK: - Private
 
-    let pipeline = ImagePipeline()
-    let hqViewportController: HQViewportController
-    private var coordinator: ProcessingCoordinator?
-    private var processingLoopTask: Task<Void, Never>?
-    private var renderLoopTask: Task<Void, Never>?
-    private var enqueueTask: Task<Void, Never>?
-    private var rawDecodeTask: Task<Void, Never>?
-    private var persistenceTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
-    private var isEditingRAWAdjustment: Bool = false
-    let undoController: UndoController
-    private let photoEditStore: PhotoEditStore
     private let presetStore: PhotoEditPresetStore
 
     private static var copiedEditTransfer: PhotoEditTransfer?
 
-    /// Shared CIContext for CGImage rendering. Thread-safe.
-    private static let renderContext: CIContext = {
-        CIContext(options: [
-            .workingColorSpace: MetalContext.workingColorSpace,
-            .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3)!,
-            .cacheIntermediates: false,
-        ])
-    }()
+    // MARK: - Init
 
     init(
         library: PhotoLibraryProvider = PhotoLibraryProvider(),
@@ -88,22 +92,34 @@ final class EditorViewModel {
         presetStore: PhotoEditPresetStore = PhotoEditPresetStore()
     ) {
         self.library = library
-        self.photoEditStore = photoEditStore
         self.presetStore = presetStore
-        self.hqViewportController = HQViewportController(pipeline: self.pipeline)
+        self.session = EditorSession(photoEditStore: photoEditStore)
+        self.hqViewportController = HQViewportController(pipeline: self.session.pipeline)
         self.undoController = UndoController()
 
-        // Wire the apply handler with a weak self — UndoController stays
-        // decoupled from EditorViewModel and the closure can be replaced in
-        // tests if needed.
+        // Apply-history callback — the undo controller drives this on
+        // undo() / redo(). The session performs the pipeline work.
         undoController.setApplyHandler { [weak self] snapshot in
-            self?.applyHistorySnapshot(snapshot)
+            self?.session.applyHistorySnapshot(snapshot)
         }
 
-        // Give the HQ controller a live-snapshot oracle so late-arriving
-        // renders can be dropped if the user edited during the window.
+        // HQ stale-snapshot oracle. Both VM and session are
+        // @MainActor so the closure reads the live document.
         hqViewportController.setCurrentSnapshotProvider { [weak self] in
-            self?.document.photoEdit.snapshot ?? .identity
+            self?.session.document.photoEdit.snapshot ?? .identity
+        }
+
+        // When the session re-enqueues a fresh snapshot, any HQ
+        // overlay was rendered against a stale edit — drop it.
+        session.onPipelineInvalidate = { [weak self] in
+            self?.hqViewportController.invalidate()
+        }
+
+        // After a fresh document is installed, reset the undo stack
+        // to the newly-restored snapshot.
+        session.onDocumentInstalled = { [weak self] snapshot in
+            self?.undoController.removeAllUndoActions()
+            self?.undoController.clear(to: snapshot)
         }
 
         Task { [weak self] in
@@ -114,18 +130,8 @@ final class EditorViewModel {
     }
 
     isolated deinit {
-        coordinator?.stop()
-        processingLoopTask?.cancel()
-        renderLoopTask?.cancel()
-        enqueueTask?.cancel()
-        rawDecodeTask?.cancel()
-        persistenceTask?.cancel()
         loadTask?.cancel()
     }
-
-    var canUndo: Bool { undoController.canUndo }
-    var canRedo: Bool { undoController.canRedo }
-    var canPasteEdits: Bool { Self.copiedEditTransfer != nil }
 
     func setUndoManager(_ undoManager: UndoManager?) {
         undoController.setUndoManager(undoManager)
@@ -134,30 +140,30 @@ final class EditorViewModel {
     // MARK: - Image Loading
 
     func loadImage(from item: PhotosPickerItem) async {
-        isProcessing = true
+        session.isProcessing = true
         errorMessage = nil
 
         do {
             guard let payload = try await PhotoImportService.loadPayload(from: item) else {
                 errorMessage = "Unable to load image data."
-                isProcessing = false
+                session.isProcessing = false
                 return
             }
             guard !Task.isCancelled else { return }
-            await present(payload: payload)
+            await session.install(payload: payload)
         } catch is CancellationError {
             return
         } catch {
             guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
-            isProcessing = false
+            session.isProcessing = false
         }
     }
 
     /// Loads an image from a file URL (Finder import, drag-and-drop).
     func loadImage(from url: URL) {
         loadTask?.cancel()
-        isProcessing = true
+        session.isProcessing = true
         errorMessage = nil
 
         loadTask = Task { [weak self, url] in
@@ -167,14 +173,14 @@ final class EditorViewModel {
                 guard !Task.isCancelled else { return }
                 guard let payload else {
                     self.errorMessage = "Unable to decode image."
-                    self.isProcessing = false
+                    self.session.isProcessing = false
                     return
                 }
-                await self.present(payload: payload)
+                await self.session.install(payload: payload)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.errorMessage = error.localizedDescription
-                self.isProcessing = false
+                self.session.isProcessing = false
             }
         }
     }
@@ -186,21 +192,21 @@ final class EditorViewModel {
             sourceIdentifier: sourceIdentifier
         ) else {
             errorMessage = "Unable to decode image."
-            isProcessing = false
+            session.isProcessing = false
             return
         }
 
         guard !Task.isCancelled else { return }
-        await present(payload: payload)
+        await session.install(payload: payload)
     }
 
     /// Loads a PHAsset from the device library for editing.
     func selectAsset(_ asset: PHAsset) async {
         let assetID = asset.localIdentifier
-        guard assetID != activePhotoID else { return }
+        guard assetID != session.activePhotoID else { return }
 
         loadTask?.cancel()
-        isProcessing = true
+        session.isProcessing = true
         errorMessage = nil
 
         loadTask = Task { [weak self, library] in
@@ -213,129 +219,42 @@ final class EditorViewModel {
                 guard !Task.isCancelled else { return }
                 guard let payload else {
                     self.errorMessage = "Unable to decode image."
-                    self.isProcessing = false
+                    self.session.isProcessing = false
                     return
                 }
-                await self.present(payload: payload)
+                await self.session.install(payload: payload)
             } catch {
                 guard !Task.isCancelled else { return }
                 self.errorMessage = error.localizedDescription
-                self.isProcessing = false
+                self.session.isProcessing = false
             }
         }
     }
 
-    // MARK: - Queue-Based Processing Pipeline
+    // MARK: - RAW redecode plan (static pass-throughs for tests)
 
-    /// Initializes the processing coordinator and starts the edit→process→render loop.
-    private func startProcessingPipeline() {
-        // Tear down previous pipeline
-        coordinator?.stop()
-        processingLoopTask?.cancel()
-        renderLoopTask?.cancel()
-        enqueueTask?.cancel()
-
-        guard let sourceImage = document.previewImage ?? document.originalImage else { return }
-
-        // Build coordinator with shared effect chain (single source of truth)
-        let newCoordinator = ProcessingCoordinator(
-            effects: ImagePipeline.defaultEffects()
-        )
-        self.coordinator = newCoordinator
-
-        // Start the GPU processing loop (background)
-        processingLoopTask = Task.detached(priority: .userInitiated) {
-            await newCoordinator.start(with: sourceImage)
-        }
-
-        // Start the render consumer loop (updates UI)
-        renderLoopTask = Task { [weak self] in
-            for await processedCIImage in newCoordinator.renderStream {
-                guard let self, !Task.isCancelled else { break }
-
-                // Render CIImage → CGImage on a background thread.
-                // The output color space is read from user settings so the
-                // user can pin the preview to sRGB if desired.
-                let ctx = Self.renderContext
-                let outputColorSpace = AppSettings.shared.previewColorSpace.cgColorSpace
-                let cgImage = await Task.detached(priority: .userInitiated) {
-                    ctx.createCGImage(
-                        processedCIImage,
-                        from: processedCIImage.extent,
-                        format: .RGBAh,
-                        colorSpace: outputColorSpace
-                    )
-                }.value
-
-                self.processedImage = cgImage
-                self.isProcessing = false
-            }
-        }
-
-        // Enqueue initial snapshot
-        enqueueCurrentSnapshot()
-    }
-
-    struct RAWRedecodePlan: Sendable, Equatable {
-        let draft: Bool
-        let delayMilliseconds: Int
-    }
+    typealias RAWRedecodePlan = EditorSession.RAWRedecodePlan
 
     static func rawRedecodePlan(isEditingRAWAdjustment: Bool) -> RAWRedecodePlan {
-        if isEditingRAWAdjustment {
-            return RAWRedecodePlan(draft: true, delayMilliseconds: 100)
-        }
-
-        return RAWRedecodePlan(draft: false, delayMilliseconds: 0)
+        EditorSession.rawRedecodePlan(isEditingRAWAdjustment: isEditingRAWAdjustment)
     }
 
     /// Builds RAWDevelopSettings from the current EditParameters.
     func buildRAWSettings() -> RAWDevelopSettings {
-        Self.buildRAWSettings(from: document.photoEdit.snapshot)
+        session.buildRAWSettings()
     }
 
     static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
-        RAWDevelopSettings(
-            exposure: snapshot.rawExposure,
-            boostAmount: snapshot.rawBoostAmount,
-            boostShadowAmount: snapshot.rawBoostShadowAmount,
-            shadowBias: snapshot.rawShadowBias,
-            edrAmount: snapshot.rawEDRAmount,
-            temperature: snapshot.rawTemperatureEnabled ? snapshot.rawTemperature : nil,
-            tint: snapshot.rawTemperatureEnabled ? snapshot.rawTint : nil,
-            noiseReduction: snapshot.rawNoiseReduction,
-            colorNoiseReduction: snapshot.rawColorNoiseReduction,
-            sharpness: snapshot.rawSharpness,
-            detail: snapshot.rawDetail,
-            rawContrast: snapshot.rawContrast != EditParameters.defaultRawContrast
-                ? snapshot.rawContrast : nil,
-            localToneMap: snapshot.rawLocalToneMap != EditParameters.defaultRawLocalToneMap
-                ? snapshot.rawLocalToneMap : nil,
-            lensCorrectionEnabled: snapshot.rawLensCorrectionEnabled,
-            moireReduction: snapshot.rawMoireReduction,
-            gamutMappingEnabled: snapshot.rawGamutMappingEnabled,
-            highlightRecoveryEnabled: snapshot.rawHighlightRecoveryEnabled ? true : nil
-        )
+        EditorSession.buildRAWSettings(from: snapshot)
     }
 
-    /// Captures the current parameters as a snapshot and sends to the processing queue.
-    ///
-    /// When the user has globally disabled HDR rendering via app settings,
-    /// `hdrEnabled` is forced to false in the snapshot used for processing.
-    /// The underlying `EditParameters` are untouched so the per-photo edit is
-    /// preserved across the toggle.
+    // MARK: - Pipeline intents (forwarded to session)
+
+    /// Captures the current parameters as a snapshot and enqueues it
+    /// for processing. HDR handling and HQ-overlay invalidation are
+    /// inside the session.
     func enqueueCurrentSnapshot() {
-        guard let coordinator else { return }
-        var snapshot = document.photoEdit.snapshot
-        if AppSettings.shared.disableHDRRendering {
-            snapshot.hdrEnabled = false
-        }
-        isProcessing = true
-        // The existing HQ overlay was rendered against an older snapshot;
-        // drop it and cancel any in-flight render so the user never sees a
-        // stale HQ overlay sitting on top of a freshly-adjusted base image.
-        hqViewportController.invalidate()
-        coordinator.enqueue(snapshot)
+        session.enqueueCurrentSnapshot()
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
@@ -345,71 +264,60 @@ final class EditorViewModel {
         }
 
         undoController.pendingKeyPath = keyPath
-        document.parameters[keyPath: keyPath] = value
-        scheduleSnapshotEnqueue()
+        session.document.parameters[keyPath: keyPath] = value
+        session.scheduleSnapshotEnqueue()
         scheduleHistoryCommit()
     }
 
     func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
-        document.parameters[keyPath: keyPath] = value
-        scheduleSnapshotEnqueue()
+        session.document.parameters[keyPath: keyPath] = value
+        session.scheduleSnapshotEnqueue()
         commitCurrentSnapshotToHistory()
     }
 
     func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
-        document.parameters[keyPath: keyPath] = value
+        session.document.parameters[keyPath: keyPath] = value
         scheduleCurrentRAWRedecode()
     }
 
     func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
-        document.parameters[keyPath: keyPath] = value
+        session.document.parameters[keyPath: keyPath] = value
         scheduleCurrentRAWRedecode()
     }
 
     func updateRAWTemperatureEnabled(_ isEnabled: Bool) {
-        guard document.hasRAWData else { return }
-        document.parameters.rawTemperatureEnabled = isEnabled
-        // Seed the controls from the decoder's neutral state so toggling on
-        // is visually neutral. The neutrals are captured by RAWProcessor at
-        // load time; fall back to the inferred source temperature if missing.
+        guard session.document.hasRAWData else { return }
+        session.document.parameters.rawTemperatureEnabled = isEnabled
+        // Seed the controls from the decoder's neutral state so toggling
+        // on is visually neutral. The neutrals are captured by
+        // RAWProcessor at load time; fall back to the inferred source
+        // temperature if missing.
         if isEnabled {
-            document.parameters.rawTemperature =
-                document.rawNeutralTemperature ?? document.parameters.sourceTemperature
-            document.parameters.rawTint = document.rawNeutralTint ?? 0
+            session.document.parameters.rawTemperature =
+                session.document.rawNeutralTemperature
+                ?? session.document.parameters.sourceTemperature
+            session.document.parameters.rawTint = session.document.rawNeutralTint ?? 0
         }
         scheduleCurrentRAWRedecode()
     }
 
     func updateProRAWEnabled(_ isEnabled: Bool) {
-        guard document.parameters.proRAWEnabled != isEnabled else { return }
+        guard session.document.parameters.proRAWEnabled != isEnabled else { return }
 
-        document.parameters.proRAWEnabled = isEnabled
-        isProcessing = true
-        document.reloadRAW(proRAWEnabled: isEnabled)
-        startProcessingPipeline()
+        session.document.parameters.proRAWEnabled = isEnabled
+        session.isProcessing = true
+        session.document.reloadRAW(proRAWEnabled: isEnabled)
+        session.startProcessingPipeline()
         commitCurrentSnapshotToHistory()
     }
 
     func setRawAdjustmentEditing(_ isEditing: Bool) {
-        guard document.hasRAWData else { return }
-
-        isEditingRAWAdjustment = isEditing
-
-        guard !isEditing else { return }
-
-        scheduleCurrentRAWRedecode()
+        session.setRawAdjustmentEditing(isEditing)
     }
 
-    private func scheduleSnapshotEnqueue() {
-        enqueueTask?.cancel()
-        enqueueTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(33))
-            guard let self, !Task.isCancelled else { return }
-            self.enqueueCurrentSnapshot()
-        }
-    }
+    // MARK: - History commit scheduling
 
     private func scheduleHistoryCommit(delayMilliseconds: Int = 100) {
         undoController.scheduleCommit(delayMilliseconds: delayMilliseconds) { [weak self] in
@@ -418,60 +326,34 @@ final class EditorViewModel {
     }
 
     private func commitCurrentSnapshotToHistory() {
-        undoController.commit(current: document.photoEdit.snapshot) { [weak self] _, _ in
-            self?.updateEditedBadge()
-            self?.schedulePersistence()
+        undoController.commit(current: session.document.photoEdit.snapshot) { [weak self] _, _ in
+            self?.session.updateEditedBadge()
+            self?.session.schedulePersistence()
         }
     }
 
-    private func updateEditedBadge() {
-        let id = document.asset.persistentID
-        guard id != PhotoAsset.empty.persistentID else { return }
-        if document.parameters.hasChanges {
-            editedPhotoIDs.insert(id)
-        } else {
-            editedPhotoIDs.remove(id)
+    /// VM-level RAW redecode: forwards to the session and schedules the
+    /// non-RAW-path history commit debounce. The session fires
+    /// `onNonDraftCommitted` when a non-draft decode lands so the
+    /// settled snapshot still reaches history.
+    private func scheduleCurrentRAWRedecode() {
+        let hadRAW = session.document.hasRAWData
+        session.scheduleCurrentRAWRedecode { [weak self] in
+            self?.commitCurrentSnapshotToHistory()
+        }
+        if !hadRAW {
+            scheduleHistoryCommit()
         }
     }
 
-    private func schedulePersistence(delayMilliseconds: Int = 300) {
-        persistenceTask?.cancel()
-        let persistentID = document.asset.persistentID
-        let edit = document.photoEdit
-
-        persistenceTask = Task { [photoEditStore] in
-            if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
-            }
-            guard !Task.isCancelled else { return }
-            try? await photoEditStore.save(edit, for: persistentID)
-        }
-    }
-
-    private func restorePersistedEditIfAvailable() async {
-        guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
-        guard let savedEdit = await photoEditStore.edit(for: document.asset.persistentID) else { return }
-
-        savedEdit.apply(to: document.parameters)
-        updateEditedBadge()
-
-        if document.isProRAW {
-            document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
-            return
-        }
-
-        if document.hasRAWData {
-            document.rawSettings = buildRAWSettings()
-            document.redecodeRAW(draft: false)
-        }
-    }
+    // MARK: - Presets / copy-paste
 
     func refreshPresets() async {
         presets = await presetStore.allPresets()
     }
 
     func copyCurrentEdits() {
-        Self.copiedEditTransfer = PhotoEditTransfer(edit: document.photoEdit)
+        Self.copiedEditTransfer = PhotoEditTransfer(edit: session.document.photoEdit)
     }
 
     func pasteCopiedEdits() {
@@ -482,7 +364,7 @@ final class EditorViewModel {
     func savePreset(named name: String) async {
         let preset = PhotoEditPreset(
             name: name,
-            transfer: PhotoEditTransfer(edit: document.photoEdit)
+            transfer: PhotoEditTransfer(edit: session.document.photoEdit)
         )
 
         try? await presetStore.savePreset(preset)
@@ -500,105 +382,59 @@ final class EditorViewModel {
 
     func applyTransfer(_ transfer: PhotoEditTransfer) {
         undoController.cancelScheduledCommit()
-        let filteredEdit = transfer.filtered(for: document.capabilities)
-        filteredEdit.apply(to: document.parameters)
-        isEditingRAWAdjustment = false
+        let filteredEdit = transfer.filtered(for: session.document.capabilities)
+        filteredEdit.apply(to: session.document.parameters)
+        // Reset the RAW-editing flag without the redecode side-effect
+        // — applyTransfer issues its own redecode below.
+        session.isEditingRAWAdjustment = false
 
-        if document.isProRAW {
-            document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
-            startProcessingPipeline()
+        if session.document.isProRAW {
+            session.document.reloadRAW(proRAWEnabled: session.document.parameters.proRAWEnabled)
+            session.startProcessingPipeline()
             commitCurrentSnapshotToHistory()
             return
         }
 
-        if document.hasRAWData {
-            document.rawSettings = buildRAWSettings()
-            document.redecodeRAW(draft: false)
-            startProcessingPipeline()
+        if session.document.hasRAWData {
+            session.document.rawSettings = session.buildRAWSettings()
+            session.document.redecodeRAW(draft: false)
+            session.startProcessingPipeline()
             commitCurrentSnapshotToHistory()
             return
         }
 
-        enqueueCurrentSnapshot()
+        session.enqueueCurrentSnapshot()
         commitCurrentSnapshotToHistory()
     }
 
-    private func present(payload: ImageDocument.LoadPayload) async {
-        // Flush any pending edit on the OUTGOING photo before we swap the
-        // document out from under the persistence task. Without this, fast
-        // switching between photos drops in-flight slider edits because
-        // historyCommitTask / persistenceTask reference `document` lazily and
-        // would commit / save the NEW document's no-op state instead.
-        await flushPendingEditPersistence()
-
-        // Tear the previous pipeline down BEFORE replacing `document`. The
-        // running coordinator captures the previous CIImage strongly via its
-        // `start(with:)` body; swapping the document without first stopping
-        // the coordinator keeps both old and new images alive (and keeps the
-        // old GPU work queued), which compounds across switches.
-        coordinator?.stop()
-        coordinator = nil
-        processingLoopTask?.cancel()
-        processingLoopTask = nil
-        renderLoopTask?.cancel()
-        renderLoopTask = nil
-        enqueueTask?.cancel()
-        rawDecodeTask?.cancel()
-
-        isEditingRAWAdjustment = false
-        undoController.removeAllUndoActions()
-        document = ImageDocument(payload: payload)
-        activePhotoID = payload.persistentID
-        await restorePersistedEditIfAvailable()
-        undoController.clear(to: document.photoEdit.snapshot)
-        startProcessingPipeline()
-    }
+    // MARK: - Lifecycle / photo switch
 
     /// Synchronously commits any pending in-flight edit to history and
-    /// persists it before we move on to a different photo. The debounced
-    /// `historyCommitTask` / `persistenceTask` chain (~400ms total) would
-    /// otherwise lose edits made within that window of a photo switch.
-    private func flushPendingEditPersistence() async {
-        guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
-
-        // Cancel the debounce delays — we want the commit to happen NOW.
+    /// persists it before we move on to a different photo. The
+    /// debounced history commit / persistence chain (~400ms total)
+    /// would otherwise lose edits made within that window.
+    func flushPendingEditPersistence() async {
         undoController.cancelScheduledCommit()
-        persistenceTask?.cancel()
-        persistenceTask = nil
-
-        commitCurrentSnapshotToHistory()
-
-        // commitCurrentSnapshotToHistory schedules a fresh persistenceTask if
-        // anything changed; await it so the disk write completes before the
-        // document is swapped (otherwise the captured `document.photoEdit`
-        // inside the task body would still be valid, but waiting eliminates
-        // any chance of disk I/O racing with a subsequent switch).
-        if let task = persistenceTask {
-            await task.value
+        await session.flushPendingEditPersistence { [weak self] in
+            self?.commitCurrentSnapshotToHistory()
         }
     }
 
     func clearActivePhoto() {
-        activePhotoID = nil
         undoController.removeAllUndoActions()
-        coordinator?.stop()
-        processingLoopTask?.cancel()
-        renderLoopTask?.cancel()
         hqViewportController.invalidate()
-        document = ImageDocument()
-        processedImage = nil
+        session.clearActivePhoto()
         undoController.clear()
     }
 
-    // MARK: - HQ Viewport (on-demand high-quality zoom)
+    // MARK: - HQ Viewport
 
-    /// The canvas reports its visible area here when a zoom/pan gesture
-    /// settles. Delegates to `HQViewportController`, which owns the
+    /// The canvas reports its visible area here when a zoom/pan
+    /// gesture settles. Builds the snapshot (honoring the global HDR
+    /// toggle) and hands it to `HQViewportController`, which owns the
     /// renderer, the render-task lifecycle, and the stale-result drop.
-    /// The VM's job is to build the snapshot (honoring the HDR toggle)
-    /// and hand it off.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
-        var snapshot = document.photoEdit.snapshot
+        var snapshot = session.document.photoEdit.snapshot
         if AppSettings.shared.disableHDRRendering {
             snapshot.hdrEnabled = false
         }
@@ -606,43 +442,12 @@ final class EditorViewModel {
         hqViewportController.updateViewport(
             normalizedRect: normalizedRect,
             pixelSize: pixelSize,
-            source: document.originalImage,
+            source: session.document.originalImage,
             snapshot: snapshot
         )
     }
 
-    private func scheduleCurrentRAWRedecode() {
-        guard document.hasRAWData else {
-            scheduleSnapshotEnqueue()
-            scheduleHistoryCommit()
-            return
-        }
-
-        document.rawSettings = buildRAWSettings()
-
-        let redecodePlan = Self.rawRedecodePlan(isEditingRAWAdjustment: isEditingRAWAdjustment)
-        scheduleRAWRedecode(
-            draft: redecodePlan.draft,
-            delayMilliseconds: redecodePlan.delayMilliseconds
-        )
-    }
-
-    /// Debounced RAW re-decode. Waits 100ms for rapid slider changes to settle,
-    /// then re-decodes with draft quality and restarts the pipeline with the new source.
-    private func scheduleRAWRedecode(draft: Bool, delayMilliseconds: Int) {
-        rawDecodeTask?.cancel()
-        rawDecodeTask = Task { [weak self] in
-            if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
-            }
-            guard let self, !Task.isCancelled else { return }
-            self.document.redecodeRAW(draft: draft)
-            self.startProcessingPipeline()
-            if !draft {
-                self.commitCurrentSnapshotToHistory()
-            }
-        }
-    }
+    // MARK: - Undo / Redo
 
     func undo() {
         undoController.undo()
@@ -652,44 +457,17 @@ final class EditorViewModel {
         undoController.redo()
     }
 
-    /// Apply-history callback wired into `UndoController.setApplyHandler`.
-    /// The controller guarantees `undoController.isApplyingHistory` is true while this
-    /// runs, which suppresses the self-triggered commit that the re-rendered
-    /// parameters would otherwise schedule.
-    private func applyHistorySnapshot(_ snapshot: EditSnapshot) {
-        enqueueTask?.cancel()
-        rawDecodeTask?.cancel()
-        isEditingRAWAdjustment = false
-
-        PhotoEdit(snapshot: snapshot).apply(to: document.parameters)
-
-        if document.isProRAW {
-            document.reloadRAW(proRAWEnabled: snapshot.proRAWEnabled)
-            startProcessingPipeline()
-            return
-        }
-
-        if document.hasRAWData {
-            document.rawSettings = Self.buildRAWSettings(from: snapshot)
-            document.redecodeRAW(draft: false)
-            startProcessingPipeline()
-            return
-        }
-
-        enqueueCurrentSnapshot()
-    }
-
     // MARK: - Export
 
     func exportImage() async throws -> Data {
-        guard let original = document.originalImage else {
+        guard let original = session.document.originalImage else {
             throw ImageDocumentError.failedToLoadImage
         }
 
-        let snapshot = document.photoEdit.snapshot
+        let snapshot = session.document.photoEdit.snapshot
         let settings = exportSettings
-        let metadata = DetachedExportMetadata(value: document.sourceMetadata)
-        let pipeline = self.pipeline
+        let metadata = DetachedExportMetadata(value: session.document.sourceMetadata)
+        let pipeline = session.pipeline
 
         return try await Task.detached(
             priority: .userInitiated,
@@ -706,7 +484,7 @@ final class EditorViewModel {
 
     var exportBaseName: String {
         let timestamp = Self.exportTimestampFormatter.string(from: Date())
-        let source = document.asset.persistentID
+        let source = session.document.asset.persistentID
 
         // Extract a meaningful name from the source identifier
         let name: String
@@ -714,7 +492,7 @@ final class EditorViewModel {
             // "file:/path/to/IMG_2515.DNG" → "IMG_2515"
             name = URL(fileURLWithPath: String(source.dropFirst(5)))
                 .deletingPathExtension().lastPathComponent
-        } else if let model = document.asset.metadata.cameraModel {
+        } else if let model = session.document.asset.metadata.cameraModel {
             // "photos:ABC123" → camera model
             name = model.replacingOccurrences(of: " ", with: "_")
         } else {
@@ -734,13 +512,13 @@ final class EditorViewModel {
         let baseName = exportBaseName
 
         if exportSettings.format == .dngSidecar {
-            guard let rawData = document.rawData else {
+            guard let rawData = session.document.rawData else {
                 throw ImageExporterError.missingRawSource
             }
 
             let result = try ImageExporter.exportDNGWithSidecar(
                 originalData: rawData,
-                snapshot: document.photoEdit.snapshot,
+                snapshot: session.document.photoEdit.snapshot,
                 fileName: "\(baseName).dng"
             )
             return [result.dngURL, result.xmpURL]
@@ -759,26 +537,7 @@ final class EditorViewModel {
 
     func reset() {
         undoController.cancelScheduledCommit()
-        // Reset to the per-photo baseline (load-time neutral state), not to
-        // app-global defaults. This preserves the photo's white balance,
-        // RAW-neutral seeds, and any other photo-derived starting values.
-        PhotoEdit(snapshot: document.baselineSnapshot).apply(to: document.parameters)
-        isEditingRAWAdjustment = false
-        updateEditedBadge()
-
-        if document.isProRAW {
-            document.reloadRAW(proRAWEnabled: document.parameters.proRAWEnabled)
-            startProcessingPipeline()
-            commitCurrentSnapshotToHistory()
-            return
-        }
-
-        if document.hasRAWData {
-            scheduleCurrentRAWRedecode()
-            return
-        }
-
-        enqueueCurrentSnapshot()
+        session.resetToBaseline()
         commitCurrentSnapshotToHistory()
     }
 }
