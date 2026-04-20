@@ -36,6 +36,11 @@ import SwiftUI
 ///     VStack { ...drawer body... }
 /// }
 /// ```
+///
+/// Visual chrome (handle placement, container background, corner
+/// rounding) is delegated to the ambient `BottomDrawerStyle`. Drag
+/// physics (rubber-band, settle target, haptic snap) and geometry
+/// inference stay shell-owned so no custom style can compromise them.
 struct BottomDrawer<Content: View>: View {
 
     @Binding var detent: CGFloat
@@ -46,6 +51,7 @@ struct BottomDrawer<Content: View>: View {
     var layoutHeadroom: CGFloat?
     @ViewBuilder let content: () -> Content
 
+    @Environment(\.bottomDrawerStyle) private var style
     @Environment(\.haptics) private var haptics
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -122,11 +128,14 @@ struct BottomDrawer<Content: View>: View {
 
     @ViewBuilder
     private var drawerSubtree: some View {
-        VStack(spacing: 0) {
-            DrawerHandle(orientation: .horizontal)
-                .highPriorityGesture(dragGesture)
-            content()
-        }
+        let configuration = BottomDrawerStyleConfiguration(
+            dragHandle: AnyView(
+                DrawerHandle(orientation: .horizontal)
+                    .highPriorityGesture(dragGesture)
+            ),
+            content: AnyView(content())
+        )
+        AnyView(style.makeBody(configuration: configuration))
     }
 
     private var dragGesture: some Gesture {
