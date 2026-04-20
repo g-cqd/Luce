@@ -1,0 +1,36 @@
+import SwiftUI
+
+/// Phase-0 baseline — verbatim port of the pre-refactor
+/// `FormattedNumberField` chrome.
+///
+/// | Original literal                  | Token path              | Value |
+/// |-----------------------------------|-------------------------|-------|
+/// | `.padding(.horizontal, 6)`        | `tokens.spacing.xxs`    | 6     |
+/// | `cornerRadius: 5`                 | `tokens.radius.field`   | 5     |
+///
+/// The 3pt vertical padding sits between `hairline` (2) and `xs` (4)
+/// on the current scale — it's a typographic fit against the `.caption`
+/// line metric, not a scale value. Left literal.
+///
+/// The `0.05` / `0.1` fill opacities aren't in the token scale (which
+/// only covers `chipFill=0.15` and `chipMuted=0.4`); normalizing them
+/// into `opacity.fieldIdle` / `opacity.fieldFocused` is a future
+/// design-pass job. Left literal to match the Phase-0 pixel baseline.
+struct DefaultFormattedNumberFieldStyle: FormattedNumberFieldStyle {
+
+    @Environment(\.designTokens) private var tokens
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.body
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.trailing)
+            .frame(width: configuration.width)
+            .padding(.horizontal, tokens.spacing.xxs)
+            .padding(.vertical, 3)
+            .background(
+                RoundedRectangle(cornerRadius: tokens.radius.field, style: .continuous)
+                    .fill(.primary.opacity(configuration.isFocused ? 0.1 : 0.05))
+            )
+    }
+}
