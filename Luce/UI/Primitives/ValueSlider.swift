@@ -23,6 +23,11 @@ import SwiftUI
 /// * **Accessibility** — the row is a single adjustable element. VoiceOver
 ///   reads `title` as the label and the formatted value as the value.
 ///   Increment/decrement use `step` when provided, else 1/20th of the range.
+/// * **Visual treatment** — delegated to the ambient `ValueSliderStyle`.
+///   Title font, title / field / slider arrangement, slider tint, and
+///   "modified" chrome all live in the style. Behavior (clamping, haptics,
+///   accessibility, reset paths) stays shell-owned and cannot be dropped by
+///   a custom style.
 struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryFloatingPoint {
 
     let title: String
@@ -37,6 +42,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     var fractionDigits: Int = 2
     var onEditingChanged: ((Bool) -> Void)? = nil
 
+    @Environment(\.valueSliderStyle) private var style
     @Environment(\.haptics) private var haptics
 
     @ScaledMetric(relativeTo: .caption) private var inputWidth: CGFloat = 52
@@ -99,56 +105,68 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.subheadline)
-                    .onTapGesture(count: 2) {
-                        guard isModified else { return }
-                        setValue(baseline)
-                        haptics.tick()
-                    }
-
-                Spacer(minLength: 4)
-
-                FormattedNumberField(
-                    accessibilityLabel: title,
-                    value: fieldBinding,
-                    fractionDigits: fractionDigits,
-                    width: inputWidth
-                )
+        let configuration = ValueSliderStyleConfiguration(
+            title: title,
+            isModified: isModified,
+            titleLabel: AnyView(composedTitleLabel),
+            field: AnyView(composedField),
+            slider: AnyView(composedSlider)
+        )
+        return AnyView(style.makeBody(configuration: configuration))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(title)
+            .accessibilityValue(String(format: format, Double(value)))
+            .accessibilityAdjustableAction { direction in
+                let increment = step ?? (range.upperBound - range.lowerBound) / 20
+                switch direction {
+                case .increment:
+                    setValue(min(value + increment, range.upperBound))
+                case .decrement:
+                    setValue(max(value - increment, range.lowerBound))
+                @unknown default:
+                    break
+                }
             }
-
-            nativeSlider
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
-        .accessibilityValue(String(format: format, Double(value)))
-        .accessibilityAdjustableAction { direction in
-            let increment = step ?? (range.upperBound - range.lowerBound) / 20
-            switch direction {
-            case .increment:
-                setValue(min(value + increment, range.upperBound))
-            case .decrement:
-                setValue(max(value - increment, range.lowerBound))
-            @unknown default:
-                break
+            .contextMenu {
+                Button {
+                    setValue(baseline)
+                } label: {
+                    Label("Reset to Default", systemImage: "arrow.counterclockwise")
+                }
+                .disabled(!isModified)
             }
-        }
-        .contextMenu {
-            Button {
-                setValue(baseline)
-            } label: {
-                Label("Reset to Default", systemImage: "arrow.counterclockwise")
-            }
-            .disabled(!isModified)
-        }
     }
 
-    // MARK: - Native slider
+    // MARK: - Pre-composed style slots
 
+    /// Title `Text` with the double-tap-to-reset gesture pre-attached.
+    /// The gesture is a no-op when the row is unmodified; when modified,
+    /// it snaps the binding to `baseline` and fires a haptic tick.
     @ViewBuilder
-    private var nativeSlider: some View {
+    private var composedTitleLabel: some View {
+        Text(title)
+            .onTapGesture(count: 2) {
+                guard isModified else { return }
+                setValue(baseline)
+                haptics.tick()
+            }
+    }
+
+    /// Inline numeric field bound to the clamped / snapped commit path.
+    @ViewBuilder
+    private var composedField: some View {
+        FormattedNumberField(
+            accessibilityLabel: title,
+            value: fieldBinding,
+            fractionDigits: fractionDigits,
+            width: inputWidth
+        )
+    }
+
+    /// Native `Slider` with the `Double` binding and editing handler
+    /// pre-wired. No visual chrome — the style applies `.tint(...)`.
+    @ViewBuilder
+    private var composedSlider: some View {
         if let step {
             Slider(
                 value: doubleBinding,
@@ -156,14 +174,12 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
                 step: Double(step),
                 onEditingChanged: handleEditingChanged
             )
-            .tint(.accentColor)
         } else {
             Slider(
                 value: doubleBinding,
                 in: doubleRange,
                 onEditingChanged: handleEditingChanged
             )
-            .tint(.accentColor)
         }
     }
 
