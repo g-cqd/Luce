@@ -1,19 +1,24 @@
 import SwiftUI
 
 /// A small, accent-tinted pill used to surface terse state — "Modified",
-/// "Exporting…", "New", "HEIF HDR". The chip is purely informational; it is
-/// not interactive.
+/// "Exporting…", "New", "HEIF HDR". The chip is purely informational; it
+/// is not interactive.
 ///
-/// The caller chooses the tint via `.tint` — the chip reads the ambient tint
-/// from the environment and fills its background at low opacity. Callers may
-/// supply an optional SF Symbol on the leading edge.
+/// `StatusChip` is the **shell** in the four-part style machine: it owns
+/// the public initializer and the semantic inputs, then delegates
+/// rendering to whatever `StatusChipStyle` is installed in the
+/// environment. The default resolves to `DefaultStatusChipStyle`, which
+/// reproduces the pre-refactor pixels verbatim.
 ///
-/// Typography is `.caption2.weight(.semibold)` with an upper-case
-/// transformation, matching Apple's stock badge aesthetic.
+/// Typography, tinted-fill opacity, and padding live in
+/// `DefaultStatusChipStyle`. To author a new look, supply a custom
+/// `StatusChipStyle` and apply it with `.statusChipStyle(...)`.
 struct StatusChip: View {
 
     let text: String
     var systemImage: String?
+
+    @Environment(\.statusChipStyle) private var style
 
     init(_ text: String, systemImage: String? = nil) {
         self.text = text
@@ -21,24 +26,13 @@ struct StatusChip: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.caption2.weight(.semibold))
-            }
-            Text(text)
-                .font(.caption2.weight(.semibold))
-                .textCase(.uppercase)
-                .tracking(0.4)
-        }
-        .foregroundStyle(.tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(
-            Capsule(style: .continuous)
-                .fill(.tint.opacity(0.15))
+        AnyView(
+            style.makeBody(
+                configuration: StatusChipStyleConfiguration(
+                    text: text,
+                    systemImage: systemImage
+                )
+            )
         )
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(text)
     }
 }

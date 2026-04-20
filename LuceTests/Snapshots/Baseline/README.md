@@ -1,30 +1,37 @@
 # Snapshot Baselines
 
-Reference PNGs for visual regression gating live under this folder, one
-subdirectory per component:
+Reference PNGs for visual regression gating live under this folder. Test
+files go here directly; `swift-snapshot-testing` writes PNGs into a
+`__Snapshots__/<TestClassName>/` subdirectory adjacent to each test file.
 
 ```
 LuceTests/Snapshots/Baseline/
-    StatusChip/
-        StatusChip.light.compact.idle.png
-        StatusChip.light.compact.pressed.png
-        StatusChip.dark.compact.idle.png
-        ...
-    ValueSlider/
-        ValueSlider.light.regular.idle.png
-        ...
+    StatusChipSnapshotTests.swift
+    __Snapshots__/
+        StatusChipSnapshotTests/
+            modified.light.png
+            modified.dark.png
+            plain.light.png
+            plain.dark.png
+    ValueSliderSnapshotTests.swift
+    __Snapshots__/
+        ValueSliderSnapshotTests/
+            ...
 ```
 
-## Naming convention
+## Snapshot-name convention
+
+The `named:` argument on `assertSnapshot` follows:
 
 ```
-<Component>.<scheme>.<size>.<state>.png
+<state>.<scheme>[.<size>]
 ```
 
+* `state`  — component-specific states (e.g. `modified`, `plain`, `idle`,
+  `pressed`, `selected`, `disabled`, `muted`, `active`)
 * `scheme` — `light` | `dark`
-* `size`   — `compact` | `regular` (horizontal size class)
-* `state`  — component-specific states (e.g. `idle`, `pressed`, `selected`,
-  `disabled`, `muted`, `active`)
+* `size`   — `compact` | `regular` (horizontal size class) — include only
+  when the component renders differently between classes.
 
 Tests use `assertSnapshot(of: view, as: .image(...))` from
 `pointfreeco/swift-snapshot-testing`. Reference images land in the same
