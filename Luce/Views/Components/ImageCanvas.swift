@@ -39,6 +39,7 @@ struct ImageCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
     @Environment(\.haptics) private var haptics
+    @Environment(\.imageCanvasStyle) private var style
 
     @State private var zoom: CGFloat = 1.0
     @State private var offset: CGSize = .zero
@@ -90,69 +91,38 @@ struct ImageCanvas: View {
     var body: some View {
         GeometryReader { geo in
             let displayed = displayedOffset(viewport: geo.size)
+            let baseFrame = image.map { baseContentFrame(viewport: geo.size, image: $0) } ?? .zero
 
-            ZStack {
-                Color.black
+            let configuration = ImageCanvasStyleConfiguration(
+                image: image,
+                hqImage: hqOverlay?.image,
+                hqNormalizedRect: hqOverlay?.normalizedRect ?? .zero,
+                baseFrame: baseFrame,
+                effectiveZoom: effectiveZoom,
+                displayedOffset: displayed,
+                onOpenPhotoPicker: onOpenPhotoPicker
+            )
 
-                if let image {
-                    let baseFrame = baseContentFrame(viewport: geo.size, image: image)
-
-                    ZStack(alignment: .topLeading) {
-                        Image(decorative: image, scale: 1)
-                            .resizable()
-                            .frame(width: baseFrame.width, height: baseFrame.height)
-
-                        if let hqOverlay {
-                            Image(decorative: hqOverlay.image, scale: 1)
-                                .resizable()
-                                .frame(
-                                    width: baseFrame.width * hqOverlay.normalizedRect.width,
-                                    height: baseFrame.height * hqOverlay.normalizedRect.height
-                                )
-                                .offset(
-                                    x: baseFrame.width * hqOverlay.normalizedRect.minX,
-                                    y: baseFrame.height * hqOverlay.normalizedRect.minY
-                                )
-                                // Subtle fade so stale-overlay → fresh-overlay
-                                // swap isn't visually abrupt.
-                                .transition(.opacity.animation(.easeOut(duration: 0.18)))
-                        }
-                    }
-                    .frame(width: baseFrame.width, height: baseFrame.height)
-                    .scaleEffect(effectiveZoom)
-                    .offset(displayed)
-                } else {
-                    ContentUnavailableView {
-                        Label("No Image", systemImage: "photo")
-                    } description: {
-                        Text("Load a photo to begin editing")
-                    } actions: {
-                        if let onOpenPhotoPicker {
-                            Button("Open Photo Library") { onOpenPhotoPicker() }
-                                .buttonStyle(.borderedProminent)
-                        }
-                    }
+            AnyView(style.makeBody(configuration: configuration))
+                .clipped()
+                .contentShape(Rectangle())
+                .simultaneousGesture(magnifyGesture(viewport: geo.size))
+                .simultaneousGesture(dragGesture(viewport: geo.size))
+                .onTapGesture(count: 2) {
+                    resetTransform(viewport: geo.size)
                 }
-            }
-            .clipped()
-            .contentShape(Rectangle())
-            .simultaneousGesture(magnifyGesture(viewport: geo.size))
-            .simultaneousGesture(dragGesture(viewport: geo.size))
-            .onTapGesture(count: 2) {
-                resetTransform(viewport: geo.size)
-            }
-            .onTapGesture(count: 1) {
-                onSingleTap?()
-            }
-            // Fire an initial viewport-settled event once the layout is known
-            // and whenever the photo changes, so the HQ renderer can pre-warm
-            // for the fit-view state even before the user touches anything.
-            .onChange(of: image) { _, _ in
-                publishViewportSettled(viewport: geo.size)
-            }
-            .onAppear {
-                publishViewportSettled(viewport: geo.size)
-            }
+                .onTapGesture(count: 1) {
+                    onSingleTap?()
+                }
+                // Fire an initial viewport-settled event once the layout is known
+                // and whenever the photo changes, so the HQ renderer can pre-warm
+                // for the fit-view state even before the user touches anything.
+                .onChange(of: image) { _, _ in
+                    publishViewportSettled(viewport: geo.size)
+                }
+                .onAppear {
+                    publishViewportSettled(viewport: geo.size)
+                }
         }
         // Respect the top safe area so the canvas content remains visible
         // below the Dynamic Island in portrait. The drawer/action bar handles
