@@ -83,21 +83,21 @@ struct PresetsScreen: View {
 // MARK: - Row
 
 /// A single tappable preset row. Extracted so it can be previewed and
-/// re-used independently of the list.
+/// re-used independently of the list. All visual chrome (typography,
+/// subtitle, trailing affordance) is delegated to the ambient
+/// `PresetRowStyle`.
 struct PresetRow: View {
 
     let preset: PhotoEditPreset
     let onTap: () -> Void
 
+    @Environment(\.presetRowStyle) private var style
+
     var body: some View {
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(preset.name)
-                Text("Apply compatible edits to the current photo")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .buttonStyle(.plain)
+        let configuration = PresetRowStyleConfiguration(
+            name: preset.name,
+            action: onTap
+        )
+        return AnyView(style.makeBody(configuration: configuration))
     }
 }
