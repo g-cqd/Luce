@@ -7,12 +7,17 @@ import SwiftUI
 ///
 /// Composes the per-category section views under
 /// `Features/Editor/Adjustments/` — this file stays a thin shell that
-/// owns tab selection and the cross-fade transition between sections.
+/// owns tab selection, capability-driven category visibility, and the
+/// cross-fade transition between sections. Visual arrangement of the
+/// tab bar above the selected section (and the section's inner
+/// padding) is delegated to the ambient `AdjustmentPanelStyle`.
 struct AdjustmentPanel: View {
 
     let adjustments: AdjustmentPresenter
 
     @State private var selectedCategory: AdjustmentCategory = .light
+
+    @Environment(\.adjustmentPanelStyle) private var style
 
     private var document: ImageDocument { adjustments.document }
 
@@ -26,25 +31,26 @@ struct AdjustmentPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            CategoryTabBar(
-                categories: visibleCategories,
-                selection: $selectedCategory
+        let configuration = AdjustmentPanelStyleConfiguration(
+            tabBar: AnyView(
+                CategoryTabBar(
+                    categories: visibleCategories,
+                    selection: $selectedCategory
+                )
+            ),
+            section: AnyView(
+                selectedSection
+                    .id(selectedCategory)
+                    .transition(.opacity)
             )
-
-            selectedSection
-                .padding(.horizontal)
-                .padding(.top, 12)
-                .padding(.bottom, 20)
-                .id(selectedCategory)
-                .transition(.opacity)
-        }
-        .animation(.easeInOut(duration: 0.15), value: selectedCategory)
-        .onChange(of: document.capabilities.supportsRAWDevelopment) { _, supportsRAW in
-            if !supportsRAW && selectedCategory == .raw {
-                selectedCategory = .light
+        )
+        return AnyView(style.makeBody(configuration: configuration))
+            .animation(.easeInOut(duration: 0.15), value: selectedCategory)
+            .onChange(of: document.capabilities.supportsRAWDevelopment) { _, supportsRAW in
+                if !supportsRAW && selectedCategory == .raw {
+                    selectedCategory = .light
+                }
             }
-        }
     }
 
     @ViewBuilder
