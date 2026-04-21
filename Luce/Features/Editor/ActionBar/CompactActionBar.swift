@@ -9,14 +9,18 @@ struct CompactActionBar: View {
     let showCompactLibrary: Bool
     let canPasteEdits: Bool
     let hasChanges: Bool
+    let hasRAWData: Bool
+    let isFastPreviewActive: Bool
 
     let onShowPhotoPicker: () -> Void
     let onShowFileImporter: () -> Void
     let onToggleCompactLibrary: () -> Void
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
+    let onShowSettingsGuide: () -> Void
     let onShowExport: () -> Void
     let onToggleFullscreen: () -> Void
+    let onToggleFastPreview: () -> Void
     let onCopyEdits: () -> Void
     let onPasteEdits: () -> Void
     let onReset: () -> Void
@@ -53,6 +57,13 @@ struct CompactActionBar: View {
                 Label("Presets", systemImage: "square.stack")
             }
 
+            if hasRAWData {
+                FastPreviewToggle(
+                    isActive: isFastPreviewActive,
+                    action: onToggleFastPreview
+                )
+            }
+
             Button { onShowExport() } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
             }
@@ -68,6 +79,7 @@ struct CompactActionBar: View {
                 hasChanges: hasChanges,
                 onShowMetadata: onShowMetadata,
                 onShowPresets: onShowPresets,
+                onShowSettingsGuide: onShowSettingsGuide,
                 onCopyEdits: onCopyEdits,
                 onPasteEdits: onPasteEdits,
                 onReset: onReset

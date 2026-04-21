@@ -295,6 +295,22 @@ final class EditorPresenter {
         adjustments.setRawAdjustmentEditing(isEditing)
     }
 
+    // MARK: - Fast Preview toggle
+
+    /// Swaps the displayed preview between the camera-supplied embedded
+    /// JPEG thumbnail and a `CIRAWFilter` decode of the real RAW sensor
+    /// data. Only meaningful for RAW documents; no-op otherwise.
+    func toggleFastPreview() {
+        guard session.document.hasRAWData else { return }
+        if session.document.isShowingEmbeddedPreview {
+            session.document.rawSettings = session.buildRAWSettings()
+            session.document.redecodeRAW(draft: false)
+        } else {
+            session.document.loadEmbeddedPreview()
+        }
+        session.startProcessingPipeline()
+    }
+
     // MARK: - Presets / copy-paste
 
     func refreshPresets() async {

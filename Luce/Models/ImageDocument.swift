@@ -88,6 +88,11 @@ final class ImageDocument {
     /// Whether this document has raw data available for RAW-level adjustments.
     var hasRAWData: Bool { rawData != nil }
 
+    /// `true` while the preview is the camera-supplied embedded JPEG thumbnail,
+    /// `false` once the preview has been replaced with a `CIRAWFilter` decode.
+    /// Drives the Fast Preview toolbar toggle; only meaningful for RAW files.
+    private(set) var isShowingEmbeddedPreview: Bool = false
+
     var capabilities: PhotoCapabilities { asset.capabilities }
 
     var photoEdit: PhotoEdit { PhotoEdit(parameters: parameters) }
@@ -295,6 +300,10 @@ final class ImageDocument {
         rawData = payload.rawData
         rawNeutralTemperature = payload.rawNeutralTemperature
         rawNeutralTint = payload.rawNeutralTint
+        // For RAW documents the initial `previewImage` is the camera-supplied
+        // embedded JPEG thumbnail (see `makeLoadPayload`). Track that so the
+        // toolbar toggle starts in the "Fast Preview" state.
+        isShowingEmbeddedPreview = payload.rawData != nil
         asset = PhotoAsset(
             persistentID: payload.persistentID,
             metadata: payload.metadata,
@@ -357,6 +366,7 @@ final class ImageDocument {
             )?.image
         } ?? nil
         setWorkingImages(originalImage: result.image, previewImage: scaled ?? result.image)
+        isShowingEmbeddedPreview = false
     }
 
     /// Re-decodes a RAW image with the current `rawSettings`.
@@ -380,6 +390,44 @@ final class ImageDocument {
         }
 
         setWorkingImages(originalImage: rawImage, previewImage: scaledPreview ?? rawImage)
+        isShowingEmbeddedPreview = false
+    }
+
+    /// Re-extracts the camera-supplied embedded JPEG thumbnail from `rawData`
+    /// and installs it as the current preview. Used by the Fast Preview
+    /// toolbar toggle to revert from a `CIRAWFilter` decode back to the
+    /// embedded thumbnail. No-op for non-RAW documents or if the source
+    /// doesn't carry a thumbnail.
+    func loadEmbeddedPreview() {
+        guard let data = rawData,
+              let thumbnail = Self.makeEmbeddedThumbnail(from: data)
+        else { return }
+        // `originalImage` stays as the lazy CIRAWFilter recipe so export
+        // still uses the real decode — we only swap the preview surface.
+        previewImage = thumbnail
+        isShowingEmbeddedPreview = true
+    }
+
+    /// Builds a `CIImage` from the embedded JPEG thumbnail in RAW data, sized
+    /// to `maxPreviewDimension`. Mirrors the thumbnail path in
+    /// `makeLoadPayload` so the toggle produces a byte-identical preview to
+    /// the one shown at initial load.
+    nonisolated static func makeEmbeddedThumbnail(from data: Data) -> CIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
+        ]
+        guard let thumb = CGImageSourceCreateThumbnailAtIndex(
+            source, 0, options as CFDictionary
+        ) else {
+            return nil
+        }
+        return CIImage(cgImage: thumb)
     }
 
     private func setWorkingImages(originalImage: CIImage, previewImage: CIImage) {

@@ -8,6 +8,7 @@ import SwiftUI
             hasChanges: true,
             onShowMetadata: {},
             onShowPresets: {},
+            onShowSettingsGuide: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}
@@ -24,6 +25,7 @@ import SwiftUI
             hasChanges: false,
             onShowMetadata: {},
             onShowPresets: {},
+            onShowSettingsGuide: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}

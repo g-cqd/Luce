@@ -17,6 +17,7 @@ struct EditorScreen: View {
     @State private var importCoordinator = EditorImportCoordinator()
     @State private var showMetadata = false
     @State private var showPresets = false
+    @State private var showSettingsGuide = false
     @State private var showCompactLibrary = false
 
     private var hasImage: Bool { presenter.document.originalImage != nil }
@@ -57,6 +58,9 @@ struct EditorScreen: View {
         .sheet(isPresented: $showPresets) {
             PresetsSheetContent(presenter: presenter)
         }
+        .sheet(isPresented: $showSettingsGuide) {
+            SettingsGuideSheet()
+        }
         .editorImportSources(
             coordinator: importCoordinator,
             onLoadPhotoItem: { item in await presenter.loadImage(from: item) },
@@ -91,6 +95,8 @@ struct EditorScreen: View {
             hasChanges: presenter.document.parameters.hasChanges,
             showCompactLibrary: showCompactLibrary,
             showInspector: showInspector,
+            hasRAWData: presenter.document.hasRAWData,
+            isFastPreviewActive: presenter.document.isShowingEmbeddedPreview,
             onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onShowFileImporter: { importCoordinator.showFileImporter = true },
             onUndo: { presenter.undo() },
@@ -98,9 +104,11 @@ struct EditorScreen: View {
             onToggleCompactLibrary: toggleCompactLibrary,
             onShowMetadata: { showMetadata = true },
             onShowPresets: { showPresets = true },
+            onShowSettingsGuide: { showSettingsGuide = true },
             onShowExport: { presenter.showExportSheet = true },
             onToggleFullscreen: toggleFullscreen,
             onToggleInspector: { showInspector.toggle() },
+            onToggleFastPreview: { presenter.toggleFastPreview() },
             onCopyEdits: { presenter.copyCurrentEdits() },
             onPasteEdits: { presenter.pasteCopiedEdits() },
             onReset: { presenter.reset() }
@@ -112,13 +120,17 @@ struct EditorScreen: View {
             showCompactLibrary: showCompactLibrary,
             canPasteEdits: presenter.canPasteEdits,
             hasChanges: presenter.document.parameters.hasChanges,
+            hasRAWData: presenter.document.hasRAWData,
+            isFastPreviewActive: presenter.document.isShowingEmbeddedPreview,
             onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onShowFileImporter: { importCoordinator.showFileImporter = true },
             onToggleCompactLibrary: toggleCompactLibrary,
             onShowMetadata: { showMetadata = true },
             onShowPresets: { showPresets = true },
+            onShowSettingsGuide: { showSettingsGuide = true },
             onShowExport: { presenter.showExportSheet = true },
             onToggleFullscreen: toggleFullscreen,
+            onToggleFastPreview: { presenter.toggleFastPreview() },
             onCopyEdits: { presenter.copyCurrentEdits() },
             onPasteEdits: { presenter.pasteCopiedEdits() },
             onReset: { presenter.reset() }

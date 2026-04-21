@@ -20,6 +20,12 @@ struct EditorActionBar: View {
     let hasChanges: Bool
     let showCompactLibrary: Bool
     let showInspector: Bool
+    /// `true` when the current document has raw sensor data (RAW/ProRAW).
+    /// Gates the Fast Preview toggle's visibility.
+    let hasRAWData: Bool
+    /// `true` while the preview is the camera-supplied embedded JPEG.
+    /// Drives the Fast Preview toggle's active-fill state.
+    let isFastPreviewActive: Bool
 
     let onShowPhotoPicker: () -> Void
     let onShowFileImporter: () -> Void
@@ -28,9 +34,11 @@ struct EditorActionBar: View {
     let onToggleCompactLibrary: () -> Void
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
+    let onShowSettingsGuide: () -> Void
     let onShowExport: () -> Void
     let onToggleFullscreen: () -> Void
     let onToggleInspector: () -> Void
+    let onToggleFastPreview: () -> Void
     let onCopyEdits: () -> Void
     let onPasteEdits: () -> Void
     let onReset: () -> Void
@@ -109,6 +117,14 @@ struct EditorActionBar: View {
                     Spacer().frame(width: 8)
                 }
 
+                // --- Trailing group: Fast Preview toggle (RAW only) ---
+                if hasRAWData {
+                    FastPreviewToggle(
+                        isActive: isFastPreviewActive,
+                        action: onToggleFastPreview
+                    )
+                }
+
                 // --- Trailing group: Primary action ---
                 Button { onShowExport() } label: {
                     Label("Export", systemImage: "square.and.arrow.up")
@@ -131,6 +147,7 @@ struct EditorActionBar: View {
                     hasChanges: hasChanges,
                     onShowMetadata: onShowMetadata,
                     onShowPresets: onShowPresets,
+                    onShowSettingsGuide: onShowSettingsGuide,
                     onCopyEdits: onCopyEdits,
                     onPasteEdits: onPasteEdits,
                     onReset: onReset
