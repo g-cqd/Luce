@@ -5,7 +5,10 @@ import SwiftUI
 /// File buttons, Inspector + window-level Fullscreen controls).
 ///
 /// Extracted from `EditorView` in Phase 4a. Receives state values +
-/// callbacks as props; no business logic lives here.
+/// callbacks as props; no business logic lives here. Chrome (outer layout,
+/// padding, label / button / font styling) is delegated to the ambient
+/// `EditorActionBarStyle`; the shell owns every visibility guard and
+/// keyboard shortcut.
 struct EditorActionBar: View {
 
     let hasImage: Bool
@@ -43,135 +46,142 @@ struct EditorActionBar: View {
     let onPasteEdits: () -> Void
     let onReset: () -> Void
 
-    var body: some View {
-        HStack(spacing: isCompact ? 12 : 16) {
+    @Environment(\.editorActionBarStyle) private var style
 
-            // --- Leading group: Import ---
-            if isCompact {
-                Menu {
-                    Button { onShowPhotoPicker() } label: {
-                        Label("Photo Library", systemImage: "photo.on.rectangle")
-                    }
-                    Button { onShowFileImporter() } label: {
-                        Label("Open File", systemImage: "folder")
-                    }
-                } label: {
-                    Label("Import", systemImage: "photo.badge.plus")
-                }
-            } else {
+    var body: some View {
+        let configuration = EditorActionBarStyleConfiguration(
+            isCompact: isCompact,
+            hasImage: hasImage,
+            leading: AnyView(leadingGroup),
+            trailing: AnyView(trailingGroup)
+        )
+        return AnyView(style.makeBody(configuration: configuration))
+    }
+
+    @ViewBuilder
+    private var leadingGroup: some View {
+
+        // --- Import ---
+        if isCompact {
+            Menu {
                 Button { onShowPhotoPicker() } label: {
                     Label("Photo Library", systemImage: "photo.on.rectangle")
                 }
-
                 Button { onShowFileImporter() } label: {
                     Label("Open File", systemImage: "folder")
                 }
+            } label: {
+                Label("Import", systemImage: "photo.badge.plus")
+            }
+        } else {
+            Button { onShowPhotoPicker() } label: {
+                Label("Photo Library", systemImage: "photo.on.rectangle")
             }
 
-            // Open File keyboard shortcut (always active)
-            Color.clear.frame(width: 0, height: 0)
-                .keyboardShortcut("o", modifiers: .command)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
-            if hasImage {
-                // --- Leading group: History ---
-                Spacer().frame(width: isCompact ? 4 : 8)
-
-                Button { onUndo() } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward")
-                }
-                .keyboardShortcut("z", modifiers: .command)
-                .disabled(!canUndo || isApplyingUndoRedo)
-
-                Button { onRedo() } label: {
-                    Label("Redo", systemImage: "arrow.uturn.forward")
-                }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!canRedo || isApplyingUndoRedo)
-            }
-
-            Spacer()
-
-            if hasImage {
-                // --- Trailing group: Content discovery ---
-                if isCompact {
-                    Button { onToggleCompactLibrary() } label: {
-                        Label(
-                            showCompactLibrary ? "Hide Library" : "Show Library",
-                            systemImage: showCompactLibrary ? "xmark" : "photo.stack"
-                        )
-                        .contentTransition(.symbolEffect(.replace))
-                    }
-                    .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
-                } else {
-                    Button { onShowMetadata() } label: {
-                        Label("Photo Info", systemImage: "info.circle")
-                    }
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-
-                    Button { onShowPresets() } label: {
-                        Label("Presets", systemImage: "square.stack")
-                    }
-
-                    Spacer().frame(width: 8)
-                }
-
-                // --- Trailing group: Fast Preview toggle (RAW only) ---
-                if hasRAWData {
-                    FastPreviewToggle(
-                        isActive: isFastPreviewActive,
-                        action: onToggleFastPreview
-                    )
-                }
-
-                // --- Trailing group: Primary action ---
-                Button { onShowExport() } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
-                }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                .tint(.accentColor)
-
-                // --- Trailing group: Fullscreen (promoted on compact) ---
-                if isCompact {
-                    Button { onToggleFullscreen() } label: {
-                        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .keyboardShortcut("f", modifiers: [.command, .control])
-                }
-
-                // --- Trailing group: More menu (all layouts) ---
-                MoreMenu(
-                    isCompact: isCompact,
-                    canPasteEdits: canPasteEdits,
-                    hasChanges: hasChanges,
-                    onShowMetadata: onShowMetadata,
-                    onShowPresets: onShowPresets,
-                    onShowSettingsGuide: onShowSettingsGuide,
-                    onCopyEdits: onCopyEdits,
-                    onPasteEdits: onPasteEdits,
-                    onReset: onReset
-                )
-
-                // --- Trailing group: Window controls (regular only) ---
-                if isRegular {
-                    Button { onToggleInspector() } label: {
-                        Label("Toggle Inspector", systemImage: "sidebar.trailing")
-                    }
-                    .keyboardShortcut("i", modifiers: [.command, .option])
-                    .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
-
-                    Button { onToggleFullscreen() } label: {
-                        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-                    }
-                    .keyboardShortcut("f", modifiers: [.command, .control])
-                }
+            Button { onShowFileImporter() } label: {
+                Label("Open File", systemImage: "folder")
             }
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
-        .font(.title3)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
+
+        // Open File keyboard shortcut (always active)
+        Color.clear.frame(width: 0, height: 0)
+            .keyboardShortcut("o", modifiers: .command)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+        if hasImage {
+            // --- History ---
+            Spacer().frame(width: isCompact ? 4 : 8)
+
+            Button { onUndo() } label: {
+                Label("Undo", systemImage: "arrow.uturn.backward")
+            }
+            .keyboardShortcut("z", modifiers: .command)
+            .disabled(!canUndo || isApplyingUndoRedo)
+
+            Button { onRedo() } label: {
+                Label("Redo", systemImage: "arrow.uturn.forward")
+            }
+            .keyboardShortcut("z", modifiers: [.command, .shift])
+            .disabled(!canRedo || isApplyingUndoRedo)
+        }
+    }
+
+    @ViewBuilder
+    private var trailingGroup: some View {
+        if hasImage {
+            // --- Content discovery ---
+            if isCompact {
+                Button { onToggleCompactLibrary() } label: {
+                    Label(
+                        showCompactLibrary ? "Hide Library" : "Show Library",
+                        systemImage: showCompactLibrary ? "xmark" : "photo.stack"
+                    )
+                    .contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
+            } else {
+                Button { onShowMetadata() } label: {
+                    Label("Photo Info", systemImage: "info.circle")
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+
+                Button { onShowPresets() } label: {
+                    Label("Presets", systemImage: "square.stack")
+                }
+
+                Spacer().frame(width: 8)
+            }
+
+            // --- Fast Preview toggle (RAW only) ---
+            if hasRAWData {
+                FastPreviewToggle(
+                    isActive: isFastPreviewActive,
+                    action: onToggleFastPreview
+                )
+            }
+
+            // --- Primary action ---
+            Button { onShowExport() } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .tint(.accentColor)
+
+            // --- Fullscreen (promoted on compact) ---
+            if isCompact {
+                Button { onToggleFullscreen() } label: {
+                    Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .keyboardShortcut("f", modifiers: [.command, .control])
+            }
+
+            // --- More menu (all layouts) ---
+            MoreMenu(
+                isCompact: isCompact,
+                canPasteEdits: canPasteEdits,
+                hasChanges: hasChanges,
+                onShowMetadata: onShowMetadata,
+                onShowPresets: onShowPresets,
+                onShowSettingsGuide: onShowSettingsGuide,
+                onCopyEdits: onCopyEdits,
+                onPasteEdits: onPasteEdits,
+                onReset: onReset
+            )
+
+            // --- Window controls (regular only) ---
+            if isRegular {
+                Button { onToggleInspector() } label: {
+                    Label("Toggle Inspector", systemImage: "sidebar.trailing")
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .accessibilityLabel(showInspector ? "Hide Inspector" : "Show Inspector")
+
+                Button { onToggleFullscreen() } label: {
+                    Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+                .keyboardShortcut("f", modifiers: [.command, .control])
+            }
+        }
     }
 }
