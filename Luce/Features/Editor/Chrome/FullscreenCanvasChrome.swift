@@ -15,6 +15,10 @@ import SwiftUI
 /// Drop handling is not the chrome's responsibility — it is attached at the
 /// editor's body root via `.editorImportSources(...)` and propagates into
 /// the canvas through the view hierarchy.
+///
+/// Chrome rendering (backdrop, exit affordance, show / hide animation) is
+/// delegated to the ambient `FullscreenCanvasChromeStyle`. The shell only
+/// composes the canvas with its behavior and forwards the visibility state.
 struct FullscreenCanvasChrome: View {
 
     let image: CGImage?
@@ -25,9 +29,10 @@ struct FullscreenCanvasChrome: View {
     @Bindable var chrome: ChromeController
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.fullscreenCanvasChromeStyle) private var style
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        let canvas = AnyView(
             ImageCanvas(
                 image: image,
                 isProcessing: isProcessing,
@@ -35,24 +40,15 @@ struct FullscreenCanvasChrome: View {
                 onSingleTap: handleSingleTap,
                 onViewportSettled: onViewportSettled
             )
-
-            if chrome.isVisible {
-                Button(action: onExitFullscreen) {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.title3)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .glassEffect(in: .circle)
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Exit Fullscreen")
-                .padding()
-                .transition(.opacity)
-            }
-        }
-        .background(Color.black.ignoresSafeArea())
-        .ignoresSafeArea()
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: chrome.isVisible)
-        .statusBarHidden(true)
+        )
+        let configuration = FullscreenCanvasChromeStyleConfiguration(
+            canvas: canvas,
+            isChromeVisible: chrome.isVisible,
+            reduceMotion: reduceMotion,
+            onExitFullscreen: onExitFullscreen
+        )
+        return AnyView(style.makeBody(configuration: configuration))
+            .statusBarHidden(true)
     }
 
     private func handleSingleTap() {
