@@ -12,8 +12,9 @@ struct CapabilityList: View {
     }
 }
 
-/// Single capability entry with an availability glyph, title, status text,
-/// and a secondary explanation line.
+/// Single capability entry. All visual chrome (glyph, typography,
+/// availability affordance, arrangement) is delegated to the ambient
+/// `CapabilityRowStyle`.
 ///
 /// Declared internal because `PhotoCapabilityPresentation` — the model it
 /// surfaces — is internal to the `Luce` app target. Widen both if this ever
@@ -21,28 +22,18 @@ struct CapabilityList: View {
 struct CapabilityRow: View {
     let presentation: PhotoCapabilityPresentation
 
+    @Environment(\.capabilityRowStyle) private var style
+
     init(presentation: PhotoCapabilityPresentation) {
         self.presentation = presentation
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: presentation.isAvailable ? "checkmark.circle.fill" : "xmark.circle")
-                    .foregroundStyle(presentation.isAvailable ? .green : .secondary)
-                    .accessibilityHidden(true)
-                Text(presentation.title)
-                    .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
-                Text(presentation.isAvailable ? "Available" : "Unavailable")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Text(presentation.detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
+        let configuration = CapabilityRowStyleConfiguration(
+            title: presentation.title,
+            detail: presentation.detail,
+            isAvailable: presentation.isAvailable
+        )
+        return AnyView(style.makeBody(configuration: configuration))
     }
 }
