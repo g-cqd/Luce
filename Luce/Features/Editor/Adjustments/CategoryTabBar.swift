@@ -1,44 +1,31 @@
 import SwiftUI
 
 /// Horizontal pill strip that selects the active adjustment category.
-/// Tap triggers a light haptic impact. Pure presentation — selection
-/// state is owned by the caller.
+/// Tap triggers a light haptic impact. Selection state is owned by
+/// the caller; visual chrome is delegated to the ambient
+/// `CategoryTabBarStyle`.
 struct CategoryTabBar: View {
 
     let categories: [AdjustmentCategory]
     @Binding var selection: AdjustmentCategory
 
+    @Environment(\.categoryTabBarStyle) private var style
     @Environment(\.haptics) private var haptics
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(categories) { category in
-                    Button {
-                        selection = category
-                        haptics.lightImpact()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: category.icon)
-                                .font(.caption2)
-                            Text(category.title)
-                                .font(.subheadline)
-                        }
-                        .fontWeight(selection == category ? .semibold : .regular)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(.primary.opacity(selection == category ? 0.12 : 0))
-                        )
-                        .foregroundStyle(selection == category ? .primary : .secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selection == category ? .isSelected : [])
+        let items = categories.map { category in
+            CategoryTabBarStyleConfiguration.Item(
+                id: AnyHashable(category.id),
+                systemImage: category.icon,
+                title: category.title,
+                isSelected: selection == category,
+                select: {
+                    selection = category
+                    haptics.lightImpact()
                 }
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 4)
+            )
         }
+        let configuration = CategoryTabBarStyleConfiguration(items: items)
+        return AnyView(style.makeBody(configuration: configuration))
     }
 }
