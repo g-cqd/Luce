@@ -16,11 +16,13 @@ struct MoreMenu: View {
 
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
+    let onShowSettingsGuide: () -> Void
     let onCopyEdits: () -> Void
     let onPasteEdits: () -> Void
     let onReset: () -> Void
 
     @Environment(\.haptics) private var haptics
+    @Environment(\.moreMenuStyle) private var style
 
     @State private var showResetConfirmation = false
 
@@ -51,6 +53,12 @@ struct MoreMenu: View {
 
             Divider()
 
+            Button { onShowSettingsGuide() } label: {
+                Label("Settings Guide", systemImage: "book")
+            }
+
+            Divider()
+
             Button(role: .destructive) {
                 showResetConfirmation = true
             } label: {
@@ -58,7 +66,14 @@ struct MoreMenu: View {
             }
             .disabled(!hasChanges)
         } label: {
-            Label("More", systemImage: "ellipsis.circle")
+            AnyView(
+                style.makeBody(
+                    configuration: MoreMenuStyleConfiguration(
+                        title: "More",
+                        systemImage: "ellipsis.circle"
+                    )
+                )
+            )
         }
         .confirmationDialog(
             "Reset All Edits",
