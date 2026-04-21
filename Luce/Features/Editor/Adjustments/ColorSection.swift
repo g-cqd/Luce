@@ -8,7 +8,7 @@ struct ColorSection: View {
     private var baseline: EditSnapshot { adjustments.baseline }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        AdjustmentSection {
             ValueSlider(
                 title: "Temperature",
                 value: adjustments.renderedFloat(\.temperature),

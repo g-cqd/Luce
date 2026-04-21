@@ -10,7 +10,7 @@ struct FilmSection: View {
     private var document: ImageDocument { adjustments.document }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        AdjustmentSection {
             ValueSlider(
                 title: "Intensity",
                 value: adjustments.renderedFloat(\.grainIntensity),

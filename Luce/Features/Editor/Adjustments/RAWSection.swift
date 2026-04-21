@@ -16,8 +16,21 @@ struct RAWSection: View {
     private var baseline: EditSnapshot { adjustments.baseline }
     private var document: ImageDocument { adjustments.document }
 
+    /// Tone Curve is forced to 0 by the pipeline when ProRAW Processing is
+    /// off (see `RAWProcessor.decode`), so the slider is inert.
+    private var isToneCurveInert: Bool {
+        !document.parameters.proRAWEnabled
+    }
+
+    /// Shadow Boost only modulates the tone curve — with Tone Curve at 0
+    /// (either explicitly, or because ProRAW Processing disabled it) the
+    /// slider has no effect on the output.
+    private var isShadowBoostInert: Bool {
+        isToneCurveInert || document.parameters.rawBoostAmount == 0
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        AdjustmentSection {
             if document.capabilities.supportsProRAWProcessing {
                 Toggle("ProRAW Processing", isOn: adjustments.proRAWEnabled())
                     .font(.subheadline)
@@ -42,6 +55,10 @@ struct RAWSection: View {
                 format: "%.2f",
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
+            .disabled(isToneCurveInert)
+            .accessibilityHint(isToneCurveInert
+                ? "Disabled because ProRAW Processing is off"
+                : "")
 
             ValueSlider(
                 title: "Shadow Boost",
@@ -52,6 +69,10 @@ struct RAWSection: View {
                 format: "%.2f",
                 onEditingChanged: adjustments.setRawAdjustmentEditing
             )
+            .disabled(isShadowBoostInert)
+            .accessibilityHint(isShadowBoostInert
+                ? "Disabled because Tone Curve is at 0"
+                : "")
 
             Toggle("Custom White Balance", isOn: adjustments.rawTemperatureEnabled())
                 .font(.subheadline)
@@ -175,7 +196,10 @@ struct RAWSection: View {
 
             Toggle("Gamut Mapping", isOn: adjustments.rawBool(\.rawGamutMappingEnabled))
                 .font(.subheadline)
-                .accessibilityHint("Maps out-of-gamut colors for the target color space")
+                .disabled(!document.parameters.proRAWEnabled)
+                .accessibilityHint(document.parameters.proRAWEnabled
+                    ? "Maps out-of-gamut colors for the target color space"
+                    : "Disabled because ProRAW Processing is off")
 
             if document.capabilities.supportsHighlightRecovery {
                 Toggle("Highlight Recovery", isOn: adjustments.rawBool(\.rawHighlightRecoveryEnabled))

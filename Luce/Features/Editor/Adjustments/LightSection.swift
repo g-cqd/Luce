@@ -9,7 +9,7 @@ struct LightSection: View {
     private var baseline: EditSnapshot { adjustments.baseline }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        AdjustmentSection {
             ValueSlider(
                 title: "Exposure",
                 value: adjustments.renderedFloat(\.exposure),

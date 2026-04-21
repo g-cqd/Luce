@@ -11,7 +11,7 @@ struct OpticsSection: View {
     private var document: ImageDocument { adjustments.document }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        AdjustmentSection {
             Text("Vignette")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
