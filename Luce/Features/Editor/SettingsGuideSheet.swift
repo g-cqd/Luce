@@ -849,38 +849,27 @@ struct SettingsGuideSheet: View {
 
 // MARK: - Guide entry
 
-/// A single settings-guide row. Renders title + level-selected description,
-/// an optional range chip, and an optional italic note (also level-selected).
-private struct GuideEntry: View {
+/// A single settings-guide row. Shell resolves the level-selected
+/// description and optional note against the current `GuideLevel` and
+/// delegates all chrome to the ambient `GuideRowStyle`.
+fileprivate struct GuideEntry: View {
     let level: GuideLevel
     let title: String
     let description: LeveledText
     var range: String? = nil
     var note: LeveledText? = nil
 
+    @Environment(\.guideRowStyle) private var style
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.headline)
-            Text(description.text(for: level))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let range {
-                Text(range)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
-            if let note {
-                Text(note.text(for: level))
-                    .font(.footnote)
-                    .italic()
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 2)
-            }
-        }
-        .padding(.vertical, 2)
+        let configuration = GuideRowStyleConfiguration(
+            kind: .entry,
+            title: title,
+            body: description.text(for: level),
+            range: range,
+            note: note?.text(for: level)
+        )
+        return AnyView(style.makeBody(configuration: configuration))
     }
 }
 
@@ -1075,19 +1064,20 @@ private struct GlossaryTerm: Identifiable {
     ]
 }
 
-private struct GlossaryRow: View {
+fileprivate struct GlossaryRow: View {
     let level: GuideLevel
     let term: GlossaryTerm
 
+    @Environment(\.guideRowStyle) private var style
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(term.term)
-                .font(.headline)
-            Text(term.definition.text(for: level))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 2)
+        let configuration = GuideRowStyleConfiguration(
+            kind: .glossary,
+            title: term.term,
+            body: term.definition.text(for: level),
+            range: nil,
+            note: nil
+        )
+        return AnyView(style.makeBody(configuration: configuration))
     }
 }

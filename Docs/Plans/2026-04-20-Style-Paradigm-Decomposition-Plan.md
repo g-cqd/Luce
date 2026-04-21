@@ -213,7 +213,7 @@ Grouped by layer. Every row below gets the four-part machine. Non-styled rows
 | 3.1 | `ExportFormatPicker` | `Features/Export/Components/ExportFormatPicker.swift` | Style: native Picker vs segmented vs menu |
 | 3.2 | `ExportQualityControls` | `Features/Export/Components/ExportQualityControls.swift` | Style: slider-then-picker vs combined vs inline |
 | 3.3 | `ExportColorControls` | `Features/Export/Components/ExportColorControls.swift` | Style variants |
-| 3.4 | `ExportMetadataControls` | `Features/Export/Components/ExportMetadataControls.swift` | Likely no style — single Toggle. Gate; skip if trivial |
+| 3.4 | `ExportMetadataControls` | `Features/Export/Components/ExportMetadataControls.swift` | **Decision: skipped.** Single capability-gated `Toggle("Preserve Metadata")` — no styleable chrome beyond the Section wrapper. Restyle via enclosing Form if needed. |
 | 3.5 | `ExportPreviewSurface` | `Features/Export/Components/ExportPreviewSurface.swift` | Style controls chrome around image + loading placeholder |
 | 3.6 | `ExportFormatInfoCard` | `Features/Export/Components/ExportFormatInfoCard.swift` | Style variants: grid vs list vs inline |
 | 3.7 | `PhotoMetadataList` + `MetadataRow` | `Features/Inspector/PhotoMetadataList.swift`, `MetadataRow.swift` | Shared `MetadataSectionStyle` + `MetadataRowStyle` |
