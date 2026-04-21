@@ -3,32 +3,16 @@ import SwiftUI
 /// `Form` section rendering the live export preview (or a placeholder while
 /// the pipeline is still producing the first image).
 ///
-/// The section uses `listRowInsets` / `listRowBackground(.clear)` so the
-/// preview appears flush inside the form without the usual cell chrome.
+/// All visual chrome (frame, corner rounding, placeholder, form-embedding
+/// insets) is delegated to the ambient `ExportPreviewSurfaceStyle`.
 struct ExportPreviewSurface: View {
 
     let previewImage: CGImage?
 
+    @Environment(\.exportPreviewSurfaceStyle) private var style
+
     var body: some View {
-        Section {
-            Group {
-                if let preview = previewImage {
-                    Image(decorative: preview, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxHeight: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .accessibilityLabel("Export preview")
-                } else {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.secondary.opacity(0.15))
-                        .frame(height: 160)
-                        .overlay { ProgressView() }
-                        .accessibilityLabel("Preparing export preview")
-                }
-            }
-            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-            .listRowBackground(Color.clear)
-        }
+        let configuration = ExportPreviewSurfaceStyleConfiguration(previewImage: previewImage)
+        return AnyView(style.makeBody(configuration: configuration))
     }
 }
