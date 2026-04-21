@@ -2,11 +2,17 @@ import SwiftUI
 
 // MARK: - Side Drawer (Landscape Compact)
 
-/// Side drawer for landscape. All corners use explicit 24pt since neither
+/// Side drawer for landscape. All corners use explicit radius since neither
 /// edge is flush with the device screen corners.
 ///
 /// Same drag-state pattern as `BottomDrawerContainer`: live `@State` fraction
 /// committed during `.onChanged` so the release animation has no snap-back.
+///
+/// Visual chrome (outer inset, corner radius, glass backdrop, handle
+/// placement, divider look, internal padding) is delegated to the ambient
+/// `SideDrawerContainerStyle`. Drag physics, detent math, library-open
+/// auto-expand, and the `.offset(x:)` translation are **shell-owned
+/// invariants** — no style can compromise them.
 struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, Canvas: View>: View {
 
     let libraryOpen: Bool
@@ -15,6 +21,7 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
     @ViewBuilder let panel: () -> Panel
     @ViewBuilder let canvas: () -> Canvas
 
+    @Environment(\.sideDrawerContainerStyle) private var style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.haptics) private var haptics
 
@@ -33,15 +40,6 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
     private static var rubberBandLimit: CGFloat { 0.04 }
     private static var libraryOpenMinDetent: CGFloat { 0.28 }
 
-    private let inset: CGFloat = 8
-    private let cornerRadius: CGFloat = 24
-
-    private let sideShape = UnevenRoundedRectangle(
-        topLeadingRadius: 24, bottomLeadingRadius: 24,
-        bottomTrailingRadius: 0, topTrailingRadius: 0,
-        style: .continuous
-    )
-
     /// Extra fraction added to the drawer's internal fixed width so that
     /// rubber-band overshoot past the maximum detent has room to render.
     private static var layoutHeadroom: CGFloat { rubberBandLimit }
@@ -52,58 +50,34 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
         let visibleWidth = max(0, containerWidth * fraction)
         let hiddenAmount = max(0, layoutWidth - visibleWidth)
 
-        HStack(spacing: 0) {
-            canvas()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        let configuration = SideDrawerContainerStyleConfiguration(
+            canvas: AnyView(canvas()),
+            actionBar: AnyView(actionBar()),
+            panel: AnyView(panel()),
+            librarySection: AnyView(librarySection()),
+            dragHandle: AnyView(sideHandle(geoWidth: containerWidth)),
+            isReduceMotion: reduceMotion,
+            safeBottomInset: safeBottomInset,
+            visibleWidth: visibleWidth,
+            hiddenAmount: hiddenAmount,
+            layoutWidth: layoutWidth
+        )
 
-            // Reserves on-screen space for the drawer. Only this spacer's
-            // width changes during drag; the drawer itself stays at
-            // `layoutWidth` so its glass shape never recomposites.
-            Color.clear
-                .frame(width: visibleWidth)
-        }
-        .overlay(alignment: .trailing) {
-            HStack(spacing: 0) {
-                sideHandle(geoWidth: containerWidth)
-
-                VStack(spacing: 0) {
-                    actionBar()
-                    Divider().opacity(0.3)
-                    // Carousel sits inside the drawer above the panel
-                    // when open, on the drawer's own surface — no extra
-                    // glass.
-                    librarySection()
-                        .padding(.horizontal, 8)
-                        .padding(.top, 6)
-                    panel()
-                        .padding(.bottom, max(safeBottomInset, 16))
-                        .clipShape(Rectangle())
-                        .frame(maxHeight: .infinity)
+        return AnyView(style.makeBody(configuration: configuration))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newValue in
+                containerWidth = newValue
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
+                safeBottomInset = newValue
+            }
+            .animation(.smooth, value: containerWidth + safeBottomInset)
+            .onChange(of: libraryOpen) { _, isOpen in
+                guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
+                let target = Self.libraryOpenMinDetent
+                withAnimation(reduceMotion ? nil : DrawerAnimation.libraryOpen) {
+                    fraction = target
                 }
             }
-            .frame(width: layoutWidth)
-            .frame(maxHeight: .infinity)
-            .clipShape(sideShape)
-            .glassEffect(in: sideShape)
-            .padding(.vertical, inset)
-            .padding(.trailing, inset)
-            .offset(x: hiddenAmount)
-        }
-        .ignoresSafeArea(.container, edges: .trailing)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newValue in
-            containerWidth = newValue
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
-            safeBottomInset = newValue
-        }
-        .animation(.smooth, value: containerWidth + safeBottomInset)
-        .onChange(of: libraryOpen) { _, isOpen in
-            guard isOpen, fraction < Self.libraryOpenMinDetent else { return }
-            let target = Self.libraryOpenMinDetent
-            withAnimation(reduceMotion ? nil : DrawerAnimation.libraryOpen) {
-                fraction = target
-            }
-        }
     }
 
     private func sideHandle(geoWidth: CGFloat) -> some View {
