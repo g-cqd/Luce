@@ -203,7 +203,7 @@ Grouped by layer. Every row below gets the four-part machine. Non-styled rows
 | 2.5 | `MoreMenu` | `Features/Editor/ActionBar/MoreMenu.swift` | Style controls menu presentation (native `Menu`, bottom sheet, etc.) |
 | 2.6 | `BottomDrawerContainer` / `SideDrawerContainer` | `Features/Editor/Drawer/*.swift` | **Preserve invariants** — detent math and `@State`-committed drag fraction stay shell-owned. Style only affects chrome (header bar, image gap, corner radius ratio) |
 | 2.7 | `FullscreenCanvasChrome` | `Features/Editor/Chrome/FullscreenCanvasChrome.swift` | Style controls exit button placement/affordance and auto-hide animation curve |
-| 2.8 | `CompactLibrarySection` | `Features/Editor/Library/CompactLibrarySection.swift` | Style controls thumbnail strip layout (linear, stacked, grid) |
+| 2.8 | ~~`CompactLibrarySection`~~ **SKIPPED** | `Features/Editor/Library/CompactLibrarySection.swift` | Gate decision: body is a single `PhotoCarousel(...)` call with no chrome of its own — a pure presenter-binding wrapper. Zero style surface. The thumbnail-strip layout variants (linear / stacked / grid, spacing, scroll orientation) belong to `PhotoCarousel` itself; folded into 3.9's scope |
 | 2.9 | `FastPreviewToggle` | `Features/Editor/ActionBar/FastPreviewToggle.swift` | Already ships with a private `FastPreviewToggleStyle: ButtonStyle`. Decomposition lifts that body verbatim into `DefaultFastPreviewToggleStyle`; Configuration carries `isActive: Bool` + the press state (consumed via `ButtonStyleConfiguration.isPressed` bridge). Variants: `.compact`, `.badged`, `.hiddenWhenInactive` |
 
 ### Tier 3 — Export, Inspector, Presets
@@ -218,7 +218,7 @@ Grouped by layer. Every row below gets the four-part machine. Non-styled rows
 | 3.6 | `ExportFormatInfoCard` | `Features/Export/Components/ExportFormatInfoCard.swift` | Style variants: grid vs list vs inline |
 | 3.7 | `PhotoMetadataList` + `MetadataRow` | `Features/Inspector/PhotoMetadataList.swift`, `MetadataRow.swift` | Shared `MetadataSectionStyle` + `MetadataRowStyle` |
 | 3.8 | `CapabilityList` + `CapabilityRow` | `Features/Inspector/CapabilityList.swift` | `CapabilityRowStyle` — icon, title, detail arrangement |
-| 3.9 | `PhotoCarousel` | `Features/Inspector/PhotoCarousel.swift` | Style: linear strip, paged, grid |
+| 3.9 | `PhotoCarousel` | `Features/Inspector/PhotoCarousel.swift` | Style: linear strip, paged, grid. Absorbs the intended 2.8 scope (`CompactLibrarySection` is a pure presenter wrapper over this view, so all thumbnail-strip chrome decisions live here). Default chrome: `LazyHStack(spacing: 6)` + `.padding(.horizontal, 12)` + `.padding(.vertical, 4)` — migrate to `tokens.spacing.xxs` / `.m` / `.xs` |
 | 3.10 | `AssetThumbnailButton` | `Features/Inspector/AssetThumbnailButton.swift` | Style: corner radius, selection ring treatment, edited-indicator placement |
 | 3.11 | `PresetsScreen` list row | `Features/Presets/PresetsScreen.swift` | Extract `PresetRow` with `PresetRowStyle` |
 | 3.12 | `GuideEntry` + `GlossaryRow` | `Features/Editor/SettingsGuideSheet.swift` (currently `private`) | One shared `GuideRowStyle` drives both (same collapsing pattern as 2.3). Extract the two row types to file-internal, add `kind: GuideRowKind` (`.entry` \| `.glossary`) on the configuration, and let the default style switch on it. Configuration carries `title`, `body: String`, optional `range: String?`, optional `note: String?` (none for `.glossary`). Level selection (`GuideLevel`) stays shell-owned — the shell picks which `LeveledText.text(for:)` to pass in, so styles never see the enum |
@@ -241,7 +241,8 @@ of scope for *this* plan but in scope for the Component-Decomposition plan.
 ### Component count summary
 
 - **Tier 1**: 7 styled components (1.5/1.6 conditional)
-- **Tier 2**: 9 styled components (section family collapses to 1 style)
+- **Tier 2**: 8 styled components (section family collapses to 1 style; 2.8
+  skipped — folded into 3.9)
 - **Tier 3**: 11 styled components (3.4 conditional; 3.12 guide-row family
   collapses to 1 style)
 - **Tier 4**: 1 styled component
@@ -312,9 +313,9 @@ baseline extended.
 
 Same per-component procedure as Phase 1. Order: 2.3 (adjustment sections,
 batched) → 2.2 (`AdjustmentPanel`) → 2.1 (`CategoryTabBar`) → 2.5
-(`MoreMenu`) → 2.4 (`EditorActionBar`) → 2.8 (`CompactLibrarySection`) → 2.7
-(`FullscreenCanvasChrome`) → 2.9 (`FastPreviewToggle`) → 2.6 (drawer
-containers — **last**, with invariant-preservation review).
+(`MoreMenu`) → 2.4 (`EditorActionBar`) → ~~2.8~~ (skipped — see inventory
+row) → 2.7 (`FullscreenCanvasChrome`) → 2.9 (`FastPreviewToggle`) → 2.6
+(drawer containers — **last**, with invariant-preservation review).
 
 **2.9 note**: `FastPreviewToggle` is already shaped as a `Button` + custom
 `ButtonStyle`. The decomposition is mostly mechanical: rename the existing
