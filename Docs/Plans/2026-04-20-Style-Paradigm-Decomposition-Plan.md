@@ -188,8 +188,8 @@ Grouped by layer. Every row below gets the four-part machine. Non-styled rows
 | 1.2 | `FormattedNumberField` | `UI/Primitives/FormattedNumberField.swift` | @Binding value, fractionDigits, width, accessibilityLabel, @FocusState-exposed `isFocused` | Focus state stays shell-owned; exposed read-only in config |
 | 1.3 | `DrawerHandle` | `UI/Primitives/DrawerHandle.swift` | orientation, hitAreaExtent | Drag lives on parent; style only renders capsule |
 | 1.4 | `StatusChip` | `UI/Primitives/StatusChip.swift` | text, systemImage, tint (from env) | Pure display |
-| 1.5 | `LabeledRow` | `UI/Primitives/LabeledRow.swift` | alignment, spacing, label/trailing slots | Likely stays without style (already maximally generic) — add `RowStyle` only if a later theme needs to restyle rows. Decision gate in 1.5 |
-| 1.6 | `KeyValueRow` | `UI/Primitives/KeyValueRow.swift` | key, value, valueFont | Thin wrapper over `LabeledRow` — style only when 1.5 is styled |
+| 1.5 | `LabeledRow` | `UI/Primitives/LabeledRow.swift` | alignment, spacing, label/trailing slots | **Decision: skipped.** Already maximally generic — caller passes `label` / `trailing` slots, `alignment`, and `spacing`; no chrome a style would add. Revisit only if a future theme demands per-row restyling beyond those parameters. |
+| 1.6 | `KeyValueRow` | `UI/Primitives/KeyValueRow.swift` | key, value, valueFont | **Decision: skipped.** Thin wrapper over `LabeledRow` — skipping follows from 1.5's gate. |
 | 1.7 | `BottomDrawer` | `UI/Primitives/BottomDrawer.swift` | detent, detents, rubberBandLimit, layoutHeadroom, content slot | **Behavioral-style** (animation timing + rubber-band params vary per style) |
 
 ### Tier 2 — Editor feature components
