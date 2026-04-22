@@ -406,7 +406,22 @@ final class EditorPresenter {
     /// gesture settles. Builds the snapshot (honoring the global HDR
     /// toggle) and hands it to `HQViewportController`, which owns the
     /// renderer, the render-task lifecycle, and the stale-result drop.
+    ///
+    /// During an active slider scrub (`session.isScrubbing == true`)
+    /// the HQ pipeline is bypassed: the preview updates at display
+    /// rate via `ImageCanvas.onChange(of: image)` → this method; the
+    /// full-res HQ render would only waste GPU work that's cancelled
+    /// and superseded on the next frame. The overlay is cleared so a
+    /// stale HQ crop from before the drag doesn't ghost the preview.
+    /// When `isScrubbing` flips back to false, the next
+    /// `processedImage` update triggers an `onChange` here and HQ
+    /// rendering resumes.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
+        if session.isScrubbing {
+            hqViewportController.invalidate()
+            return
+        }
+
         var snapshot = session.document.photoEdit.snapshot
         if AppSettings.shared.disableHDRRendering {
             snapshot.hdrEnabled = false
