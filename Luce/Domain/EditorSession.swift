@@ -54,6 +54,7 @@ final class EditorSession {
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
+    private var conversionTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
     private var baselineRenderTask: Task<Void, Never>?
@@ -104,6 +105,7 @@ final class EditorSession {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
+        conversionTask?.cancel()
         rawDecodeTask?.cancel()
         persistenceTask?.cancel()
         baselineRenderTask?.cancel()
@@ -117,6 +119,7 @@ final class EditorSession {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
+        conversionTask?.cancel()
 
         guard let sourceImage = document.previewImage ?? document.originalImage else { return }
 
@@ -129,16 +132,38 @@ final class EditorSession {
             await newCoordinator.start(with: sourceImage)
         }
 
-        renderLoopTask = Task { [weak self] in
+        // Decouple CGImage materialization from the coordinator's render
+        // loop via a `.bufferingNewest(1)` intermediate stream. The render
+        // loop forwards CIImages as fast as the coordinator emits them; a
+        // dedicated converter task pulls the latest CIImage, runs
+        // `createCGImage` on a detached thread, and writes
+        // `processedImage`. If conversion lags behind GPU output, newer
+        // CIImages replace older ones in the intermediate buffer so the
+        // converter always picks up the freshest frame next iteration.
+        var conversionCont: AsyncStream<CIImage>.Continuation!
+        let conversionStream = AsyncStream<CIImage>(bufferingPolicy: .bufferingNewest(1)) {
+            conversionCont = $0
+        }
+        let conversionContinuation = conversionCont!
+
+        renderLoopTask = Task {
             for await processedCIImage in newCoordinator.renderStream {
+                guard !Task.isCancelled else { break }
+                conversionContinuation.yield(processedCIImage)
+            }
+            conversionContinuation.finish()
+        }
+
+        conversionTask = Task { [weak self] in
+            let ctx = Self.renderContext
+            for await ciImage in conversionStream {
                 guard let self, !Task.isCancelled else { break }
 
-                let ctx = Self.renderContext
                 let outputColorSpace = AppSettings.shared.previewColorSpace.cgColorSpace
                 let cgImage = await Task.detached(priority: .userInitiated) {
                     ctx.createCGImage(
-                        processedCIImage,
-                        from: processedCIImage.extent,
+                        ciImage,
+                        from: ciImage.extent,
                         format: .RGBAh,
                         colorSpace: outputColorSpace
                     )
@@ -162,6 +187,8 @@ final class EditorSession {
         processingLoopTask = nil
         renderLoopTask?.cancel()
         renderLoopTask = nil
+        conversionTask?.cancel()
+        conversionTask = nil
         rawDecodeTask?.cancel()
     }
 
