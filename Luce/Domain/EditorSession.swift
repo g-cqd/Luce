@@ -450,8 +450,11 @@ final class EditorSession {
         Self.buildRAWSettings(from: document.photoEdit.snapshot)
     }
 
-    static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
-        RAWDevelopSettings(
+    static func buildRAWSettings(from rawSnapshot: EditSnapshot) -> RAWDevelopSettings {
+        // Apply F4 enabled-mask so bypassed RAW sliders collapse to their
+        // neutral values before CIRAWFilter parameters are derived.
+        let snapshot = rawSnapshot.masked()
+        return RAWDevelopSettings(
             exposure: snapshot.rawExposure,
             boostAmount: snapshot.rawBoostAmount,
             boostShadowAmount: snapshot.rawBoostShadowAmount,

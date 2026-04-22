@@ -83,7 +83,14 @@ final class ProcessingCoordinator: Sendable {
             inputTexture = nil
         }
 
-        for await snapshot in editStream {
+        for await rawSnapshot in editStream {
+            // Collapse bypassed parameters (F4 enabled-mask) to their
+            // neutral values *before* dedup. This way, toggling bypass on
+            // a slider that's already at its neutral produces no render
+            // churn, and effects consume a fully-effective snapshot
+            // without mask awareness.
+            let snapshot = rawSnapshot.masked()
+
             // Deduplicate: skip if identical to last processed snapshot
             let isDuplicate = lastProcessedSnapshot.withLock { last in
                 if last == snapshot { return true }

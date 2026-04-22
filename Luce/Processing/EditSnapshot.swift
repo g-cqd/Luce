@@ -347,6 +347,91 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.enabledMask = enabledMask
     }
 
+    // MARK: - Enable-Mask Application
+
+    /// Returns a snapshot where every parameter whose bit is **clear** in
+    /// `enabledMask` has been replaced by its neutral value — the value
+    /// that makes the corresponding effect a no-op. Effects remain
+    /// mask-agnostic: they consume the masked snapshot as if nothing had
+    /// been bypassed, and their `isActive` short-circuits naturally fall
+    /// into place (e.g. vignetteIntensity→0 deactivates VignetteEffect).
+    ///
+    /// The returned snapshot's `enabledMask` is reset to `.all` so that
+    /// downstream deduplication compares *effective* snapshots — toggling
+    /// bypass on a slider already at its neutral value produces no render
+    /// churn.
+    ///
+    /// Fast-path: if no bits are clear, returns `self`.
+    nonisolated func masked() -> EditSnapshot {
+        if enabledMask == .all { return self }
+
+        let m = enabledMask
+        func keep<T>(_ bit: ParameterMask, _ value: T, neutral: T) -> T {
+            m.contains(bit) ? value : neutral
+        }
+
+        return EditSnapshot(
+            sourceTemperature: sourceTemperature,
+            sourceHasHDRData: sourceHasHDRData,
+            // RAW develop — neutrals mirror EditParameters.default*.
+            rawExposure: keep(.rawExposure, rawExposure, neutral: 0),
+            rawTemperatureEnabled: rawTemperatureEnabled,
+            rawTemperature: keep(.rawTemperature, rawTemperature, neutral: 6500),
+            rawTint: keep(.rawTint, rawTint, neutral: 0),
+            rawNoiseReduction: keep(.rawNoiseReduction, rawNoiseReduction, neutral: 0.5),
+            rawColorNoiseReduction: keep(.rawColorNoiseReduction, rawColorNoiseReduction, neutral: 0.5),
+            rawSharpness: keep(.rawSharpness, rawSharpness, neutral: 0.5),
+            rawDetail: keep(.rawDetail, rawDetail, neutral: 0),
+            rawLocalToneMap: keep(.rawLocalToneMap, rawLocalToneMap, neutral: 0.5),
+            rawBoostAmount: keep(.rawBoostAmount, rawBoostAmount, neutral: 1.0),
+            rawBoostShadowAmount: keep(.rawBoostShadowAmount, rawBoostShadowAmount, neutral: 1.0),
+            rawShadowBias: keep(.rawShadowBias, rawShadowBias, neutral: 0),
+            rawContrast: keep(.rawContrast, rawContrast, neutral: 0.5),
+            rawEDRAmount: keep(.rawEDRAmount, rawEDRAmount, neutral: 0),
+            rawMoireReduction: keep(.rawMoireReduction, rawMoireReduction, neutral: 0),
+            rawLensCorrectionEnabled: rawLensCorrectionEnabled,
+            rawGamutMappingEnabled: rawGamutMappingEnabled,
+            rawHighlightRecoveryEnabled: rawHighlightRecoveryEnabled,
+            proRAWEnabled: proRAWEnabled,
+            // Post-process tone. Temperature's neutral is the source WB
+            // (not 6500) — that's what makes TemperatureEffect.isActive
+            // return false.
+            exposure: keep(.exposure, exposure, neutral: 0),
+            brightness: keep(.brightness, brightness, neutral: 0),
+            highlights: keep(.highlights, highlights, neutral: 0),
+            shadows: keep(.shadows, shadows, neutral: 0),
+            temperature: keep(.temperature, temperature, neutral: sourceTemperature),
+            tint: keep(.tint, tint, neutral: 0),
+            whites: keep(.whites, whites, neutral: 0),
+            blacks: keep(.blacks, blacks, neutral: 0),
+            contrast: keep(.contrast, contrast, neutral: 0),
+            saturation: keep(.saturation, saturation, neutral: 0),
+            vibrance: keep(.vibrance, vibrance, neutral: 0),
+            halationEnabled: halationEnabled,
+            halation: keep(.halation, halation, neutral: 0),
+            clarity: keep(.clarity, clarity, neutral: 0),
+            texture: keep(.texture, texture, neutral: 0),
+            hdrEnabled: hdrEnabled,
+            hdrIntensity: keep(.hdrIntensity, hdrIntensity, neutral: 0),
+            blackAndWhiteEnabled: blackAndWhiteEnabled,
+            vignetteIntensity: keep(.vignetteIntensity, vignetteIntensity, neutral: 0),
+            vignetteMidpoint: keep(.vignetteMidpoint, vignetteMidpoint, neutral: 0.5),
+            vignetteRoundness: keep(.vignetteRoundness, vignetteRoundness, neutral: 0),
+            vignetteFeather: keep(.vignetteFeather, vignetteFeather, neutral: 0.5),
+            vignetteHighlightPriority: keep(.vignetteHighlightPriority, vignetteHighlightPriority, neutral: 0),
+            grainNoiseMode: grainNoiseMode,
+            grainIntensity: keep(.grainIntensity, grainIntensity, neutral: 0),
+            grainSize: keep(.grainSize, grainSize, neutral: 0.35),
+            grainRoughness: keep(.grainRoughness, grainRoughness, neutral: 0.3),
+            grainColorAmount: keep(.grainColorAmount, grainColorAmount, neutral: 0.2),
+            grainLuminanceBias: keep(.grainLuminanceBias, grainLuminanceBias, neutral: 0.5),
+            chromaticAberrationIntensity: keep(.chromaticAberrationIntensity, chromaticAberrationIntensity, neutral: 0),
+            chromaticAberrationRedShift: keep(.chromaticAberrationRedShift, chromaticAberrationRedShift, neutral: 0.5),
+            chromaticAberrationBlueShift: keep(.chromaticAberrationBlueShift, chromaticAberrationBlueShift, neutral: -0.5),
+            enabledMask: .all
+        )
+    }
+
     // MARK: - Codable (forward-compatible decoding)
 
     /// Decodes with defaults for any missing keys, so snapshots persisted by

@@ -151,7 +151,11 @@ final class ImagePipeline: Sendable {
     ///
     /// This is the primary API used by `ProcessingCoordinator`.
     /// All GPU work is encoded into a single command buffer.
-    nonisolated func process(image: CIImage, snapshot: EditSnapshot) async throws -> CIImage {
+    nonisolated func process(image: CIImage, snapshot rawSnapshot: EditSnapshot) async throws -> CIImage {
+        // Apply F4 per-slider enable mask: bypassed parameters collapse
+        // to their neutral values so effects need no mask awareness and
+        // `isActive` short-circuits work as before.
+        let snapshot = rawSnapshot.masked()
         let inputTexture = try await metal.makeTexture(from: image)
         let commandBuffer = try metal.makeCommandBuffer()
 
