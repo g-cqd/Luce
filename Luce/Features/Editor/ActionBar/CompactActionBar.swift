@@ -11,6 +11,7 @@ struct CompactActionBar: View {
     let hasChanges: Bool
     let hasRAWData: Bool
     let isFastPreviewActive: Bool
+    let isShowingBefore: Bool
 
     let onShowPhotoPicker: () -> Void
     let onShowFileImporter: () -> Void
@@ -21,6 +22,7 @@ struct CompactActionBar: View {
     let onShowExport: () -> Void
     let onToggleFullscreen: () -> Void
     let onToggleFastPreview: () -> Void
+    let onToggleBeforeAfter: () -> Void
     let onCopyEdits: () -> Void
     let onPasteEdits: () -> Void
     let onReset: () -> Void
@@ -56,6 +58,11 @@ struct CompactActionBar: View {
             Button { onShowPresets() } label: {
                 Label("Presets", systemImage: "square.stack")
             }
+
+            BeforeAfterToggle(
+                isShowingBefore: isShowingBefore,
+                action: onToggleBeforeAfter
+            )
 
             if hasRAWData {
                 FastPreviewToggle(

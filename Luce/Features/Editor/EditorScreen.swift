@@ -97,6 +97,7 @@ struct EditorScreen: View {
             showInspector: showInspector,
             hasRAWData: presenter.document.hasRAWData,
             isFastPreviewActive: presenter.document.isShowingEmbeddedPreview,
+            isShowingBefore: presenter.viewMode == .showingBefore,
             onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onShowFileImporter: { importCoordinator.showFileImporter = true },
             onUndo: { presenter.undo() },
@@ -109,6 +110,7 @@ struct EditorScreen: View {
             onToggleFullscreen: toggleFullscreen,
             onToggleInspector: { showInspector.toggle() },
             onToggleFastPreview: { presenter.toggleFastPreview() },
+            onToggleBeforeAfter: toggleBeforeAfter,
             onCopyEdits: { presenter.copyCurrentEdits() },
             onPasteEdits: { presenter.pasteCopiedEdits() },
             onReset: { presenter.reset() }
@@ -122,6 +124,7 @@ struct EditorScreen: View {
             hasChanges: presenter.document.parameters.hasChanges,
             hasRAWData: presenter.document.hasRAWData,
             isFastPreviewActive: presenter.document.isShowingEmbeddedPreview,
+            isShowingBefore: presenter.viewMode == .showingBefore,
             onShowPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onShowFileImporter: { importCoordinator.showFileImporter = true },
             onToggleCompactLibrary: toggleCompactLibrary,
@@ -131,10 +134,15 @@ struct EditorScreen: View {
             onShowExport: { presenter.showExportSheet = true },
             onToggleFullscreen: toggleFullscreen,
             onToggleFastPreview: { presenter.toggleFastPreview() },
+            onToggleBeforeAfter: toggleBeforeAfter,
             onCopyEdits: { presenter.copyCurrentEdits() },
             onPasteEdits: { presenter.pasteCopiedEdits() },
             onReset: { presenter.reset() }
         )
+    }
+
+    private func toggleBeforeAfter() {
+        presenter.viewMode = (presenter.viewMode == .showingBefore) ? .edited : .showingBefore
     }
 
     // MARK: - Normal layout

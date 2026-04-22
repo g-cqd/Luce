@@ -15,6 +15,7 @@ import SwiftUI
             showInspector: true,
             hasRAWData: false,
             isFastPreviewActive: false,
+            isShowingBefore: false,
             onShowPhotoPicker: {},
             onShowFileImporter: {},
             onUndo: {},
@@ -27,6 +28,7 @@ import SwiftUI
             onToggleFullscreen: {},
             onToggleInspector: {},
             onToggleFastPreview: {},
+            onToggleBeforeAfter: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}
@@ -50,6 +52,7 @@ import SwiftUI
             showInspector: false,
             hasRAWData: false,
             isFastPreviewActive: false,
+            isShowingBefore: false,
             onShowPhotoPicker: {},
             onShowFileImporter: {},
             onUndo: {},
@@ -62,6 +65,7 @@ import SwiftUI
             onToggleFullscreen: {},
             onToggleInspector: {},
             onToggleFastPreview: {},
+            onToggleBeforeAfter: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}
@@ -85,6 +89,7 @@ import SwiftUI
             showInspector: true,
             hasRAWData: false,
             isFastPreviewActive: false,
+            isShowingBefore: false,
             onShowPhotoPicker: {},
             onShowFileImporter: {},
             onUndo: {},
@@ -97,6 +102,7 @@ import SwiftUI
             onToggleFullscreen: {},
             onToggleInspector: {},
             onToggleFastPreview: {},
+            onToggleBeforeAfter: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}
@@ -120,6 +126,7 @@ import SwiftUI
             showInspector: false,
             hasRAWData: false,
             isFastPreviewActive: false,
+            isShowingBefore: false,
             onShowPhotoPicker: {},
             onShowFileImporter: {},
             onUndo: {},
@@ -132,6 +139,7 @@ import SwiftUI
             onToggleFullscreen: {},
             onToggleInspector: {},
             onToggleFastPreview: {},
+            onToggleBeforeAfter: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}

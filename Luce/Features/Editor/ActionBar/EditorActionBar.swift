@@ -29,6 +29,9 @@ struct EditorActionBar: View {
     /// `true` while the preview is the camera-supplied embedded JPEG.
     /// Drives the Fast Preview toggle's active-fill state.
     let isFastPreviewActive: Bool
+    /// `true` while the canvas is displaying the unedited baseline.
+    /// Drives the Before/After toggle's active-fill state.
+    let isShowingBefore: Bool
 
     let onShowPhotoPicker: () -> Void
     let onShowFileImporter: () -> Void
@@ -42,6 +45,7 @@ struct EditorActionBar: View {
     let onToggleFullscreen: () -> Void
     let onToggleInspector: () -> Void
     let onToggleFastPreview: () -> Void
+    let onToggleBeforeAfter: () -> Void
     let onCopyEdits: () -> Void
     let onPasteEdits: () -> Void
     let onReset: () -> Void
@@ -132,6 +136,12 @@ struct EditorActionBar: View {
 
                 Spacer().frame(width: 8)
             }
+
+            // --- Before/After toggle ---
+            BeforeAfterToggle(
+                isShowingBefore: isShowingBefore,
+                action: onToggleBeforeAfter
+            )
 
             // --- Fast Preview toggle (RAW only) ---
             if hasRAWData {

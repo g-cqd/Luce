@@ -8,6 +8,7 @@ import SwiftUI
             hasChanges: true,
             hasRAWData: true,
             isFastPreviewActive: true,
+            isShowingBefore: false,
             onShowPhotoPicker: {},
             onShowFileImporter: {},
             onToggleCompactLibrary: {},
@@ -17,6 +18,7 @@ import SwiftUI
             onShowExport: {},
             onToggleFullscreen: {},
             onToggleFastPreview: {},
+            onToggleBeforeAfter: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}
@@ -33,6 +35,7 @@ import SwiftUI
             hasChanges: false,
             hasRAWData: false,
             isFastPreviewActive: false,
+            isShowingBefore: false,
             onShowPhotoPicker: {},
             onShowFileImporter: {},
             onToggleCompactLibrary: {},
@@ -42,6 +45,7 @@ import SwiftUI
             onShowExport: {},
             onToggleFullscreen: {},
             onToggleFastPreview: {},
+            onToggleBeforeAfter: {},
             onCopyEdits: {},
             onPasteEdits: {},
             onReset: {}
