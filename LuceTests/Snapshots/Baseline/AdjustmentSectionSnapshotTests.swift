@@ -64,7 +64,7 @@ struct AdjustmentSectionSnapshotTests {
         assertSnapshot(
             of: vc,
             as: .image(drawHierarchyInKeyWindow: true),
-            named: "light"
+            named: "section-light"
         )
     }
 
@@ -73,7 +73,7 @@ struct AdjustmentSectionSnapshotTests {
         assertSnapshot(
             of: vc,
             as: .image(drawHierarchyInKeyWindow: true),
-            named: "dark"
+            named: "section-dark"
         )
     }
 }

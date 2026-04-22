@@ -45,7 +45,7 @@ struct CategoryTabBarSnapshotTests {
         assertSnapshot(
             of: vc,
             as: .image(drawHierarchyInKeyWindow: true),
-            named: "light"
+            named: "tabbar-light"
         )
     }
 
@@ -54,7 +54,7 @@ struct CategoryTabBarSnapshotTests {
         assertSnapshot(
             of: vc,
             as: .image(drawHierarchyInKeyWindow: true),
-            named: "dark"
+            named: "tabbar-dark"
         )
     }
 }
