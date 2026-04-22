@@ -22,7 +22,9 @@ struct OpticsSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.vignetteIntensity,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .vignetteIntensity),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.vignetteIntensity)
             )
 
             if document.parameters.vignetteIntensity > 0 {
@@ -32,7 +34,9 @@ struct OpticsSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.vignetteMidpoint,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .vignetteMidpoint),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.vignetteMidpoint)
                 )
 
                 ValueSlider(
@@ -41,7 +45,9 @@ struct OpticsSection: View {
                     range: EditParameters.unitRange,
                     baseline: baseline.vignetteRoundness,
                     format: "%+.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .vignetteRoundness),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.vignetteRoundness)
                 )
 
                 ValueSlider(
@@ -50,7 +56,9 @@ struct OpticsSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.vignetteFeather,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .vignetteFeather),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.vignetteFeather)
                 )
 
                 ValueSlider(
@@ -59,7 +67,9 @@ struct OpticsSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.vignetteHighlightPriority,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .vignetteHighlightPriority),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.vignetteHighlightPriority)
                 )
             }
 
@@ -75,7 +85,9 @@ struct OpticsSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.chromaticAberrationIntensity,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .chromaticAberrationIntensity),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.chromaticAberrationIntensity)
             )
 
             if document.parameters.chromaticAberrationIntensity > 0 {
@@ -85,7 +97,9 @@ struct OpticsSection: View {
                     range: EditParameters.unitRange,
                     baseline: baseline.chromaticAberrationRedShift,
                     format: "%+.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .chromaticAberrationRedShift),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.chromaticAberrationRedShift)
                 )
 
                 ValueSlider(
@@ -94,7 +108,9 @@ struct OpticsSection: View {
                     range: EditParameters.unitRange,
                     baseline: baseline.chromaticAberrationBlueShift,
                     format: "%+.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .chromaticAberrationBlueShift),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.chromaticAberrationBlueShift)
                 )
             }
         }

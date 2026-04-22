@@ -17,7 +17,9 @@ struct LightSection: View {
                 baseline: baseline.exposure,
                 step: 0.05,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .exposure),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.exposure)
             )
 
             ValueSlider(
@@ -26,7 +28,9 @@ struct LightSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.contrast,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .contrast),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.contrast)
             )
 
             ValueSlider(
@@ -35,7 +39,9 @@ struct LightSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.brightness,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .brightness),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.brightness)
             )
 
             ValueSlider(
@@ -44,7 +50,9 @@ struct LightSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.highlights,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .highlights),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.highlights)
             )
 
             ValueSlider(
@@ -53,7 +61,9 @@ struct LightSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.shadows,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .shadows),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.shadows)
             )
 
             ValueSlider(
@@ -62,7 +72,9 @@ struct LightSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.whites,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .whites),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.whites)
             )
 
             ValueSlider(
@@ -71,7 +83,9 @@ struct LightSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.blacks,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .blacks),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.blacks)
             )
         }
     }

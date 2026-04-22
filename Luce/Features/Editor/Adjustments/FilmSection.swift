@@ -18,7 +18,9 @@ struct FilmSection: View {
                 baseline: baseline.grainIntensity,
                 step: 0.05,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .grainIntensity),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.grainIntensity)
             )
 
             if document.parameters.grainIntensity > 0 {
@@ -36,7 +38,9 @@ struct FilmSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainSize,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .grainSize),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.grainSize)
                 )
 
                 ValueSlider(
@@ -45,7 +49,9 @@ struct FilmSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainRoughness,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .grainRoughness),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.grainRoughness)
                 )
 
                 ValueSlider(
@@ -54,7 +60,9 @@ struct FilmSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainColorAmount,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .grainColorAmount),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.grainColorAmount)
                 )
 
                 ValueSlider(
@@ -63,7 +71,9 @@ struct FilmSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainLuminanceBias,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .grainLuminanceBias),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.grainLuminanceBias)
                 )
             }
         }

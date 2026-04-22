@@ -44,7 +44,9 @@ struct RAWSection: View {
                 baseline: baseline.rawExposure,
                 step: 0.05,
                 format: "%+.2f EV",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawExposure),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawExposure)
             )
 
             ValueSlider(
@@ -53,7 +55,9 @@ struct RAWSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawBoostAmount,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawBoostAmount),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawBoostAmount)
             )
             .disabled(isToneCurveInert)
             .accessibilityHint(isToneCurveInert
@@ -67,7 +71,9 @@ struct RAWSection: View {
                 baseline: baseline.rawBoostShadowAmount,
                 step: 0.05,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawBoostShadowAmount),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawBoostShadowAmount)
             )
             .disabled(isShadowBoostInert)
             .accessibilityHint(isShadowBoostInert
@@ -87,7 +93,9 @@ struct RAWSection: View {
                     step: 100,
                     format: "%.0f K",
                     fractionDigits: 0,
-                    onEditingChanged: adjustments.setRawAdjustmentEditing
+                    onEditingChanged: adjustments.setRawAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .rawTemperature),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.rawTemperature)
                 )
 
                 ValueSlider(
@@ -98,7 +106,9 @@ struct RAWSection: View {
                     step: 1,
                     format: "%+.0f",
                     fractionDigits: 0,
-                    onEditingChanged: adjustments.setRawAdjustmentEditing
+                    onEditingChanged: adjustments.setRawAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .rawTint),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.rawTint)
                 )
             }
 
@@ -108,7 +118,9 @@ struct RAWSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawNoiseReduction,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawNoiseReduction),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawNoiseReduction)
             )
 
             ValueSlider(
@@ -117,7 +129,9 @@ struct RAWSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawColorNoiseReduction,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawColorNoiseReduction),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawColorNoiseReduction)
             )
 
             ValueSlider(
@@ -126,7 +140,9 @@ struct RAWSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawSharpness,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawSharpness),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawSharpness)
             )
 
             ValueSlider(
@@ -135,7 +151,9 @@ struct RAWSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.rawDetail,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawDetail),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawDetail)
             )
 
             if document.capabilities.supportsRawContrast {
@@ -145,7 +163,9 @@ struct RAWSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.rawContrast,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRawAdjustmentEditing
+                    onEditingChanged: adjustments.setRawAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .rawContrast),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.rawContrast)
                 )
             }
 
@@ -155,7 +175,9 @@ struct RAWSection: View {
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.rawLocalToneMap,
                 format: "%.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawLocalToneMap),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawLocalToneMap)
             )
 
             ValueSlider(
@@ -164,7 +186,9 @@ struct RAWSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.rawShadowBias,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawShadowBias),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawShadowBias)
             )
 
             ValueSlider(
@@ -174,7 +198,9 @@ struct RAWSection: View {
                 baseline: baseline.rawEDRAmount,
                 step: 0.1,
                 format: "%.1f",
-                onEditingChanged: adjustments.setRawAdjustmentEditing
+                onEditingChanged: adjustments.setRawAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .rawEDRAmount),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.rawEDRAmount)
             )
 
             if document.capabilities.supportsMoireReduction {
@@ -184,7 +210,9 @@ struct RAWSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.rawMoireReduction,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRawAdjustmentEditing
+                    onEditingChanged: adjustments.setRawAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .rawMoireReduction),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.rawMoireReduction)
                 )
             }
 

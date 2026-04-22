@@ -18,7 +18,9 @@ struct EffectsSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.clarity,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .clarity),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.clarity)
             )
 
             ValueSlider(
@@ -27,7 +29,9 @@ struct EffectsSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.texture,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .texture),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.texture)
             )
 
             Toggle("Halation", isOn: adjustments.renderedBool(\.halationEnabled))
@@ -41,7 +45,9 @@ struct EffectsSection: View {
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.halation,
                     format: "%.2f",
-                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                    enabled: adjustments.enabledBinding(for: .halation),
+                    isToggleInteractive: adjustments.isToggleInteractive(for: \.halation)
                 )
             }
 
@@ -57,7 +63,9 @@ struct EffectsSection: View {
                         range: EditParameters.positiveUnitRange,
                         baseline: baseline.hdrIntensity,
                         format: "%.2f",
-                        onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                        onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                        enabled: adjustments.enabledBinding(for: .hdrIntensity),
+                        isToggleInteractive: adjustments.isToggleInteractive(for: \.hdrIntensity)
                     )
                 }
             }
