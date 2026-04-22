@@ -314,6 +314,9 @@ final class EditorPresenter {
             session.document.loadEmbeddedPreview()
         }
         session.startProcessingPipeline()
+        // Embedded JPEG vs CIRAWFilter decode produce different
+        // `previewImage` pixels, so the cached baseline is stale.
+        session.scheduleBaselineRender()
     }
 
     // MARK: - Presets / copy-paste

@@ -308,6 +308,7 @@ final class EditorSession {
         if document.isProRAW {
             document.reloadRAW(proRAWEnabled: snapshot.proRAWEnabled)
             startProcessingPipeline()
+            scheduleBaselineRender()
             return
         }
 
@@ -315,6 +316,7 @@ final class EditorSession {
             document.rawSettings = Self.buildRAWSettings(from: snapshot)
             document.redecodeRAW(draft: false)
             startProcessingPipeline()
+            scheduleBaselineRender()
             return
         }
 
@@ -376,6 +378,11 @@ final class EditorSession {
             self.document.redecodeRAW(draft: draft)
             self.startProcessingPipeline()
             if !draft {
+                // The new decode replaced `previewImage`; the cached
+                // baseline render is now stale. Rebaseline non-draft
+                // only — draft mode churns during slider scrub and the
+                // user isn't viewing the before/after then.
+                self.scheduleBaselineRender()
                 onNonDraftCommitted?()
             }
         }
