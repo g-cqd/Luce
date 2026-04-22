@@ -254,4 +254,38 @@ final class AdjustmentPresenter {
             set: { self.updateProRAWEnabled($0) }
         )
     }
+
+    // MARK: - Enable-mask (F4.2)
+
+    /// Binding for a single parameter's bypass bit. The toggle reflects
+    /// whether the parameter is active (`true`) or bypassed (`false`).
+    /// Writing either side of the binding flips the bit in
+    /// `EditParameters.enabledMask`, re-enqueues the current snapshot
+    /// through the pipeline, and commits the change to history so undo
+    /// covers bypass gestures too.
+    func enabledBinding(for bit: EditSnapshot.ParameterMask) -> Binding<Bool> {
+        Binding(
+            get: { self.session.document.parameters.enabledMask.contains(bit) },
+            set: { isEnabled in
+                var mask = self.session.document.parameters.enabledMask
+                if isEnabled {
+                    mask.insert(bit)
+                } else {
+                    mask.remove(bit)
+                }
+                guard mask != self.session.document.parameters.enabledMask else { return }
+                self.session.document.parameters.enabledMask = mask
+                self.session.enqueueCurrentSnapshot()
+                self.commitCurrentSnapshotToHistory()
+            }
+        )
+    }
+
+    /// Whether the enable toggle for `keyPath` should be interactive.
+    /// `true` when the current slider value differs from its baseline
+    /// (there's something to bypass); `false` when the slider is at its
+    /// baseline (the toggle is visually latent — nothing to toggle).
+    func isToggleInteractive(for keyPath: KeyPath<EditSnapshot, Float>) -> Bool {
+        session.document.photoEdit.snapshot[keyPath: keyPath] != baseline[keyPath: keyPath]
+    }
 }
