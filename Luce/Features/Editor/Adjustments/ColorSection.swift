@@ -17,7 +17,9 @@ struct ColorSection: View {
                 step: 100,
                 format: "%.0f K",
                 fractionDigits: 0,
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .temperature),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.temperature)
             )
 
             ValueSlider(
@@ -28,7 +30,9 @@ struct ColorSection: View {
                 step: 1,
                 format: "%+.0f",
                 fractionDigits: 0,
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .tint),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.tint)
             )
 
             ValueSlider(
@@ -37,7 +41,9 @@ struct ColorSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.saturation,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .saturation),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.saturation)
             )
 
             ValueSlider(
@@ -46,7 +52,9 @@ struct ColorSection: View {
                 range: EditParameters.unitRange,
                 baseline: baseline.vibrance,
                 format: "%+.2f",
-                onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing,
+                enabled: adjustments.enabledBinding(for: .vibrance),
+                isToggleInteractive: adjustments.isToggleInteractive(for: \.vibrance)
             )
         }
     }
