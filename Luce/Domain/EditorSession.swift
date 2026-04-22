@@ -54,7 +54,6 @@ final class EditorSession {
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
-    private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
     private var baselineRenderTask: Task<Void, Never>?
@@ -105,7 +104,6 @@ final class EditorSession {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
-        enqueueTask?.cancel()
         rawDecodeTask?.cancel()
         persistenceTask?.cancel()
         baselineRenderTask?.cancel()
@@ -119,7 +117,6 @@ final class EditorSession {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
-        enqueueTask?.cancel()
 
         guard let sourceImage = document.previewImage ?? document.originalImage else { return }
 
@@ -165,7 +162,6 @@ final class EditorSession {
         processingLoopTask = nil
         renderLoopTask?.cancel()
         renderLoopTask = nil
-        enqueueTask?.cancel()
         rawDecodeTask?.cancel()
     }
 
@@ -183,15 +179,18 @@ final class EditorSession {
         coordinator.enqueue(snapshot)
     }
 
-    /// 33ms-debounced enqueue. Slider drags emit at display refresh;
-    /// coalescing lets the coordinator drop intermediates cheaply.
+    /// Enqueue the current snapshot for processing. Formerly a 33ms
+    /// debounce; now a thin pass-through to `enqueueCurrentSnapshot` —
+    /// `ProcessingCoordinator.editStream` uses `.bufferingNewest(1)`,
+    /// so rapid slider frames coalesce at the stream boundary without
+    /// capping enqueue rate to 30 Hz on ProMotion devices.
+    ///
+    /// Kept as a method (rather than inlining `enqueueCurrentSnapshot`
+    /// at every call site) because it's the documented entry point for
+    /// intent methods in `AdjustmentPresenter` and the RAW-fallback
+    /// path in `scheduleCurrentRAWRedecode`.
     func scheduleSnapshotEnqueue() {
-        enqueueTask?.cancel()
-        enqueueTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(33))
-            guard let self, !Task.isCancelled else { return }
-            self.enqueueCurrentSnapshot()
-        }
+        enqueueCurrentSnapshot()
     }
 
     // MARK: - Before/after baseline
@@ -306,7 +305,6 @@ final class EditorSession {
     /// before calling so the resulting re-render doesn't push a new
     /// history entry.
     func applyHistorySnapshot(_ snapshot: EditSnapshot) {
-        enqueueTask?.cancel()
         rawDecodeTask?.cancel()
         isEditingRAWAdjustment = false
 
