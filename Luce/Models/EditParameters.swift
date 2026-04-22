@@ -314,6 +314,14 @@ final class EditParameters {
         set { setIfChanged(\.chromaticAberrationBlueShift, &_chromaticAberrationBlueShift, newValue, range: Self.unitRange) }
     }
 
+    // MARK: - Enable Mask (F4 — per-slider bypass)
+
+    /// Which slider parameters are currently active. Bits not in this
+    /// mask are bypassed at effect time (the effect substitutes the
+    /// neutral value) while the stored slider value is preserved.
+    /// Default: all bits set — behaves exactly as before this was added.
+    var enabledMask: EditSnapshot.ParameterMask = .all
+
     // MARK: - Ranges
 
     static let exposureRange: ClosedRange<Float> = -5...5
@@ -480,6 +488,7 @@ final class EditParameters {
         chromaticAberrationIntensity = Self.defaultChromaticAberrationIntensity
         chromaticAberrationRedShift = Self.defaultChromaticAberrationRedShift
         chromaticAberrationBlueShift = Self.defaultChromaticAberrationBlueShift
+        enabledMask = .all
     }
 
     func configureProRAW(_ isProRAW: Bool) {

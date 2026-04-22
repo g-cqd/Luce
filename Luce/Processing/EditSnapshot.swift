@@ -9,6 +9,81 @@ import Synchronization
 /// across concurrency boundaries and compared to detect no-ops.
 nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
 
+    // MARK: - Parameter Mask (F4 — per-slider enable/bypass)
+
+    /// Bitmask indicating which modifiable parameters are currently
+    /// "active" (bit set) vs. "bypassed" (bit clear). Effects substitute
+    /// the neutral value for any bit that is clear, so a bypassed slider
+    /// renders identically to the same slider at its baseline while
+    /// retaining its stored value for later re-activation.
+    ///
+    /// Default is `.all` — every bit set — so snapshots constructed by
+    /// older callers or decoded from older persisted data behave exactly
+    /// as they did before this type existed.
+    struct ParameterMask: OptionSet, Sendable, Equatable, Codable {
+        let rawValue: UInt64
+        init(rawValue: UInt64) { self.rawValue = rawValue }
+
+        // RAW develop sliders (CIRAWFilter pre-demosaic)
+        static let rawExposure             = ParameterMask(rawValue: 1 << 0)
+        static let rawTemperature          = ParameterMask(rawValue: 1 << 1)
+        static let rawTint                 = ParameterMask(rawValue: 1 << 2)
+        static let rawNoiseReduction       = ParameterMask(rawValue: 1 << 3)
+        static let rawColorNoiseReduction  = ParameterMask(rawValue: 1 << 4)
+        static let rawSharpness            = ParameterMask(rawValue: 1 << 5)
+        static let rawDetail               = ParameterMask(rawValue: 1 << 6)
+        static let rawLocalToneMap         = ParameterMask(rawValue: 1 << 7)
+        static let rawBoostAmount          = ParameterMask(rawValue: 1 << 8)
+        static let rawBoostShadowAmount    = ParameterMask(rawValue: 1 << 9)
+        static let rawShadowBias           = ParameterMask(rawValue: 1 << 10)
+        static let rawContrast             = ParameterMask(rawValue: 1 << 11)
+        static let rawEDRAmount            = ParameterMask(rawValue: 1 << 12)
+        static let rawMoireReduction       = ParameterMask(rawValue: 1 << 13)
+
+        // Post-process tone (Metal pipeline)
+        static let exposure    = ParameterMask(rawValue: 1 << 14)
+        static let brightness  = ParameterMask(rawValue: 1 << 15)
+        static let highlights  = ParameterMask(rawValue: 1 << 16)
+        static let shadows     = ParameterMask(rawValue: 1 << 17)
+        static let temperature = ParameterMask(rawValue: 1 << 18)
+        static let tint        = ParameterMask(rawValue: 1 << 19)
+        static let whites      = ParameterMask(rawValue: 1 << 20)
+        static let blacks      = ParameterMask(rawValue: 1 << 21)
+        static let contrast    = ParameterMask(rawValue: 1 << 22)
+        static let saturation  = ParameterMask(rawValue: 1 << 23)
+        static let vibrance    = ParameterMask(rawValue: 1 << 24)
+
+        // Effects (sliders — the effect-enable booleans are separate toggles)
+        static let halation     = ParameterMask(rawValue: 1 << 25)
+        static let clarity      = ParameterMask(rawValue: 1 << 26)
+        static let texture      = ParameterMask(rawValue: 1 << 27)
+        static let hdrIntensity = ParameterMask(rawValue: 1 << 28)
+
+        // Vignette
+        static let vignetteIntensity         = ParameterMask(rawValue: 1 << 29)
+        static let vignetteMidpoint          = ParameterMask(rawValue: 1 << 30)
+        static let vignetteRoundness         = ParameterMask(rawValue: 1 << 31)
+        static let vignetteFeather           = ParameterMask(rawValue: 1 << 32)
+        static let vignetteHighlightPriority = ParameterMask(rawValue: 1 << 33)
+
+        // Grain
+        static let grainIntensity     = ParameterMask(rawValue: 1 << 34)
+        static let grainSize          = ParameterMask(rawValue: 1 << 35)
+        static let grainRoughness     = ParameterMask(rawValue: 1 << 36)
+        static let grainColorAmount   = ParameterMask(rawValue: 1 << 37)
+        static let grainLuminanceBias = ParameterMask(rawValue: 1 << 38)
+
+        // Chromatic aberration
+        static let chromaticAberrationIntensity = ParameterMask(rawValue: 1 << 39)
+        static let chromaticAberrationRedShift  = ParameterMask(rawValue: 1 << 40)
+        static let chromaticAberrationBlueShift = ParameterMask(rawValue: 1 << 41)
+
+        /// All parameter bits set — the default for new snapshots. Using
+        /// `~0` rather than an explicit union so newly-introduced bits
+        /// are automatically enabled without touching this constant.
+        static let all = ParameterMask(rawValue: ~UInt64(0))
+    }
+
     // MARK: - Source Metadata
 
     let sourceTemperature: Float
@@ -87,6 +162,14 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     let chromaticAberrationRedShift: Float
     let chromaticAberrationBlueShift: Float
 
+    // MARK: - Enable Mask
+
+    /// Which parameters are currently active. Bits not in this mask are
+    /// treated as bypassed by effects — they render as if the slider were
+    /// at its baseline/neutral value even though the stored slider value
+    /// is preserved.
+    let enabledMask: ParameterMask
+
     // MARK: - Initialization
 
     /// Captures the current state of an `EditParameters` instance.
@@ -145,6 +228,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationIntensity = parameters.chromaticAberrationIntensity
         self.chromaticAberrationRedShift = parameters.chromaticAberrationRedShift
         self.chromaticAberrationBlueShift = parameters.chromaticAberrationBlueShift
+        self.enabledMask = parameters.enabledMask
     }
 
     /// Default snapshot with all parameters at their initial values.
@@ -204,7 +288,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         grainLuminanceBias: Float = 0.5,
         chromaticAberrationIntensity: Float = 0,
         chromaticAberrationRedShift: Float = 0.5,
-        chromaticAberrationBlueShift: Float = -0.5
+        chromaticAberrationBlueShift: Float = -0.5,
+        enabledMask: ParameterMask = .all
     ) {
         self.sourceTemperature = sourceTemperature
         self.sourceHasHDRData = sourceHasHDRData
@@ -259,6 +344,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationIntensity = chromaticAberrationIntensity
         self.chromaticAberrationRedShift = chromaticAberrationRedShift
         self.chromaticAberrationBlueShift = chromaticAberrationBlueShift
+        self.enabledMask = enabledMask
     }
 
     // MARK: - Codable (forward-compatible decoding)
@@ -321,5 +407,6 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         chromaticAberrationIntensity = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationIntensity) ?? d.chromaticAberrationIntensity
         chromaticAberrationRedShift = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationRedShift) ?? d.chromaticAberrationRedShift
         chromaticAberrationBlueShift = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationBlueShift) ?? d.chromaticAberrationBlueShift
+        enabledMask = try c.decodeIfPresent(ParameterMask.self, forKey: .enabledMask) ?? d.enabledMask
     }
 }
