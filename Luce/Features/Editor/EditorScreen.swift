@@ -156,6 +156,9 @@ struct EditorScreen: View {
             onOpenPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+            },
+            onPreviewBefore: { isHolding in
+                presenter.viewMode = isHolding ? .showingBefore : .edited
             }
         )
         // Drop target is attached at the body root via `.editorImportSources`.

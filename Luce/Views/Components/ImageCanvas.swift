@@ -35,6 +35,11 @@ struct ImageCanvas: View {
     /// or initial layout after a photo loads) with the visible normalized
     /// rect and the target pixel size the overlay should be rendered at.
     var onViewportSettled: ((_ normalizedRect: CGRect, _ pixelSize: CGSize) -> Void)? = nil
+    /// Called when the user's hold-to-preview-before gesture transitions.
+    /// Fires `true` when the long-press threshold is crossed, `false` when
+    /// the finger lifts or the gesture is cancelled. Host views typically
+    /// flip an `EditorViewMode` (edited ↔ showingBefore).
+    var onPreviewBefore: ((Bool) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
@@ -47,6 +52,7 @@ struct ImageCanvas: View {
     @GestureState private var gestureZoom: CGFloat = 1.0
     @GestureState private var gestureOffset: CGSize = .zero
     @GestureState private var isGestureActive: Bool = false
+    @GestureState private var isPreviewingBefore: Bool = false
 
     private static let maxZoom: CGFloat = 10.0
     private static let zoomEpsilon: CGFloat = 0.01
@@ -108,11 +114,18 @@ struct ImageCanvas: View {
                 .contentShape(Rectangle())
                 .simultaneousGesture(magnifyGesture(viewport: geo.size))
                 .simultaneousGesture(dragGesture(viewport: geo.size))
+                .simultaneousGesture(previewBeforeGesture)
                 .onTapGesture(count: 2) {
                     resetTransform(viewport: geo.size)
                 }
                 .onTapGesture(count: 1) {
                     onSingleTap?()
+                }
+                .onChange(of: isPreviewingBefore) { _, isActive in
+                    onPreviewBefore?(isActive)
+                    if isActive {
+                        haptics.lightImpact()
+                    }
                 }
                 // Fire an initial viewport-settled event once the layout is known
                 // and whenever the photo changes, so the HQ renderer can pre-warm
@@ -164,6 +177,25 @@ struct ImageCanvas: View {
     }
 
     // MARK: - Gestures
+
+    /// Long-press + hold reveals the unedited baseline. Tolerates small
+    /// finger movement while held (`maximumDistance: 20`) so the user
+    /// doesn't lose the preview from natural hand tremor. Releasing or
+    /// drifting beyond the tolerance ends the gesture — `@GestureState`
+    /// resets `isPreviewingBefore` to `false` and the `onChange` observer
+    /// reports the transition.
+    private var previewBeforeGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.3, maximumDistance: 20)
+            .sequenced(before: DragGesture(minimumDistance: 0).onChanged { _ in })
+            .updating($isPreviewingBefore) { value, state, _ in
+                switch value {
+                case .second(true, _):
+                    state = true
+                default:
+                    state = false
+                }
+            }
+    }
 
     private func magnifyGesture(viewport: CGSize) -> some Gesture {
         MagnifyGesture()
