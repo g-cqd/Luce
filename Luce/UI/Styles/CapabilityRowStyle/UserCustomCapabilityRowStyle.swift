@@ -1,5 +1,39 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      CapabilityRow
+// Path:           Luce/Features/Inspector/CapabilityList.swift
+// Style kind:     display
+// Configuration semantic fields:
+//   - title: String
+//   - detail: String
+//   - isAvailable: Bool
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: combined children (title + status + detail)
+//   - value: n/a
+//   - traits: .staticText
+// Tokens used in default style (before/after):
+//   - VStack spacing 4        → tokens.spacing.xs
+//   - HStack spacing 8        → tokens.spacing.s
+//   - success glyph color     → tokens.colors.success
+//   - muted glyph / caption   → tokens.colors.textSecondary
+// Invariants not to move into styles:
+//   - Configuration carries resolved strings; PhotoCapabilityPresentation
+//     is shell-owned and must not leak into styles.
+//   - Availability glyph is .accessibilityHidden(true) — combined label
+//     reads the trailing "Available / Unavailable" caption instead.
+// Variants to author (Phase 5):
+//   - .pill          # USER: capsule availability chip
+//   - .muted         # USER: grayed row when unavailable
+//   - .barred        # USER: leading accent bar replaces glyph
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [available, unavailable]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `CapabilityRow` variant.
 ///
 /// # USER: craft your design here

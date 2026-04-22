@@ -34,3 +34,23 @@ struct DefaultFormattedNumberFieldStyle: FormattedNumberFieldStyle {
             )
     }
 }
+
+private struct _FormattedNumberFieldPreviewHost: View {
+    @State var value: Double = 42.5
+    var body: some View {
+        FormattedNumberField(accessibilityLabel: "Exposure", value: $value, fractionDigits: 2)
+    }
+}
+
+#Preview("FormattedNumberField · idle") {
+    PreviewSurface(.plain) {
+        _FormattedNumberFieldPreviewHost()
+    }
+}
+
+#Preview("FormattedNumberField · dark") {
+    PreviewSurface(.plain) {
+        _FormattedNumberFieldPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

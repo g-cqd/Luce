@@ -21,3 +21,28 @@ struct DefaultPresetRowStyle: PresetRowStyle {
         .buttonStyle(.plain)
     }
 }
+
+#Preview("PresetRow · light") {
+    PreviewSurface(.form) {
+        VStack(alignment: .leading, spacing: 12) {
+            DefaultPresetRowStyle().makeBody(configuration: PresetRowStyleConfiguration(
+                name: "Warm Film", action: {}
+            ))
+            Divider()
+            DefaultPresetRowStyle().makeBody(configuration: PresetRowStyleConfiguration(
+                name: "Cold Morning", action: {}
+            ))
+        }
+    }
+}
+
+#Preview("PresetRow · dark") {
+    PreviewSurface(.form) {
+        VStack(alignment: .leading, spacing: 12) {
+            DefaultPresetRowStyle().makeBody(configuration: PresetRowStyleConfiguration(
+                name: "Warm Film", action: {}
+            ))
+        }
+    }
+    .preferredColorScheme(.dark)
+}

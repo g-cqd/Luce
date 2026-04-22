@@ -43,3 +43,24 @@ struct DefaultStatusChipStyle: StatusChipStyle {
         .accessibilityLabel(configuration.text)
     }
 }
+
+#Preview("StatusChip · light") {
+    PreviewSurface(.plain) {
+        VStack(spacing: 16) {
+            StatusChip("Modified", systemImage: "pencil").tint(.orange)
+            StatusChip("New").tint(.purple)
+            StatusChip("Error", systemImage: "exclamationmark.triangle").tint(.red)
+        }
+    }
+}
+
+#Preview("StatusChip · dark") {
+    PreviewSurface(.plain) {
+        VStack(spacing: 16) {
+            StatusChip("Modified", systemImage: "pencil").tint(.orange)
+            StatusChip("New").tint(.purple)
+            StatusChip("Error", systemImage: "exclamationmark.triangle").tint(.red)
+        }
+    }
+    .preferredColorScheme(.dark)
+}

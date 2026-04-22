@@ -31,3 +31,34 @@ struct DefaultCapabilityRowStyle: CapabilityRowStyle {
         .accessibilityElement(children: .combine)
     }
 }
+
+#Preview("CapabilityRow · light") {
+    PreviewSurface(.form) {
+        VStack(spacing: 16) {
+            CapabilityRow(presentation: PhotoCapabilityPresentation(
+                title: "RAW", isAvailable: true,
+                detail: "RAW data is present for this photo."
+            ))
+            CapabilityRow(presentation: PhotoCapabilityPresentation(
+                title: "HDR", isAvailable: false,
+                detail: "No gain-map metadata found."
+            ))
+        }
+    }
+}
+
+#Preview("CapabilityRow · dark") {
+    PreviewSurface(.form) {
+        VStack(spacing: 16) {
+            CapabilityRow(presentation: PhotoCapabilityPresentation(
+                title: "RAW", isAvailable: true,
+                detail: "RAW data is present for this photo."
+            ))
+            CapabilityRow(presentation: PhotoCapabilityPresentation(
+                title: "HDR", isAvailable: false,
+                detail: "No gain-map metadata found."
+            ))
+        }
+    }
+    .preferredColorScheme(.dark)
+}

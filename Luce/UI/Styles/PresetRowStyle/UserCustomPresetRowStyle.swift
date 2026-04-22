@@ -1,5 +1,33 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      PresetRow
+// Path:           Luce/Features/Presets/PresetsScreen.swift
+// Style kind:     behavioral (button label slot)
+// Configuration semantic fields:
+//   - name: String
+//   - action: () -> Void    (applies preset & dismisses sheet)
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: action's accessibility comes from Button label (name)
+//   - traits: .isButton
+// Tokens used in default style (before/after):
+//   - VStack spacing 4        → tokens.spacing.xs
+//   - caption foreground      → tokens.colors.textSecondary
+// Invariants not to move into styles:
+//   - The style must render a Button bound to configuration.action —
+//     tap handling / sheet dismissal is shell-owned behavior.
+// Variants to author (Phase 5):
+//   - .chevron       # USER: trailing chevron affordance
+//   - .glyph         # USER: leading initials chip
+//   - .single        # USER: drop the subtitle caption
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [resting]  (pressed state tracked by underlying Button)
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `PresetRow` variant.
 ///
 /// # USER: craft your design here

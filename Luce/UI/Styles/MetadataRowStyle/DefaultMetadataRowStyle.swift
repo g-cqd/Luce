@@ -24,3 +24,25 @@ struct DefaultMetadataRowStyle: MetadataRowStyle {
         .accessibilityElement(children: .combine)
     }
 }
+
+#Preview("MetadataRow · light") {
+    PreviewSurface(.form) {
+        VStack(spacing: 12) {
+            MetadataRow("Camera", value: "Apple iPhone 16 Pro")
+            MetadataRow("ISO", value: "100")
+            MetadataRow("Focal Length", value: "24mm")
+            MetadataRow("Aperture", value: "f/1.78")
+        }
+    }
+}
+
+#Preview("MetadataRow · dark") {
+    PreviewSurface(.form) {
+        VStack(spacing: 12) {
+            MetadataRow("Camera", value: "Apple iPhone 16 Pro")
+            MetadataRow("ISO", value: "100")
+            MetadataRow("Focal Length", value: "24mm")
+        }
+    }
+    .preferredColorScheme(.dark)
+}

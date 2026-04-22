@@ -32,3 +32,28 @@ struct DefaultValueSliderStyle: ValueSliderStyle {
         }
     }
 }
+
+private struct _ValueSliderPreviewHost: View {
+    @State var value: Double = 0.3
+    var body: some View {
+        ValueSlider(
+            title: "Temperature",
+            value: $value,
+            range: -1.0...1.0,
+            baseline: 0.0
+        )
+    }
+}
+
+#Preview("ValueSlider · light") {
+    PreviewSurface(.plain) {
+        _ValueSliderPreviewHost()
+    }
+}
+
+#Preview("ValueSlider · dark") {
+    PreviewSurface(.plain) {
+        _ValueSliderPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

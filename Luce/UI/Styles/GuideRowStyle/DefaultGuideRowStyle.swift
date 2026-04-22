@@ -35,3 +35,36 @@ struct DefaultGuideRowStyle: GuideRowStyle {
         .padding(.vertical, tokens.spacing.hairline)
     }
 }
+
+#Preview("GuideRow · entry (light)") {
+    PreviewSurface(.form) {
+        VStack(alignment: .leading, spacing: 16) {
+            DefaultGuideRowStyle().makeBody(configuration: GuideRowStyleConfiguration(
+                kind: .entry,
+                title: "Temperature",
+                body: "Warms or cools the white balance.",
+                range: "-1.0 to +1.0",
+                note: "Pairs with Tint for full white-balance control."
+            ))
+            Divider()
+            DefaultGuideRowStyle().makeBody(configuration: GuideRowStyleConfiguration(
+                kind: .glossary,
+                title: "Tone Mapping",
+                body: "The process of compressing HDR content into a display's dynamic range.",
+                range: nil, note: nil
+            ))
+        }
+    }
+}
+
+#Preview("GuideRow · entry (dark)") {
+    PreviewSurface(.form) {
+        DefaultGuideRowStyle().makeBody(configuration: GuideRowStyleConfiguration(
+            kind: .entry,
+            title: "Exposure",
+            body: "Overall brightness of the image.",
+            range: "-2.0 to +2.0", note: nil
+        ))
+    }
+    .preferredColorScheme(.dark)
+}

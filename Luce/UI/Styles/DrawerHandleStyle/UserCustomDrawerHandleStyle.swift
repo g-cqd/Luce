@@ -1,5 +1,35 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      DrawerHandle
+// Path:           Luce/UI/Primitives/DrawerHandle.swift
+// Style kind:     display
+// Configuration semantic fields:
+//   - orientation: DrawerHandle.Orientation  (horizontal | vertical)
+//   - hitAreaExtent: CGFloat                  (drag-axis min, HIG 44pt)
+//   - opacity: Double                         (per-call-site visibility)
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: shell-provided ("Drawer handle")
+//   - value: n/a
+//   - traits: .isButton / drag gesture lives on the enclosing drawer
+// Tokens used in default style (before/after):
+//   - .padding perpendicular 6 → tokens.spacing.xxs
+//   - capsule 38 × 5           → @ScaledMetric (no token — paired unit)
+// Invariants not to move into styles:
+//   - hitAreaExtent MUST be honored so the enclosing drawer's drag
+//     gesture can reach 44pt. No gesture attachment inside the style.
+// Variants to author (Phase 5):
+//   - .rails       # USER: two-tick grab rails
+//   - .glass       # USER: Liquid-Glass material backdrop
+//   - .sharp       # USER: rectangle not capsule
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [horizontal × {low-opacity, high-opacity}, vertical]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `DrawerHandle` variant.
 ///
 /// # USER: craft your design here

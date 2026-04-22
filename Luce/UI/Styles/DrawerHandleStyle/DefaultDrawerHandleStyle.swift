@@ -42,3 +42,25 @@ struct DefaultDrawerHandleStyle: DrawerHandleStyle {
             .contentShape(Rectangle())
     }
 }
+
+#Preview("DrawerHandle · horizontal") {
+    PreviewSurface {
+        DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.35)
+            .frame(height: 44)
+    }
+}
+
+#Preview("DrawerHandle · vertical") {
+    PreviewSurface {
+        DrawerHandle(orientation: .vertical, hitAreaExtent: 44, opacity: 0.35)
+            .frame(width: 44)
+    }
+}
+
+#Preview("DrawerHandle · dark") {
+    PreviewSurface {
+        DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.5)
+            .frame(height: 44)
+    }
+    .preferredColorScheme(.dark)
+}

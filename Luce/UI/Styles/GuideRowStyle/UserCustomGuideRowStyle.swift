@@ -1,5 +1,40 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      GuideRow  (shared by GuideEntry + GlossaryRow shells)
+// Path:           Luce/Features/Editor/SettingsGuideSheet.swift
+// Style kind:     display
+// Configuration semantic fields:
+//   - kind: GuideRowKind      (.entry | .glossary)
+//   - title: String
+//   - body: String            (LeveledText pre-resolved against level)
+//   - range: String?          (nil for .glossary or no declared range)
+//   - note: String?           (nil for .glossary)
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: title + body combined by VoiceOver default grouping
+//   - traits: .staticText
+// Tokens used in default style (before/after):
+//   - VStack spacing 4           → tokens.spacing.xs
+//   - note .padding.top 2        → tokens.spacing.hairline
+//   - vertical padding 2         → tokens.spacing.hairline
+// Invariants not to move into styles:
+//   - Shell resolves LeveledText.text(for: level) before building the
+//     Configuration — styles never see GuideLevel or LeveledText.
+//   - GuideEntry / GlossaryRow shells are fileprivate; styles must not
+//     try to reference them.
+// Variants to author (Phase 5):
+//   - .capsuleGlossary  # USER: term-first capsule framing
+//   - .sidebar          # USER: section-colored leading bar
+//   - .pillRange        # USER: trailing capsule for range chip
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [entry-basic, entry-with-range, entry-with-note,
+//              entry-with-both, glossary]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `GuideRow` variant.
 ///
 /// # USER: craft your design here
