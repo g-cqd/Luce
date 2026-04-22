@@ -1,5 +1,39 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      FullscreenCanvasChrome
+// Path:           Luce/Features/Editor/Fullscreen/FullscreenCanvasChrome.swift
+// Style kind:     container (canvas slot + chrome overlay)
+// Configuration semantic fields:
+//   - canvas: AnyView              (ImageCanvas + tap/viewport callbacks)
+//   - isChromeVisible: Bool
+//   - reduceMotion: Bool
+//   - onExitFullscreen: () -> Void
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: "Exit Fullscreen" on exit button
+//   - traits: .isButton
+// Tokens used in default style (before/after):
+//   - crossfade duration            → tokens.duration.medium
+//   - exit glyph 44×44 / .title3    → literal (HIG tap target)
+// Invariants not to move into styles:
+//   - Auto-hide timer lives on ChromeController (shell); styles never
+//     own isChromeVisible mutation.
+//   - Tap-to-toggle is attached on the ImageCanvas tap handler in the
+//     shell — styles must not re-attach gestures that would steal taps.
+//   - .ignoresSafeArea and status-bar hiding are shell-owned lifecycle.
+// Variants to author (Phase 5):
+//   - .pillExit     # USER: labeled pill top-leading
+//   - .lightRoom    # USER: non-black backdrop via tokens.colors.surface
+//   - .scaleFade    # USER: scale+fade transition
+//   - .vignette     # USER: gradient darkening at corners when visible
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [chrome-visible, chrome-hidden]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `FullscreenCanvasChrome` variant.
 ///
 /// # USER: craft your design here

@@ -1,5 +1,42 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      SideDrawerContainer
+// Path:           Luce/Features/Editor/Drawer/SideDrawerContainer.swift
+// Style kind:     container (chrome only — shell owns physics)
+// Configuration semantic fields:
+//   - canvas / actionBar / panel / librarySection / dragHandle: AnyView
+//   - isReduceMotion: Bool
+//   - safeBottomInset: CGFloat
+//   - visibleWidth / hiddenAmount / layoutWidth: CGFloat
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: per-slot children; dragHandle is the resize affordance
+// Tokens used in default style (before/after):
+//   - leading corner radius 24    → tokens.radius.l
+//   - outer inset 8 (v / trailing) → tokens.spacing.s
+//   - library .padding.h 8         → tokens.spacing.s
+//   - library .padding.top 6       → tokens.spacing.xxs
+//   - panel bottom max(inset, 16)  → tokens.spacing.l floor
+//   - Divider .opacity(0.3)        → literal (Tier-1 token cleanup)
+// Invariants not to move into styles:
+//   - visibleWidth / hiddenAmount / layoutWidth are physics output —
+//     never mutate; drawer stays at layoutWidth so the .glassEffect
+//     shape doesn't recomposite during drag.
+//   - No isMinimumDetent swap — side drawer has no compact bar.
+//   - Drag physics + library-open auto-expand = shell-owned.
+// Variants to author (Phase 5):
+//   - .tintedGlass  # USER: surfaceElevated + stroke instead of .glassEffect
+//   - .flush        # USER: no inset, full-bleed trailing panel
+//   - .topHandle    # USER: handle along top edge
+//   - .boldDivider  # USER: textSecondary divider
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [closed, half-open, full-open, library-open]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `SideDrawerContainer` variant.
 ///
 /// # USER: craft your design here

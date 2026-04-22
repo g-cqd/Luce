@@ -1,5 +1,43 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      BottomDrawerContainer
+// Path:           Luce/Features/Editor/Drawer/BottomDrawerContainer.swift
+// Style kind:     container (chrome only — shell owns physics)
+// Configuration semantic fields:
+//   - canvas / actionBar / compactBar / panel / librarySection / dragHandle: AnyView
+//   - isMinimumDetent: Bool         (drives compactBar ↔ actionBar+panel swap)
+//   - isReduceMotion: Bool
+//   - visibleHeight / hiddenAmount / layoutHeight / bottomPadding / displayCornerRadius: CGFloat
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: per-slot children
+//   - traits: .updatesFrequently on canvas; dragHandle is the affordance
+// Tokens used in default style (before/after):
+//   - canvas .padding.bottom 4    → tokens.spacing.xs
+//   - library .padding.h 12       → tokens.spacing.m
+//   - compactBar .padding.v 4     → tokens.spacing.xs
+//   - Color.black backdrop, Divider .opacity(0.3), image corner
+//     radius 0.22 × display (6…14) → literals (Tier-1 token cleanup)
+// Invariants not to move into styles:
+//   - visibleHeight / hiddenAmount / layoutHeight are physics output —
+//     mutating them desyncs canvas reservation from drawer position.
+//   - The drawer subtree MUST be laid out once at layoutHeight and
+//     translated via .offset(y:) so the ~15-slider subtree doesn't
+//     relayout during 120 Hz drag.
+//   - Detent array + rubber-band math + snap haptic = shell-owned.
+// Variants to author (Phase 5):
+//   - .glass        # USER: glass-backed drawer tint
+//   - .radiusHard   # USER: hardwired tokens.radius.m canvas corners
+//   - .boldDivider  # USER: textSecondary divider instead of 0.3 opacity
+//   - .smoothCross  # USER: .smooth animation instead of .easeInOut
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [minimum-detent, expanded, library-open × expanded]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `BottomDrawerContainer` variant.
 ///
 /// # USER: craft your design here

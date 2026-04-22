@@ -1,5 +1,38 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      EditorActionBar
+// Path:           Luce/Features/Editor/ActionBar/EditorActionBar.swift
+// Style kind:     container (leading + trailing AnyView slots)
+// Configuration semantic fields:
+//   - isCompact: Bool            (horizontal size class)
+//   - hasImage: Bool             (document loaded)
+//   - leading: AnyView           (import + history, capability-gated)
+//   - trailing: AnyView          (discovery, fast preview, export, more, …)
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: per-button in slots (shell attaches)
+//   - traits: .isButton (native buttons)
+// Tokens used in default style (before/after):
+//   - compact group spacing 12     → tokens.spacing.m
+//   - regular group spacing 16     → tokens.spacing.l
+//   - .padding.h 16                → tokens.spacing.l
+//   - .padding.v 6                 → tokens.spacing.xxs
+// Invariants not to move into styles:
+//   - Capability guards (hasImage, hasRAWData, isRegular) already drive
+//     slot composition in the shell. Styles must not re-evaluate.
+//   - Cmd-O hidden shortcut lives in the leading slot; don't re-bind.
+// Variants to author (Phase 5):
+//   - .pill          # USER: capsule bar on surfaceElevated
+//   - .bordered      # USER: .buttonStyle(.bordered) treatment
+//   - .twoRow        # USER: stacked rows on regular size class
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [compact + hasImage, regular + hasImage, compact + no image]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `EditorActionBar` variant.
 ///
 /// # USER: craft your design here
