@@ -139,7 +139,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
             }
             .contextMenu {
                 Button {
-                    setValue(baseline)
+                    resetToBaseline()
                 } label: {
                     Label("Reset to Default", systemImage: "arrow.counterclockwise")
                 }
@@ -170,7 +170,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         Text(title)
             .onTapGesture(count: 2) {
                 guard isModified else { return }
-                setValue(baseline)
+                resetToBaseline()
                 haptics.tick()
             }
     }
@@ -215,6 +215,18 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         )
         let clamped = min(max(stepped, doubleRange.lowerBound), doubleRange.upperBound)
         value = Value(clamped)
+    }
+
+    /// Snaps the binding to `baseline` *and* clears any pending bypass so a
+    /// subsequent drag resumes normal (non-bypassed) behavior. Used by the
+    /// two reset entry points — the double-tap title gesture and the
+    /// context-menu "Reset to Default" item — so either path wipes both
+    /// the value and the mask bit in one shot.
+    private func resetToBaseline() {
+        setValue(baseline)
+        if let enabled, enabled.wrappedValue == false {
+            enabled.wrappedValue = true
+        }
     }
 
     private func handleEditingChanged(_ isEditing: Bool) {
