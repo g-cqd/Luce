@@ -141,10 +141,18 @@ struct EditorScreen: View {
 
     @ViewBuilder
     private var editorLayout: some View {
+        let displayedImage: CGImage? = {
+            switch presenter.viewMode {
+            case .edited:
+                return presenter.processedImage
+            case .showingBefore:
+                return presenter.baselineProcessedImage ?? presenter.processedImage
+            }
+        }()
         let canvas = ImageCanvas(
-            image: presenter.processedImage,
+            image: displayedImage,
             isProcessing: presenter.isProcessing,
-            hqOverlay: presenter.hqOverlay,
+            hqOverlay: presenter.viewMode == .edited ? presenter.hqOverlay : nil,
             onOpenPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
@@ -249,10 +257,18 @@ struct EditorScreen: View {
     // MARK: - Fullscreen
 
     private var fullscreenLayout: some View {
-        FullscreenCanvasChrome(
-            image: presenter.processedImage,
+        let displayedImage: CGImage? = {
+            switch presenter.viewMode {
+            case .edited:
+                return presenter.processedImage
+            case .showingBefore:
+                return presenter.baselineProcessedImage ?? presenter.processedImage
+            }
+        }()
+        return FullscreenCanvasChrome(
+            image: displayedImage,
             isProcessing: presenter.isProcessing,
-            hqOverlay: presenter.hqOverlay,
+            hqOverlay: presenter.viewMode == .edited ? presenter.hqOverlay : nil,
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             },

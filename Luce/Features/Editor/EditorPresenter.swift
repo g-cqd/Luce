@@ -48,6 +48,11 @@ final class EditorPresenter {
         get { session.processedImage }
         set { session.processedImage = newValue }
     }
+    var baselineProcessedImage: CGImage? { session.baselineProcessedImage }
+    var viewMode: EditorViewMode {
+        get { session.viewMode }
+        set { session.viewMode = newValue }
+    }
     var isProcessing: Bool {
         get { session.isProcessing }
         set { session.isProcessing = newValue }
