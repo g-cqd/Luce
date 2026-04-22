@@ -41,4 +41,11 @@ struct ValueSliderStyleConfiguration {
     /// baseline-cross haptics. Style typically applies `.tint(...)` and
     /// nothing else.
     let slider: AnyView
+    /// Optional per-parameter bypass toggle (F4). `nil` when the caller
+    /// did not supply an `enabled:` binding — styles should render
+    /// nothing in that case and preserve the pre-F4 layout. When non-
+    /// nil, the view is a fully-composed `SliderEnableToggle` with its
+    /// three-state binding already resolved; styles only need to place
+    /// it in the layout.
+    let enable: AnyView?
 }

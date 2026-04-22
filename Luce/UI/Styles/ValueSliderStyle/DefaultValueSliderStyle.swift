@@ -22,6 +22,10 @@ struct DefaultValueSliderStyle: ValueSliderStyle {
                 configuration.titleLabel
                     .font(.subheadline)
 
+                if let enable = configuration.enable {
+                    enable
+                }
+
                 Spacer(minLength: tokens.spacing.xs)
 
                 configuration.field

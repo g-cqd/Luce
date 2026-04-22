@@ -41,6 +41,15 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     /// snapping — use `step` for that.
     var fractionDigits: Int = 2
     var onEditingChanged: ((Bool) -> Void)? = nil
+    /// Optional per-parameter bypass binding (F4). When supplied, a
+    /// `SliderEnableToggle` is composed into the configuration; when
+    /// `nil`, the enable slot is `nil` and styles render pre-F4 layouts
+    /// unchanged.
+    var enabled: Binding<Bool>? = nil
+    /// Drives the toggle's latent-vs-interactive state. Typically the
+    /// caller passes `true` iff `value != baseline` — latent when the
+    /// slider is at rest, interactive after the user has moved it.
+    var isToggleInteractive: Bool = false
 
     @Environment(\.valueSliderStyle) private var style
     @Environment(\.haptics) private var haptics
@@ -110,7 +119,8 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
             isModified: isModified,
             titleLabel: AnyView(composedTitleLabel),
             field: AnyView(composedField),
-            slider: AnyView(composedSlider)
+            slider: AnyView(composedSlider),
+            enable: composedEnableToggle
         )
         return AnyView(style.makeBody(configuration: configuration))
             .accessibilityElement(children: .contain)
@@ -135,6 +145,19 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
                 }
                 .disabled(!isModified)
             }
+    }
+
+    /// Pre-composed bypass toggle surfaced to the style as `configuration.enable`.
+    /// `nil` when the caller did not supply an `enabled:` binding — styles
+    /// must treat the slot as absent and preserve the pre-F4 layout.
+    private var composedEnableToggle: AnyView? {
+        guard let enabled else { return nil }
+        return AnyView(
+            SliderEnableToggle(
+                isEnabled: enabled,
+                isInteractive: isToggleInteractive
+            )
+        )
     }
 
     // MARK: - Pre-composed style slots
