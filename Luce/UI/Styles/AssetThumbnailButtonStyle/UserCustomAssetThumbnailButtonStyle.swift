@@ -1,5 +1,44 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      AssetThumbnailButton
+// Path:           Luce/Views/Components/AssetThumbnailButton.swift
+// Style kind:     display (tap-surface)
+// Configuration semantic fields:
+//   - thumbnail: UIImage?
+//   - thumbnailEdge: CGFloat
+//   - isActive: Bool
+//   - isEdited: Bool
+//   - action: () -> Void
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: caller-supplied asset label on the outer Button
+//   - traits: .isButton; styles must keep the Button as the root
+// Tokens used in default style (before/after):
+//   - corner radius            → tokens.radius.s
+//   - edited-glyph padding 3   → literal (Tier-1 token cleanup)
+//   - placeholder corner r 14  → literal (Tier-1 token cleanup)
+//   - placeholder fill 0.08    → literal (Tier-1 token cleanup)
+//   - active ring width        → tokens.stroke.selection
+//   - active ring colour       → tokens.colors.accent
+// Invariants not to move into styles:
+//   - Async PHCachingImageManager fetch is shell-owned; styles never
+//     trigger a fetch from makeBody.
+//   - thumbnailEdge is shell-derived (@ScaledMetric) — never mutate.
+//   - Tap target must wrap the *full* thumbnail surface so muscle
+//     memory from a photo-roll grid transfers.
+// Variants to author (Phase 5):
+//   - .circular       # USER: Circle clip + circular ring
+//   - .wideRing       # USER: 2× stroke.selection accent ring
+//   - .editedCapsule  # USER: bottom-leading "Edited" capsule label
+//   - .shimmerEmpty   # USER: shimmer placeholder instead of photo glyph
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [idle, active, edited, placeholder]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `AssetThumbnailButton` variant.
 ///
 /// # USER: craft your design here

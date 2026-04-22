@@ -1,5 +1,40 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      PhotoCarousel
+// Path:           Luce/Views/Components/PhotoCarousel.swift
+// Style kind:     container (lazy thumbnail strip)
+// Configuration semantic fields:
+//   - count: Int
+//   - thumbnail: (Int) -> AnyView       (index-keyed thumbnail factory)
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: per-thumbnail label lives on each AssetThumbnailButton;
+//     the carousel itself is a transparent scroll host
+// Tokens used in default style (before/after):
+//   - LazyHStack spacing 6       → tokens.spacing.xxs
+//   - .padding.horizontal 12     → tokens.spacing.m
+//   - .padding.vertical 4        → tokens.spacing.xs
+// Invariants not to move into styles:
+//   - Laziness is load-bearing: libraries have O(10³) thumbnails.
+//     Styles MUST iterate `0..<count` via `ForEach` + call the
+//     `thumbnail(index)` closure — never collect into an Array first.
+//   - The shell wires isActive / isEdited / onSelect inside the
+//     closure; styles never see PHAsset / PhotoLibraryProvider.
+//   - CompactLibrarySection (Phase 2.8) reuses this style — strip
+//     layout decisions are centralized here.
+// Variants to author (Phase 5):
+//   - .paged     # USER: TabView-based paged carousel (1 asset / page)
+//   - .grid3     # USER: LazyVGrid 3-column grid
+//   - .vertical  # USER: LazyVStack column for a side panel
+//   - .snap      # USER: scrollTargetBehavior(.viewAligned) snap
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [empty, few-items, many-items, active-highlighted]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `PhotoCarousel` variant.
 ///
 /// # USER: craft your design here

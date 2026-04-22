@@ -55,3 +55,34 @@ struct DefaultImageCanvasStyle: ImageCanvasStyle {
         }
     }
 }
+
+// A populated-image preview would need a CGImage fixture plus the
+// shell's viewport-fitted baseFrame math, both of which pull in
+// ImageCanvasLayoutMath + a decoded asset. Previewing the empty
+// state keeps the surface area minimal while still covering the
+// `ContentUnavailableView` branch — the populated state is exercised
+// end-to-end in the editor and will pick up its own snapshot test in
+// Phase 4 once the HQ-overlay invalidation harness is in place.
+#Preview("ImageCanvas · empty") {
+    DefaultImageCanvasStyle().makeBody(configuration: ImageCanvasStyleConfiguration(
+        image: nil,
+        hqImage: nil,
+        hqNormalizedRect: .zero,
+        baseFrame: .zero,
+        effectiveZoom: 1,
+        displayedOffset: .zero,
+        onOpenPhotoPicker: {}
+    ))
+}
+
+#Preview("ImageCanvas · empty, no picker") {
+    DefaultImageCanvasStyle().makeBody(configuration: ImageCanvasStyleConfiguration(
+        image: nil,
+        hqImage: nil,
+        hqNormalizedRect: .zero,
+        baseFrame: .zero,
+        effectiveZoom: 1,
+        displayedOffset: .zero,
+        onOpenPhotoPicker: nil
+    ))
+}

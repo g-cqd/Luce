@@ -1,5 +1,46 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      ImageCanvas
+// Path:           Luce/Views/Components/ImageCanvas.swift
+// Style kind:     container (canvas chrome; image transform is shell-owned)
+// Configuration semantic fields:
+//   - image: CGImage?
+//   - hqImage: CGImage?
+//   - hqNormalizedRect: CGRect          ([0,1]² in base content coords)
+//   - baseFrame: CGRect                 (viewport-fitted, pre-transform)
+//   - effectiveZoom: CGFloat            (apply as .scaleEffect)
+//   - displayedOffset: CGSize           (apply as .offset)
+//   - onOpenPhotoPicker: (() -> Void)?
+// Env reads needed in styles:
+//   \.designTokens (UserCustom only; default style is token-free)
+// Accessibility contract (shell-owned):
+//   - traits: .updatesFrequently on the canvas; tap/pinch handlers on shell
+// Tokens used in default style (before/after):
+//   - background Color.black          → literal (Tier-1 token cleanup)
+//   - HQ crossfade duration 0.18s     → literal (tuned to HQ refresh cadence)
+// Invariants not to move into styles:
+//   - The HQ-render pipeline invalidates based on the shell's zoom /
+//     offset / baseFrame math. Mutating any of those inside a style
+//     desyncs invalidation → visible tearing on zoom. Apply
+//     effectiveZoom / displayedOffset EXACTLY as supplied.
+//   - Base image frame MUST equal baseFrame (viewport-fitted, not
+//     .aspectRatio + .frame — their layout outputs differ by fractional
+//     points).
+//   - Tap / pinch / pan gestures live on the shell overlay; styles
+//     must not attach gestures that would steal those events.
+// Variants to author (Phase 5):
+//   - .vignette     # USER: radial darkening instead of flat black
+//   - .checker      # USER: checkerboard for transparent PNGs
+//   - .paper        # USER: tokens.colors.surface grainy backdrop
+//   - .slowHQ       # USER: tokens.duration.slow HQ crossfade
+//   - .playfulEmpty # USER: illustrated empty state
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [empty-with-picker, empty-no-picker, loaded, loaded+HQ]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `ImageCanvas` variant.
 ///
 /// # USER: craft your design here
