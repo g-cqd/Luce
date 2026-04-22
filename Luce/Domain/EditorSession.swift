@@ -28,6 +28,19 @@ final class EditorSession {
     var activePhotoID: String?
     private(set) var editedPhotoIDs: Set<String> = []
 
+    /// Which image the canvas should display. Flipping to `.showingBefore`
+    /// does not touch the edit state — the user's adjustments are preserved.
+    /// `EditorScreen` reads this to hand `processedImage` or
+    /// `baselineProcessedImage` to `ImageCanvas`.
+    var viewMode: EditorViewMode = .edited
+
+    /// One-shot render of the current document against
+    /// `document.baselineSnapshot` — the photo as it looked at load time.
+    /// Populated shortly after `install(payload:)` completes; cleared when
+    /// the document is swapped out. Nil while the render is in flight or
+    /// before any photo is loaded.
+    private(set) var baselineProcessedImage: CGImage?
+
     // MARK: - Pipeline
 
     let pipeline = ImagePipeline()
@@ -37,6 +50,7 @@ final class EditorSession {
     private var enqueueTask: Task<Void, Never>?
     private var rawDecodeTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
+    private var baselineRenderTask: Task<Void, Never>?
 
     // MARK: - Persistence
 
@@ -87,6 +101,7 @@ final class EditorSession {
         enqueueTask?.cancel()
         rawDecodeTask?.cancel()
         persistenceTask?.cancel()
+        baselineRenderTask?.cancel()
     }
 
     // MARK: - Pipeline lifecycle
@@ -172,6 +187,53 @@ final class EditorSession {
         }
     }
 
+    // MARK: - Before/after baseline
+
+    /// Renders the current document against `document.baselineSnapshot`
+    /// once and caches the result in `baselineProcessedImage`. Used by
+    /// `EditorViewMode.showingBefore` so the canvas can swap to the
+    /// unedited image with zero pipeline work during the toggle.
+    ///
+    /// Cheap for the common case: because `baselineSnapshot` represents
+    /// the photo's load-time neutral state, every effect reports
+    /// `isActive == false` and `ImagePipeline.process(image:snapshot:)`
+    /// short-circuits to the source CIImage — no Metal work, only the
+    /// RGBA16F `createCGImage` conversion runs.
+    func scheduleBaselineRender() {
+        baselineRenderTask?.cancel()
+
+        guard let sourceImage = document.previewImage ?? document.originalImage else {
+            baselineProcessedImage = nil
+            return
+        }
+        let baseline = document.baselineSnapshot
+        let pipeline = self.pipeline
+        let ctx = Self.renderContext
+        let outputColorSpace = AppSettings.shared.previewColorSpace.cgColorSpace
+
+        baselineRenderTask = Task { [weak self] in
+            let cgImage: CGImage? = await Task.detached(priority: .utility) {
+                do {
+                    let rendered = try await pipeline.process(
+                        image: sourceImage,
+                        snapshot: baseline
+                    )
+                    return ctx.createCGImage(
+                        rendered,
+                        from: rendered.extent,
+                        format: .RGBAh,
+                        colorSpace: outputColorSpace
+                    )
+                } catch {
+                    return nil
+                }
+            }.value
+
+            guard let self, !Task.isCancelled else { return }
+            self.baselineProcessedImage = cgImage
+        }
+    }
+
     // MARK: - Document lifecycle
 
     /// Installs a freshly-loaded payload: flushes any pending commit
@@ -182,12 +244,16 @@ final class EditorSession {
         await flushPendingEditPersistence()
 
         stopProcessingPipeline()
+        baselineRenderTask?.cancel()
+        baselineProcessedImage = nil
+        viewMode = .edited
 
         isEditingRAWAdjustment = false
         document = ImageDocument(payload: payload)
         activePhotoID = payload.persistentID
         await restorePersistedEditIfAvailable()
         startProcessingPipeline()
+        scheduleBaselineRender()
 
         onDocumentInstalled?(document.photoEdit.snapshot)
     }
@@ -199,9 +265,12 @@ final class EditorSession {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
+        baselineRenderTask?.cancel()
         onPipelineInvalidate?()
         document = ImageDocument()
         processedImage = nil
+        baselineProcessedImage = nil
+        viewMode = .edited
     }
 
     /// Resets the current document to its per-photo baseline (load-time
