@@ -141,7 +141,7 @@ deleted; `AdjustmentPanel.swift` (671 → 67) relocated to
 | Tier | Components | Status |
 |---|---|---|
 | Tier 0 — Foundation (AdjustmentSlider merge, DesignTokens extend, AppTheme, _Template + swift-snapshot-testing) | 4 steps | ✅ |
-| Tier 1 — Primitives | StatusChip, DrawerHandle, FormattedNumberField, ValueSlider, BottomDrawer (LabeledRow + KeyValueRow skipped by design) | ✅ |
+| Tier 1 — Primitives | StatusChip, DrawerHandle, FormattedNumberField, ValueSlider, BottomDrawer, SliderEnableToggle (LabeledRow + KeyValueRow skipped by design) | ✅ |
 | Tier 2 — Editor features | AdjustmentSection, AdjustmentPanel, CategoryTabBar, MoreMenu, EditorActionBar, FullscreenCanvasChrome, FastPreviewToggle, BottomDrawerContainer, SideDrawerContainer | ✅ |
 | Tier 3 — Export / Inspector / Presets | AssetThumbnailButton, CapabilityRow, MetadataRow + MetadataSection, PhotoCarousel, PresetRow, ExportPreviewSurface, ExportFormatInfoCard, ExportFormatPicker, ExportQualityControls, ExportColorControls, GuideRow (ExportMetadataControls skipped by design) | ✅ |
 | Tier 4 — Canvas | ImageCanvas (ShareSheet intentionally skipped) | ✅ `857a7fc` |
@@ -149,6 +149,34 @@ deleted; `AdjustmentPanel.swift` (671 → 67) relocated to
 
 Every Default style reproduces today's pixels; every UserCustom file is
 stubbed and awaiting design input.
+
+### First-tester feedback features (F2, F3, F4)
+
+Landed in parallel with the consolidated refactor. See
+`Docs/Plans/2026-04-22-Tester-Feedback-Features.md` for original plan.
+
+| ID | Feature | Status |
+|---|---|---|
+| F3 | Before/after toggle (long-press canvas + toolbar `BeforeAfterToggle`) | ✅ |
+| F2 | Real-time slider feedback (latest-wins coalescer, async CGImage, scrub-time resolution tier, CIFilter pooling, HQ-viewport scrub-bypass) | ✅ |
+| F4 | Per-slider enable/bypass toggle — new `SliderEnableToggle` primitive with three-state style machine, `EditSnapshot.ParameterMask` schema, mask-aware pipeline entry points, rollout to every adjustment section, reset-path mask clearing, snapshot baselines | ✅ |
+| F1 | Prefer-RAW photo picker | ⏳ Next |
+
+F4 worksheet-style worksheet lives in
+`Luce/UI/Styles/SliderEnableToggleStyle/UserCustomSliderEnableToggleStyle.swift`,
+matching the Tier 1 worksheet format from commits `54cc010` and
+`b68547e` (semantic fields, env reads, a11y contract, token mapping,
+invariants, variant slots, snapshot matrix).
+
+The mask bit table (42 bits total, backed by `UInt64`,
+forward-compatible via `~UInt64(0)`) is declared in
+`Luce/Processing/EditSnapshot.swift`; mask-aware collapse happens at
+three pipeline entry points — `ProcessingCoordinator` (pre-dedup),
+`ImagePipeline.process` (HQ + export), `EditorSession.buildRAWSettings`
+(CIRAWFilter) — via a single `nonisolated func masked() -> EditSnapshot`
+that substitutes each parameter's neutral when its bit is clear. Effects
+stay mask-unaware; their existing `isActive` gates short-circuit
+naturally when a bypassed parameter becomes equal to its baseline.
 
 ---
 
@@ -188,6 +216,8 @@ suites under `LuceTests/Snapshots/Baseline/`:
 - `ValueSliderSnapshotTests`
 - `CategoryTabBarSnapshotTests`
 - `AdjustmentSectionSnapshotTests`
+- `BeforeAfterToggleSnapshotTests`
+- `SliderEnableToggleSnapshotTests`
 
 Missing (~22 suites): Tier 2 — AdjustmentPanel, EditorActionBar, MoreMenu,
 FastPreviewToggle, FullscreenCanvasChrome, BottomDrawerContainer,
