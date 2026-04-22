@@ -21,7 +21,8 @@ struct OpticsSection: View {
                 value: adjustments.renderedFloat(\.vignetteIntensity),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.vignetteIntensity,
-                format: "%.2f"
+                format: "%.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             if document.parameters.vignetteIntensity > 0 {
@@ -30,7 +31,8 @@ struct OpticsSection: View {
                     value: adjustments.renderedFloat(\.vignetteMidpoint),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.vignetteMidpoint,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -38,7 +40,8 @@ struct OpticsSection: View {
                     value: adjustments.renderedFloat(\.vignetteRoundness),
                     range: EditParameters.unitRange,
                     baseline: baseline.vignetteRoundness,
-                    format: "%+.2f"
+                    format: "%+.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -46,7 +49,8 @@ struct OpticsSection: View {
                     value: adjustments.renderedFloat(\.vignetteFeather),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.vignetteFeather,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -54,7 +58,8 @@ struct OpticsSection: View {
                     value: adjustments.renderedFloat(\.vignetteHighlightPriority),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.vignetteHighlightPriority,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
             }
 
@@ -69,7 +74,8 @@ struct OpticsSection: View {
                 value: adjustments.renderedFloat(\.chromaticAberrationIntensity),
                 range: EditParameters.positiveUnitRange,
                 baseline: baseline.chromaticAberrationIntensity,
-                format: "%.2f"
+                format: "%.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             if document.parameters.chromaticAberrationIntensity > 0 {
@@ -78,7 +84,8 @@ struct OpticsSection: View {
                     value: adjustments.renderedFloat(\.chromaticAberrationRedShift),
                     range: EditParameters.unitRange,
                     baseline: baseline.chromaticAberrationRedShift,
-                    format: "%+.2f"
+                    format: "%+.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -86,7 +93,8 @@ struct OpticsSection: View {
                     value: adjustments.renderedFloat(\.chromaticAberrationBlueShift),
                     range: EditParameters.unitRange,
                     baseline: baseline.chromaticAberrationBlueShift,
-                    format: "%+.2f"
+                    format: "%+.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
             }
         }

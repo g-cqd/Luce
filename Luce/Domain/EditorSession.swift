@@ -41,6 +41,13 @@ final class EditorSession {
     /// before any photo is loaded.
     private(set) var baselineProcessedImage: CGImage?
 
+    /// True while the user is actively dragging any slider — either a
+    /// rendered-parameter slider or a RAW-parameter slider. Drives
+    /// downstream scrub-aware behavior (F2.4 reduced-resolution preview
+    /// tier, F2.6 HQ viewport defer). Flipped by
+    /// `setRenderedAdjustmentEditing(_:)` and `setRawAdjustmentEditing(_:)`.
+    private(set) var isScrubbing: Bool = false
+
     // MARK: - Pipeline
 
     let pipeline = ImagePipeline()
@@ -329,10 +336,21 @@ final class EditorSession {
         guard document.hasRAWData else { return }
 
         isEditingRAWAdjustment = isEditing
+        isScrubbing = isEditing
 
         guard !isEditing else { return }
 
         scheduleCurrentRAWRedecode()
+    }
+
+    /// Scrub-lifecycle hook for rendered-parameter sliders (non-RAW path).
+    /// Unlike `setRawAdjustmentEditing(_:)` this carries no redecode side
+    /// effect — rendered params flow through `scheduleSnapshotEnqueue()`
+    /// already — it only tracks the `isScrubbing` flag so downstream
+    /// consumers (reduced-resolution preview, HQ viewport defer) can
+    /// react to the drag window.
+    func setRenderedAdjustmentEditing(_ isEditing: Bool) {
+        isScrubbing = isEditing
     }
 
     /// Routes the rendered-parameter / RAW-parameter path. If this is a

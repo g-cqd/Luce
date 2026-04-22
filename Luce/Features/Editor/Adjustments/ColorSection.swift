@@ -16,7 +16,8 @@ struct ColorSection: View {
                 baseline: baseline.temperature,
                 step: 100,
                 format: "%.0f K",
-                fractionDigits: 0
+                fractionDigits: 0,
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -26,7 +27,8 @@ struct ColorSection: View {
                 baseline: baseline.tint,
                 step: 1,
                 format: "%+.0f",
-                fractionDigits: 0
+                fractionDigits: 0,
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -34,7 +36,8 @@ struct ColorSection: View {
                 value: adjustments.renderedFloat(\.saturation),
                 range: EditParameters.unitRange,
                 baseline: baseline.saturation,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -42,7 +45,8 @@ struct ColorSection: View {
                 value: adjustments.renderedFloat(\.vibrance),
                 range: EditParameters.unitRange,
                 baseline: baseline.vibrance,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
         }
     }

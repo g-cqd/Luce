@@ -17,7 +17,8 @@ struct EffectsSection: View {
                 value: adjustments.renderedFloat(\.clarity),
                 range: EditParameters.unitRange,
                 baseline: baseline.clarity,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -25,7 +26,8 @@ struct EffectsSection: View {
                 value: adjustments.renderedFloat(\.texture),
                 range: EditParameters.unitRange,
                 baseline: baseline.texture,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             Toggle("Halation", isOn: adjustments.renderedBool(\.halationEnabled))
@@ -38,7 +40,8 @@ struct EffectsSection: View {
                     value: adjustments.renderedFloat(\.halation),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.halation,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
             }
 
@@ -53,7 +56,8 @@ struct EffectsSection: View {
                         value: adjustments.renderedFloat(\.hdrIntensity),
                         range: EditParameters.positiveUnitRange,
                         baseline: baseline.hdrIntensity,
-                        format: "%.2f"
+                        format: "%.2f",
+                        onEditingChanged: adjustments.setRenderedAdjustmentEditing
                     )
                 }
             }

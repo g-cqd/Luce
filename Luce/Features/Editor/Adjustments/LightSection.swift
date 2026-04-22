@@ -16,7 +16,8 @@ struct LightSection: View {
                 range: EditParameters.exposureRange,
                 baseline: baseline.exposure,
                 step: 0.05,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -24,7 +25,8 @@ struct LightSection: View {
                 value: adjustments.renderedFloat(\.contrast),
                 range: EditParameters.unitRange,
                 baseline: baseline.contrast,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -32,7 +34,8 @@ struct LightSection: View {
                 value: adjustments.renderedFloat(\.brightness),
                 range: EditParameters.unitRange,
                 baseline: baseline.brightness,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -40,7 +43,8 @@ struct LightSection: View {
                 value: adjustments.renderedFloat(\.highlights),
                 range: EditParameters.unitRange,
                 baseline: baseline.highlights,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -48,7 +52,8 @@ struct LightSection: View {
                 value: adjustments.renderedFloat(\.shadows),
                 range: EditParameters.unitRange,
                 baseline: baseline.shadows,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -56,7 +61,8 @@ struct LightSection: View {
                 value: adjustments.renderedFloat(\.whites),
                 range: EditParameters.unitRange,
                 baseline: baseline.whites,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             ValueSlider(
@@ -64,7 +70,8 @@ struct LightSection: View {
                 value: adjustments.renderedFloat(\.blacks),
                 range: EditParameters.unitRange,
                 baseline: baseline.blacks,
-                format: "%+.2f"
+                format: "%+.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
         }
     }

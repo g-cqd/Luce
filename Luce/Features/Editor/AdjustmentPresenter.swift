@@ -138,6 +138,15 @@ final class AdjustmentPresenter {
         session.setRawAdjustmentEditing(isEditing)
     }
 
+    /// Slider begin/end callback for rendered-parameter adjustments.
+    /// Flips the session's `isScrubbing` flag — no additional side
+    /// effects (the rendered-param path already coalesces through
+    /// `scheduleSnapshotEnqueue`). Wired to every rendered
+    /// `ValueSlider` call site via `onEditingChanged`.
+    func setRenderedAdjustmentEditing(_ isEditing: Bool) {
+        session.setRenderedAdjustmentEditing(isEditing)
+    }
+
     /// Direct snapshot enqueue, bypassing the typed intent methods.
     /// Used by the `rendered(_:)` generic binding which writes values
     /// whose side effects don't include history commit (e.g. enum

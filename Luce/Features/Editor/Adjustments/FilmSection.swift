@@ -17,7 +17,8 @@ struct FilmSection: View {
                 range: EditParameters.grainIntensityRange,
                 baseline: baseline.grainIntensity,
                 step: 0.05,
-                format: "%.2f"
+                format: "%.2f",
+                onEditingChanged: adjustments.setRenderedAdjustmentEditing
             )
 
             if document.parameters.grainIntensity > 0 {
@@ -34,7 +35,8 @@ struct FilmSection: View {
                     value: adjustments.renderedFloat(\.grainSize),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainSize,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -42,7 +44,8 @@ struct FilmSection: View {
                     value: adjustments.renderedFloat(\.grainRoughness),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainRoughness,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -50,7 +53,8 @@ struct FilmSection: View {
                     value: adjustments.renderedFloat(\.grainColorAmount),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainColorAmount,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
 
                 ValueSlider(
@@ -58,7 +62,8 @@ struct FilmSection: View {
                     value: adjustments.renderedFloat(\.grainLuminanceBias),
                     range: EditParameters.positiveUnitRange,
                     baseline: baseline.grainLuminanceBias,
-                    format: "%.2f"
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
             }
         }
