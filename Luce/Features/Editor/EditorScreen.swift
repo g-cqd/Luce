@@ -167,7 +167,8 @@ struct EditorScreen: View {
             },
             onPreviewBefore: { isHolding in
                 presenter.viewMode = isHolding ? .showingBefore : .edited
-            }
+            },
+            onToggleBeforeAfter: toggleBeforeAfter
         )
         // Drop target is attached at the body root via `.editorImportSources`.
 

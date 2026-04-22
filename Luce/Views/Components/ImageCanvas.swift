@@ -40,6 +40,11 @@ struct ImageCanvas: View {
     /// the finger lifts or the gesture is cancelled. Host views typically
     /// flip an `EditorViewMode` (edited ↔ showingBefore).
     var onPreviewBefore: ((Bool) -> Void)? = nil
+    /// VoiceOver equivalent for the long-press peek. A named accessibility
+    /// action is surfaced on the canvas that host views wire to the same
+    /// before/after toggle the toolbar button uses — users with press-and-
+    /// hold inaccessible get parity through the rotor.
+    var onToggleBeforeAfter: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
@@ -126,6 +131,9 @@ struct ImageCanvas: View {
                     if isActive {
                         haptics.lightImpact()
                     }
+                }
+                .accessibilityAction(named: Text("Toggle Before and After")) {
+                    onToggleBeforeAfter?()
                 }
                 // Fire an initial viewport-settled event once the layout is known
                 // and whenever the photo changes, so the HQ renderer can pre-warm

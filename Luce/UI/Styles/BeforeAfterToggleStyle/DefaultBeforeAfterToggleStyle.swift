@@ -28,11 +28,13 @@ struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
             .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PressStyle(isActive: configuration.isShowingBefore, tokens: tokens))
-        .accessibilityLabel("Before/After")
+        .accessibilityLabel(configuration.isShowingBefore
+            ? "Show Edited Photo"
+            : "Show Original Photo")
         .accessibilityValue(configuration.isShowingBefore ? "Showing original" : "Showing edits")
         .accessibilityHint(configuration.isShowingBefore
-            ? "Tap to switch back to your edits"
-            : "Tap to preview the unedited photo")
+            ? "Double-tap to switch back to your edits"
+            : "Double-tap to preview the unedited photo")
     }
 
     /// Press-feedback `ButtonStyle`. Kept nested so unrelated call sites
