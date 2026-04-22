@@ -39,3 +39,20 @@ struct DefaultExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
         }
     }
 }
+
+#Preview("ExportPreviewSurface · placeholder") {
+    Form {
+        DefaultExportPreviewSurfaceStyle().makeBody(configuration: ExportPreviewSurfaceStyleConfiguration(
+            previewImage: nil
+        ))
+    }
+}
+
+#Preview("ExportPreviewSurface · placeholder · dark") {
+    Form {
+        DefaultExportPreviewSurfaceStyle().makeBody(configuration: ExportPreviewSurfaceStyleConfiguration(
+            previewImage: nil
+        ))
+    }
+    .preferredColorScheme(.dark)
+}

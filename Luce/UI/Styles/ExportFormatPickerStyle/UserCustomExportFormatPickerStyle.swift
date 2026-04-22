@@ -1,5 +1,35 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      ExportFormatPicker
+// Path:           Luce/Features/Export/Components/ExportFormatPicker.swift
+// Style kind:     behavioral
+// Configuration semantic fields:
+//   - selection: Binding<ExportFormat>
+//   - formats: [ExportFormat]
+//   - onChange: (ExportFormat) -> Void  (presenter reconciles dependents)
+// Env reads needed in styles:
+//   (none — relies on ambient Form chrome)
+// Accessibility contract (shell-owned):
+//   - label: "Format" (Picker label)
+//   - value: selected format's displayName
+//   - traits: .isButton / menu affordance
+// Tokens used in default style (before/after):
+//   - (none — pure semantic Section + Picker)
+// Invariants not to move into styles:
+//   - onChange MUST fire after user-driven selection so the presenter
+//     can reconcile dependent settings (quality, bit depth, color
+//     space). Styles must preserve the .onChange wiring verbatim.
+// Variants to author (Phase 5):
+//   - .segmented     # USER: segmented control
+//   - .cardGrid      # USER: wrap-grid of format cards
+//   - .chipRow       # USER: horizontally scrolling chips
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [jpeg-selected, heic-selected, dng-selected]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `ExportFormatPicker` variant.
 ///
 /// # USER: craft your design here

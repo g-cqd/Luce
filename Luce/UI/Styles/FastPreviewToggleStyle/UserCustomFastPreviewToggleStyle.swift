@@ -1,5 +1,38 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      FastPreviewToggle
+// Path:           Luce/Features/Editor/FastPreview/FastPreviewToggle.swift
+// Style kind:     behavioral (button with nested ButtonStyle for press)
+// Configuration semantic fields:
+//   - isActive: Bool
+//   - action: () -> Void  (shell wires to EditorPresenter.toggleFastPreview)
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: "Fast Preview"
+//   - value: "On" | "Off" (driven by isActive)
+//   - hint: Tap to decode RAW / switch back to embedded preview
+//   - traits: .isButton (native Button)
+// Tokens used in default style (before/after):
+//   - 6pt inset horizontal → tokens.spacing.xxs
+//   - 4pt inset vertical   → tokens.spacing.xs
+//   - 28pt tap target / cornerRadius 8 / 0.22/0.32 tint / 0.12s animation
+//     → literal (Tier-1 token cleanup later)
+// Invariants not to move into styles:
+//   - Press-feedback (isPressed) lives on a nested ButtonStyle — the
+//     outer style cannot read GestureState here; don't try.
+//   - Tap action is wired via Button; don't intercept with onTapGesture.
+// Variants to author (Phase 5):
+//   - .labeledPill   # USER: "Fast" / "RAW" capsule label
+//   - .bordered      # USER: bordered inline control
+//   - .dot           # USER: small corner indicator
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [active × {resting, pressed}, inactive × {resting, pressed}]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `FastPreviewToggle` variant.
 ///
 /// # USER: craft your design here

@@ -20,3 +20,25 @@ struct DefaultExportFormatPickerStyle: ExportFormatPickerStyle {
         }
     }
 }
+
+private struct _ExportFormatPickerPreviewHost: View {
+    @State var selection: ExportFormat = .jpeg
+    var body: some View {
+        Form {
+            DefaultExportFormatPickerStyle().makeBody(configuration: ExportFormatPickerStyleConfiguration(
+                selection: $selection,
+                formats: ExportFormat.allCases,
+                onChange: { _ in }
+            ))
+        }
+    }
+}
+
+#Preview("ExportFormatPicker · light") {
+    _ExportFormatPickerPreviewHost()
+}
+
+#Preview("ExportFormatPicker · dark") {
+    _ExportFormatPickerPreviewHost()
+        .preferredColorScheme(.dark)
+}

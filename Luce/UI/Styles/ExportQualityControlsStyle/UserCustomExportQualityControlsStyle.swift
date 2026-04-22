@@ -1,5 +1,39 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      ExportQualityControls
+// Path:           Luce/Features/Export/Components/ExportQualityControls.swift
+// Style kind:     behavioral (capability-gated slider + picker)
+// Configuration semantic fields:
+//   - quality: Binding<Float>        (0…1, valid when supportsQuality)
+//   - bitDepth: Binding<Int>         (valid when supportsBitDepth)
+//   - bitDepthOptions: [Int]
+//   - supportsQuality: Bool
+//   - supportsBitDepth: Bool
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: "Quality"
+//   - value: "<n> percent"
+//   - traits: .adjustable (Slider)
+// Tokens used in default style (before/after):
+//   - VStack spacing 4        → tokens.spacing.xs
+//   - percent text            → tokens.colors.textSecondary
+// Invariants not to move into styles:
+//   - Section must render even when both capability flags are false so
+//     sibling sections keep stable ordering.
+//   - Quality range is 0…1 with step 0.05 — a variant may retune
+//     visuals but must keep the same binding semantics.
+// Variants to author (Phase 5):
+//   - .stepped       # USER: Draft / Good / High / Best buckets
+//   - .segmentedBit  # USER: segmented bit-depth control
+//   - .card          # USER: side-by-side combined card
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [quality-only, bitdepth-only, both, neither]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `ExportQualityControls` variant.
 ///
 /// # USER: craft your design here

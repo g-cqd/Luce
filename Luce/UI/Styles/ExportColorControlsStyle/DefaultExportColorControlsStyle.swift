@@ -22,3 +22,32 @@ struct DefaultExportColorControlsStyle: ExportColorControlsStyle {
         }
     }
 }
+
+private struct _ExportColorPreviewHost: View {
+    @State var colorSpace: ExportColorSpace = .sRGB
+    @State var embed: Bool = true
+    let supportsColorSpaceSelection: Bool
+    var body: some View {
+        Form {
+            DefaultExportColorControlsStyle().makeBody(configuration: ExportColorControlsStyleConfiguration(
+                colorSpace: $colorSpace,
+                embedColorProfile: $embed,
+                colorSpaces: ExportColorSpace.allCases,
+                supportsColorSpaceSelection: supportsColorSpaceSelection
+            ))
+        }
+    }
+}
+
+#Preview("ExportColorControls · picker") {
+    _ExportColorPreviewHost(supportsColorSpaceSelection: true)
+}
+
+#Preview("ExportColorControls · RAW fallback") {
+    _ExportColorPreviewHost(supportsColorSpaceSelection: false)
+}
+
+#Preview("ExportColorControls · dark") {
+    _ExportColorPreviewHost(supportsColorSpaceSelection: true)
+        .preferredColorScheme(.dark)
+}

@@ -1,5 +1,35 @@
 import SwiftUI
 
+// ─── Per-component worksheet ─────────────────────────────────────────
+// Component:      ExportFormatInfoCard
+// Path:           Luce/Features/Export/Components/ExportFormatInfoCard.swift
+// Style kind:     display
+// Configuration semantic fields:
+//   - settingsSummary: String   (one-line narrative)
+//   - compression: String
+//   - maxResolution: String
+//   - alpha: String
+//   - quality: String
+// Env reads needed in styles:
+//   \.designTokens
+// Accessibility contract (shell-owned):
+//   - label: per-row via LabeledContent
+//   - traits: .staticText
+// Tokens used in default style (before/after):
+//   - summary foreground       → tokens.colors.textSecondary
+// Invariants not to move into styles:
+//   - Shell pre-flattens FormatCapabilities; styles see only resolved
+//     strings. Never reach into the export model from a style.
+// Variants to author (Phase 5):
+//   - .chipGrid      # USER: 2×2 labeled chips
+//   - .iconography   # USER: icon per row
+//   - .inlinePill    # USER: compact inline summary pill
+// Snapshot matrix:
+//   - ColorScheme: [light, dark]
+//   - ControlSize: [regular]
+//   - States: [lossy-format, lossless-format, raw-format]
+// ─────────────────────────────────────────────────────────────────────
+
 /// Slot for a designer-authored `ExportFormatInfoCard` variant.
 ///
 /// # USER: craft your design here

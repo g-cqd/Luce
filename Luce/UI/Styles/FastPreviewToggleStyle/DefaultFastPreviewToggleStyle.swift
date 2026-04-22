@@ -58,3 +58,32 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
         }
     }
 }
+
+#Preview("FastPreviewToggle · states") {
+    PreviewSurface {
+        HStack(spacing: 16) {
+            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
+                isActive: true, action: {}
+            ))
+            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
+                isActive: false, action: {}
+            ))
+        }
+        .tint(.orange)
+    }
+}
+
+#Preview("FastPreviewToggle · dark") {
+    PreviewSurface {
+        HStack(spacing: 16) {
+            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
+                isActive: true, action: {}
+            ))
+            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
+                isActive: false, action: {}
+            ))
+        }
+        .tint(.orange)
+    }
+    .preferredColorScheme(.dark)
+}
