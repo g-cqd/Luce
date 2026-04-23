@@ -39,7 +39,7 @@ struct SliderEnableToggle: View {
                 isEnabled.toggle()
             }
         )
-        return AnyView(style.makeBody(configuration: configuration))
+        return style.makeBody(configuration: configuration)
     }
 }
 
