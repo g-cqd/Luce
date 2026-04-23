@@ -13,7 +13,19 @@ import SwiftUI
 struct PresetsScreen: View {
 
     @Bindable var presenter: PresetsPresenter
+    /// When true, the save-options sheet covers this screen. Bound to
+    /// the Save button in `saveSection`.
+    @State private var showingSaveOptions = false
+    /// Whether the RAW section is shown in the save-options sheet.
+    /// Hosts that know the target document's RAW capability set this
+    /// via `init(presenter:showRAWSection:)`.
+    private let showRAWSection: Bool
     @Environment(\.dismiss) private var dismiss
+
+    init(presenter: PresetsPresenter, showRAWSection: Bool = false) {
+        self.presenter = presenter
+        self.showRAWSection = showRAWSection
+    }
 
     var body: some View {
         NavigationStack {
@@ -41,6 +53,13 @@ struct PresetsScreen: View {
                     Text(message)
                 }
             }
+            .sheet(isPresented: $showingSaveOptions) {
+                SavePresetOptionsScreen(
+                    presenter: presenter,
+                    showRAWSection: showRAWSection,
+                    onDismiss: { showingSaveOptions = false }
+                )
+            }
         }
     }
 
@@ -50,8 +69,8 @@ struct PresetsScreen: View {
     private var saveSection: some View {
         Section("Save Current Edits") {
             TextField("Preset Name", text: $presenter.draftName)
-            Button("Save Preset") {
-                Task { await presenter.onSavePreset() }
+            Button("Save Preset…") {
+                showingSaveOptions = true
             }
             .disabled(!presenter.canSave)
         }

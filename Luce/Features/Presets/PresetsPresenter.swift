@@ -22,9 +22,17 @@ final class PresetsPresenter {
     /// snapshot (e.g. empty editor).
     typealias TransferProvider = @MainActor () -> PhotoEditTransfer?
 
-    /// Callback invoked after the user taps a saved preset. The screen is
-    /// typically dismissed from this callback by the host.
-    typealias ApplyHandler = @MainActor (PhotoEditTransfer) -> Void
+    /// Source of the current document's baseline snapshot at save time.
+    /// Only consulted when `saveMode == .diff`. Returning `nil` degrades
+    /// a diff save into an absolute save — the same preset will still
+    /// apply correctly, just without the delta-rebasing benefit.
+    typealias BaselineProvider = @MainActor () -> EditSnapshot?
+
+    /// Callback invoked after the user taps a saved preset. Receives the
+    /// full preset (mode, includedMask, baselineSnapshot) so the caller
+    /// can apply it correctly. The screen is typically dismissed from
+    /// this callback by the host.
+    typealias ApplyHandler = @MainActor (PhotoEditPreset) -> Void
 
     /// Loaded presets. Empty until the first `onAppear`.
     private(set) var presets: [PhotoEditPreset] = []
@@ -35,17 +43,28 @@ final class PresetsPresenter {
     /// Non-nil when an error alert should be shown.
     var alertMessage: String?
 
+    /// Save-mode selection for the preset currently being saved. Reset
+    /// to `.absolute` after each successful save.
+    var saveMode: PresetMode = .absolute
+
+    /// Which parameters the user has chosen to include in the preset
+    /// they're about to save. Reset to `.all` after each successful save.
+    var includedMask: EditSnapshot.ParameterMask = .all
+
     private let service: PresetServicing
     private let transferProvider: TransferProvider
+    private let baselineProvider: BaselineProvider
     private let onApply: ApplyHandler
 
     init(
         service: PresetServicing,
         transferProvider: @escaping TransferProvider,
+        baselineProvider: @escaping BaselineProvider = { nil },
         onApply: @escaping ApplyHandler
     ) {
         self.service = service
         self.transferProvider = transferProvider
+        self.baselineProvider = baselineProvider
         self.onApply = onApply
     }
 
@@ -56,26 +75,43 @@ final class PresetsPresenter {
         presets = await service.all()
     }
 
-    /// User tapped "Save Preset". Trims the draft, snapshots the current
-    /// edit via `transferProvider`, persists, and refreshes the list.
-    /// No-op if the trimmed name is empty or no transfer is available.
+    /// User confirmed "Save Preset" from the options screen. Trims the
+    /// draft, snapshots the current edit via `transferProvider`, captures
+    /// the source baseline when diff mode is selected, persists, and
+    /// refreshes the list. No-op if the trimmed name is empty or no
+    /// transfer is available.
     func onSavePreset() async {
         let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let transfer = transferProvider() else { return }
 
+        let baseline: EditSnapshot? = saveMode == .diff ? baselineProvider() : nil
+        // Nil includedMask means "everything" to the apply path. Storing
+        // `.all` explicitly is equivalent but wastes bytes, so collapse.
+        let storedMask: EditSnapshot.ParameterMask? = includedMask == .all ? nil : includedMask
+
+        let preset = PhotoEditPreset(
+            name: name,
+            transfer: transfer,
+            mode: saveMode,
+            baselineSnapshot: baseline,
+            includedMask: storedMask
+        )
+
         do {
-            try await service.save(PhotoEditPreset(name: name, transfer: transfer))
+            try await service.save(preset)
             draftName = ""
+            saveMode = .absolute
+            includedMask = .all
             presets = await service.all()
         } catch {
             alertMessage = "Failed to save preset: \(error.localizedDescription)"
         }
     }
 
-    /// User tapped a preset row. Forwards the transfer to the caller via
-    /// `onApply`. Does not dismiss — the caller decides.
+    /// User tapped a preset row. Forwards the full preset to the caller
+    /// via `onApply`. Does not dismiss — the caller decides.
     func onApplyPreset(_ preset: PhotoEditPreset) {
-        onApply(preset.transfer)
+        onApply(preset)
     }
 
     /// User swiped to delete a preset.

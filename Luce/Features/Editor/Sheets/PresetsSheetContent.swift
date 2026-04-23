@@ -18,7 +18,10 @@ struct PresetsSheetContent: View {
     }
 
     var body: some View {
-        PresetsScreen(presenter: presetsPresenter)
+        PresetsScreen(
+            presenter: presetsPresenter,
+            showRAWSection: presenter.document.hasRAWData || presenter.document.isProRAW
+        )
     }
 
     private static func makePresenter(presenter: EditorPresenter) -> PresetsPresenter {
@@ -28,8 +31,11 @@ struct PresetsSheetContent: View {
                 guard let presenter else { return nil }
                 return PhotoEditTransfer(edit: presenter.document.photoEdit)
             },
-            onApply: { [weak presenter] transfer in
-                presenter?.applyTransfer(transfer)
+            baselineProvider: { [weak presenter] in
+                presenter?.document.baselineSnapshot
+            },
+            onApply: { [weak presenter] preset in
+                presenter?.applyPreset(preset)
             }
         )
     }

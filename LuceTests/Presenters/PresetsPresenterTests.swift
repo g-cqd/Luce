@@ -88,12 +88,13 @@ struct PresetsPresenterTests {
         let presenter = PresetsPresenter(
             service: FakeServices.FakePresetService(),
             transferProvider: { nil },
-            onApply: { transfer in captured.value = transfer }
+            onApply: { appliedPreset in captured.value = appliedPreset }
         )
 
         presenter.onApplyPreset(preset)
 
         #expect(captured.value != nil)
+        #expect(captured.value?.name == "Test")
     }
 
     // MARK: - onDeletePreset
@@ -166,5 +167,5 @@ struct PresetsPresenterTests {
 /// Mutable reference wrapper for `@Sendable` callback tests — matches the
 /// pattern used in `ExportPresenterTests.swift`.
 private nonisolated final class ApplyBox: @unchecked Sendable {
-    var value: PhotoEditTransfer?
+    var value: PhotoEditPreset?
 }
