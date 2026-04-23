@@ -345,7 +345,23 @@ final class EditorPresenter {
     }
 
     func applyPreset(_ preset: PhotoEditPreset) {
-        applyTransfer(preset.transfer)
+        // Diff mode: re-anchor the preset's delta onto the *target*
+        // photo's baseline, so "+200 K warmer than source" carries
+        // across photos with different native white balance. Falls
+        // back to absolute apply if the preset has no saved baseline
+        // (either legacy, or the user chose absolute at save time).
+        let effectiveTransfer: PhotoEditTransfer
+        if preset.mode == .diff, let fromBaseline = preset.baselineSnapshot {
+            let toBaseline = session.document.baselineSnapshot
+            let rebasedEdit = preset.transfer.edit.rebased(
+                from: fromBaseline,
+                to: toBaseline
+            )
+            effectiveTransfer = PhotoEditTransfer(edit: rebasedEdit)
+        } else {
+            effectiveTransfer = preset.transfer
+        }
+        applyTransfer(effectiveTransfer, includedMask: preset.includedMask)
     }
 
     func deletePreset(_ preset: PhotoEditPreset) async {
@@ -353,10 +369,13 @@ final class EditorPresenter {
         await refreshPresets()
     }
 
-    func applyTransfer(_ transfer: PhotoEditTransfer) {
+    func applyTransfer(
+        _ transfer: PhotoEditTransfer,
+        includedMask: EditSnapshot.ParameterMask? = nil
+    ) {
         undoController.cancelScheduledCommit()
         let filteredEdit = transfer.filtered(for: session.document.capabilities)
-        filteredEdit.apply(to: session.document.parameters)
+        filteredEdit.apply(to: session.document.parameters, includedMask: includedMask)
         // Reset the RAW-editing flag without the redecode side-effect
         // — applyTransfer issues its own redecode below.
         session.isEditingRAWAdjustment = false
