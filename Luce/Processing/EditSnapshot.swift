@@ -78,6 +78,21 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         static let chromaticAberrationRedShift  = ParameterMask(rawValue: 1 << 40)
         static let chromaticAberrationBlueShift = ParameterMask(rawValue: 1 << 41)
 
+        // Non-slider gates (boolean toggles + enum). These bits are not
+        // consulted by `masked()` — effects read the underlying booleans
+        // directly — but they participate in the preset `includedMask`
+        // so a user saving a preset can choose to include or exclude
+        // effect-enable toggles alongside their associated sliders.
+        static let halationEnabled             = ParameterMask(rawValue: 1 << 42)
+        static let hdrEnabled                  = ParameterMask(rawValue: 1 << 43)
+        static let blackAndWhiteEnabled        = ParameterMask(rawValue: 1 << 44)
+        static let rawTemperatureEnabled       = ParameterMask(rawValue: 1 << 45)
+        static let proRAWEnabled               = ParameterMask(rawValue: 1 << 46)
+        static let rawLensCorrectionEnabled    = ParameterMask(rawValue: 1 << 47)
+        static let rawGamutMappingEnabled      = ParameterMask(rawValue: 1 << 48)
+        static let rawHighlightRecoveryEnabled = ParameterMask(rawValue: 1 << 49)
+        static let grainNoiseMode              = ParameterMask(rawValue: 1 << 50)
+
         /// All parameter bits set — the default for new snapshots. Using
         /// `~0` rather than an explicit union so newly-introduced bits
         /// are automatically enabled without touching this constant.

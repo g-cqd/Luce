@@ -54,10 +54,85 @@ nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable, Transferable
     }
 }
 
+/// How a preset's values apply to a target photo.
+///
+/// * `.absolute` — the preset stores the edit as the user set it, and
+///   applying it overwrites the target's parameters verbatim. This is
+///   the legacy behavior and the default for all presets saved before
+///   this mode was introduced.
+/// * `.diff` — the preset stores its edit alongside the baseline
+///   snapshot that was captured from the source photo at save time
+///   (white balance, HDR metadata, etc.). When applied, the delta
+///   between the preset's edit and its baseline is re-anchored onto
+///   the target's own baseline, so "+200 K warmer than the source" is
+///   preserved across photos with different native white balances.
+nonisolated enum PresetMode: String, Sendable, Equatable, Codable {
+    case absolute
+    case diff
+}
+
 nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable, Transferable {
     var id: String = UUID().uuidString
     var name: String
     var transfer: PhotoEditTransfer
+
+    /// How this preset applies to target photos. Defaults to `.absolute`
+    /// for backwards compatibility with presets saved before this field
+    /// existed.
+    var mode: PresetMode = .absolute
+
+    /// The source photo's baseline snapshot at the moment this preset
+    /// was saved. Populated only when `mode == .diff`; nil otherwise.
+    /// Decoding a legacy preset produces `nil`, and diff apply falls
+    /// back to absolute behavior if this is missing.
+    var baselineSnapshot: EditSnapshot?
+
+    /// Which parameters are included in this preset. Nil means "every
+    /// field" (legacy behavior). When set, apply skips any field whose
+    /// bit is clear — the target's value for that field is preserved.
+    var includedMask: EditSnapshot.ParameterMask?
+
+    init(
+        id: String = UUID().uuidString,
+        name: String,
+        transfer: PhotoEditTransfer,
+        mode: PresetMode = .absolute,
+        baselineSnapshot: EditSnapshot? = nil,
+        includedMask: EditSnapshot.ParameterMask? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.transfer = transfer
+        self.mode = mode
+        self.baselineSnapshot = baselineSnapshot
+        self.includedMask = includedMask
+    }
+
+    // MARK: - Codable (forward-compatible decoding)
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, transfer, mode, baselineSnapshot, includedMask
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        self.name = try c.decode(String.self, forKey: .name)
+        self.transfer = try c.decode(PhotoEditTransfer.self, forKey: .transfer)
+        self.mode = try c.decodeIfPresent(PresetMode.self, forKey: .mode) ?? .absolute
+        self.baselineSnapshot = try c.decodeIfPresent(EditSnapshot.self, forKey: .baselineSnapshot)
+        self.includedMask = try c.decodeIfPresent(EditSnapshot.ParameterMask.self, forKey: .includedMask)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(transfer, forKey: .transfer)
+        try c.encode(mode, forKey: .mode)
+        try c.encodeIfPresent(baselineSnapshot, forKey: .baselineSnapshot)
+        try c.encodeIfPresent(includedMask, forKey: .includedMask)
+    }
 
     nonisolated static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .json)
