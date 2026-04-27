@@ -87,11 +87,11 @@ struct PresetFieldGroup: View {
                 title: "Light",
                 mask: $mask,
                 entries: [
-                    .init(bits: .exposure,   title: "Exposure",   indent: 0),
-                    .init(bits: .contrast,   title: "Contrast",   indent: 0),
+                    .init(bits: .exposure, title: "Exposure", indent: 0),
+                    .init(bits: .contrast, title: "Contrast", indent: 0),
                     .init(bits: .brightness, title: "Brightness", indent: 0),
                     .init(bits: .highlights, title: "Highlights", indent: 0),
-                    .init(bits: .shadows,    title: "Shadows",    indent: 0),
+                    .init(bits: .shadows, title: "Shadows", indent: 0),
                 ]
             )
         }

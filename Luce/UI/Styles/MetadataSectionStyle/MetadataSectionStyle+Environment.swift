@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var metadataSectionStyle: AnyMetadataSectionStyle = AnyMetadataSectionStyle(DefaultMetadataSectionStyle())
+    @Entry var metadataSectionStyle: AnyMetadataSectionStyle = AnyMetadataSectionStyle(
+        DefaultMetadataSectionStyle())
 }
 
 extension View {

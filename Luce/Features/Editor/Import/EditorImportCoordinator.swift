@@ -123,7 +123,11 @@ struct EditorImportSourcesModifier: ViewModifier {
         guard let provider = providers.first else { return false }
 
         let imageTypes: [UTType] = Self.supportedImageTypes
-        guard let matchedType = imageTypes.first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else {
+        guard
+            let matchedType = imageTypes.first(where: {
+                provider.hasItemConformingToTypeIdentifier($0.identifier)
+            })
+        else {
             return false
         }
 

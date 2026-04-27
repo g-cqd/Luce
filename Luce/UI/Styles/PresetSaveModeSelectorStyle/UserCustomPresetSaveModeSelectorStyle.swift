@@ -54,3 +54,28 @@ struct UserCustomPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
         .pickerStyle(.segmented)
     }
 }
+
+// MARK: - Previews
+
+#Preview("UserCustom · absolute") {
+    Form {
+        UserCustomPresetSaveModeSelectorStyle().makeBody(
+            configuration: PresetSaveModeSelectorStyleConfiguration(
+                mode: .absolute,
+                setMode: { _ in }
+            )
+        )
+    }
+}
+
+#Preview("UserCustom · diff") {
+    Form {
+        UserCustomPresetSaveModeSelectorStyle().makeBody(
+            configuration: PresetSaveModeSelectorStyleConfiguration(
+                mode: .diff,
+                setMode: { _ in }
+            )
+        )
+    }
+    .preferredColorScheme(.dark)
+}

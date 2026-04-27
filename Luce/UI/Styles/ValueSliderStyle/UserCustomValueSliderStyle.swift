@@ -76,3 +76,46 @@ struct UserCustomValueSliderStyle: ValueSliderStyle {
         }
     }
 }
+
+// MARK: - Previews
+
+/// Hosts a real `ValueSlider` with state so the slider, field, and
+/// double-tap-to-reset gesture all live-update inside the Xcode preview.
+/// Two instances are rendered side-by-side: one at baseline (`isModified
+/// == false`) and one offset (`isModified == true`) so both branches of
+/// the style's chrome are visible at a glance.
+private struct _UserCustomValueSliderPreviewHost: View {
+    @State private var atBaseline: Double = 0.0
+    @State private var modified: Double = 0.4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ValueSlider(
+                title: "Temperature (baseline)",
+                value: $atBaseline,
+                range: -1.0...1.0,
+                baseline: 0.0
+            )
+            ValueSlider(
+                title: "Temperature (modified)",
+                value: $modified,
+                range: -1.0...1.0,
+                baseline: 0.0
+            )
+        }
+        .valueSliderStyle(UserCustomValueSliderStyle())
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain) {
+        _UserCustomValueSliderPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain) {
+        _UserCustomValueSliderPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

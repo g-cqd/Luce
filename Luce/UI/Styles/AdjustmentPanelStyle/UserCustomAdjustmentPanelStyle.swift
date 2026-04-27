@@ -60,3 +60,53 @@ struct UserCustomAdjustmentPanelStyle: AdjustmentPanelStyle {
         }
     }
 }
+
+// MARK: - Previews
+
+private func _userCustomAdjustmentPanelPreviewTabs(
+    selected: String
+) -> [CategoryTabBarStyleConfiguration.Item] {
+    ["Light", "Color", "Effects", "Film", "RAW"].map { name in
+        CategoryTabBarStyleConfiguration.Item(
+            id: AnyHashable(name),
+            systemImage: "slider.horizontal.3",
+            title: name,
+            isSelected: name == selected,
+            select: {}
+        )
+    }
+}
+
+private struct _UserCustomAdjustmentPanelPreviewHost: View {
+    var body: some View {
+        UserCustomAdjustmentPanelStyle().makeBody(
+            configuration: AdjustmentPanelStyleConfiguration(
+                tabBar: AnyView(
+                    DefaultCategoryTabBarStyle().makeBody(
+                        configuration: CategoryTabBarStyleConfiguration(
+                            items: _userCustomAdjustmentPanelPreviewTabs(selected: "Light")
+                        ))
+                ),
+                section: AnyView(
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Exposure").font(.subheadline)
+                        Text("Contrast").font(.subheadline)
+                        Text("Highlights").font(.subheadline)
+                    }
+                )
+            ))
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain, padding: 0) {
+        _UserCustomAdjustmentPanelPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain, padding: 0) {
+        _UserCustomAdjustmentPanelPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

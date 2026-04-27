@@ -2,95 +2,49 @@ import SwiftUI
 
 /// Compact bar shown at the drawer's minimum detent — quick actions only.
 ///
-/// Extracted from `EditorView` in Phase 4a. Always runs in a compact layout
-/// context, so unlike `EditorActionBar` it has no size-class branching.
+/// Phase C (Editor UI Decomposition): consumes a single
+/// `EditorActionModels` instead of an individual prop list. The bar
+/// still bypasses the `ActionBar` shell because its drawer host already
+/// applies its own chrome (`.glassEffect`, `labelStyle`, `font`) — wiring
+/// it through the editor-action-bar style would double-stack the chrome.
 struct CompactActionBar: View {
 
-    let showCompactLibrary: Bool
-    let canPasteEdits: Bool
-    let hasChanges: Bool
-    let hasRAWData: Bool
-    let isFastPreviewActive: Bool
-    let isShowingBefore: Bool
-
-    let onShowPhotoPicker: () -> Void
-    let onShowFileImporter: () -> Void
-    let onToggleCompactLibrary: () -> Void
-    let onShowMetadata: () -> Void
-    let onShowPresets: () -> Void
-    let onShowSettingsGuide: () -> Void
-    let onShowExport: () -> Void
-    let onToggleFullscreen: () -> Void
-    let onToggleFastPreview: () -> Void
-    let onToggleBeforeAfter: () -> Void
-    let onCopyEdits: () -> Void
-    let onPasteEdits: () -> Void
-    let onReset: () -> Void
+    let models: EditorActionModels
 
     var body: some View {
         HStack(spacing: 16) {
-            Menu {
-                Button { onShowPhotoPicker() } label: {
-                    Label("Photo Library", systemImage: "photo.on.rectangle")
-                }
-                Button { onShowFileImporter() } label: {
-                    Label("Open File", systemImage: "folder")
-                }
-            } label: {
-                Label("Import", systemImage: "photo.badge.plus")
-            }
+            ImportGroup(actions: models.imports)
 
             Spacer()
 
-            Button { onToggleCompactLibrary() } label: {
-                Label(
-                    showCompactLibrary ? "Hide Library" : "Show Library",
-                    systemImage: showCompactLibrary ? "xmark" : "photo.stack"
-                )
-                .contentTransition(.symbolEffect(.replace))
-            }
-            .accessibilityLabel(showCompactLibrary ? "Hide Library" : "Show Library")
+            ContentDiscoveryGroup(actions: models.contentDiscovery)
 
-            Button { onShowMetadata() } label: {
+            // The compact drawer surfaces Photo Info + Presets as their
+            // own buttons (in addition to the overflow menu) — keep them
+            // inline here so the affordances match the pre-refactor bar.
+            // Reuses the callbacks already declared on
+            // `models.contentDiscovery` so wiring stays single-sourced.
+            Button {
+                models.contentDiscovery.onShowMetadata()
+            } label: {
                 Label("Photo Info", systemImage: "info.circle")
             }
 
-            Button { onShowPresets() } label: {
+            Button {
+                models.contentDiscovery.onShowPresets()
+            } label: {
                 Label("Presets", systemImage: "square.stack")
             }
 
-            BeforeAfterToggle(
-                isShowingBefore: isShowingBefore,
-                action: onToggleBeforeAfter
+            ViewModeGroup(actions: models.viewMode)
+
+            ExportGroup(actions: models.export)
+
+            CompactFullscreenGroup(
+                onToggleFullscreen: models.windowControls.onToggleFullscreen
             )
 
-            if hasRAWData {
-                FastPreviewToggle(
-                    isActive: isFastPreviewActive,
-                    action: onToggleFastPreview
-                )
-            }
-
-            Button { onShowExport() } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
-            }
-            .tint(.accentColor)
-
-            Button { onToggleFullscreen() } label: {
-                Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-
-            MoreMenu(
-                isCompact: true,
-                canPasteEdits: canPasteEdits,
-                hasChanges: hasChanges,
-                onShowMetadata: onShowMetadata,
-                onShowPresets: onShowPresets,
-                onShowSettingsGuide: onShowSettingsGuide,
-                onCopyEdits: onCopyEdits,
-                onPasteEdits: onPasteEdits,
-                onReset: onReset
-            )
+            OverflowMenuGroup(actions: models.overflow)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)

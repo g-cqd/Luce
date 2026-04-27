@@ -13,7 +13,8 @@ enum CanvasTransform {
     /// always ≤ viewport on both axes; the smaller axis is letterboxed.
     static func fittedSize(content: CGSize, in viewport: CGSize) -> CGSize {
         guard content.width > 0, content.height > 0,
-              viewport.width > 0, viewport.height > 0 else {
+            viewport.width > 0, viewport.height > 0
+        else {
             return .zero
         }
         let scale = min(viewport.width / content.width, viewport.height / content.height)
@@ -65,7 +66,8 @@ enum CanvasTransform {
         let scaledW = fitted.width * zoom
         let scaledH = fitted.height * zoom
         guard scaledW > 0, scaledH > 0,
-              viewport.width > 0, viewport.height > 0 else {
+            viewport.width > 0, viewport.height > 0
+        else {
             return CGRect(x: 0, y: 0, width: 1, height: 1)
         }
 
@@ -87,9 +89,10 @@ enum CanvasTransform {
         let nh = visible.height / scaledH
 
         // Clamp to [0, 1] to absorb floating-point drift.
-        let clamped = CGRect(x: max(0, nx), y: max(0, ny),
-                             width: min(1 - max(0, nx), nw),
-                             height: min(1 - max(0, ny), nh))
+        let clamped = CGRect(
+            x: max(0, nx), y: max(0, ny),
+            width: min(1 - max(0, nx), nw),
+            height: min(1 - max(0, ny), nh))
         return clamped
     }
 

@@ -62,3 +62,62 @@ struct UserCustomEditorActionBarStyle: EditorActionBarStyle {
         .background(tokens.colors.surfaceElevated)
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomEditorActionBarPreviewHost: View {
+    let isCompact: Bool
+    var body: some View {
+        UserCustomEditorActionBarStyle().makeBody(
+            configuration: EditorActionBarStyleConfiguration(
+                isCompact: isCompact,
+                hasImage: true,
+                leading: AnyView(
+                    HStack {
+                        Button {
+                        } label: {
+                            Image(systemName: "photo.badge.plus")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.uturn.forward")
+                        }
+                    }
+                ),
+                trailing: AnyView(
+                    HStack {
+                        Button {
+                        } label: {
+                            Image(systemName: "sparkles")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+                )
+            ))
+    }
+}
+
+#Preview("UserCustom · compact") {
+    PreviewSurface(.plain, padding: 0) {
+        _UserCustomEditorActionBarPreviewHost(isCompact: true)
+    }
+    .preferredColorScheme(.dark)
+}
+
+#Preview("UserCustom · regular") {
+    PreviewSurface(.plain, padding: 0) {
+        _UserCustomEditorActionBarPreviewHost(isCompact: false)
+    }
+    .preferredColorScheme(.dark)
+}

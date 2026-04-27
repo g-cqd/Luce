@@ -95,10 +95,9 @@ enum DrawerMath {
         let startDetent = nearestDetent(to: startPosition, detents: detents)
         guard nearest == startDetent else { return nearest }
 
-        if displacement > 0 {
-            return detents.first(where: { $0 > startDetent }) ?? nearest
-        } else {
+        guard displacement > 0 else {
             return detents.last(where: { $0 < startDetent }) ?? nearest
         }
+        return detents.first(where: { $0 > startDetent }) ?? nearest
     }
 }

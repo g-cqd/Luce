@@ -156,12 +156,23 @@ final class ProcessingCoordinator: Sendable {
         let height = inputTexture.height
 
         let commandBuffer = try metal.makeCommandBuffer()
+
+        // Per-process heap pools intermediate temps across the chain.
+        // Capacity matches `ImagePipeline.heapCapacity` (worst-case live
+        // set across the chain). Allocator falls back to direct
+        // `makeTexture` per allocation when the heap is unavailable.
+        let heap = metal.makeHeap(width: width, height: height, capacity: 8)
+        let allocator = HeapTextureAllocator(
+            metal: metal, heap: heap, width: width, height: height
+        )
+
         let context = EffectContext(
             metal: metal,
             commandBuffer: commandBuffer,
             width: width,
             height: height,
-            imageDiagonal: sqrtf(Float(width * width + height * height))
+            imageDiagonal: sqrtf(Float(width * width + height * height)),
+            allocator: allocator
         )
 
         var current = inputTexture
@@ -169,6 +180,9 @@ final class ProcessingCoordinator: Sendable {
         for effect in effects {
             guard effect.isActive(for: snapshot) else { continue }
             current = try effect.apply(input: current, snapshot: snapshot, context: context)
+            // Mark consumed intermediates aliasable so the next effect's
+            // allocations can reuse their heap slots.
+            allocator.releaseAll(except: current)
         }
 
         try await metal.commitAndWait(commandBuffer)

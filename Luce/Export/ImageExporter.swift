@@ -15,20 +15,20 @@ enum ImageExporterError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .failedToCreateDestination:
-            "Failed to create image destination for encoding."
-        case .failedToCreateCGImage:
-            "Failed to render CIImage to CGImage."
-        case .failedToFinalizeDestination:
-            "Failed to finalize image data — encoding may have failed."
-        case .invalidColorSpace:
-            "The specified export color space is not available."
-        case .failedToCreateBitmapContext:
-            "Failed to create 16-bit bitmap context for rendering."
-        case .unsupportedFormat(let format):
-            "\(format.displayName) export is not available on this device."
-        case .missingRawSource:
-            "This export requires the original RAW source data."
+            case .failedToCreateDestination:
+                "Failed to create image destination for encoding."
+            case .failedToCreateCGImage:
+                "Failed to render CIImage to CGImage."
+            case .failedToFinalizeDestination:
+                "Failed to finalize image data — encoding may have failed."
+            case .invalidColorSpace:
+                "The specified export color space is not available."
+            case .failedToCreateBitmapContext:
+                "Failed to create 16-bit bitmap context for rendering."
+            case .unsupportedFormat(let format):
+                "\(format.displayName) export is not available on this device."
+            case .missingRawSource:
+                "This export requires the original RAW source data."
         }
     }
 }
@@ -94,18 +94,21 @@ final class ImageExporter {
         )
 
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            data,
-            settings.format.utType.identifier as CFString,
-            1,
-            nil
-        ) else {
+        guard
+            let destination = CGImageDestinationCreateWithData(
+                data,
+                settings.format.utType.identifier as CFString,
+                1,
+                nil
+            )
+        else {
             throw ImageExporterError.failedToCreateDestination
         }
 
         let options = buildDestinationOptions(for: settings)
         if settings.preserveMetadata, let metadata {
-            CGImageDestinationAddImageAndMetadata(destination, cgImage, metadata, options as CFDictionary)
+            CGImageDestinationAddImageAndMetadata(
+                destination, cgImage, metadata, options as CFDictionary)
         } else {
             CGImageDestinationAddImage(destination, cgImage, options as CFDictionary)
         }
@@ -126,7 +129,9 @@ final class ImageExporter {
         quality: Float
     ) throws -> Data {
         let options: [CIImageRepresentationOption: Any] = [
-            CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): quality,
+            CIImageRepresentationOption(
+                rawValue: kCGImageDestinationLossyCompressionQuality as String):
+                quality
         ]
 
         let data = try ciContext.heif10Representation(
@@ -146,7 +151,8 @@ final class ImageExporter {
     ///   - fileName: The base file name without extension.
     /// - Returns: A URL in the temporary directory.
     nonisolated static func temporaryFileURL(for format: ExportFormat, fileName: String) -> URL {
-        let sanitized = fileName
+        let sanitized =
+            fileName
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: ":", with: "_")
         return FileManager.default.temporaryDirectory
@@ -192,7 +198,8 @@ final class ImageExporter {
         }
 
         let baseName = (fileName as NSString).deletingPathExtension
-        let sanitized = baseName
+        let sanitized =
+            baseName
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: ":", with: "_")
 
@@ -230,11 +237,10 @@ final class ImageExporter {
         colorSpace: CGColorSpace,
         bitDepth: Int
     ) throws -> CGImage {
-        if bitDepth <= 8 {
-            return try render8BitCGImage(from: image, colorSpace: colorSpace)
-        } else {
+        guard bitDepth <= 8 else {
             return try render16BitCGImage(from: image, colorSpace: colorSpace)
         }
+        return try render8BitCGImage(from: image, colorSpace: colorSpace)
     }
 
     /// Standard 8-bit rendering via CIContext.
@@ -242,12 +248,14 @@ final class ImageExporter {
         from image: CIImage,
         colorSpace: CGColorSpace
     ) throws -> CGImage {
-        guard let cgImage = ciContext.createCGImage(
-            image,
-            from: image.extent,
-            format: .RGBA8,
-            colorSpace: colorSpace
-        ) else {
+        guard
+            let cgImage = ciContext.createCGImage(
+                image,
+                from: image.extent,
+                format: .RGBA8,
+                colorSpace: colorSpace
+            )
+        else {
             throw ImageExporterError.failedToCreateCGImage
         }
         return cgImage
@@ -258,12 +266,14 @@ final class ImageExporter {
         from image: CIImage,
         colorSpace: CGColorSpace
     ) throws -> CGImage {
-        guard let cgImage = ciContext.createCGImage(
-            image,
-            from: image.extent,
-            format: .RGBA16,
-            colorSpace: colorSpace
-        ) else {
+        guard
+            let cgImage = ciContext.createCGImage(
+                image,
+                from: image.extent,
+                format: .RGBA16,
+                colorSpace: colorSpace
+            )
+        else {
             throw ImageExporterError.failedToCreateCGImage
         }
         return cgImage
@@ -277,34 +287,35 @@ final class ImageExporter {
 
         // Format-specific properties
         switch settings.format {
-        case .jpeg:
-            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            case .jpeg:
+                options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
-        case .png:
-            var pngProperties: [CFString: Any] = [
-                kCGImagePropertyPNGInterlaceType: 0,
-            ]
-            if settings.bitDepth == 16 {
-                pngProperties[kCGImagePropertyDepth] = 16
-            }
-            options[kCGImagePropertyPNGDictionary] = pngProperties
+            case .png:
+                var pngProperties: [CFString: Any] = [
+                    kCGImagePropertyPNGInterlaceType: 0
+                ]
+                if settings.bitDepth == 16 {
+                    pngProperties[kCGImagePropertyDepth] = 16
+                }
+                options[kCGImagePropertyPNGDictionary] = pngProperties
 
-        case .tiff:
-            options[kCGImagePropertyTIFFDictionary] = [
-                kCGImagePropertyTIFFCompression: 5,  // LZW
-            ] as [CFString: Any]
+            case .tiff:
+                options[kCGImagePropertyTIFFDictionary] =
+                    [
+                        kCGImagePropertyTIFFCompression: 5  // LZW
+                    ] as [CFString: Any]
 
-        case .jpeg2000:
-            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            case .jpeg2000:
+                options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
-        case .heif:
-            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            case .heif:
+                options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
-        case .avif:
-            options[kCGImageDestinationLossyCompressionQuality] = settings.quality
+            case .avif:
+                options[kCGImageDestinationLossyCompressionQuality] = settings.quality
 
-        case .dngSidecar:
-            break  // Not used for CGImageDestination — DNG export uses separate method
+            case .dngSidecar:
+                break  // Not used for CGImageDestination — DNG export uses separate method
         }
 
         // Orientation: pixels are already baked to .up at load time.

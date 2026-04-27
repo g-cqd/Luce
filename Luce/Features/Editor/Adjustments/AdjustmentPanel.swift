@@ -56,18 +56,18 @@ struct AdjustmentPanel: View {
     @ViewBuilder
     private var selectedSection: some View {
         switch selectedCategory {
-        case .raw:
-            RAWSection(adjustments: adjustments)
-        case .light:
-            LightSection(adjustments: adjustments)
-        case .color:
-            ColorSection(adjustments: adjustments)
-        case .effects:
-            EffectsSection(adjustments: adjustments)
-        case .optics:
-            OpticsSection(adjustments: adjustments)
-        case .film:
-            FilmSection(adjustments: adjustments)
+            case .raw:
+                RAWSection(adjustments: adjustments)
+            case .light:
+                LightSection(adjustments: adjustments)
+            case .color:
+                ColorSection(adjustments: adjustments)
+            case .effects:
+                EffectsSection(adjustments: adjustments)
+            case .optics:
+                OpticsSection(adjustments: adjustments)
+            case .film:
+                FilmSection(adjustments: adjustments)
         }
     }
 }

@@ -74,3 +74,34 @@ struct UserCustomFastPreviewToggleStyle: FastPreviewToggleStyle {
         .accessibilityValue(configuration.isActive ? "On" : "Off")
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomFastPreviewTogglePreviewHost: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            UserCustomFastPreviewToggleStyle().makeBody(
+                configuration: FastPreviewToggleStyleConfiguration(
+                    isActive: true, action: {}
+                ))
+            UserCustomFastPreviewToggleStyle().makeBody(
+                configuration: FastPreviewToggleStyleConfiguration(
+                    isActive: false, action: {}
+                ))
+        }
+        .tint(.orange)
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface {
+        _UserCustomFastPreviewTogglePreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface {
+        _UserCustomFastPreviewTogglePreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

@@ -14,7 +14,8 @@ struct PhotoEditPresetStoreTests {
         let store = PhotoEditPresetStore(url: url)
         let preset = PhotoEditPreset(
             name: "Portrait Lift",
-            transfer: PhotoEditTransfer(edit: PhotoEdit(snapshot: EditSnapshot(exposure: 0.8, contrast: 0.3)))
+            transfer: PhotoEditTransfer(
+                edit: PhotoEdit(snapshot: EditSnapshot(exposure: 0.8, contrast: 0.3)))
         )
 
         try await store.savePreset(preset)

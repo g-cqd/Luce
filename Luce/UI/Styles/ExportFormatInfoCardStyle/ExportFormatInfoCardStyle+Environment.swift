@@ -1,7 +1,9 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var exportFormatInfoCardStyle: AnyExportFormatInfoCardStyle = AnyExportFormatInfoCardStyle(DefaultExportFormatInfoCardStyle())
+    @Entry var exportFormatInfoCardStyle: AnyExportFormatInfoCardStyle =
+        AnyExportFormatInfoCardStyle(
+            DefaultExportFormatInfoCardStyle())
 }
 
 extension View {

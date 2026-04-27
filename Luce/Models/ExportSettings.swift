@@ -1,6 +1,6 @@
 import CoreGraphics
-import ImageIO
 import Foundation
+import ImageIO
 import UniformTypeIdentifiers
 
 // MARK: - ExportFormat
@@ -19,37 +19,37 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
     nonisolated var displayName: String {
         switch self {
-        case .jpeg: "JPEG"
-        case .png: "PNG"
-        case .tiff: "TIFF"
-        case .jpeg2000: "JPEG 2000"
-        case .heif: "HEIF"
-        case .avif: "AVIF"
-        case .dngSidecar: "DNG + XMP Sidecar"
+            case .jpeg: "JPEG"
+            case .png: "PNG"
+            case .tiff: "TIFF"
+            case .jpeg2000: "JPEG 2000"
+            case .heif: "HEIF"
+            case .avif: "AVIF"
+            case .dngSidecar: "DNG + XMP Sidecar"
         }
     }
 
     nonisolated var fileExtension: String {
         switch self {
-        case .jpeg: "jpg"
-        case .png: "png"
-        case .tiff: "tiff"
-        case .jpeg2000: "jp2"
-        case .heif: "heic"
-        case .avif: "avif"
-        case .dngSidecar: "dng"
+            case .jpeg: "jpg"
+            case .png: "png"
+            case .tiff: "tiff"
+            case .jpeg2000: "jp2"
+            case .heif: "heic"
+            case .avif: "avif"
+            case .dngSidecar: "dng"
         }
     }
 
     nonisolated var utType: UTType {
         switch self {
-        case .jpeg: return .jpeg
-        case .png: return .png
-        case .tiff: return .tiff
-        case .jpeg2000: return UTType("public.jpeg-2000") ?? .jpeg
-        case .heif: return .heic
-        case .avif: return UTType("public.avif") ?? .heic
-        case .dngSidecar: return UTType("com.adobe.raw-image") ?? .data
+            case .jpeg: return .jpeg
+            case .png: return .png
+            case .tiff: return .tiff
+            case .jpeg2000: return UTType("public.jpeg-2000") ?? .jpeg
+            case .heif: return .heic
+            case .avif: return UTType("public.avif") ?? .heic
+            case .dngSidecar: return UTType("com.adobe.raw-image") ?? .data
         }
     }
 
@@ -67,47 +67,47 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
     nonisolated var isDirectImageDestinationSupported: Bool {
         switch self {
-        case .dngSidecar:
-            false
-        default:
-            Self.supportedDestinationTypeIdentifiers.contains(utType.identifier)
+            case .dngSidecar:
+                false
+            default:
+                Self.supportedDestinationTypeIdentifiers.contains(utType.identifier)
         }
     }
 
     /// Whether this format supports a quality/compression parameter.
     nonisolated var supportsQuality: Bool {
         switch self {
-        case .jpeg, .jpeg2000, .heif, .avif: true
-        case .png, .tiff, .dngSidecar: false
+            case .jpeg, .jpeg2000, .heif, .avif: true
+            case .png, .tiff, .dngSidecar: false
         }
     }
 
     /// Whether this format supports an alpha channel.
     nonisolated var supportsAlpha: Bool {
         switch self {
-        case .png, .tiff: true
-        case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
+            case .png, .tiff: true
+            case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
         }
     }
 
     /// Whether this format supports configurable bit depth.
     nonisolated var supportsBitDepth: Bool {
         switch self {
-        case .png, .tiff: true
-        case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
+            case .png, .tiff: true
+            case .jpeg, .jpeg2000, .heif, .avif, .dngSidecar: false
         }
     }
 
     /// Maximum bit depth per channel for this format.
     nonisolated var maxBitDepth: Int {
         switch self {
-        case .tiff: 16
-        case .png: 16
-        case .jpeg: 8
-        case .jpeg2000: 16
-        case .heif: 10
-        case .avif: 10
-        case .dngSidecar: 16
+            case .tiff: 16
+            case .png: 16
+            case .jpeg: 8
+            case .jpeg2000: 16
+            case .heif: 10
+            case .avif: 10
+            case .dngSidecar: 16
         }
     }
 
@@ -146,17 +146,17 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
 
     nonisolated var displayName: String {
         switch self {
-        case .sRGB: "sRGB"
-        case .displayP3: "Display P3"
-        case .adobeRGB: "Adobe RGB"
+            case .sRGB: "sRGB"
+            case .displayP3: "Display P3"
+            case .adobeRGB: "Adobe RGB"
         }
     }
 
     nonisolated var cgColorSpace: CGColorSpace? {
         switch self {
-        case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)
-        case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)
-        case .adobeRGB: CGColorSpace(name: CGColorSpace.adobeRGB1998)
+            case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)
+            case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)
+            case .adobeRGB: CGColorSpace(name: CGColorSpace.adobeRGB1998)
         }
     }
 }
@@ -212,7 +212,8 @@ struct ExportSettings: Sendable, Equatable {
     mutating func restoreFromDefaults() {
         let defaults = UserDefaults.standard
         if let formatRaw = defaults.string(forKey: Self.formatKey),
-           let savedFormat = ExportFormat(rawValue: formatRaw) {
+            let savedFormat = ExportFormat(rawValue: formatRaw)
+        {
             format = savedFormat
         }
         if defaults.object(forKey: Self.qualityKey) != nil {
@@ -228,7 +229,8 @@ struct ExportSettings: Sendable, Equatable {
             preserveMetadata = defaults.bool(forKey: Self.preserveMetadataKey)
         }
         if let csRaw = defaults.string(forKey: Self.colorSpaceKey),
-           let savedCS = ExportColorSpace(rawValue: csRaw) {
+            let savedCS = ExportColorSpace(rawValue: csRaw)
+        {
             colorSpace = savedCS
         }
     }

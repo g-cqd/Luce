@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var exportFormatPickerStyle: AnyExportFormatPickerStyle = AnyExportFormatPickerStyle(DefaultExportFormatPickerStyle())
+    @Entry var exportFormatPickerStyle: AnyExportFormatPickerStyle = AnyExportFormatPickerStyle(
+        DefaultExportFormatPickerStyle())
 }
 
 extension View {

@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var valueSliderStyle: AnyValueSliderStyle = AnyValueSliderStyle(DefaultValueSliderStyle())
+    @Entry var valueSliderStyle: AnyValueSliderStyle = AnyValueSliderStyle(
+        DefaultValueSliderStyle())
 }
 
 extension View {

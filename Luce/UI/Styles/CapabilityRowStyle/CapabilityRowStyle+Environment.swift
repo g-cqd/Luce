@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var capabilityRowStyle: AnyCapabilityRowStyle = AnyCapabilityRowStyle(DefaultCapabilityRowStyle())
+    @Entry var capabilityRowStyle: AnyCapabilityRowStyle = AnyCapabilityRowStyle(
+        DefaultCapabilityRowStyle())
 }
 
 extension View {

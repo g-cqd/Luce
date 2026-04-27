@@ -7,7 +7,8 @@ import SwiftUI
 /// scope with `.presetFieldGroupStyle(.automatic)` or
 /// `.presetFieldGroupStyle(MyStyle())`.
 extension EnvironmentValues {
-    @Entry var presetFieldGroupStyle: AnyPresetFieldGroupStyle = AnyPresetFieldGroupStyle(DefaultPresetFieldGroupStyle())
+    @Entry var presetFieldGroupStyle: AnyPresetFieldGroupStyle = AnyPresetFieldGroupStyle(
+        DefaultPresetFieldGroupStyle())
 }
 
 extension View {

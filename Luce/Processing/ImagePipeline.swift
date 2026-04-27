@@ -10,10 +10,10 @@ enum ImagePipelineError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .textureConversionFailed:
-            "Failed to convert CIImage to Metal texture."
-        case .outputConversionFailed:
-            "Failed to convert output Metal texture to CIImage."
+            case .textureConversionFailed:
+                "Failed to convert CIImage to Metal texture."
+            case .outputConversionFailed:
+                "Failed to convert output Metal texture to CIImage."
         }
     }
 }
@@ -84,7 +84,7 @@ struct GrainParams: BitwiseCopyable, Sendable {
     var luminanceBias: Float
     var seed: UInt32
     var imageDiagonal: Float
-    var noiseMode: UInt32       // 0=organic, 1=classic, 2=gaussian
+    var noiseMode: UInt32  // 0=organic, 1=classic, 2=gaussian
 }
 
 /// Must match `ChromaticAberrationParams` in ChromaticAberration.metal exactly.
@@ -131,10 +131,11 @@ final class ImagePipeline: Sendable {
         // memory-constrained devices (iPhone 15 Pro Max OOM during
         // preview rendering of ProRAW assets).
         ContiguousArray([
-            AnyImageEffect(CompositeCoreImageEffect(
-                name: "Tone",
-                effects: [AdjustmentsEffect(), TemperatureEffect()]
-            )),
+            AnyImageEffect(
+                CompositeCoreImageEffect(
+                    name: "Tone",
+                    effects: [AdjustmentsEffect(), TemperatureEffect()]
+                )),
             AnyImageEffect(HalationEffect()),
             AnyImageEffect(LocalContrastEffect()),
             AnyImageEffect(HDREffect()),
@@ -151,22 +152,63 @@ final class ImagePipeline: Sendable {
     ///
     /// This is the primary API used by `ProcessingCoordinator`.
     /// All GPU work is encoded into a single command buffer.
-    nonisolated func process(image: CIImage, snapshot rawSnapshot: EditSnapshot) async throws -> CIImage {
+    nonisolated func process(image: CIImage, snapshot rawSnapshot: EditSnapshot) async throws
+        -> CIImage
+    {
         // Apply F4 per-slider enable mask: bypassed parameters collapse
         // to their neutral values so effects need no mask awareness and
         // `isActive` short-circuits work as before.
         let snapshot = rawSnapshot.masked()
         let inputTexture = try await metal.makeTexture(from: image)
+        return try await processMasked(inputTexture: inputTexture, snapshot: snapshot)
+    }
+
+    /// Process a pre-uploaded texture. Skips `ciContext.render` entirely —
+    /// callers that already hold the demosaic'd / decoded MTLTexture (HQ
+    /// preview, slider scrub) avoid re-uploading the same source on every
+    /// snapshot tick.
+    ///
+    /// The texture is consumed read-only; effects allocate their own
+    /// intermediates via `EffectContext.makeTemp()`.
+    nonisolated func process(
+        inputTexture: MTLTexture,
+        snapshot rawSnapshot: EditSnapshot
+    ) async throws -> CIImage {
+        try await processMasked(inputTexture: inputTexture, snapshot: rawSnapshot.masked())
+    }
+
+    /// Heap capacity sized to the worst-case live-set across the effect
+    /// chain. `LocalContrastEffect` peaks at six concurrent temps inside
+    /// a single `apply`; +1 covers the input texture surviving the same
+    /// scope, +1 leaves room for transient overlap when an effect's
+    /// output is allocated before its inputs are aliased. Heap allocation
+    /// gracefully falls back to direct `makeTexture` per allocation when
+    /// the device cannot satisfy the request.
+    private nonisolated static let heapCapacity = 8
+
+    private nonisolated func processMasked(
+        inputTexture: MTLTexture,
+        snapshot: EditSnapshot
+    ) async throws -> CIImage {
         let commandBuffer = try metal.makeCommandBuffer()
 
         let w = inputTexture.width
         let h = inputTexture.height
+
+        // Provision a per-process heap so all intermediate temps share
+        // one contiguous VM region. `makeHeap` returns nil under memory
+        // pressure; the allocator transparently falls back to direct
+        // `makeTexture` allocation in that case.
+        let heap = metal.makeHeap(width: w, height: h, capacity: Self.heapCapacity)
+        let allocator = HeapTextureAllocator(metal: metal, heap: heap, width: w, height: h)
+
         let context = EffectContext(
             metal: metal,
             commandBuffer: commandBuffer,
             width: w,
             height: h,
-            imageDiagonal: sqrtf(Float(w * w + h * h))
+            imageDiagonal: sqrtf(Float(w * w + h * h)),
+            allocator: allocator
         )
 
         var current = inputTexture
@@ -174,6 +216,13 @@ final class ImagePipeline: Sendable {
         for effect in effects {
             guard effect.isActive(for: snapshot) else { continue }
             current = try effect.apply(input: current, snapshot: snapshot, context: context)
+            // After the effect's apply returns, every previously-live
+            // intermediate other than `current` is consumed. Marking
+            // them aliasable lets the heap reuse their slots for the
+            // next effect's allocations — the lookahead-lifetime model
+            // applied at the effect-chain granularity (mid-apply
+            // aliasing would race with the in-flight composite reads).
+            allocator.releaseAll(except: current)
         }
 
         try await metal.commitAndWait(commandBuffer)

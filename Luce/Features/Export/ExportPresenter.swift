@@ -101,7 +101,8 @@ final class ExportPresenter {
         let caps = FormatCapabilities.capabilities(for: format)
 
         if format.supportsColorSpaceSelection,
-           !caps.colorSpaceSupport.contains(settings.colorSpace) {
+            !caps.colorSpaceSupport.contains(settings.colorSpace)
+        {
             settings.colorSpace = caps.colorSpaceSupport.first ?? .sRGB
         }
         if !caps.bitDepthOptions.contains(settings.bitDepth) {

@@ -6,7 +6,8 @@ import SwiftUI
             Form {
                 ExportColorControls(
                     settings: settings,
-                    colorSpaces: FormatCapabilities
+                    colorSpaces:
+                        FormatCapabilities
                         .capabilities(for: .jpeg)
                         .colorSpaceSupport
                 )

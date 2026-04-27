@@ -36,7 +36,7 @@ nonisolated struct CompositeCoreImageEffect: ImageEffect {
         effects.contains(where: { $0.isActive(for: snapshot) })
     }
 
-    func makeParameters(for snapshot: EditSnapshot) -> Void { () }
+    func makeParameters(for snapshot: EditSnapshot) { () }
 
     func apply(
         input: MTLTexture,

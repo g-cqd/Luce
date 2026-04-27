@@ -25,57 +25,57 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         init(rawValue: UInt64) { self.rawValue = rawValue }
 
         // RAW develop sliders (CIRAWFilter pre-demosaic)
-        static let rawExposure             = ParameterMask(rawValue: 1 << 0)
-        static let rawTemperature          = ParameterMask(rawValue: 1 << 1)
-        static let rawTint                 = ParameterMask(rawValue: 1 << 2)
-        static let rawNoiseReduction       = ParameterMask(rawValue: 1 << 3)
-        static let rawColorNoiseReduction  = ParameterMask(rawValue: 1 << 4)
-        static let rawSharpness            = ParameterMask(rawValue: 1 << 5)
-        static let rawDetail               = ParameterMask(rawValue: 1 << 6)
-        static let rawLocalToneMap         = ParameterMask(rawValue: 1 << 7)
-        static let rawBoostAmount          = ParameterMask(rawValue: 1 << 8)
-        static let rawBoostShadowAmount    = ParameterMask(rawValue: 1 << 9)
-        static let rawShadowBias           = ParameterMask(rawValue: 1 << 10)
-        static let rawContrast             = ParameterMask(rawValue: 1 << 11)
-        static let rawEDRAmount            = ParameterMask(rawValue: 1 << 12)
-        static let rawMoireReduction       = ParameterMask(rawValue: 1 << 13)
+        static let rawExposure = ParameterMask(rawValue: 1 << 0)
+        static let rawTemperature = ParameterMask(rawValue: 1 << 1)
+        static let rawTint = ParameterMask(rawValue: 1 << 2)
+        static let rawNoiseReduction = ParameterMask(rawValue: 1 << 3)
+        static let rawColorNoiseReduction = ParameterMask(rawValue: 1 << 4)
+        static let rawSharpness = ParameterMask(rawValue: 1 << 5)
+        static let rawDetail = ParameterMask(rawValue: 1 << 6)
+        static let rawLocalToneMap = ParameterMask(rawValue: 1 << 7)
+        static let rawBoostAmount = ParameterMask(rawValue: 1 << 8)
+        static let rawBoostShadowAmount = ParameterMask(rawValue: 1 << 9)
+        static let rawShadowBias = ParameterMask(rawValue: 1 << 10)
+        static let rawContrast = ParameterMask(rawValue: 1 << 11)
+        static let rawEDRAmount = ParameterMask(rawValue: 1 << 12)
+        static let rawMoireReduction = ParameterMask(rawValue: 1 << 13)
 
         // Post-process tone (Metal pipeline)
-        static let exposure    = ParameterMask(rawValue: 1 << 14)
-        static let brightness  = ParameterMask(rawValue: 1 << 15)
-        static let highlights  = ParameterMask(rawValue: 1 << 16)
-        static let shadows     = ParameterMask(rawValue: 1 << 17)
+        static let exposure = ParameterMask(rawValue: 1 << 14)
+        static let brightness = ParameterMask(rawValue: 1 << 15)
+        static let highlights = ParameterMask(rawValue: 1 << 16)
+        static let shadows = ParameterMask(rawValue: 1 << 17)
         static let temperature = ParameterMask(rawValue: 1 << 18)
-        static let tint        = ParameterMask(rawValue: 1 << 19)
-        static let whites      = ParameterMask(rawValue: 1 << 20)
-        static let blacks      = ParameterMask(rawValue: 1 << 21)
-        static let contrast    = ParameterMask(rawValue: 1 << 22)
-        static let saturation  = ParameterMask(rawValue: 1 << 23)
-        static let vibrance    = ParameterMask(rawValue: 1 << 24)
+        static let tint = ParameterMask(rawValue: 1 << 19)
+        static let whites = ParameterMask(rawValue: 1 << 20)
+        static let blacks = ParameterMask(rawValue: 1 << 21)
+        static let contrast = ParameterMask(rawValue: 1 << 22)
+        static let saturation = ParameterMask(rawValue: 1 << 23)
+        static let vibrance = ParameterMask(rawValue: 1 << 24)
 
         // Effects (sliders — the effect-enable booleans are separate toggles)
-        static let halation     = ParameterMask(rawValue: 1 << 25)
-        static let clarity      = ParameterMask(rawValue: 1 << 26)
-        static let texture      = ParameterMask(rawValue: 1 << 27)
+        static let halation = ParameterMask(rawValue: 1 << 25)
+        static let clarity = ParameterMask(rawValue: 1 << 26)
+        static let texture = ParameterMask(rawValue: 1 << 27)
         static let hdrIntensity = ParameterMask(rawValue: 1 << 28)
 
         // Vignette
-        static let vignetteIntensity         = ParameterMask(rawValue: 1 << 29)
-        static let vignetteMidpoint          = ParameterMask(rawValue: 1 << 30)
-        static let vignetteRoundness         = ParameterMask(rawValue: 1 << 31)
-        static let vignetteFeather           = ParameterMask(rawValue: 1 << 32)
+        static let vignetteIntensity = ParameterMask(rawValue: 1 << 29)
+        static let vignetteMidpoint = ParameterMask(rawValue: 1 << 30)
+        static let vignetteRoundness = ParameterMask(rawValue: 1 << 31)
+        static let vignetteFeather = ParameterMask(rawValue: 1 << 32)
         static let vignetteHighlightPriority = ParameterMask(rawValue: 1 << 33)
 
         // Grain
-        static let grainIntensity     = ParameterMask(rawValue: 1 << 34)
-        static let grainSize          = ParameterMask(rawValue: 1 << 35)
-        static let grainRoughness     = ParameterMask(rawValue: 1 << 36)
-        static let grainColorAmount   = ParameterMask(rawValue: 1 << 37)
+        static let grainIntensity = ParameterMask(rawValue: 1 << 34)
+        static let grainSize = ParameterMask(rawValue: 1 << 35)
+        static let grainRoughness = ParameterMask(rawValue: 1 << 36)
+        static let grainColorAmount = ParameterMask(rawValue: 1 << 37)
         static let grainLuminanceBias = ParameterMask(rawValue: 1 << 38)
 
         // Chromatic aberration
         static let chromaticAberrationIntensity = ParameterMask(rawValue: 1 << 39)
-        static let chromaticAberrationRedShift  = ParameterMask(rawValue: 1 << 40)
+        static let chromaticAberrationRedShift = ParameterMask(rawValue: 1 << 40)
         static let chromaticAberrationBlueShift = ParameterMask(rawValue: 1 << 41)
 
         // Non-slider gates (boolean toggles + enum). These bits are not
@@ -83,15 +83,15 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         // directly — but they participate in the preset `includedMask`
         // so a user saving a preset can choose to include or exclude
         // effect-enable toggles alongside their associated sliders.
-        static let halationEnabled             = ParameterMask(rawValue: 1 << 42)
-        static let hdrEnabled                  = ParameterMask(rawValue: 1 << 43)
-        static let blackAndWhiteEnabled        = ParameterMask(rawValue: 1 << 44)
-        static let rawTemperatureEnabled       = ParameterMask(rawValue: 1 << 45)
-        static let proRAWEnabled               = ParameterMask(rawValue: 1 << 46)
-        static let rawLensCorrectionEnabled    = ParameterMask(rawValue: 1 << 47)
-        static let rawGamutMappingEnabled      = ParameterMask(rawValue: 1 << 48)
+        static let halationEnabled = ParameterMask(rawValue: 1 << 42)
+        static let hdrEnabled = ParameterMask(rawValue: 1 << 43)
+        static let blackAndWhiteEnabled = ParameterMask(rawValue: 1 << 44)
+        static let rawTemperatureEnabled = ParameterMask(rawValue: 1 << 45)
+        static let proRAWEnabled = ParameterMask(rawValue: 1 << 46)
+        static let rawLensCorrectionEnabled = ParameterMask(rawValue: 1 << 47)
+        static let rawGamutMappingEnabled = ParameterMask(rawValue: 1 << 48)
         static let rawHighlightRecoveryEnabled = ParameterMask(rawValue: 1 << 49)
-        static let grainNoiseMode              = ParameterMask(rawValue: 1 << 50)
+        static let grainNoiseMode = ParameterMask(rawValue: 1 << 50)
 
         /// All parameter bits set — the default for new snapshots. Using
         /// `~0` rather than an explicit union so newly-introduced bits
@@ -394,7 +394,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
             rawTemperature: keep(.rawTemperature, rawTemperature, neutral: 6500),
             rawTint: keep(.rawTint, rawTint, neutral: 0),
             rawNoiseReduction: keep(.rawNoiseReduction, rawNoiseReduction, neutral: 0.5),
-            rawColorNoiseReduction: keep(.rawColorNoiseReduction, rawColorNoiseReduction, neutral: 0.5),
+            rawColorNoiseReduction: keep(
+                .rawColorNoiseReduction, rawColorNoiseReduction, neutral: 0.5),
             rawSharpness: keep(.rawSharpness, rawSharpness, neutral: 0.5),
             rawDetail: keep(.rawDetail, rawDetail, neutral: 0),
             rawLocalToneMap: keep(.rawLocalToneMap, rawLocalToneMap, neutral: 0.5),
@@ -433,16 +434,20 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
             vignetteMidpoint: keep(.vignetteMidpoint, vignetteMidpoint, neutral: 0.5),
             vignetteRoundness: keep(.vignetteRoundness, vignetteRoundness, neutral: 0),
             vignetteFeather: keep(.vignetteFeather, vignetteFeather, neutral: 0.5),
-            vignetteHighlightPriority: keep(.vignetteHighlightPriority, vignetteHighlightPriority, neutral: 0),
+            vignetteHighlightPriority: keep(
+                .vignetteHighlightPriority, vignetteHighlightPriority, neutral: 0),
             grainNoiseMode: grainNoiseMode,
             grainIntensity: keep(.grainIntensity, grainIntensity, neutral: 0),
             grainSize: keep(.grainSize, grainSize, neutral: 0.35),
             grainRoughness: keep(.grainRoughness, grainRoughness, neutral: 0.3),
             grainColorAmount: keep(.grainColorAmount, grainColorAmount, neutral: 0.2),
             grainLuminanceBias: keep(.grainLuminanceBias, grainLuminanceBias, neutral: 0.5),
-            chromaticAberrationIntensity: keep(.chromaticAberrationIntensity, chromaticAberrationIntensity, neutral: 0),
-            chromaticAberrationRedShift: keep(.chromaticAberrationRedShift, chromaticAberrationRedShift, neutral: 0.5),
-            chromaticAberrationBlueShift: keep(.chromaticAberrationBlueShift, chromaticAberrationBlueShift, neutral: -0.5),
+            chromaticAberrationIntensity: keep(
+                .chromaticAberrationIntensity, chromaticAberrationIntensity, neutral: 0),
+            chromaticAberrationRedShift: keep(
+                .chromaticAberrationRedShift, chromaticAberrationRedShift, neutral: 0.5),
+            chromaticAberrationBlueShift: keep(
+                .chromaticAberrationBlueShift, chromaticAberrationBlueShift, neutral: -0.5),
             enabledMask: .all
         )
     }
@@ -454,26 +459,45 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     init(from decoder: Decoder) throws {
         let d = Self.identity
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        sourceTemperature = try c.decodeIfPresent(Float.self, forKey: .sourceTemperature) ?? d.sourceTemperature
-        sourceHasHDRData = try c.decodeIfPresent(Bool.self, forKey: .sourceHasHDRData) ?? d.sourceHasHDRData
+        sourceTemperature =
+            try c.decodeIfPresent(Float.self, forKey: .sourceTemperature) ?? d.sourceTemperature
+        sourceHasHDRData =
+            try c.decodeIfPresent(Bool.self, forKey: .sourceHasHDRData) ?? d.sourceHasHDRData
         rawExposure = try c.decodeIfPresent(Float.self, forKey: .rawExposure) ?? d.rawExposure
-        rawTemperatureEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawTemperatureEnabled) ?? d.rawTemperatureEnabled
-        rawTemperature = try c.decodeIfPresent(Float.self, forKey: .rawTemperature) ?? d.rawTemperature
+        rawTemperatureEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .rawTemperatureEnabled)
+            ?? d.rawTemperatureEnabled
+        rawTemperature =
+            try c.decodeIfPresent(Float.self, forKey: .rawTemperature) ?? d.rawTemperature
         rawTint = try c.decodeIfPresent(Float.self, forKey: .rawTint) ?? d.rawTint
-        rawNoiseReduction = try c.decodeIfPresent(Float.self, forKey: .rawNoiseReduction) ?? d.rawNoiseReduction
-        rawColorNoiseReduction = try c.decodeIfPresent(Float.self, forKey: .rawColorNoiseReduction) ?? d.rawColorNoiseReduction
+        rawNoiseReduction =
+            try c.decodeIfPresent(Float.self, forKey: .rawNoiseReduction) ?? d.rawNoiseReduction
+        rawColorNoiseReduction =
+            try c.decodeIfPresent(Float.self, forKey: .rawColorNoiseReduction)
+            ?? d.rawColorNoiseReduction
         rawSharpness = try c.decodeIfPresent(Float.self, forKey: .rawSharpness) ?? d.rawSharpness
         rawDetail = try c.decodeIfPresent(Float.self, forKey: .rawDetail) ?? d.rawDetail
-        rawLocalToneMap = try c.decodeIfPresent(Float.self, forKey: .rawLocalToneMap) ?? d.rawLocalToneMap
-        rawBoostAmount = try c.decodeIfPresent(Float.self, forKey: .rawBoostAmount) ?? d.rawBoostAmount
-        rawBoostShadowAmount = try c.decodeIfPresent(Float.self, forKey: .rawBoostShadowAmount) ?? d.rawBoostShadowAmount
+        rawLocalToneMap =
+            try c.decodeIfPresent(Float.self, forKey: .rawLocalToneMap) ?? d.rawLocalToneMap
+        rawBoostAmount =
+            try c.decodeIfPresent(Float.self, forKey: .rawBoostAmount) ?? d.rawBoostAmount
+        rawBoostShadowAmount =
+            try c.decodeIfPresent(Float.self, forKey: .rawBoostShadowAmount)
+            ?? d.rawBoostShadowAmount
         rawShadowBias = try c.decodeIfPresent(Float.self, forKey: .rawShadowBias) ?? d.rawShadowBias
         rawContrast = try c.decodeIfPresent(Float.self, forKey: .rawContrast) ?? d.rawContrast
         rawEDRAmount = try c.decodeIfPresent(Float.self, forKey: .rawEDRAmount) ?? d.rawEDRAmount
-        rawMoireReduction = try c.decodeIfPresent(Float.self, forKey: .rawMoireReduction) ?? d.rawMoireReduction
-        rawLensCorrectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawLensCorrectionEnabled) ?? d.rawLensCorrectionEnabled
-        rawGamutMappingEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawGamutMappingEnabled) ?? d.rawGamutMappingEnabled
-        rawHighlightRecoveryEnabled = try c.decodeIfPresent(Bool.self, forKey: .rawHighlightRecoveryEnabled) ?? d.rawHighlightRecoveryEnabled
+        rawMoireReduction =
+            try c.decodeIfPresent(Float.self, forKey: .rawMoireReduction) ?? d.rawMoireReduction
+        rawLensCorrectionEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .rawLensCorrectionEnabled)
+            ?? d.rawLensCorrectionEnabled
+        rawGamutMappingEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .rawGamutMappingEnabled)
+            ?? d.rawGamutMappingEnabled
+        rawHighlightRecoveryEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .rawHighlightRecoveryEnabled)
+            ?? d.rawHighlightRecoveryEnabled
         proRAWEnabled = try c.decodeIfPresent(Bool.self, forKey: .proRAWEnabled) ?? d.proRAWEnabled
         exposure = try c.decodeIfPresent(Float.self, forKey: .exposure) ?? d.exposure
         brightness = try c.decodeIfPresent(Float.self, forKey: .brightness) ?? d.brightness
@@ -486,27 +510,48 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         contrast = try c.decodeIfPresent(Float.self, forKey: .contrast) ?? d.contrast
         saturation = try c.decodeIfPresent(Float.self, forKey: .saturation) ?? d.saturation
         vibrance = try c.decodeIfPresent(Float.self, forKey: .vibrance) ?? d.vibrance
-        halationEnabled = try c.decodeIfPresent(Bool.self, forKey: .halationEnabled) ?? d.halationEnabled
+        halationEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .halationEnabled) ?? d.halationEnabled
         halation = try c.decodeIfPresent(Float.self, forKey: .halation) ?? d.halation
         clarity = try c.decodeIfPresent(Float.self, forKey: .clarity) ?? d.clarity
         texture = try c.decodeIfPresent(Float.self, forKey: .texture) ?? d.texture
         hdrEnabled = try c.decodeIfPresent(Bool.self, forKey: .hdrEnabled) ?? d.hdrEnabled
         hdrIntensity = try c.decodeIfPresent(Float.self, forKey: .hdrIntensity) ?? d.hdrIntensity
-        blackAndWhiteEnabled = try c.decodeIfPresent(Bool.self, forKey: .blackAndWhiteEnabled) ?? d.blackAndWhiteEnabled
-        vignetteIntensity = try c.decodeIfPresent(Float.self, forKey: .vignetteIntensity) ?? d.vignetteIntensity
-        vignetteMidpoint = try c.decodeIfPresent(Float.self, forKey: .vignetteMidpoint) ?? d.vignetteMidpoint
-        vignetteRoundness = try c.decodeIfPresent(Float.self, forKey: .vignetteRoundness) ?? d.vignetteRoundness
-        vignetteFeather = try c.decodeIfPresent(Float.self, forKey: .vignetteFeather) ?? d.vignetteFeather
-        vignetteHighlightPriority = try c.decodeIfPresent(Float.self, forKey: .vignetteHighlightPriority) ?? d.vignetteHighlightPriority
-        grainNoiseMode = try c.decodeIfPresent(GrainNoiseMode.self, forKey: .grainNoiseMode) ?? d.grainNoiseMode
-        grainIntensity = try c.decodeIfPresent(Float.self, forKey: .grainIntensity) ?? d.grainIntensity
+        blackAndWhiteEnabled =
+            try c.decodeIfPresent(Bool.self, forKey: .blackAndWhiteEnabled)
+            ?? d.blackAndWhiteEnabled
+        vignetteIntensity =
+            try c.decodeIfPresent(Float.self, forKey: .vignetteIntensity) ?? d.vignetteIntensity
+        vignetteMidpoint =
+            try c.decodeIfPresent(Float.self, forKey: .vignetteMidpoint) ?? d.vignetteMidpoint
+        vignetteRoundness =
+            try c.decodeIfPresent(Float.self, forKey: .vignetteRoundness) ?? d.vignetteRoundness
+        vignetteFeather =
+            try c.decodeIfPresent(Float.self, forKey: .vignetteFeather) ?? d.vignetteFeather
+        vignetteHighlightPriority =
+            try c.decodeIfPresent(Float.self, forKey: .vignetteHighlightPriority)
+            ?? d.vignetteHighlightPriority
+        grainNoiseMode =
+            try c.decodeIfPresent(GrainNoiseMode.self, forKey: .grainNoiseMode) ?? d.grainNoiseMode
+        grainIntensity =
+            try c.decodeIfPresent(Float.self, forKey: .grainIntensity) ?? d.grainIntensity
         grainSize = try c.decodeIfPresent(Float.self, forKey: .grainSize) ?? d.grainSize
-        grainRoughness = try c.decodeIfPresent(Float.self, forKey: .grainRoughness) ?? d.grainRoughness
-        grainColorAmount = try c.decodeIfPresent(Float.self, forKey: .grainColorAmount) ?? d.grainColorAmount
-        grainLuminanceBias = try c.decodeIfPresent(Float.self, forKey: .grainLuminanceBias) ?? d.grainLuminanceBias
-        chromaticAberrationIntensity = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationIntensity) ?? d.chromaticAberrationIntensity
-        chromaticAberrationRedShift = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationRedShift) ?? d.chromaticAberrationRedShift
-        chromaticAberrationBlueShift = try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationBlueShift) ?? d.chromaticAberrationBlueShift
-        enabledMask = try c.decodeIfPresent(ParameterMask.self, forKey: .enabledMask) ?? d.enabledMask
+        grainRoughness =
+            try c.decodeIfPresent(Float.self, forKey: .grainRoughness) ?? d.grainRoughness
+        grainColorAmount =
+            try c.decodeIfPresent(Float.self, forKey: .grainColorAmount) ?? d.grainColorAmount
+        grainLuminanceBias =
+            try c.decodeIfPresent(Float.self, forKey: .grainLuminanceBias) ?? d.grainLuminanceBias
+        chromaticAberrationIntensity =
+            try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationIntensity)
+            ?? d.chromaticAberrationIntensity
+        chromaticAberrationRedShift =
+            try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationRedShift)
+            ?? d.chromaticAberrationRedShift
+        chromaticAberrationBlueShift =
+            try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationBlueShift)
+            ?? d.chromaticAberrationBlueShift
+        enabledMask =
+            try c.decodeIfPresent(ParameterMask.self, forKey: .enabledMask) ?? d.enabledMask
     }
 }

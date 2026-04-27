@@ -16,7 +16,7 @@ nonisolated struct BlackAndWhiteEffect: ImageEffect, CoreImageEffect {
         snapshot.blackAndWhiteEnabled
     }
 
-    func makeParameters(for snapshot: EditSnapshot) -> Void { () }
+    func makeParameters(for snapshot: EditSnapshot) { () }
 
     func apply(
         input: MTLTexture,

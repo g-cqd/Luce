@@ -7,7 +7,8 @@ import SwiftUI
 /// scope with `.beforeAfterToggleStyle(.automatic)` or
 /// `.beforeAfterToggleStyle(MyStyle())`.
 extension EnvironmentValues {
-    @Entry var beforeAfterToggleStyle: AnyBeforeAfterToggleStyle = AnyBeforeAfterToggleStyle(DefaultBeforeAfterToggleStyle())
+    @Entry var beforeAfterToggleStyle: AnyBeforeAfterToggleStyle = AnyBeforeAfterToggleStyle(
+        DefaultBeforeAfterToggleStyle())
 }
 
 extension View {

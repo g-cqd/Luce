@@ -50,13 +50,14 @@ private struct _ExportQualityPreviewHost: View {
     let supportsBitDepth: Bool
     var body: some View {
         Form {
-            DefaultExportQualityControlsStyle().makeBody(configuration: ExportQualityControlsStyleConfiguration(
-                quality: $quality,
-                bitDepth: $bitDepth,
-                bitDepthOptions: [8, 10, 12, 16],
-                supportsQuality: supportsQuality,
-                supportsBitDepth: supportsBitDepth
-            ))
+            DefaultExportQualityControlsStyle().makeBody(
+                configuration: ExportQualityControlsStyleConfiguration(
+                    quality: $quality,
+                    bitDepth: $bitDepth,
+                    bitDepthOptions: [8, 10, 12, 16],
+                    supportsQuality: supportsQuality,
+                    supportsBitDepth: supportsBitDepth
+                ))
         }
     }
 }

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
+		AA0000000000000000000003 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000002 /* Inject */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,9 +26,22 @@
 		460935242F734E1600AE1A5E /* LuceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LuceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AA0000000000000000000010 /* Exceptions for "Luce" folder in "Luce" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 4609350F2F734E1500AE1A5E /* Luce */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		460935122F734E1500AE1A5E /* Luce */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				AA0000000000000000000010 /* Exceptions for "Luce" folder in "Luce" target */,
+			);
 			path = Luce;
 			sourceTree = "<group>";
 		};
@@ -42,6 +56,7 @@
 		4609350D2F734E1500AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				AA0000000000000000000003 /* Inject in Frameworks */,
 			);
 		};
 		460935212F734E1600AE1A5E /* Frameworks */ = {
@@ -88,6 +103,9 @@
 				460935122F734E1500AE1A5E /* Luce */,
 			);
 			name = Luce;
+			packageProductDependencies = (
+				AA0000000000000000000002 /* Inject */,
+			);
 			productName = Luce;
 			productReference = 460935102F734E1500AE1A5E /* Luce.app */;
 			productType = "com.apple.product-type.application";
@@ -146,6 +164,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
+				AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */,
 			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
@@ -326,6 +345,7 @@
 				DEVELOPMENT_TEAM = NP94WB3P75;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Luce/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Luce needs permission to save edited photos to your library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Luce needs access to your photo library to load and save photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -338,6 +358,11 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 0.0.1;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Xlinker",
+					"-interposable",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = studio.aemi.Luce;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -362,6 +387,7 @@
 				DEVELOPMENT_TEAM = NP94WB3P75;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Luce/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Luce needs permission to save edited photos to your library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Luce needs access to your photo library to load and save photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -472,6 +498,14 @@
 				minimumVersion = 1.17.0;
 			};
 		};
+		AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/krzysztofzablocki/Inject";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.5.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -479,6 +513,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
 			productName = SnapshotTesting;
+		};
+		AA0000000000000000000002 /* Inject */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */;
+			productName = Inject;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -50,7 +50,8 @@ nonisolated struct VignetteEffect: ImageEffect, CoreImageEffect {
         let (xScale, yScale) = Self.axisScale(for: params)
 
         let forward = Self.centeredScaleTransform(center: center, xScale: xScale, yScale: yScale)
-        let inverse = Self.centeredScaleTransform(center: center, xScale: 1 / xScale, yScale: 1 / yScale)
+        let inverse = Self.centeredScaleTransform(
+            center: center, xScale: 1 / xScale, yScale: 1 / yScale)
 
         let radius = max(
             1,
@@ -100,7 +101,9 @@ nonisolated struct VignetteEffect: ImageEffect, CoreImageEffect {
         return (CGFloat(1 + ((1 / aspectRatio) - 1) * Float(t)), 1)
     }
 
-    private static func centeredScaleTransform(center: CGPoint, xScale: CGFloat, yScale: CGFloat) -> CGAffineTransform {
+    private static func centeredScaleTransform(center: CGPoint, xScale: CGFloat, yScale: CGFloat)
+        -> CGAffineTransform
+    {
         CGAffineTransform(
             a: xScale,
             b: 0,

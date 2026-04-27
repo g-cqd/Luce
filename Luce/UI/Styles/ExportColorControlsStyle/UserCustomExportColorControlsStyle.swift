@@ -68,3 +68,35 @@ struct UserCustomExportColorControlsStyle: ExportColorControlsStyle {
         }
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomExportColorPreviewHost: View {
+    @State var colorSpace: ExportColorSpace = .sRGB
+    @State var embed: Bool = true
+    let supportsColorSpaceSelection: Bool
+    var body: some View {
+        Form {
+            UserCustomExportColorControlsStyle().makeBody(
+                configuration: ExportColorControlsStyleConfiguration(
+                    colorSpace: $colorSpace,
+                    embedColorProfile: $embed,
+                    colorSpaces: ExportColorSpace.allCases,
+                    supportsColorSpaceSelection: supportsColorSpaceSelection
+                ))
+        }
+    }
+}
+
+#Preview("UserCustom · picker") {
+    _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
+}
+
+#Preview("UserCustom · RAW fallback") {
+    _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: false)
+}
+
+#Preview("UserCustom · dark") {
+    _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
+        .preferredColorScheme(.dark)
+}

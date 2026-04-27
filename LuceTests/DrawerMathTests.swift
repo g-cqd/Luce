@@ -70,7 +70,7 @@ struct DrawerMathTests {
         // Released at 0.30 with a strong upward velocity → projects to ~0.48 → 0.50
         let target = DrawerMath.settleTarget(
             position: 0.30,
-            velocity: 1.0,            // 1.0 fraction/sec upward
+            velocity: 1.0,  // 1.0 fraction/sec upward
             startPosition: 0.28,
             detents: Self.detents
         )

@@ -58,3 +58,29 @@ struct UserCustomStatusChipStyle: StatusChipStyle {
         .foregroundStyle(.tint)
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomStatusChipPreviewHost: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            StatusChip("Modified", systemImage: "pencil").tint(.orange)
+            StatusChip("New").tint(.purple)
+            StatusChip("Error", systemImage: "exclamationmark.triangle").tint(.red)
+        }
+        .statusChipStyle(UserCustomStatusChipStyle())
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain) {
+        _UserCustomStatusChipPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain) {
+        _UserCustomStatusChipPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

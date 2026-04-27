@@ -53,7 +53,11 @@ struct UserCustomCapabilityRowStyle: CapabilityRowStyle {
         // USER: craft your design here.
         HStack(alignment: .top, spacing: tokens.spacing.m) {
             RoundedRectangle(cornerRadius: tokens.radius.xs, style: .continuous)
-                .fill(configuration.isAvailable ? tokens.colors.success : tokens.colors.textSecondary.opacity(tokens.opacity.chipMuted))
+                .fill(
+                    configuration.isAvailable
+                        ? tokens.colors.success
+                        : tokens.colors.textSecondary.opacity(tokens.opacity.chipMuted)
+                )
                 .frame(width: tokens.spacing.xs)
                 .frame(maxHeight: .infinity)
 
@@ -68,11 +72,14 @@ struct UserCustomCapabilityRowStyle: CapabilityRowStyle {
                         .padding(.vertical, tokens.spacing.hairline)
                         .background(
                             Capsule().fill(
-                                (configuration.isAvailable ? tokens.colors.success : tokens.colors.textSecondary)
+                                (configuration.isAvailable
+                                    ? tokens.colors.success : tokens.colors.textSecondary)
                                     .opacity(tokens.opacity.chipFill)
                             )
                         )
-                        .foregroundStyle(configuration.isAvailable ? tokens.colors.success : tokens.colors.textSecondary)
+                        .foregroundStyle(
+                            configuration.isAvailable
+                                ? tokens.colors.success : tokens.colors.textSecondary)
                 }
                 Text(configuration.detail)
                     .font(.caption)
@@ -82,4 +89,37 @@ struct UserCustomCapabilityRowStyle: CapabilityRowStyle {
         .opacity(configuration.isAvailable ? 1.0 : 0.85)
         .accessibilityElement(children: .combine)
     }
+}
+
+// MARK: - Previews
+
+private struct _UserCustomCapabilityRowPreviewHost: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            CapabilityRow(
+                presentation: PhotoCapabilityPresentation(
+                    title: "RAW", isAvailable: true,
+                    detail: "RAW data is present for this photo."
+                ))
+            CapabilityRow(
+                presentation: PhotoCapabilityPresentation(
+                    title: "HDR", isAvailable: false,
+                    detail: "No gain-map metadata found."
+                ))
+        }
+        .capabilityRowStyle(UserCustomCapabilityRowStyle())
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.form) {
+        _UserCustomCapabilityRowPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.form) {
+        _UserCustomCapabilityRowPreviewHost()
+    }
+    .preferredColorScheme(.dark)
 }

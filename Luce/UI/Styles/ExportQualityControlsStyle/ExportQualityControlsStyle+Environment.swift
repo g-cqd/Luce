@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var exportQualityControlsStyle: AnyExportQualityControlsStyle = AnyExportQualityControlsStyle(DefaultExportQualityControlsStyle())
+    @Entry var exportQualityControlsStyle: AnyExportQualityControlsStyle =
+        AnyExportQualityControlsStyle(DefaultExportQualityControlsStyle())
 }
 
 extension View {

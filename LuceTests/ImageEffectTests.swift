@@ -79,7 +79,8 @@ struct ImageEffectTests {
     @Test func temperatureSourceIlluminantAffectsParameters() {
         let effect = TemperatureEffect()
         let paramsDefault = effect.makeParameters(for: EditSnapshot(temperature: 4500))
-        let paramsCustom = effect.makeParameters(for: EditSnapshot(sourceTemperature: 5200, temperature: 4500))
+        let paramsCustom = effect.makeParameters(
+            for: EditSnapshot(sourceTemperature: 5200, temperature: 4500))
         #expect(paramsDefault.sourceTemperature != paramsCustom.sourceTemperature)
         #expect(paramsDefault.targetTemperature == paramsCustom.targetTemperature)
     }
@@ -145,22 +146,30 @@ struct ImageEffectTests {
 
     @Test func hdrInactiveWhenZero() {
         let effect = HDREffect()
-        #expect(!effect.isActive(for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0)))
+        #expect(
+            !effect.isActive(
+                for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0))
+        )
     }
 
     @Test func hdrActiveWhenEnabledWithIntensity() {
         let effect = HDREffect()
-        #expect(effect.isActive(for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0.7)))
+        #expect(
+            effect.isActive(
+                for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0.7)))
     }
 
     @Test func hdrInactiveWithoutHDRSourceData() {
         let effect = HDREffect()
-        #expect(!effect.isActive(for: EditSnapshot(sourceHasHDRData: false, hdrEnabled: true, hdrIntensity: 0.7)))
+        #expect(
+            !effect.isActive(
+                for: EditSnapshot(sourceHasHDRData: false, hdrEnabled: true, hdrIntensity: 0.7)))
     }
 
     @Test func hdrParametersMapCorrectly() {
         let effect = HDREffect()
-        let params = effect.makeParameters(for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0.8))
+        let params = effect.makeParameters(
+            for: EditSnapshot(sourceHasHDRData: true, hdrEnabled: true, hdrIntensity: 0.8))
 
         #expect(params.intensity == 0.8)
         #expect(params.detailBoost == 1.8)

@@ -80,8 +80,8 @@ struct DrawerHandle: View {
 
     private var hintForOrientation: String {
         switch orientation {
-        case .horizontal: "Drag up or down to resize the panel"
-        case .vertical:   "Drag left or right to resize the panel"
+            case .horizontal: "Drag up or down to resize the panel"
+            case .vertical: "Drag left or right to resize the panel"
         }
     }
 }

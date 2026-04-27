@@ -10,6 +10,11 @@ struct TemperatureParams {
 };
 
 // MARK: - Kernel
+//
+// Pixel matmul runs in fp16. Storage is RGBA16F so this matches the
+// natural precision of the data and halves register pressure. The
+// matrix is uniform across the grid; the float3x3 → half3x3 cast is
+// folded by the compiler.
 
 kernel void temperature_kernel(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
@@ -20,11 +25,7 @@ kernel void temperature_kernel(
     if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) return;
 
     half4 pixel = inTexture.read(gid);
-    float3 rgb = float3(pixel.rgb);
-    float alpha = float(pixel.a);
+    half3 adapted = half3x3(params.matrix) * pixel.rgb;
 
-    // Apply the precomputed combined transform
-    float3 adapted = params.matrix * rgb;
-
-    outTexture.write(half4(half3(adapted), half(alpha)), gid);
+    outTexture.write(half4(adapted, pixel.a), gid);
 }

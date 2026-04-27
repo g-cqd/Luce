@@ -121,7 +121,8 @@ nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable, 
         self.transfer = try c.decode(PhotoEditTransfer.self, forKey: .transfer)
         self.mode = try c.decodeIfPresent(PresetMode.self, forKey: .mode) ?? .absolute
         self.baselineSnapshot = try c.decodeIfPresent(EditSnapshot.self, forKey: .baselineSnapshot)
-        self.includedMask = try c.decodeIfPresent(EditSnapshot.ParameterMask.self, forKey: .includedMask)
+        self.includedMask = try c.decodeIfPresent(
+            EditSnapshot.ParameterMask.self, forKey: .includedMask)
     }
 
     func encode(to encoder: Encoder) throws {

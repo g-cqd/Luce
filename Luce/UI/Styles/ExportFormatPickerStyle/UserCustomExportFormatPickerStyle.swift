@@ -57,3 +57,28 @@ struct UserCustomExportFormatPickerStyle: ExportFormatPickerStyle {
         }
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomExportFormatPickerPreviewHost: View {
+    @State var selection: ExportFormat = .jpeg
+    var body: some View {
+        Form {
+            UserCustomExportFormatPickerStyle().makeBody(
+                configuration: ExportFormatPickerStyleConfiguration(
+                    selection: $selection,
+                    formats: ExportFormat.allCases,
+                    onChange: { _ in }
+                ))
+        }
+    }
+}
+
+#Preview("UserCustom · light") {
+    _UserCustomExportFormatPickerPreviewHost()
+}
+
+#Preview("UserCustom · dark") {
+    _UserCustomExportFormatPickerPreviewHost()
+        .preferredColorScheme(.dark)
+}

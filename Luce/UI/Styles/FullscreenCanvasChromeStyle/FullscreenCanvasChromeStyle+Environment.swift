@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var fullscreenCanvasChromeStyle: AnyFullscreenCanvasChromeStyle = AnyFullscreenCanvasChromeStyle(DefaultFullscreenCanvasChromeStyle())
+    @Entry var fullscreenCanvasChromeStyle: AnyFullscreenCanvasChromeStyle =
+        AnyFullscreenCanvasChromeStyle(DefaultFullscreenCanvasChromeStyle())
 }
 
 extension View {

@@ -43,7 +43,7 @@ struct DefaultPresetFieldGroupStyle: PresetFieldGroupStyle {
                     summary: "1 of 2",
                     includeAll: .constant(false),
                     entries: [
-                        .init(id: 1, title: "Exposure",   indent: 0, isOn: .constant(true)),
+                        .init(id: 1, title: "Exposure", indent: 0, isOn: .constant(true)),
                         .init(id: 2, title: "Brightness", indent: 0, isOn: .constant(false)),
                     ]
                 )
@@ -62,7 +62,7 @@ struct DefaultPresetFieldGroupStyle: PresetFieldGroupStyle {
                     includeAll: .constant(true),
                     entries: [
                         .init(id: 1, title: "Temperature", indent: 0, isOn: .constant(true)),
-                        .init(id: 2, title: "Tint",        indent: 0, isOn: .constant(true)),
+                        .init(id: 2, title: "Tint", indent: 0, isOn: .constant(true)),
                     ]
                 )
             )

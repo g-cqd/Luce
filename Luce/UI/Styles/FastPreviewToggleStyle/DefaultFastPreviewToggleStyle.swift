@@ -25,9 +25,10 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
         .buttonStyle(PressStyle(isActive: configuration.isActive, tokens: tokens))
         .accessibilityLabel("Fast Preview")
         .accessibilityValue(configuration.isActive ? "On" : "Off")
-        .accessibilityHint(configuration.isActive
-            ? "Tap to decode the raw sensor data instead of the camera's embedded preview"
-            : "Tap to switch back to the camera's embedded preview")
+        .accessibilityHint(
+            configuration.isActive
+                ? "Tap to decode the raw sensor data instead of the camera's embedded preview"
+                : "Tap to switch back to the camera's embedded preview")
     }
 
     /// Press-feedback `ButtonStyle` lifted verbatim from the pre-refactor
@@ -62,12 +63,14 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
 #Preview("FastPreviewToggle · states") {
     PreviewSurface {
         HStack(spacing: 16) {
-            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
-                isActive: true, action: {}
-            ))
-            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
-                isActive: false, action: {}
-            ))
+            DefaultFastPreviewToggleStyle().makeBody(
+                configuration: FastPreviewToggleStyleConfiguration(
+                    isActive: true, action: {}
+                ))
+            DefaultFastPreviewToggleStyle().makeBody(
+                configuration: FastPreviewToggleStyleConfiguration(
+                    isActive: false, action: {}
+                ))
         }
         .tint(.orange)
     }
@@ -76,12 +79,14 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
 #Preview("FastPreviewToggle · dark") {
     PreviewSurface {
         HStack(spacing: 16) {
-            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
-                isActive: true, action: {}
-            ))
-            DefaultFastPreviewToggleStyle().makeBody(configuration: FastPreviewToggleStyleConfiguration(
-                isActive: false, action: {}
-            ))
+            DefaultFastPreviewToggleStyle().makeBody(
+                configuration: FastPreviewToggleStyleConfiguration(
+                    isActive: true, action: {}
+                ))
+            DefaultFastPreviewToggleStyle().makeBody(
+                configuration: FastPreviewToggleStyleConfiguration(
+                    isActive: false, action: {}
+                ))
         }
         .tint(.orange)
     }

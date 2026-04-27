@@ -39,7 +39,7 @@ struct ExportSheetContent: View {
             service: ExportService(pipeline: presenter.pipeline),
             requestProvider: { [weak presenter] currentSettings in
                 guard let presenter,
-                      let originalImage = presenter.document.originalImage
+                    let originalImage = presenter.document.originalImage
                 else { return nil }
                 return ExportRequest(
                     image: originalImage,

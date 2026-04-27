@@ -13,9 +13,13 @@ struct DefaultCapabilityRowStyle: CapabilityRowStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: tokens.spacing.xs) {
             HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.s) {
-                Image(systemName: configuration.isAvailable ? "checkmark.circle.fill" : "xmark.circle")
-                    .foregroundStyle(configuration.isAvailable ? tokens.colors.success : tokens.colors.textSecondary)
-                    .accessibilityHidden(true)
+                Image(
+                    systemName: configuration.isAvailable ? "checkmark.circle.fill" : "xmark.circle"
+                )
+                .foregroundStyle(
+                    configuration.isAvailable ? tokens.colors.success : tokens.colors.textSecondary
+                )
+                .accessibilityHidden(true)
                 Text(configuration.title)
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
@@ -35,14 +39,16 @@ struct DefaultCapabilityRowStyle: CapabilityRowStyle {
 #Preview("CapabilityRow · light") {
     PreviewSurface(.form) {
         VStack(spacing: 16) {
-            CapabilityRow(presentation: PhotoCapabilityPresentation(
-                title: "RAW", isAvailable: true,
-                detail: "RAW data is present for this photo."
-            ))
-            CapabilityRow(presentation: PhotoCapabilityPresentation(
-                title: "HDR", isAvailable: false,
-                detail: "No gain-map metadata found."
-            ))
+            CapabilityRow(
+                presentation: PhotoCapabilityPresentation(
+                    title: "RAW", isAvailable: true,
+                    detail: "RAW data is present for this photo."
+                ))
+            CapabilityRow(
+                presentation: PhotoCapabilityPresentation(
+                    title: "HDR", isAvailable: false,
+                    detail: "No gain-map metadata found."
+                ))
         }
     }
 }
@@ -50,14 +56,16 @@ struct DefaultCapabilityRowStyle: CapabilityRowStyle {
 #Preview("CapabilityRow · dark") {
     PreviewSurface(.form) {
         VStack(spacing: 16) {
-            CapabilityRow(presentation: PhotoCapabilityPresentation(
-                title: "RAW", isAvailable: true,
-                detail: "RAW data is present for this photo."
-            ))
-            CapabilityRow(presentation: PhotoCapabilityPresentation(
-                title: "HDR", isAvailable: false,
-                detail: "No gain-map metadata found."
-            ))
+            CapabilityRow(
+                presentation: PhotoCapabilityPresentation(
+                    title: "RAW", isAvailable: true,
+                    detail: "RAW data is present for this photo."
+                ))
+            CapabilityRow(
+                presentation: PhotoCapabilityPresentation(
+                    title: "HDR", isAvailable: false,
+                    detail: "No gain-map metadata found."
+                ))
         }
     }
     .preferredColorScheme(.dark)

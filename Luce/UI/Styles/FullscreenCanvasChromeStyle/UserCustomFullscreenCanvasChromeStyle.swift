@@ -80,3 +80,37 @@ struct UserCustomFullscreenCanvasChromeStyle: FullscreenCanvasChromeStyle {
         )
     }
 }
+
+// MARK: - Previews
+
+#Preview("UserCustom · visible") {
+    UserCustomFullscreenCanvasChromeStyle().makeBody(
+        configuration: FullscreenCanvasChromeStyleConfiguration(
+            canvas: AnyView(
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [.teal, .orange], startPoint: .topLeading,
+                            endPoint: .bottomTrailing))
+            ),
+            isChromeVisible: true,
+            reduceMotion: false,
+            onExitFullscreen: {}
+        ))
+}
+
+#Preview("UserCustom · hidden") {
+    UserCustomFullscreenCanvasChromeStyle().makeBody(
+        configuration: FullscreenCanvasChromeStyleConfiguration(
+            canvas: AnyView(
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [.teal, .orange], startPoint: .topLeading,
+                            endPoint: .bottomTrailing))
+            ),
+            isChromeVisible: false,
+            reduceMotion: false,
+            onExitFullscreen: {}
+        ))
+}

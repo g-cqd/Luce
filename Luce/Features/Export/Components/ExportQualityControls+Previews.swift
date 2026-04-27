@@ -6,7 +6,8 @@ import SwiftUI
             Form {
                 ExportQualityControls(
                     settings: settings,
-                    bitDepthOptions: FormatCapabilities
+                    bitDepthOptions:
+                        FormatCapabilities
                         .capabilities(for: .jpeg)
                         .bitDepthOptions
                 )
@@ -21,7 +22,8 @@ import SwiftUI
             Form {
                 ExportQualityControls(
                     settings: settings,
-                    bitDepthOptions: FormatCapabilities
+                    bitDepthOptions:
+                        FormatCapabilities
                         .capabilities(for: .png)
                         .bitDepthOptions
                 )

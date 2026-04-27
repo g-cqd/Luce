@@ -29,12 +29,13 @@ private struct _ExportColorPreviewHost: View {
     let supportsColorSpaceSelection: Bool
     var body: some View {
         Form {
-            DefaultExportColorControlsStyle().makeBody(configuration: ExportColorControlsStyleConfiguration(
-                colorSpace: $colorSpace,
-                embedColorProfile: $embed,
-                colorSpaces: ExportColorSpace.allCases,
-                supportsColorSpaceSelection: supportsColorSpaceSelection
-            ))
+            DefaultExportColorControlsStyle().makeBody(
+                configuration: ExportColorControlsStyleConfiguration(
+                    colorSpace: $colorSpace,
+                    embedColorProfile: $embed,
+                    colorSpaces: ExportColorSpace.allCases,
+                    supportsColorSpaceSelection: supportsColorSpaceSelection
+                ))
         }
     }
 }

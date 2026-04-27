@@ -62,3 +62,33 @@ struct UserCustomPresetRowStyle: PresetRowStyle {
         .buttonStyle(.plain)
     }
 }
+
+// MARK: - Previews
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.form) {
+        VStack(alignment: .leading, spacing: 12) {
+            UserCustomPresetRowStyle().makeBody(
+                configuration: PresetRowStyleConfiguration(
+                    name: "Warm Film", action: {}
+                ))
+            Divider()
+            UserCustomPresetRowStyle().makeBody(
+                configuration: PresetRowStyleConfiguration(
+                    name: "Cold Morning", action: {}
+                ))
+        }
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.form) {
+        VStack(alignment: .leading, spacing: 12) {
+            UserCustomPresetRowStyle().makeBody(
+                configuration: PresetRowStyleConfiguration(
+                    name: "Warm Film", action: {}
+                ))
+        }
+    }
+    .preferredColorScheme(.dark)
+}

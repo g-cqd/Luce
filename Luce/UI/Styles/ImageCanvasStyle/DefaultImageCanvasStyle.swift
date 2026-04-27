@@ -64,25 +64,27 @@ struct DefaultImageCanvasStyle: ImageCanvasStyle {
 // end-to-end in the editor and will pick up its own snapshot test in
 // Phase 4 once the HQ-overlay invalidation harness is in place.
 #Preview("ImageCanvas · empty") {
-    DefaultImageCanvasStyle().makeBody(configuration: ImageCanvasStyleConfiguration(
-        image: nil,
-        hqImage: nil,
-        hqNormalizedRect: .zero,
-        baseFrame: .zero,
-        effectiveZoom: 1,
-        displayedOffset: .zero,
-        onOpenPhotoPicker: {}
-    ))
+    DefaultImageCanvasStyle().makeBody(
+        configuration: ImageCanvasStyleConfiguration(
+            image: nil,
+            hqImage: nil,
+            hqNormalizedRect: .zero,
+            baseFrame: .zero,
+            effectiveZoom: 1,
+            displayedOffset: .zero,
+            onOpenPhotoPicker: {}
+        ))
 }
 
 #Preview("ImageCanvas · empty, no picker") {
-    DefaultImageCanvasStyle().makeBody(configuration: ImageCanvasStyleConfiguration(
-        image: nil,
-        hqImage: nil,
-        hqNormalizedRect: .zero,
-        baseFrame: .zero,
-        effectiveZoom: 1,
-        displayedOffset: .zero,
-        onOpenPhotoPicker: nil
-    ))
+    DefaultImageCanvasStyle().makeBody(
+        configuration: ImageCanvasStyleConfiguration(
+            image: nil,
+            hqImage: nil,
+            hqNormalizedRect: .zero,
+            baseFrame: .zero,
+            effectiveZoom: 1,
+            displayedOffset: .zero,
+            onOpenPhotoPicker: nil
+        ))
 }

@@ -60,9 +60,10 @@ struct RAWSection: View {
                 isToggleInteractive: adjustments.isToggleInteractive(for: \.rawBoostAmount)
             )
             .disabled(isToneCurveInert)
-            .accessibilityHint(isToneCurveInert
-                ? "Disabled because ProRAW Processing is off"
-                : "")
+            .accessibilityHint(
+                isToneCurveInert
+                    ? "Disabled because ProRAW Processing is off"
+                    : "")
 
             ValueSlider(
                 title: "Shadow Boost",
@@ -76,13 +77,15 @@ struct RAWSection: View {
                 isToggleInteractive: adjustments.isToggleInteractive(for: \.rawBoostShadowAmount)
             )
             .disabled(isShadowBoostInert)
-            .accessibilityHint(isShadowBoostInert
-                ? "Disabled because Tone Curve is at 0"
-                : "")
+            .accessibilityHint(
+                isShadowBoostInert
+                    ? "Disabled because Tone Curve is at 0"
+                    : "")
 
             Toggle("Custom White Balance", isOn: adjustments.rawTemperatureEnabled())
                 .font(.subheadline)
-                .accessibilityHint("Enables manual temperature and tint control for RAW development")
+                .accessibilityHint(
+                    "Enables manual temperature and tint control for RAW development")
 
             if document.parameters.rawTemperatureEnabled {
                 ValueSlider(
@@ -219,20 +222,24 @@ struct RAWSection: View {
             if document.capabilities.supportsLensCorrection {
                 Toggle("Lens Correction", isOn: adjustments.rawBool(\.rawLensCorrectionEnabled))
                     .font(.subheadline)
-                    .accessibilityHint("Applies lens distortion and chromatic aberration correction")
+                    .accessibilityHint(
+                        "Applies lens distortion and chromatic aberration correction")
             }
 
             Toggle("Gamut Mapping", isOn: adjustments.rawBool(\.rawGamutMappingEnabled))
                 .font(.subheadline)
                 .disabled(!document.parameters.proRAWEnabled)
-                .accessibilityHint(document.parameters.proRAWEnabled
-                    ? "Maps out-of-gamut colors for the target color space"
-                    : "Disabled because ProRAW Processing is off")
+                .accessibilityHint(
+                    document.parameters.proRAWEnabled
+                        ? "Maps out-of-gamut colors for the target color space"
+                        : "Disabled because ProRAW Processing is off")
 
             if document.capabilities.supportsHighlightRecovery {
-                Toggle("Highlight Recovery", isOn: adjustments.rawBool(\.rawHighlightRecoveryEnabled))
-                    .font(.subheadline)
-                    .accessibilityHint("Recovers clipped highlight detail from RAW data")
+                Toggle(
+                    "Highlight Recovery", isOn: adjustments.rawBool(\.rawHighlightRecoveryEnabled)
+                )
+                .font(.subheadline)
+                .accessibilityHint("Recovers clipped highlight detail from RAW data")
             }
         }
     }

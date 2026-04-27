@@ -9,7 +9,9 @@ import ImageIO
 /// Capture One) will recognize the crs: properties and preserve the
 /// prometheus: properties without modification.
 enum XMPGenerator {
-    nonisolated static func makeMetadata(from snapshot: EditSnapshot, rawFileName: String) throws -> CGImageMetadata {
+    nonisolated static func makeMetadata(from snapshot: EditSnapshot, rawFileName: String) throws
+        -> CGImageMetadata
+    {
         let metadata = CGImageMetadataCreateMutable()
         let cameraRawNamespace = "http://ns.adobe.com/camera-raw-settings/1.0/" as CFString
         let cameraRawPrefix = "crs" as CFString
@@ -17,23 +19,29 @@ enum XMPGenerator {
         let prometheusPrefix = "prometheus" as CFString
 
         var registrationError: Unmanaged<CFError>?
-        guard CGImageMetadataRegisterNamespaceForPrefix(
-            metadata,
-            cameraRawNamespace,
-            cameraRawPrefix,
-            &registrationError
-        ) else {
-            throw XMPGenerationError.namespaceRegistrationFailed(registrationError?.takeRetainedValue())
+        guard
+            CGImageMetadataRegisterNamespaceForPrefix(
+                metadata,
+                cameraRawNamespace,
+                cameraRawPrefix,
+                &registrationError
+            )
+        else {
+            throw XMPGenerationError.namespaceRegistrationFailed(
+                registrationError?.takeRetainedValue())
         }
 
         registrationError = nil
-        guard CGImageMetadataRegisterNamespaceForPrefix(
-            metadata,
-            prometheusNamespace,
-            prometheusPrefix,
-            &registrationError
-        ) else {
-            throw XMPGenerationError.namespaceRegistrationFailed(registrationError?.takeRetainedValue())
+        guard
+            CGImageMetadataRegisterNamespaceForPrefix(
+                metadata,
+                prometheusNamespace,
+                prometheusPrefix,
+                &registrationError
+            )
+        else {
+            throw XMPGenerationError.namespaceRegistrationFailed(
+                registrationError?.takeRetainedValue())
         }
 
         // Scale Luce ranges to XMP ranges
@@ -44,7 +52,9 @@ enum XMPGenerator {
         let whites = Int(snapshot.whites * 100)
         let blacks = Int(snapshot.blacks * 100)
         let clarity = Int(snapshot.clarity * 100)
-        let temperature = snapshot.rawTemperatureEnabled ? Int(snapshot.rawTemperature) : Int(snapshot.sourceTemperature)
+        let temperature =
+            snapshot.rawTemperatureEnabled
+            ? Int(snapshot.rawTemperature) : Int(snapshot.sourceTemperature)
         let tint = Int(snapshot.rawTint)
         let sharpness = Int(snapshot.rawSharpness * 100)
         let luminanceSmoothing = Int(snapshot.rawNoiseReduction * 100)
@@ -96,7 +106,10 @@ enum XMPGenerator {
             ("crs:HasSettings", "True" as CFString),
             ("crs:HasCrop", "False" as CFString),
             ("crs:AlreadyApplied", "False" as CFString),
-            ("prometheus:HalationEnabled", snapshot.halationEnabled ? kCFBooleanTrue : kCFBooleanFalse),
+            (
+                "prometheus:HalationEnabled",
+                snapshot.halationEnabled ? kCFBooleanTrue : kCFBooleanFalse
+            ),
             ("prometheus:HalationIntensity", "\(snapshot.halation)" as CFString),
             ("prometheus:HDREnabled", snapshot.hdrEnabled ? kCFBooleanTrue : kCFBooleanFalse),
             ("prometheus:HDRIntensity", "\(snapshot.hdrIntensity)" as CFString),
@@ -104,10 +117,22 @@ enum XMPGenerator {
             ("prometheus:ProRAWEnabled", snapshot.proRAWEnabled ? kCFBooleanTrue : kCFBooleanFalse),
             ("prometheus:GrainColorAmount", "\(snapshot.grainColorAmount)" as CFString),
             ("prometheus:GrainLuminanceBias", "\(snapshot.grainLuminanceBias)" as CFString),
-            ("prometheus:ChromaticAberrationIntensity", "\(snapshot.chromaticAberrationIntensity)" as CFString),
-            ("prometheus:ChromaticAberrationRedShift", "\(snapshot.chromaticAberrationRedShift)" as CFString),
-            ("prometheus:ChromaticAberrationBlueShift", "\(snapshot.chromaticAberrationBlueShift)" as CFString),
-            ("prometheus:VignetteHighlightPriority", "\(snapshot.vignetteHighlightPriority)" as CFString),
+            (
+                "prometheus:ChromaticAberrationIntensity",
+                "\(snapshot.chromaticAberrationIntensity)" as CFString
+            ),
+            (
+                "prometheus:ChromaticAberrationRedShift",
+                "\(snapshot.chromaticAberrationRedShift)" as CFString
+            ),
+            (
+                "prometheus:ChromaticAberrationBlueShift",
+                "\(snapshot.chromaticAberrationBlueShift)" as CFString
+            ),
+            (
+                "prometheus:VignetteHighlightPriority",
+                "\(snapshot.vignetteHighlightPriority)" as CFString
+            ),
             ("prometheus:RawLocalToneMap", "\(snapshot.rawLocalToneMap)" as CFString),
             ("prometheus:Brightness", "\(snapshot.brightness)" as CFString),
         ]
@@ -127,7 +152,9 @@ enum XMPGenerator {
     ///   - snapshot: The current edit state
     ///   - rawFileName: Original filename (e.g., "IMG_1234.DNG")
     /// - Returns: A complete XMP packet as a UTF-8 string
-    nonisolated static func generate(from snapshot: EditSnapshot, rawFileName: String) throws -> String {
+    nonisolated static func generate(from snapshot: EditSnapshot, rawFileName: String) throws
+        -> String
+    {
         let metadata = try makeMetadata(from: snapshot, rawFileName: rawFileName)
         guard let data = CGImageMetadataCreateXMPData(metadata, nil) as Data? else {
             throw XMPGenerationError.serializationFailed
@@ -147,17 +174,17 @@ enum XMPGenerationError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .namespaceRegistrationFailed(let error):
-            if let error {
-                return "Failed to register XMP namespace: \(error.localizedDescription)"
-            }
-            return "Failed to register XMP namespace."
-        case .tagWriteFailed(let path):
-            return "Failed to write XMP tag at path '\(path)'."
-        case .serializationFailed:
-            return "Failed to serialize XMP metadata."
-        case .invalidEncoding:
-            return "Serialized XMP data was not valid UTF-8."
+            case .namespaceRegistrationFailed(let error):
+                if let error {
+                    return "Failed to register XMP namespace: \(error.localizedDescription)"
+                }
+                return "Failed to register XMP namespace."
+            case .tagWriteFailed(let path):
+                return "Failed to write XMP tag at path '\(path)'."
+            case .serializationFailed:
+                return "Failed to serialize XMP metadata."
+            case .invalidEncoding:
+                return "Serialized XMP data was not valid UTF-8."
         }
     }
 }

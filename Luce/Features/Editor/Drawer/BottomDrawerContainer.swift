@@ -24,7 +24,9 @@ import SwiftUI
 /// `BottomDrawerContainerStyle`. Drag physics, detent math, library-open
 /// auto-expand, and the performance-critical `.offset(y:)` translation are
 /// **shell-owned invariants** — no style can compromise them.
-struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibrarySection: View, Panel: View, Canvas: View>: View {
+struct BottomDrawerContainer<
+    ActionBar: View, CompactBar: View, LibrarySection: View, Panel: View, Canvas: View
+>: View {
 
     let libraryOpen: Bool
     @ViewBuilder let actionBar: () -> ActionBar
@@ -101,10 +103,14 @@ struct BottomDrawerContainer<ActionBar: View, CompactBar: View, LibrarySection: 
         )
 
         return AnyView(style.makeBody(configuration: configuration))
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newValue in
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { newValue in
                 containerHeight = newValue
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: { newValue in
                 safeBottomInset = newValue
             }
             // Smooths initial mount (0 → real values on first onGeometryChange

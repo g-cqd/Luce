@@ -1,5 +1,89 @@
 import CoreImage
 @preconcurrency import Metal
+import Synchronization
+
+/// Pools intermediate texture allocations for one `ImagePipeline.process`
+/// invocation.
+///
+/// On the GPU side: prefers heap-backed allocation so all temps share one
+/// contiguous VM region (faster malloc, less fragmentation, predictable
+/// peak memory). Falls back to direct `MetalContext.makeTexture` whenever
+/// the heap is unavailable or has been exhausted by a single oversize
+/// `apply` (e.g. `LocalContrastEffect` with six concurrent temps).
+///
+/// On the lifetime side: tracks every texture handed out so the pipeline
+/// can call `releaseAll(except:)` after each effect's `apply` returns.
+/// That marks every "consumed" texture aliasable, allowing the next heap
+/// allocation to reuse the slot. Within a single `apply`, all temps stay
+/// live so the effect's later dispatches can read earlier outputs (e.g.
+/// HalationEffect's composite reading the blur's H+V outputs).
+///
+/// Single-threaded by construction: a process() call runs serially across
+/// its effect chain. A `Mutex` guards `live` only as a safety net against
+/// future concurrent use; uncontended on the hot path.
+nonisolated final class HeapTextureAllocator: Sendable {
+    private nonisolated let metal: MetalContext
+    private nonisolated let heap: MTLHeap?
+    private nonisolated let descriptor: MTLTextureDescriptor
+    private nonisolated let live: Mutex<[MTLTexture]> = Mutex([])
+
+    nonisolated init(metal: MetalContext, heap: MTLHeap?, width: Int, height: Int) {
+        self.metal = metal
+        self.heap = heap
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: MetalContext.workingPixelFormat,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        descriptor.storageMode = .private
+        self.descriptor = descriptor
+    }
+
+    /// Allocates a fresh intermediate texture. Tries the heap first, then
+    /// falls back to a direct device allocation if the heap is full or
+    /// missing. Both paths track the texture so `releaseAll(except:)` can
+    /// alias it later.
+    nonisolated func makeTemp() throws -> MTLTexture {
+        if let heap, let texture = heap.makeTexture(descriptor: descriptor) {
+            live.withLock { $0.append(texture) }
+            return texture
+        }
+        let fallback = try metal.makeTexture(
+            width: descriptor.width,
+            height: descriptor.height
+        )
+        live.withLock { $0.append(fallback) }
+        return fallback
+    }
+
+    /// Marks every tracked texture aliasable except the one identified by
+    /// `keep` (the live "current" texture for the next effect). Called by
+    /// the pipeline between effect boundaries.
+    ///
+    /// `makeAliasable()` is a no-op for textures allocated outside the
+    /// heap, so the fallback path is naturally safe.
+    nonisolated func releaseAll(except keep: MTLTexture) {
+        live.withLock { textures in
+            var next: [MTLTexture] = []
+            next.reserveCapacity(1)
+            for texture in textures {
+                if texture === keep {
+                    next.append(texture)
+                } else {
+                    texture.makeAliasable()
+                }
+            }
+            textures = next
+        }
+    }
+
+    /// Test hook: count of textures currently tracked as live.
+    nonisolated func liveCount() -> Int {
+        live.withLock { $0.count }
+    }
+}
 
 /// Context passed to each effect during pipeline execution.
 ///
@@ -15,10 +99,14 @@ nonisolated struct EffectContext: ~Copyable {
     /// Diagonal of the image in pixels, used for resolution-independent radius scaling.
     nonisolated let imageDiagonal: Float
 
+    /// Pool that backs `makeTemp()`. Routed through a heap when the
+    /// pipeline could provision one for the current process() call.
+    nonisolated let allocator: HeapTextureAllocator
+
     /// Creates a temporary texture for intermediate shader passes.
     /// Uses `.private` storage — GPU-only, no CPU readback.
     nonisolated func makeTemp() throws -> MTLTexture {
-        try metal.makeTexture(width: width, height: height)
+        try allocator.makeTemp()
     }
 }
 
@@ -132,7 +220,8 @@ nonisolated protocol MultiPassEffect: ImageEffect {}
 nonisolated struct AnyImageEffect: Sendable {
     let name: String
     private let _isActive: @Sendable (EditSnapshot) -> Bool
-    private let _apply: @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
+    private let _apply:
+        @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
 
     init<E: ImageEffect>(_ effect: E) {
         self.name = effect.name

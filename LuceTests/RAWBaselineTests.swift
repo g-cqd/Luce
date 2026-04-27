@@ -8,7 +8,8 @@ struct RAWBaselineTests {
 
     @MainActor
     @Test func loadPayloadSeedsRAWNeutralsIntoParameters() {
-        let document = ImageDocument(payload: makePayload(neutralTemperature: 5500, neutralTint: 12))
+        let document = ImageDocument(
+            payload: makePayload(neutralTemperature: 5500, neutralTint: 12))
 
         // Document caches the decoder neutrals …
         #expect(document.rawNeutralTemperature == 5500)
@@ -27,7 +28,8 @@ struct RAWBaselineTests {
     @MainActor
     @Test func togglingCustomWBOnYieldsNeutralRAWDevelopSettings() {
         let viewModel = EditorPresenter()
-        viewModel.document = ImageDocument(payload: makePayload(neutralTemperature: 5500, neutralTint: 12))
+        viewModel.document = ImageDocument(
+            payload: makePayload(neutralTemperature: 5500, neutralTint: 12))
 
         // Toggle off (the default): build settings has temp/tint nil — the
         // decoder uses its own neutrals.

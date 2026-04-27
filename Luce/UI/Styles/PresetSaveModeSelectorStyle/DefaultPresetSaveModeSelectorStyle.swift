@@ -32,10 +32,10 @@ struct DefaultPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
 
     private func footerCopy(for mode: PresetMode) -> String {
         switch mode {
-        case .absolute:
-            "Applies the exact values you set, regardless of the target photo."
-        case .diff:
-            "Applies the delta between these values and the source photo's baseline — so '+200 K warmer' carries across photos with different white balances."
+            case .absolute:
+                "Applies the exact values you set, regardless of the target photo."
+            case .diff:
+                "Applies the delta between these values and the source photo's baseline — so '+200 K warmer' carries across photos with different white balances."
         }
     }
 }

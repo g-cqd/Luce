@@ -9,8 +9,12 @@ struct CanvasTransformTests {
     // MARK: - fittedSize
 
     @Test func fittedSizeReturnsZeroForZeroInputs() {
-        #expect(CanvasTransform.fittedSize(content: .zero, in: CGSize(width: 100, height: 100)) == .zero)
-        #expect(CanvasTransform.fittedSize(content: CGSize(width: 100, height: 100), in: .zero) == .zero)
+        #expect(
+            CanvasTransform.fittedSize(content: .zero, in: CGSize(width: 100, height: 100)) == .zero
+        )
+        #expect(
+            CanvasTransform.fittedSize(content: CGSize(width: 100, height: 100), in: .zero) == .zero
+        )
     }
 
     @Test func fittedSizeLetterboxesUltraWideInSquareViewport() {
@@ -54,7 +58,7 @@ struct CanvasTransformTests {
         let viewport = CGSize(width: 800, height: 600)
         let scaled = CGSize(width: 1200, height: 900)
         let max = CanvasTransform.maxOffset(scaledContent: scaled, viewport: viewport)
-        #expect(max.width == 200)   // (1200 - 800) / 2
+        #expect(max.width == 200)  // (1200 - 800) / 2
         #expect(max.height == 150)  // (900 - 600) / 2
     }
 

@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var metadataRowStyle: AnyMetadataRowStyle = AnyMetadataRowStyle(DefaultMetadataRowStyle())
+    @Entry var metadataRowStyle: AnyMetadataRowStyle = AnyMetadataRowStyle(
+        DefaultMetadataRowStyle())
 }
 
 extension View {

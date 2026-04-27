@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreImage
 import Foundation
+import Metal
 
 /// Renders a high-quality crop of the full-resolution source image matching
 /// the user's current viewport. Used as an overlay on top of the Tier 0
@@ -19,9 +20,17 @@ import Foundation
 /// - **Concurrency**: actor-isolated. Each new `render(...)` request
 ///   atomically cancels the in-flight one by bumping a generation token.
 ///
-/// The renderer caches nothing itself. Core Image's intermediate cache
-/// (enabled on `MetalContext.shared.ciContext`) transparently reuses the
-/// demosaic result across subsequent HQ renders of the same source.
+/// ## Source-texture cache
+///
+/// The renderer caches the demosaic'd / decoded `MTLTexture` for the
+/// last-rendered `(sourceGeneration, sourceRect)`. Slider scrubs at a
+/// stationary viewport produce identical `sourceRect`s across snapshots
+/// — reusing the cached texture skips the `ciContext.render` round-trip
+/// (and the ProRAW demosaic) per tick, which dominates HQ render cost.
+///
+/// The cache is keyed by `sourceGeneration` (bumped by `EditorSession`
+/// whenever the underlying source CIImage is replaced) so a stale
+/// texture from a previous photo / RAW redecode can never surface.
 actor HQPreviewRenderer {
 
     // MARK: - Types
@@ -36,6 +45,10 @@ actor HQPreviewRenderer {
         let pixelSize: CGSize
         /// Edit parameters to apply.
         let snapshot: EditSnapshot
+        /// Monotonically-increasing token bumped by the owning session
+        /// whenever the source CIImage is materially replaced (photo
+        /// install, RAW redecode). Used as the source-texture cache key.
+        let sourceGeneration: UInt64
     }
 
     /// A rendered HQ overlay.
@@ -48,16 +61,29 @@ actor HQPreviewRenderer {
     // MARK: - State
 
     private let pipeline: ImagePipeline
+    private let metal: MetalContext
     private let ciContext: CIContext
     private var generation: Int = 0
+
+    /// 1-entry cache for the demosaic'd source texture. Keyed by
+    /// `(sourceGeneration, sourceRect)`. Replaced whenever a render
+    /// asks for a different rect or a fresh generation.
+    private struct CachedSource {
+        let generation: UInt64
+        let sourceRect: CGRect
+        let texture: MTLTexture
+    }
+    private var cachedSource: CachedSource?
 
     // MARK: - Init
 
     init(
         pipeline: ImagePipeline,
+        metal: MetalContext,
         ciContext: CIContext? = nil
     ) {
         self.pipeline = pipeline
+        self.metal = metal
         self.ciContext = ciContext ?? HQPreviewRenderer.makeRenderContext()
     }
 
@@ -91,13 +117,32 @@ actor HQPreviewRenderer {
             return nil
         }
 
-        // Crop + run the pipeline. CoreImage's ROI propagation means effects
-        // only touch the cropped pixels; for non-RAW sources the codec
-        // decodes only the pulled region. For RAW, the CIRAWFilter demosaic
-        // is whole-sensor but Core Image's auto-tiling keeps peak bounded.
-        let cropped = source.cropped(to: clamped)
+        // Reuse the cached demosaic'd texture if the source generation
+        // and crop rect both match; otherwise materialize and cache.
+        // For ProRAW this skips the per-snapshot demosaic that dominates
+        // HQ overlay cost during slider scrubs.
+        let inputTexture: MTLTexture
+        if let cached = cachedSource,
+            cached.generation == request.sourceGeneration,
+            cached.sourceRect == clamped
+        {
+            inputTexture = cached.texture
+        } else {
+            let cropped = source.cropped(to: clamped)
+            inputTexture = try await metal.makeTexture(from: cropped)
+            cachedSource = CachedSource(
+                generation: request.sourceGeneration,
+                sourceRect: clamped,
+                texture: inputTexture
+            )
+        }
+
+        // Run the pipeline against the (possibly cached) input texture.
+        // CoreImage's auto-tiling no longer has a chance to bound peak
+        // memory on this path, but the texture is sized to the crop —
+        // typically a fraction of the full image at any zoom level.
         let processed = try await pipeline.process(
-            image: cropped,
+            inputTexture: inputTexture,
             snapshot: request.snapshot
         )
 
@@ -113,12 +158,14 @@ actor HQPreviewRenderer {
         let scaled = scaleCIImage(processed, toWidth: targetWidth, height: targetHeight)
 
         // Render into a CGImage on the caller's background task.
-        guard let cgImage = ciContext.createCGImage(
-            scaled,
-            from: scaled.extent,
-            format: .RGBAh,
-            colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
-        ) else {
+        guard
+            let cgImage = ciContext.createCGImage(
+                scaled,
+                from: scaled.extent,
+                format: .RGBAh,
+                colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
+            )
+        else {
             return nil
         }
 
@@ -136,8 +183,22 @@ actor HQPreviewRenderer {
     /// Invalidates all in-flight requests. Useful when the source image
     /// changes (new photo, RAW re-decode, etc.) so a late-arriving result
     /// from the old source doesn't surface as an overlay on the new photo.
+    ///
+    /// Does *not* drop the source-texture cache — that is keyed by
+    /// `sourceGeneration` and replaced lazily on the next render with a
+    /// matching key. This lets `EditorPresenter` invalidate during a
+    /// scrub (to defer HQ work) without throwing away the demosaic
+    /// when the scrub ends.
     func invalidate() {
         generation &+= 1
+    }
+
+    /// Test hook: peek at the cached texture descriptor without
+    /// triggering a render. Returns `nil` if no source texture is
+    /// currently cached.
+    func peekCachedSource() -> (generation: UInt64, sourceRect: CGRect)? {
+        guard let cached = cachedSource else { return nil }
+        return (cached.generation, cached.sourceRect)
     }
 
     // MARK: - Helpers

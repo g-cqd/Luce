@@ -12,12 +12,14 @@ import SwiftUI
 #Preview("Custom white balance") {
     PreviewSurface(.plain) {
         ScrollView {
-            RAWSection(adjustments: {
-                let presenter = PresenterFixtures.adjustmentPresenter()
-                presenter.document.parameters.rawTemperatureEnabled = true
-                return presenter
-            }())
-                .padding()
+            RAWSection(
+                adjustments: {
+                    let presenter = PresenterFixtures.adjustmentPresenter()
+                    presenter.document.parameters.rawTemperatureEnabled = true
+                    return presenter
+                }()
+            )
+            .padding()
         }
     }
 }

@@ -20,29 +20,31 @@ struct DefaultAdjustmentSectionStyle: AdjustmentSectionStyle {
 
 #Preview("AdjustmentSection · light") {
     PreviewSurface(.plain, padding: 16) {
-        DefaultAdjustmentSectionStyle().makeBody(configuration: AdjustmentSectionStyleConfiguration(
-            content: AnyView(
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Exposure").font(.subheadline)
-                    Text("Contrast").font(.subheadline)
-                    Text("Highlights").font(.subheadline)
-                    Toggle("Auto Tone", isOn: .constant(true))
-                }
-            )
-        ))
+        DefaultAdjustmentSectionStyle().makeBody(
+            configuration: AdjustmentSectionStyleConfiguration(
+                content: AnyView(
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Exposure").font(.subheadline)
+                        Text("Contrast").font(.subheadline)
+                        Text("Highlights").font(.subheadline)
+                        Toggle("Auto Tone", isOn: .constant(true))
+                    }
+                )
+            ))
     }
 }
 
 #Preview("AdjustmentSection · dark") {
     PreviewSurface(.plain, padding: 16) {
-        DefaultAdjustmentSectionStyle().makeBody(configuration: AdjustmentSectionStyleConfiguration(
-            content: AnyView(
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Temperature").font(.subheadline)
-                    Text("Tint").font(.subheadline)
-                }
-            )
-        ))
+        DefaultAdjustmentSectionStyle().makeBody(
+            configuration: AdjustmentSectionStyleConfiguration(
+                content: AnyView(
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Temperature").font(.subheadline)
+                        Text("Tint").font(.subheadline)
+                    }
+                )
+            ))
     }
     .preferredColorScheme(.dark)
 }

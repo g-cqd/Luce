@@ -99,3 +99,6 @@ struct UserCustomSideDrawerContainerStyle: SideDrawerContainerStyle {
         .ignoresSafeArea(.container, edges: .trailing)
     }
 }
+
+// No preview: container styles host their content from `EditorScreen` and have
+// no useful standalone preview. See `Luce/Features/Editor/EditorScreen.swift`.

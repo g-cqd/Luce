@@ -30,7 +30,8 @@ struct PhotoMetadataList: View {
     @ViewBuilder
     private var sourceSection: some View {
         MetadataSection("Source") {
-            MetadataRow("Dimensions", value: "\(asset.dimensions.width) x \(asset.dimensions.height)")
+            MetadataRow(
+                "Dimensions", value: "\(asset.dimensions.width) x \(asset.dimensions.height)")
             MetadataRow("Color Space", value: asset.colorSpaceName ?? "Unknown")
         }
     }
@@ -41,8 +42,11 @@ struct PhotoMetadataList: View {
             MetadataRow("Camera", value: asset.metadata.cameraModel ?? "Unknown")
             MetadataRow("Lens", value: asset.metadata.lensModel ?? "Unknown")
             MetadataRow("ISO", value: formatNumber(asset.metadata.iso, decimals: 0))
-            MetadataRow("Focal Length", value: formatMeasurement(asset.metadata.focalLength, unit: "mm", decimals: 1))
-            MetadataRow("Exposure Bias", value: formatExposureBias(asset.metadata.exposureCompensation))
+            MetadataRow(
+                "Focal Length",
+                value: formatMeasurement(asset.metadata.focalLength, unit: "mm", decimals: 1))
+            MetadataRow(
+                "Exposure Bias", value: formatExposureBias(asset.metadata.exposureCompensation))
             MetadataRow("White Balance", value: formatKelvin(asset.metadata.whiteBalanceKelvin))
         }
     }

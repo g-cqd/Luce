@@ -7,7 +7,7 @@ import Testing
 struct ImageDocumentLoadPayloadTests {
     @Test func makeLoadPayloadLoadsStandardPNG() {
         guard let pngData = makePNGData(),
-              let payload = ImageDocument.makeLoadPayload(from: pngData)
+            let payload = ImageDocument.makeLoadPayload(from: pngData)
         else {
             Issue.record("Failed to create a load payload from PNG data")
             return

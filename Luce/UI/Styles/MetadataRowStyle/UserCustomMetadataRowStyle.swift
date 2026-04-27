@@ -58,3 +58,30 @@ struct UserCustomMetadataRowStyle: MetadataRowStyle {
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomMetadataRowPreviewHost: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            MetadataRow("Camera", value: "Apple iPhone 16 Pro")
+            MetadataRow("ISO", value: "100")
+            MetadataRow("Focal Length", value: "24mm")
+            MetadataRow("Aperture", value: "f/1.78")
+        }
+        .metadataRowStyle(UserCustomMetadataRowStyle())
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.form) {
+        _UserCustomMetadataRowPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.form) {
+        _UserCustomMetadataRowPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

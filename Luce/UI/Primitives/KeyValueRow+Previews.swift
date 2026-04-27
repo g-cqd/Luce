@@ -15,7 +15,7 @@ import SwiftUI
             Divider()
             KeyValueRow("Focal length", value: "24 mm")
             Divider()
-            KeyValueRow("Focus", value: nil) // placeholder — unknown
+            KeyValueRow("Focus", value: nil)  // placeholder — unknown
         }
         .padding()
     }
@@ -25,7 +25,8 @@ import SwiftUI
     PreviewSurface(.form) {
         KeyValueRow(
             "File",
-            value: "2026-04-19_17-32-04_IMG_a-really-long-name-that-should-truncate-in-the-middle.DNG"
+            value:
+                "2026-04-19_17-32-04_IMG_a-really-long-name-that-should-truncate-in-the-middle.DNG"
         )
         .padding()
     }

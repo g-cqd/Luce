@@ -1,5 +1,5 @@
-@preconcurrency import CoreImage
 @preconcurrency import CoreGraphics
+@preconcurrency import CoreImage
 import Foundation
 @preconcurrency import ImageIO
 
@@ -76,8 +76,9 @@ enum ExportServiceError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingImage: "Export source image is missing."
-        case .missingRAWData: "Original RAW data is missing — DNG + sidecar export requires the source RAW."
+            case .missingImage: "Export source image is missing."
+            case .missingRAWData:
+                "Original RAW data is missing — DNG + sidecar export requires the source RAW."
         }
     }
 }

@@ -31,7 +31,12 @@ final class EditorPresenter {
 
     // MARK: - Published State owned by the Presenter
 
-    var showExportSheet: Bool = false
+    // NOTE: `showExportSheet` used to live here as a `Bool` flag that
+    // `.sheet(isPresented:)` read off the presenter. Export presentation
+    // moved to `Router.openExport()` / `router.sheet == .export` so third-
+    // party callers (URLs, App Intents) can open it without reaching into
+    // the presenter. `exportSettings` stays because it's the actual model
+    // consumed by `ExportSheetContent`, not a UI flag.
     var exportSettings = ExportSettings()
     var errorMessage: String?
     var presets: [PhotoEditPreset] = []
@@ -196,10 +201,12 @@ final class EditorPresenter {
 
     /// Shared image loading from raw data (called from already-async contexts).
     func loadImage(data: Data, sourceIdentifier: String? = nil) async {
-        guard let payload = await PhotoImportService.loadPayload(
-            fromData: data,
-            sourceIdentifier: sourceIdentifier
-        ) else {
+        guard
+            let payload = await PhotoImportService.loadPayload(
+                fromData: data,
+                sourceIdentifier: sourceIdentifier
+            )
+        else {
             errorMessage = "Unable to decode image."
             session.isProcessing = false
             return
@@ -272,19 +279,27 @@ final class EditorPresenter {
         adjustments.enqueueCurrentSnapshot()
     }
 
-    func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
+    func updateRenderedParameter(
+        _ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float
+    ) {
         adjustments.updateRenderedParameter(keyPath, to: value)
     }
 
-    func updateRenderedParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
+    func updateRenderedParameter(
+        _ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool
+    ) {
         adjustments.updateRenderedParameter(keyPath, to: value)
     }
 
-    func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float) {
+    func updateRAWParameter(
+        _ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float
+    ) {
         adjustments.updateRAWParameter(keyPath, to: value)
     }
 
-    func updateRAWParameter(_ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool) {
+    func updateRAWParameter(
+        _ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool
+    ) {
         adjustments.updateRAWParameter(keyPath, to: value)
     }
 
@@ -450,7 +465,8 @@ final class EditorPresenter {
             normalizedRect: normalizedRect,
             pixelSize: pixelSize,
             source: session.document.originalImage,
-            snapshot: snapshot
+            snapshot: snapshot,
+            sourceGeneration: session.sourceGeneration
         )
     }
 
@@ -497,7 +513,8 @@ final class EditorPresenter {
         let name: String
         if source.hasPrefix("file:") {
             // "file:/path/to/IMG_2515.DNG" → "IMG_2515"
-            name = URL(fileURLWithPath: String(source.dropFirst(5)))
+            name =
+                URL(fileURLWithPath: String(source.dropFirst(5)))
                 .deletingPathExtension().lastPathComponent
         } else if let model = session.document.asset.metadata.cameraModel {
             // "photos:ABC123" → camera model

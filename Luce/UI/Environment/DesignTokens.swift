@@ -48,7 +48,8 @@ struct DesignTokens: Sendable, Equatable {
         /// 24 — large section separation (inspector).
         var xl: CGFloat
 
-        static let `default` = Spacing(hairline: 2, xs: 4, xxs: 6, s: 8, sm: 10, m: 12, l: 16, xl: 24)
+        static let `default` = Spacing(
+            hairline: 2, xs: 4, xxs: 6, s: 8, sm: 10, m: 12, l: 16, xl: 24)
     }
 
     struct Radius: Sendable, Equatable {

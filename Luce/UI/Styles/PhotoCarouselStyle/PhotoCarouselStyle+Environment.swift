@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var photoCarouselStyle: AnyPhotoCarouselStyle = AnyPhotoCarouselStyle(DefaultPhotoCarouselStyle())
+    @Entry var photoCarouselStyle: AnyPhotoCarouselStyle = AnyPhotoCarouselStyle(
+        DefaultPhotoCarouselStyle())
 }
 
 extension View {

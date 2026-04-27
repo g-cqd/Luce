@@ -82,3 +82,32 @@ struct UserCustomExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
         )
     }
 }
+
+// MARK: - Previews
+
+#Preview("UserCustom · light") {
+    Form {
+        UserCustomExportFormatInfoCardStyle().makeBody(
+            configuration: ExportFormatInfoCardStyleConfiguration(
+                settingsSummary: "HEIC · 85% quality · sRGB",
+                compression: "Lossy",
+                maxResolution: "Source size",
+                alpha: "Not supported",
+                quality: "0% – 100% adjustable"
+            ))
+    }
+}
+
+#Preview("UserCustom · dark") {
+    Form {
+        UserCustomExportFormatInfoCardStyle().makeBody(
+            configuration: ExportFormatInfoCardStyleConfiguration(
+                settingsSummary: "DNG · 14-bit · Original color",
+                compression: "Lossless",
+                maxResolution: "Source size",
+                alpha: "Preserved",
+                quality: "Fixed"
+            ))
+    }
+    .preferredColorScheme(.dark)
+}

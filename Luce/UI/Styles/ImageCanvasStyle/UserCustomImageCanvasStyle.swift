@@ -82,7 +82,8 @@ struct UserCustomImageCanvasStyle: ImageCanvasStyle {
                                 x: baseFrame.width * rect.minX,
                                 y: baseFrame.height * rect.minY
                             )
-                            .transition(.opacity.animation(.easeInOut(duration: tokens.duration.slow)))
+                            .transition(
+                                .opacity.animation(.easeInOut(duration: tokens.duration.slow)))
                     }
                 }
                 .frame(width: baseFrame.width, height: baseFrame.height)
@@ -104,4 +105,32 @@ struct UserCustomImageCanvasStyle: ImageCanvasStyle {
             }
         }
     }
+}
+
+// MARK: - Previews
+
+#Preview("UserCustom · empty") {
+    UserCustomImageCanvasStyle().makeBody(
+        configuration: ImageCanvasStyleConfiguration(
+            image: nil,
+            hqImage: nil,
+            hqNormalizedRect: .zero,
+            baseFrame: .zero,
+            effectiveZoom: 1,
+            displayedOffset: .zero,
+            onOpenPhotoPicker: {}
+        ))
+}
+
+#Preview("UserCustom · empty, no picker") {
+    UserCustomImageCanvasStyle().makeBody(
+        configuration: ImageCanvasStyleConfiguration(
+            image: nil,
+            hqImage: nil,
+            hqNormalizedRect: .zero,
+            baseFrame: .zero,
+            effectiveZoom: 1,
+            displayedOffset: .zero,
+            onOpenPhotoPicker: nil
+        ))
 }

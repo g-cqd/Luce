@@ -197,7 +197,9 @@ final class UndoController {
         undoManager.setActionName("Photo Edit")
     }
 
-    private func performUndoManagerUndo(to snapshot: EditSnapshot, from currentSnapshot: EditSnapshot) {
+    private func performUndoManagerUndo(
+        to snapshot: EditSnapshot, from currentSnapshot: EditSnapshot
+    ) {
         cancelScheduledCommit()
         pendingKeyPath = nil
         if history.canUndo {
@@ -213,7 +215,9 @@ final class UndoController {
         applyUnderHistoryGuard(snapshot)
     }
 
-    private func performUndoManagerRedo(to snapshot: EditSnapshot, from previousSnapshot: EditSnapshot) {
+    private func performUndoManagerRedo(
+        to snapshot: EditSnapshot, from previousSnapshot: EditSnapshot
+    ) {
         cancelScheduledCommit()
         pendingKeyPath = nil
         if history.canRedo {

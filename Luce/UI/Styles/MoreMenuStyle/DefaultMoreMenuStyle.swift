@@ -14,12 +14,15 @@ struct DefaultMoreMenuStyle: MoreMenuStyle {
 #Preview("MoreMenu · trigger") {
     PreviewSurface(.plain) {
         HStack(spacing: 24) {
-            DefaultMoreMenuStyle().makeBody(configuration: MoreMenuStyleConfiguration(
-                title: "More", systemImage: "ellipsis.circle"
-            ))
-            DefaultMoreMenuStyle().makeBody(configuration: MoreMenuStyleConfiguration(
-                title: "More", systemImage: "ellipsis.circle"
-            ))
+            DefaultMoreMenuStyle().makeBody(
+                configuration: MoreMenuStyleConfiguration(
+                    title: "More", systemImage: "ellipsis.circle"
+                ))
+            DefaultMoreMenuStyle().makeBody(
+                configuration: MoreMenuStyleConfiguration(
+                    title: "More", systemImage: "ellipsis.circle"
+                )
+            )
             .labelStyle(.iconOnly)
         }
     }

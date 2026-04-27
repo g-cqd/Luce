@@ -64,3 +64,22 @@ struct UserCustomDrawerHandleStyle: DrawerHandleStyle {
             .contentShape(Rectangle())
     }
 }
+
+// MARK: - Previews
+
+#Preview("UserCustom · horizontal") {
+    PreviewSurface {
+        DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.35)
+            .frame(height: 44)
+            .drawerHandleStyle(UserCustomDrawerHandleStyle())
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface {
+        DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.5)
+            .frame(height: 44)
+            .drawerHandleStyle(UserCustomDrawerHandleStyle())
+    }
+    .preferredColorScheme(.dark)
+}

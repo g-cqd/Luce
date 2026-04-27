@@ -14,9 +14,9 @@ enum GrainNoiseMode: Int, CaseIterable, Identifiable, Sendable, Codable {
 
     var displayName: String {
         switch self {
-        case .organic: "Organic"
-        case .classic: "Classic"
-        case .gaussian: "Gaussian"
+            case .organic: "Organic"
+            case .classic: "Classic"
+            case .gaussian: "Gaussian"
         }
     }
 }
@@ -40,88 +40,154 @@ final class EditParameters {
 
     @ObservationIgnored private var _rawExposure: Float = 0
     var rawExposure: Float {
-        get { access(keyPath: \.rawExposure); return _rawExposure }
+        get {
+            access(keyPath: \.rawExposure)
+            return _rawExposure
+        }
         set { setIfChanged(\.rawExposure, &_rawExposure, newValue, range: Self.rawExposureRange) }
     }
 
     @ObservationIgnored private var _rawTemperature: Float = 6500
     var rawTemperature: Float {
-        get { access(keyPath: \.rawTemperature); return _rawTemperature }
-        set { setIfChanged(\.rawTemperature, &_rawTemperature, newValue, range: Self.temperatureRange) }
+        get {
+            access(keyPath: \.rawTemperature)
+            return _rawTemperature
+        }
+        set {
+            setIfChanged(\.rawTemperature, &_rawTemperature, newValue, range: Self.temperatureRange)
+        }
     }
 
     var rawTemperatureEnabled: Bool = false
 
     @ObservationIgnored private var _rawTint: Float = 0
     var rawTint: Float {
-        get { access(keyPath: \.rawTint); return _rawTint }
+        get {
+            access(keyPath: \.rawTint)
+            return _rawTint
+        }
         set { setIfChanged(\.rawTint, &_rawTint, newValue, range: Self.tintRange) }
     }
 
     @ObservationIgnored private var _rawNoiseReduction: Float = 0.5
     var rawNoiseReduction: Float {
-        get { access(keyPath: \.rawNoiseReduction); return _rawNoiseReduction }
-        set { setIfChanged(\.rawNoiseReduction, &_rawNoiseReduction, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.rawNoiseReduction)
+            return _rawNoiseReduction
+        }
+        set {
+            setIfChanged(
+                \.rawNoiseReduction, &_rawNoiseReduction, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _rawSharpness: Float = 0.5
     var rawSharpness: Float {
-        get { access(keyPath: \.rawSharpness); return _rawSharpness }
-        set { setIfChanged(\.rawSharpness, &_rawSharpness, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.rawSharpness)
+            return _rawSharpness
+        }
+        set {
+            setIfChanged(\.rawSharpness, &_rawSharpness, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _rawLocalToneMap: Float = 0.5
     var rawLocalToneMap: Float {
-        get { access(keyPath: \.rawLocalToneMap); return _rawLocalToneMap }
-        set { setIfChanged(\.rawLocalToneMap, &_rawLocalToneMap, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.rawLocalToneMap)
+            return _rawLocalToneMap
+        }
+        set {
+            setIfChanged(
+                \.rawLocalToneMap, &_rawLocalToneMap, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _rawBoostAmount: Float = 1.0
     var rawBoostAmount: Float {
-        get { access(keyPath: \.rawBoostAmount); return _rawBoostAmount }
-        set { setIfChanged(\.rawBoostAmount, &_rawBoostAmount, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.rawBoostAmount)
+            return _rawBoostAmount
+        }
+        set {
+            setIfChanged(
+                \.rawBoostAmount, &_rawBoostAmount, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _rawBoostShadowAmount: Float = 1.0
     var rawBoostShadowAmount: Float {
-        get { access(keyPath: \.rawBoostShadowAmount); return _rawBoostShadowAmount }
-        set { setIfChanged(\.rawBoostShadowAmount, &_rawBoostShadowAmount, newValue, range: Self.boostShadowRange) }
+        get {
+            access(keyPath: \.rawBoostShadowAmount)
+            return _rawBoostShadowAmount
+        }
+        set {
+            setIfChanged(
+                \.rawBoostShadowAmount, &_rawBoostShadowAmount, newValue,
+                range: Self.boostShadowRange)
+        }
     }
 
     @ObservationIgnored private var _rawShadowBias: Float = 0
     var rawShadowBias: Float {
-        get { access(keyPath: \.rawShadowBias); return _rawShadowBias }
+        get {
+            access(keyPath: \.rawShadowBias)
+            return _rawShadowBias
+        }
         set { setIfChanged(\.rawShadowBias, &_rawShadowBias, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _rawContrast: Float = 0.5
     var rawContrast: Float {
-        get { access(keyPath: \.rawContrast); return _rawContrast }
+        get {
+            access(keyPath: \.rawContrast)
+            return _rawContrast
+        }
         set { setIfChanged(\.rawContrast, &_rawContrast, newValue, range: Self.positiveUnitRange) }
     }
 
     @ObservationIgnored private var _rawDetail: Float = 0
     var rawDetail: Float {
-        get { access(keyPath: \.rawDetail); return _rawDetail }
+        get {
+            access(keyPath: \.rawDetail)
+            return _rawDetail
+        }
         set { setIfChanged(\.rawDetail, &_rawDetail, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _rawColorNoiseReduction: Float = 0.5
     var rawColorNoiseReduction: Float {
-        get { access(keyPath: \.rawColorNoiseReduction); return _rawColorNoiseReduction }
-        set { setIfChanged(\.rawColorNoiseReduction, &_rawColorNoiseReduction, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.rawColorNoiseReduction)
+            return _rawColorNoiseReduction
+        }
+        set {
+            setIfChanged(
+                \.rawColorNoiseReduction, &_rawColorNoiseReduction, newValue,
+                range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _rawEDRAmount: Float = 0
     var rawEDRAmount: Float {
-        get { access(keyPath: \.rawEDRAmount); return _rawEDRAmount }
+        get {
+            access(keyPath: \.rawEDRAmount)
+            return _rawEDRAmount
+        }
         set { setIfChanged(\.rawEDRAmount, &_rawEDRAmount, newValue, range: Self.edrRange) }
     }
 
     @ObservationIgnored private var _rawMoireReduction: Float = 0
     var rawMoireReduction: Float {
-        get { access(keyPath: \.rawMoireReduction); return _rawMoireReduction }
-        set { setIfChanged(\.rawMoireReduction, &_rawMoireReduction, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.rawMoireReduction)
+            return _rawMoireReduction
+        }
+        set {
+            setIfChanged(
+                \.rawMoireReduction, &_rawMoireReduction, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     var rawLensCorrectionEnabled: Bool = true
@@ -132,67 +198,100 @@ final class EditParameters {
 
     @ObservationIgnored private var _exposure: Float = 0
     var exposure: Float {
-        get { access(keyPath: \.exposure); return _exposure }
+        get {
+            access(keyPath: \.exposure)
+            return _exposure
+        }
         set { setIfChanged(\.exposure, &_exposure, newValue, range: Self.exposureRange) }
     }
 
     @ObservationIgnored private var _brightness: Float = 0
     var brightness: Float {
-        get { access(keyPath: \.brightness); return _brightness }
+        get {
+            access(keyPath: \.brightness)
+            return _brightness
+        }
         set { setIfChanged(\.brightness, &_brightness, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _highlights: Float = 0
     var highlights: Float {
-        get { access(keyPath: \.highlights); return _highlights }
+        get {
+            access(keyPath: \.highlights)
+            return _highlights
+        }
         set { setIfChanged(\.highlights, &_highlights, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _shadows: Float = 0
     var shadows: Float {
-        get { access(keyPath: \.shadows); return _shadows }
+        get {
+            access(keyPath: \.shadows)
+            return _shadows
+        }
         set { setIfChanged(\.shadows, &_shadows, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _temperature: Float = 6500
     var temperature: Float {
-        get { access(keyPath: \.temperature); return _temperature }
+        get {
+            access(keyPath: \.temperature)
+            return _temperature
+        }
         set { setIfChanged(\.temperature, &_temperature, newValue, range: Self.temperatureRange) }
     }
 
     @ObservationIgnored private var _tint: Float = 0
     var tint: Float {
-        get { access(keyPath: \.tint); return _tint }
+        get {
+            access(keyPath: \.tint)
+            return _tint
+        }
         set { setIfChanged(\.tint, &_tint, newValue, range: Self.tintRange) }
     }
 
     @ObservationIgnored private var _whites: Float = 0
     var whites: Float {
-        get { access(keyPath: \.whites); return _whites }
+        get {
+            access(keyPath: \.whites)
+            return _whites
+        }
         set { setIfChanged(\.whites, &_whites, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _blacks: Float = 0
     var blacks: Float {
-        get { access(keyPath: \.blacks); return _blacks }
+        get {
+            access(keyPath: \.blacks)
+            return _blacks
+        }
         set { setIfChanged(\.blacks, &_blacks, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _contrast: Float = 0
     var contrast: Float {
-        get { access(keyPath: \.contrast); return _contrast }
+        get {
+            access(keyPath: \.contrast)
+            return _contrast
+        }
         set { setIfChanged(\.contrast, &_contrast, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _saturation: Float = 0
     var saturation: Float {
-        get { access(keyPath: \.saturation); return _saturation }
+        get {
+            access(keyPath: \.saturation)
+            return _saturation
+        }
         set { setIfChanged(\.saturation, &_saturation, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _vibrance: Float = 0
     var vibrance: Float {
-        get { access(keyPath: \.vibrance); return _vibrance }
+        get {
+            access(keyPath: \.vibrance)
+            return _vibrance
+        }
         set { setIfChanged(\.vibrance, &_vibrance, newValue, range: Self.unitRange) }
     }
 
@@ -202,19 +301,28 @@ final class EditParameters {
 
     @ObservationIgnored private var _halation: Float = 0.3
     var halation: Float {
-        get { access(keyPath: \.halation); return _halation }
+        get {
+            access(keyPath: \.halation)
+            return _halation
+        }
         set { setIfChanged(\.halation, &_halation, newValue, range: Self.positiveUnitRange) }
     }
 
     @ObservationIgnored private var _clarity: Float = 0
     var clarity: Float {
-        get { access(keyPath: \.clarity); return _clarity }
+        get {
+            access(keyPath: \.clarity)
+            return _clarity
+        }
         set { setIfChanged(\.clarity, &_clarity, newValue, range: Self.unitRange) }
     }
 
     @ObservationIgnored private var _texture: Float = 0
     var texture: Float {
-        get { access(keyPath: \.texture); return _texture }
+        get {
+            access(keyPath: \.texture)
+            return _texture
+        }
         set { setIfChanged(\.texture, &_texture, newValue, range: Self.unitRange) }
     }
 
@@ -222,8 +330,13 @@ final class EditParameters {
 
     @ObservationIgnored private var _hdrIntensity: Float = 0.5
     var hdrIntensity: Float {
-        get { access(keyPath: \.hdrIntensity); return _hdrIntensity }
-        set { setIfChanged(\.hdrIntensity, &_hdrIntensity, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.hdrIntensity)
+            return _hdrIntensity
+        }
+        set {
+            setIfChanged(\.hdrIntensity, &_hdrIntensity, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     var blackAndWhiteEnabled: Bool = false
@@ -232,32 +345,62 @@ final class EditParameters {
 
     @ObservationIgnored private var _vignetteIntensity: Float = 0
     var vignetteIntensity: Float {
-        get { access(keyPath: \.vignetteIntensity); return _vignetteIntensity }
-        set { setIfChanged(\.vignetteIntensity, &_vignetteIntensity, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.vignetteIntensity)
+            return _vignetteIntensity
+        }
+        set {
+            setIfChanged(
+                \.vignetteIntensity, &_vignetteIntensity, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _vignetteMidpoint: Float = 0.5
     var vignetteMidpoint: Float {
-        get { access(keyPath: \.vignetteMidpoint); return _vignetteMidpoint }
-        set { setIfChanged(\.vignetteMidpoint, &_vignetteMidpoint, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.vignetteMidpoint)
+            return _vignetteMidpoint
+        }
+        set {
+            setIfChanged(
+                \.vignetteMidpoint, &_vignetteMidpoint, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _vignetteRoundness: Float = 0
     var vignetteRoundness: Float {
-        get { access(keyPath: \.vignetteRoundness); return _vignetteRoundness }
-        set { setIfChanged(\.vignetteRoundness, &_vignetteRoundness, newValue, range: Self.unitRange) }
+        get {
+            access(keyPath: \.vignetteRoundness)
+            return _vignetteRoundness
+        }
+        set {
+            setIfChanged(\.vignetteRoundness, &_vignetteRoundness, newValue, range: Self.unitRange)
+        }
     }
 
     @ObservationIgnored private var _vignetteFeather: Float = 0.5
     var vignetteFeather: Float {
-        get { access(keyPath: \.vignetteFeather); return _vignetteFeather }
-        set { setIfChanged(\.vignetteFeather, &_vignetteFeather, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.vignetteFeather)
+            return _vignetteFeather
+        }
+        set {
+            setIfChanged(
+                \.vignetteFeather, &_vignetteFeather, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _vignetteHighlightPriority: Float = 0
     var vignetteHighlightPriority: Float {
-        get { access(keyPath: \.vignetteHighlightPriority); return _vignetteHighlightPriority }
-        set { setIfChanged(\.vignetteHighlightPriority, &_vignetteHighlightPriority, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.vignetteHighlightPriority)
+            return _vignetteHighlightPriority
+        }
+        set {
+            setIfChanged(
+                \.vignetteHighlightPriority, &_vignetteHighlightPriority, newValue,
+                range: Self.positiveUnitRange)
+        }
     }
 
     // MARK: - Grain
@@ -266,52 +409,100 @@ final class EditParameters {
 
     @ObservationIgnored private var _grainIntensity: Float = 0
     var grainIntensity: Float {
-        get { access(keyPath: \.grainIntensity); return _grainIntensity }
-        set { setIfChanged(\.grainIntensity, &_grainIntensity, newValue, range: Self.grainIntensityRange) }
+        get {
+            access(keyPath: \.grainIntensity)
+            return _grainIntensity
+        }
+        set {
+            setIfChanged(
+                \.grainIntensity, &_grainIntensity, newValue, range: Self.grainIntensityRange)
+        }
     }
 
     @ObservationIgnored private var _grainSize: Float = 0.35
     var grainSize: Float {
-        get { access(keyPath: \.grainSize); return _grainSize }
+        get {
+            access(keyPath: \.grainSize)
+            return _grainSize
+        }
         set { setIfChanged(\.grainSize, &_grainSize, newValue, range: Self.positiveUnitRange) }
     }
 
     @ObservationIgnored private var _grainRoughness: Float = 0.3
     var grainRoughness: Float {
-        get { access(keyPath: \.grainRoughness); return _grainRoughness }
-        set { setIfChanged(\.grainRoughness, &_grainRoughness, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.grainRoughness)
+            return _grainRoughness
+        }
+        set {
+            setIfChanged(
+                \.grainRoughness, &_grainRoughness, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _grainColorAmount: Float = 0.2
     var grainColorAmount: Float {
-        get { access(keyPath: \.grainColorAmount); return _grainColorAmount }
-        set { setIfChanged(\.grainColorAmount, &_grainColorAmount, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.grainColorAmount)
+            return _grainColorAmount
+        }
+        set {
+            setIfChanged(
+                \.grainColorAmount, &_grainColorAmount, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _grainLuminanceBias: Float = 0.5
     var grainLuminanceBias: Float {
-        get { access(keyPath: \.grainLuminanceBias); return _grainLuminanceBias }
-        set { setIfChanged(\.grainLuminanceBias, &_grainLuminanceBias, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.grainLuminanceBias)
+            return _grainLuminanceBias
+        }
+        set {
+            setIfChanged(
+                \.grainLuminanceBias, &_grainLuminanceBias, newValue, range: Self.positiveUnitRange)
+        }
     }
 
     // MARK: - Chromatic Aberration
 
     @ObservationIgnored private var _chromaticAberrationIntensity: Float = 0
     var chromaticAberrationIntensity: Float {
-        get { access(keyPath: \.chromaticAberrationIntensity); return _chromaticAberrationIntensity }
-        set { setIfChanged(\.chromaticAberrationIntensity, &_chromaticAberrationIntensity, newValue, range: Self.positiveUnitRange) }
+        get {
+            access(keyPath: \.chromaticAberrationIntensity)
+            return _chromaticAberrationIntensity
+        }
+        set {
+            setIfChanged(
+                \.chromaticAberrationIntensity, &_chromaticAberrationIntensity, newValue,
+                range: Self.positiveUnitRange)
+        }
     }
 
     @ObservationIgnored private var _chromaticAberrationRedShift: Float = 0.5
     var chromaticAberrationRedShift: Float {
-        get { access(keyPath: \.chromaticAberrationRedShift); return _chromaticAberrationRedShift }
-        set { setIfChanged(\.chromaticAberrationRedShift, &_chromaticAberrationRedShift, newValue, range: Self.unitRange) }
+        get {
+            access(keyPath: \.chromaticAberrationRedShift)
+            return _chromaticAberrationRedShift
+        }
+        set {
+            setIfChanged(
+                \.chromaticAberrationRedShift, &_chromaticAberrationRedShift, newValue,
+                range: Self.unitRange)
+        }
     }
 
     @ObservationIgnored private var _chromaticAberrationBlueShift: Float = -0.5
     var chromaticAberrationBlueShift: Float {
-        get { access(keyPath: \.chromaticAberrationBlueShift); return _chromaticAberrationBlueShift }
-        set { setIfChanged(\.chromaticAberrationBlueShift, &_chromaticAberrationBlueShift, newValue, range: Self.unitRange) }
+        get {
+            access(keyPath: \.chromaticAberrationBlueShift)
+            return _chromaticAberrationBlueShift
+        }
+        set {
+            setIfChanged(
+                \.chromaticAberrationBlueShift, &_chromaticAberrationBlueShift, newValue,
+                range: Self.unitRange)
+        }
     }
 
     // MARK: - Enable Mask (F4 — per-slider bypass)
@@ -526,8 +717,8 @@ final class EditParameters {
 
 // MARK: - Float Clamping
 
-private extension Float {
-    func clamped(to range: ClosedRange<Float>) -> Float {
+extension Float {
+    fileprivate func clamped(to range: ClosedRange<Float>) -> Float {
         min(max(self, range.lowerBound), range.upperBound)
     }
 }

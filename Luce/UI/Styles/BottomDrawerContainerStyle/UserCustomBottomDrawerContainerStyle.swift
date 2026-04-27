@@ -89,7 +89,8 @@ struct UserCustomBottomDrawerContainerStyle: BottomDrawerContainerStyle {
                         VStack(spacing: 0) {
                             configuration.actionBar
                             Divider()
-                                .overlay(tokens.colors.textSecondary.opacity(tokens.opacity.chipMuted))
+                                .overlay(
+                                    tokens.colors.textSecondary.opacity(tokens.opacity.chipMuted))
                             configuration.panel
                                 .clipShape(Rectangle())
                                 .frame(maxHeight: .infinity)
@@ -111,3 +112,6 @@ struct UserCustomBottomDrawerContainerStyle: BottomDrawerContainerStyle {
         .ignoresSafeArea(.container, edges: .bottom)
     }
 }
+
+// No preview: container styles host their content from `EditorScreen` and have
+// no useful standalone preview. See `Luce/Features/Editor/EditorScreen.swift`.

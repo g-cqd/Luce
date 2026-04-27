@@ -49,3 +49,34 @@ struct UserCustomAdjustmentSectionStyle: AdjustmentSectionStyle {
         .clipShape(RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous))
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomAdjustmentSectionPreviewHost: View {
+    var body: some View {
+        UserCustomAdjustmentSectionStyle().makeBody(
+            configuration: AdjustmentSectionStyleConfiguration(
+                content: AnyView(
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Exposure").font(.subheadline)
+                        Text("Contrast").font(.subheadline)
+                        Text("Highlights").font(.subheadline)
+                        Toggle("Auto Tone", isOn: .constant(true))
+                    }
+                )
+            ))
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain, padding: 16) {
+        _UserCustomAdjustmentSectionPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain, padding: 16) {
+        _UserCustomAdjustmentSectionPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

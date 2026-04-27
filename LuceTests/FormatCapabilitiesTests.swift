@@ -35,8 +35,9 @@ struct FormatCapabilitiesTests {
         let lossyFormats: [ExportFormat] = [.jpeg, .jpeg2000, .heif, .avif]
         for format in lossyFormats {
             let caps = FormatCapabilities.capabilities(for: format)
-            #expect(caps.qualityDescription.contains("Lossy"),
-                    "\(format.displayName) should have lossy description")
+            #expect(
+                caps.qualityDescription.contains("Lossy"),
+                "\(format.displayName) should have lossy description")
         }
     }
 

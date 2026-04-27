@@ -89,8 +89,8 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
 
                 if isSliderActive, let prev = previousSliderValue {
                     let base = Double(baseline)
-                    let crossed = (prev < base && clamped >= base) ||
-                                  (prev > base && clamped <= base)
+                    let crossed =
+                        (prev < base && clamped >= base) || (prev > base && clamped <= base)
                     if crossed {
                         haptics.tick()
                     }
@@ -129,12 +129,12 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
             .accessibilityAdjustableAction { direction in
                 let increment = step ?? (range.upperBound - range.lowerBound) / 20
                 switch direction {
-                case .increment:
-                    setValue(min(value + increment, range.upperBound))
-                case .decrement:
-                    setValue(max(value - increment, range.lowerBound))
-                @unknown default:
-                    break
+                    case .increment:
+                        setValue(min(value + increment, range.upperBound))
+                    case .decrement:
+                        setValue(max(value - increment, range.lowerBound))
+                    @unknown default:
+                        break
                 }
             }
             .contextMenu {
@@ -246,7 +246,8 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     }
 
     /// Thin forwarder to `ValueSliderMath.crossedBaseline`.
-    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool {
+    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool
+    {
         ValueSliderMath.crossedBaseline(from: previous, to: current, baseline: baseline)
     }
 }
@@ -271,8 +272,8 @@ enum ValueSliderMath {
 
     /// Returns `true` when a drag from `previous` to `current` crossed
     /// `baseline` in either direction (inclusive on the arrival side).
-    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool {
-        (previous < baseline && current >= baseline) ||
-        (previous > baseline && current <= baseline)
+    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool
+    {
+        (previous < baseline && current >= baseline) || (previous > baseline && current <= baseline)
     }
 }

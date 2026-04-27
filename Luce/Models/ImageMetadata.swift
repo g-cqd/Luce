@@ -36,7 +36,9 @@ nonisolated struct ImageMetadata: Sendable, Equatable, Codable {
     ///
     /// Parses the standard `{Exif}` and `{TIFF}` sub-dictionaries.
     /// Returns a fully populated `ImageMetadata` with `nil` for any missing fields.
-    nonisolated static func extract(from properties: [String: Any], source: CGImageSource? = nil) -> ImageMetadata {
+    nonisolated static func extract(from properties: [String: Any], source: CGImageSource? = nil)
+        -> ImageMetadata
+    {
         let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
         let tiff = properties["{TIFF}"] as? [String: Any]
 
@@ -46,8 +48,8 @@ nonisolated struct ImageMetadata: Sendable, Equatable, Codable {
         // White balance temperature — approximate from DNG AsShotWhiteXY if available.
         // This key is a raw string because the typed constant is not always available.
         if let dngDict = properties["{DNG}"] as? [String: Any],
-           let whiteXY = dngDict["AsShotWhiteXY"] as? [Double],
-           whiteXY.count >= 2
+            let whiteXY = dngDict["AsShotWhiteXY"] as? [Double],
+            whiteXY.count >= 2
         {
             // Convert CIE xy → approximate CCT using McCamy's formula
             let x = whiteXY[0]
@@ -66,7 +68,7 @@ nonisolated struct ImageMetadata: Sendable, Equatable, Codable {
 
         // ISO
         if let isoValues = exif?[kCGImagePropertyExifISOSpeedRatings as String] as? [Int],
-           let firstISO = isoValues.first
+            let firstISO = isoValues.first
         {
             metadata.iso = Float(firstISO)
         }
@@ -89,9 +91,14 @@ nonisolated struct ImageMetadata: Sendable, Equatable, Codable {
         return metadata
     }
 
-    nonisolated private static func hasHDRData(in properties: [String: Any], source: CGImageSource?) -> Bool {
+    nonisolated private static func hasHDRData(in properties: [String: Any], source: CGImageSource?)
+        -> Bool
+    {
         if let source,
-           CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, kCGImageAuxiliaryDataTypeHDRGainMap) != nil {
+            CGImageSourceCopyAuxiliaryDataInfoAtIndex(
+                source, 0, kCGImageAuxiliaryDataTypeHDRGainMap)
+                != nil
+        {
             return true
         }
 
@@ -103,7 +110,8 @@ nonisolated struct ImageMetadata: Sendable, Equatable, Codable {
         }
 
         if let heif = properties[kCGImagePropertyHEIFDictionary as String] as? [String: Any],
-           heif["HDRGainMapVersion"] != nil {
+            heif["HDRGainMapVersion"] != nil
+        {
             return true
         }
 

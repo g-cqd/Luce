@@ -79,3 +79,42 @@ struct UserCustomCategoryTabBarStyle: CategoryTabBarStyle {
         }
     }
 }
+
+// MARK: - Previews
+
+private func _userCustomTabBarPreviewItems(
+    selected: String
+) -> [CategoryTabBarStyleConfiguration.Item] {
+    let items = ["Light", "Color", "Effects", "Film", "RAW"]
+    return items.map { name in
+        CategoryTabBarStyleConfiguration.Item(
+            id: AnyHashable(name),
+            systemImage: "slider.horizontal.3",
+            title: name,
+            isSelected: name == selected,
+            select: {}
+        )
+    }
+}
+
+private struct _UserCustomCategoryTabBarPreviewHost: View {
+    var body: some View {
+        UserCustomCategoryTabBarStyle().makeBody(
+            configuration: CategoryTabBarStyleConfiguration(
+                items: _userCustomTabBarPreviewItems(selected: "Color")
+            ))
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain) {
+        _UserCustomCategoryTabBarPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain) {
+        _UserCustomCategoryTabBarPreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

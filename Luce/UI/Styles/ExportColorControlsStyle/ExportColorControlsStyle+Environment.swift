@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var exportColorControlsStyle: AnyExportColorControlsStyle = AnyExportColorControlsStyle(DefaultExportColorControlsStyle())
+    @Entry var exportColorControlsStyle: AnyExportColorControlsStyle = AnyExportColorControlsStyle(
+        DefaultExportColorControlsStyle())
 }
 
 extension View {

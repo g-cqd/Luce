@@ -25,7 +25,9 @@ struct ChromaticAberrationParams {
 /// - Red: shifted radially by intensity * redShift * r^2
 /// - Blue: shifted radially by intensity * blueShift * r^2
 ///
-/// Uses bilinear texture sampling (access::sample) for sub-pixel accuracy.
+/// Geometry/sampling positions stay in fp32 — at 4K the sub-pixel
+/// sampling demands single-precision UV math. The pixel-data path
+/// runs in fp16, matching RGBA16F storage.
 kernel void chromatic_aberration_kernel(
     texture2d<half, access::sample> inTexture  [[texture(0)]],
     texture2d<half, access::write>  outTexture [[texture(1)]],
@@ -63,13 +65,13 @@ kernel void chromatic_aberration_kernel(
     float2 greenPos = pos;
     float2 bluePos = pos + dir * blueDisp;
 
-    // Sample each channel independently with bilinear filtering
-    float redSample   = float(inTexture.sample(s, redPos).r);
-    float greenSample = float(inTexture.sample(s, greenPos).g);
-    float blueSample  = float(inTexture.sample(s, bluePos).b);
+    // Sample each channel independently with bilinear filtering — fp16 throughout.
+    half redSample   = inTexture.sample(s, redPos).r;
+    half greenSample = inTexture.sample(s, greenPos).g;
+    half blueSample  = inTexture.sample(s, bluePos).b;
 
     // Preserve original alpha
     half alpha = inTexture.sample(s, pos).a;
 
-    outTexture.write(half4(half(redSample), half(greenSample), half(blueSample), alpha), gid);
+    outTexture.write(half4(redSample, greenSample, blueSample, alpha), gid);
 }

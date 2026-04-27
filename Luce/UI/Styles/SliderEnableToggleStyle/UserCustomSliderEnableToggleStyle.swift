@@ -66,9 +66,44 @@ struct UserCustomSliderEnableToggleStyle: SliderEnableToggleStyle {
 
     private func symbolName(for state: Configuration.State) -> String {
         switch state {
-        case .latent:   "power"
-        case .active:   "checkmark"
-        case .bypassed: "slash.circle"
+            case .latent: "power"
+            case .active: "checkmark"
+            case .bypassed: "slash.circle"
         }
     }
+}
+
+// MARK: - Previews
+
+private struct _UserCustomSliderEnableTogglePreviewHost: View {
+    var body: some View {
+        HStack(spacing: 24) {
+            UserCustomSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .latent, action: {}
+                ))
+            UserCustomSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .active, action: {}
+                ))
+            UserCustomSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .bypassed, action: {}
+                ))
+        }
+        .tint(.orange)
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface {
+        _UserCustomSliderEnableTogglePreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface {
+        _UserCustomSliderEnableTogglePreviewHost()
+    }
+    .preferredColorScheme(.dark)
 }

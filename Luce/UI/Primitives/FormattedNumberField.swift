@@ -67,7 +67,7 @@ struct FormattedNumberField: View {
         .textFieldStyle(.plain)
         .focused($isFocused)
         #if os(iOS)
-        .keyboardType(.decimalPad)
+            .keyboardType(.decimalPad)
         #endif
         .onSubmit { isFocused = false }
         .onChange(of: isFocused) { _, focused in

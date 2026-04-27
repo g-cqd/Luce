@@ -29,7 +29,8 @@ struct MemoryDiagnosticsTests {
     private static let defaultDNGPath = "/Users/gc/Downloads/IMG_2515.DNG"
 
     private static func sampleURL() -> URL? {
-        let path = ProcessInfo.processInfo.environment["PROMETHEUS_TEST_DNG"]
+        let path =
+            ProcessInfo.processInfo.environment["PROMETHEUS_TEST_DNG"]
             ?? defaultDNGPath
         let url = URL(fileURLWithPath: path)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
@@ -62,9 +63,11 @@ struct MemoryDiagnosticsTests {
         // collapses to the full-resolution recipe.
         #expect(payload.previewImage.extent.width > 0)
         #expect(payload.previewImage.extent.height > 0)
-        let previewMaxDim = max(payload.previewImage.extent.width, payload.previewImage.extent.height)
-        #expect(previewMaxDim <= ImageDocument.maxPreviewDimension + 4,
-                "preview should be downscaled to maxPreviewDimension; was \(previewMaxDim)")
+        let previewMaxDim = max(
+            payload.previewImage.extent.width, payload.previewImage.extent.height)
+        #expect(
+            previewMaxDim <= ImageDocument.maxPreviewDimension + 4,
+            "preview should be downscaled to maxPreviewDimension; was \(previewMaxDim)")
 
         let metal = MetalContext.shared
         let inputTexture = try await metal.makeTexture(from: payload.previewImage)
@@ -84,13 +87,15 @@ struct MemoryDiagnosticsTests {
         )
         probe.snapshot(label: "after pipeline.process")
 
-        probe.report(title: "ProRAW load + render", file: url.lastPathComponent, fileBytes: data.count)
+        probe.report(
+            title: "ProRAW load + render", file: url.lastPathComponent, fileBytes: data.count)
 
         // 600 MB ceiling — well below the iPhone 15 Pro Max ~1.2 GB
         // jetsam threshold but tight enough to catch the regression.
         let peakMB = probe.peakFootprintMB
-        #expect(peakMB < 600,
-                "phys_footprint peak was \(peakMB) MB; expected under 600 MB")
+        #expect(
+            peakMB < 600,
+            "phys_footprint peak was \(peakMB) MB; expected under 600 MB")
     }
 }
 
@@ -115,12 +120,13 @@ private final class MemoryProbe {
 
     func snapshot(label: String) {
         let (footprint, resident) = Self.readMemory()
-        samples.append(Sample(
-            label: label,
-            footprintBytes: footprint,
-            residentBytes: resident,
-            timestamp: Date().timeIntervalSince(start)
-        ))
+        samples.append(
+            Sample(
+                label: label,
+                footprintBytes: footprint,
+                residentBytes: resident,
+                timestamp: Date().timeIntervalSince(start)
+            ))
     }
 
     func report(title: String, file: String, fileBytes: Int) {
@@ -130,10 +136,11 @@ private final class MemoryProbe {
         print("│  source: \(file) (\(fileBytes / (1024 * 1024)) MB on disk)")
         print("│  phys_footprint = jetsam-relevant memory")
         print("│")
-        print("│  " + Self.pad("stage", 32) + "  "
-              + Self.pad("footprint", 12, alignRight: true) + "  "
-              + Self.pad("Δfromzero", 12, alignRight: true) + "  "
-              + Self.pad("elapsed", 8, alignRight: true))
+        print(
+            "│  " + Self.pad("stage", 32) + "  "
+                + Self.pad("footprint", 12, alignRight: true) + "  "
+                + Self.pad("Δfromzero", 12, alignRight: true) + "  "
+                + Self.pad("elapsed", 8, alignRight: true))
         print("│  " + String(repeating: "─", count: 70))
         for sample in samples {
             let mb = Double(sample.footprintBytes) / (1024 * 1024)
@@ -141,10 +148,11 @@ private final class MemoryProbe {
             let mbStr = String(format: "%.1f MB", mb)
             let deltaStr = String(format: "%+.1f MB", delta)
             let elapsedStr = String(format: "%.2f s", sample.timestamp)
-            print("│  " + Self.pad(sample.label, 32) + "  "
-                  + Self.pad(mbStr, 12, alignRight: true) + "  "
-                  + Self.pad(deltaStr, 12, alignRight: true) + "  "
-                  + Self.pad(elapsedStr, 8, alignRight: true))
+            print(
+                "│  " + Self.pad(sample.label, 32) + "  "
+                    + Self.pad(mbStr, 12, alignRight: true) + "  "
+                    + Self.pad(deltaStr, 12, alignRight: true) + "  "
+                    + Self.pad(elapsedStr, 8, alignRight: true))
         }
         print("│")
         print("│  PEAK: \(peakFootprintMB) MB")
@@ -160,7 +168,8 @@ private final class MemoryProbe {
 
     private static func readMemory() -> (footprint: UInt64, resident: UInt64) {
         var info = task_vm_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        var count = mach_msg_type_number_t(
+            MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
         let result = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
                 task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)

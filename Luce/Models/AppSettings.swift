@@ -15,15 +15,15 @@ enum PreviewColorSpace: String, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .displayP3: "Display P3"
-        case .sRGB: "sRGB"
+            case .displayP3: "Display P3"
+            case .sRGB: "sRGB"
         }
     }
 
     var cgColorSpace: CGColorSpace {
         switch self {
-        case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)!
-        case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)!
+            case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)!
+            case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)!
         }
     }
 }
@@ -68,7 +68,8 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         if let raw = defaults.string(forKey: Keys.previewColorSpace),
-           let value = PreviewColorSpace(rawValue: raw) {
+            let value = PreviewColorSpace(rawValue: raw)
+        {
             self.previewColorSpace = value
         } else {
             self.previewColorSpace = .displayP3

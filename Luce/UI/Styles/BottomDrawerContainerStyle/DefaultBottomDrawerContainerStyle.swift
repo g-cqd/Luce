@@ -25,8 +25,10 @@ struct DefaultBottomDrawerContainerStyle: BottomDrawerContainerStyle {
                 .clipShape(
                     UnevenRoundedRectangle(
                         topLeadingRadius: 0,
-                        bottomLeadingRadius: imageCornerRadius(for: configuration.displayCornerRadius),
-                        bottomTrailingRadius: imageCornerRadius(for: configuration.displayCornerRadius),
+                        bottomLeadingRadius: imageCornerRadius(
+                            for: configuration.displayCornerRadius),
+                        bottomTrailingRadius: imageCornerRadius(
+                            for: configuration.displayCornerRadius),
                         topTrailingRadius: 0,
                         style: .continuous
                     )

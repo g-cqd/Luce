@@ -26,7 +26,7 @@ struct AdjustmentsPipelineTests {
     private static let context: CIContext = {
         let options: [CIContextOption: Any] = [
             .workingColorSpace: linearColorSpace,
-            .outputColorSpace: linearColorSpace
+            .outputColorSpace: linearColorSpace,
         ]
         return CIContext(options: options)
     }()
@@ -37,14 +37,17 @@ struct AdjustmentsPipelineTests {
         g: CGFloat,
         b: CGFloat
     ) -> CIImage {
-        let color = CIColor(red: r, green: g, blue: b, colorSpace: linearColorSpace)
+        let color =
+            CIColor(red: r, green: g, blue: b, colorSpace: linearColorSpace)
             ?? CIColor(red: r, green: g, blue: b)
         return CIImage(color: color)
             .cropped(to: CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
     }
 
     /// Renders `image`'s first pixel into linear-light RGBA float channels.
-    private static func readLinearPixel(_ image: CIImage) -> (r: Float, g: Float, b: Float, a: Float) {
+    private static func readLinearPixel(_ image: CIImage) -> (
+        r: Float, g: Float, b: Float, a: Float
+    ) {
         var pixel: [Float] = [0, 0, 0, 0]
         let bounds = CGRect(origin: .zero, size: CGSize(width: 1, height: 1))
         pixel.withUnsafeMutableBytes { buf in
@@ -159,7 +162,8 @@ struct AdjustmentsPipelineTests {
         )
         let identityR = Self.readLinearPixel(identityOutput).r
 
-        #expect(r < identityR, "blacks=-1 must output darker than identity (got \(r) vs \(identityR))")
+        #expect(
+            r < identityR, "blacks=-1 must output darker than identity (got \(r) vs \(identityR))")
         #expect(
             identityR - r > 0.005,
             "blacks=-1 should produce a visible darkening in the quarter tones (identity=\(identityR), got \(r))"

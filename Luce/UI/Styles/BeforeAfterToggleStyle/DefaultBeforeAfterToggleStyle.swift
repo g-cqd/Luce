@@ -28,13 +28,16 @@ struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
             .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PressStyle(isActive: configuration.isShowingBefore, tokens: tokens))
-        .accessibilityLabel(configuration.isShowingBefore
-            ? "Show Edited Photo"
-            : "Show Original Photo")
+        .accessibilityLabel(
+            configuration.isShowingBefore
+                ? "Show Edited Photo"
+                : "Show Original Photo"
+        )
         .accessibilityValue(configuration.isShowingBefore ? "Showing original" : "Showing edits")
-        .accessibilityHint(configuration.isShowingBefore
-            ? "Double-tap to switch back to your edits"
-            : "Double-tap to preview the unedited photo")
+        .accessibilityHint(
+            configuration.isShowingBefore
+                ? "Double-tap to switch back to your edits"
+                : "Double-tap to preview the unedited photo")
     }
 
     /// Press-feedback `ButtonStyle`. Kept nested so unrelated call sites
@@ -68,12 +71,14 @@ struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
 #Preview("BeforeAfterToggle · states") {
     PreviewSurface {
         HStack(spacing: 16) {
-            DefaultBeforeAfterToggleStyle().makeBody(configuration: BeforeAfterToggleStyleConfiguration(
-                isShowingBefore: true, action: {}
-            ))
-            DefaultBeforeAfterToggleStyle().makeBody(configuration: BeforeAfterToggleStyleConfiguration(
-                isShowingBefore: false, action: {}
-            ))
+            DefaultBeforeAfterToggleStyle().makeBody(
+                configuration: BeforeAfterToggleStyleConfiguration(
+                    isShowingBefore: true, action: {}
+                ))
+            DefaultBeforeAfterToggleStyle().makeBody(
+                configuration: BeforeAfterToggleStyleConfiguration(
+                    isShowingBefore: false, action: {}
+                ))
         }
         .tint(.orange)
     }
@@ -82,12 +87,14 @@ struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
 #Preview("BeforeAfterToggle · dark") {
     PreviewSurface {
         HStack(spacing: 16) {
-            DefaultBeforeAfterToggleStyle().makeBody(configuration: BeforeAfterToggleStyleConfiguration(
-                isShowingBefore: true, action: {}
-            ))
-            DefaultBeforeAfterToggleStyle().makeBody(configuration: BeforeAfterToggleStyleConfiguration(
-                isShowingBefore: false, action: {}
-            ))
+            DefaultBeforeAfterToggleStyle().makeBody(
+                configuration: BeforeAfterToggleStyleConfiguration(
+                    isShowingBefore: true, action: {}
+                ))
+            DefaultBeforeAfterToggleStyle().makeBody(
+                configuration: BeforeAfterToggleStyleConfiguration(
+                    isShowingBefore: false, action: {}
+                ))
         }
         .tint(.orange)
     }

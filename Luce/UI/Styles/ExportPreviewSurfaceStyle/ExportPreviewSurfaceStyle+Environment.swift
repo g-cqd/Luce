@@ -1,7 +1,9 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var exportPreviewSurfaceStyle: AnyExportPreviewSurfaceStyle = AnyExportPreviewSurfaceStyle(DefaultExportPreviewSurfaceStyle())
+    @Entry var exportPreviewSurfaceStyle: AnyExportPreviewSurfaceStyle =
+        AnyExportPreviewSurfaceStyle(
+            DefaultExportPreviewSurfaceStyle())
 }
 
 extension View {

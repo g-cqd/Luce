@@ -38,7 +38,7 @@ final class HQViewportController {
     // MARK: - Init
 
     init(pipeline: ImagePipeline) {
-        self.renderer = HQPreviewRenderer(pipeline: pipeline)
+        self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
     }
 
     /// Test / preview hook: inject a pre-built renderer (e.g. one wired
@@ -65,7 +65,8 @@ final class HQViewportController {
         normalizedRect: CGRect,
         pixelSize: CGSize,
         source: CIImage?,
-        snapshot: EditSnapshot
+        snapshot: EditSnapshot,
+        sourceGeneration: UInt64 = 0
     ) {
         // Fit-view sentinel → clear any overlay, don't render.
         if normalizedRect.width >= 0.9999, normalizedRect.height >= 0.9999 {
@@ -98,7 +99,8 @@ final class HQViewportController {
         let request = HQPreviewRenderer.Request(
             sourceRect: sourceRect,
             pixelSize: pixelSize,
-            snapshot: snapshot
+            snapshot: snapshot,
+            sourceGeneration: sourceGeneration
         )
 
         renderTask?.cancel()
@@ -110,7 +112,8 @@ final class HQViewportController {
             // Stale-snapshot guard: drop results whose snapshot has been
             // superseded by a live edit during the render window.
             if let provider = self.currentSnapshotProvider,
-               result.snapshot != provider() {
+                result.snapshot != provider()
+            {
                 return
             }
             self.overlay = ImageCanvas.HQOverlay(
@@ -131,11 +134,11 @@ final class HQViewportController {
     }
 
     #if DEBUG
-    /// Test-only hook. Seeds `overlay` with a sentinel value so unit
-    /// tests can assert that the short-circuit paths clear a prior
-    /// overlay, rather than merely leaving nil unchanged from init.
-    func setOverlayForTesting(_ overlay: ImageCanvas.HQOverlay?) {
-        self.overlay = overlay
-    }
+        /// Test-only hook. Seeds `overlay` with a sentinel value so unit
+        /// tests can assert that the short-circuit paths clear a prior
+        /// overlay, rather than merely leaving nil unchanged from init.
+        func setOverlayForTesting(_ overlay: ImageCanvas.HQOverlay?) {
+            self.overlay = overlay
+        }
     #endif
 }

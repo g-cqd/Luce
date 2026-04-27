@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var bottomDrawerStyle: AnyBottomDrawerStyle = AnyBottomDrawerStyle(DefaultBottomDrawerStyle())
+    @Entry var bottomDrawerStyle: AnyBottomDrawerStyle = AnyBottomDrawerStyle(
+        DefaultBottomDrawerStyle())
 }
 
 extension View {

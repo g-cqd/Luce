@@ -15,13 +15,6 @@ import SwiftUI
 /// re-publishes, and memory (MALLOC_SMALL) bleeds linearly until jetsam.
 /// Dismissal is dispatched via `UIResponder.resignFirstResponder` instead of
 /// calling a per-field closure.
-struct AdjustmentFieldDismissActionKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    var adjustmentFieldFocused: Bool? {
-        get { self[AdjustmentFieldDismissActionKey.self] }
-        set { self[AdjustmentFieldDismissActionKey.self] = newValue }
-    }
+    @Entry var adjustmentFieldFocused: Bool?
 }

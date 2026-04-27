@@ -15,8 +15,8 @@ struct PhotoMetadataSheet: View {
             }
             .navigationTitle("Photo Info")
             #if os(iOS)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

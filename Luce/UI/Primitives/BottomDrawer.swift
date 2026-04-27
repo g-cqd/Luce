@@ -120,7 +120,9 @@ struct BottomDrawer<Content: View>: View {
                     containerHeight = newValue / max(detent, 0.001)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: { newValue in
                 safeBottomInset = newValue
             }
             .preference(key: DrawerSettledDetentKey.self, value: settledDetent)

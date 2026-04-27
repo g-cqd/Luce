@@ -65,17 +65,19 @@ private func _tabBarPreviewItems(selected: String) -> [CategoryTabBarStyleConfig
 
 #Preview("CategoryTabBar · light") {
     PreviewSurface(.plain) {
-        DefaultCategoryTabBarStyle().makeBody(configuration: CategoryTabBarStyleConfiguration(
-            items: _tabBarPreviewItems(selected: "Color")
-        ))
+        DefaultCategoryTabBarStyle().makeBody(
+            configuration: CategoryTabBarStyleConfiguration(
+                items: _tabBarPreviewItems(selected: "Color")
+            ))
     }
 }
 
 #Preview("CategoryTabBar · dark") {
     PreviewSurface(.plain) {
-        DefaultCategoryTabBarStyle().makeBody(configuration: CategoryTabBarStyleConfiguration(
-            items: _tabBarPreviewItems(selected: "Color")
-        ))
+        DefaultCategoryTabBarStyle().makeBody(
+            configuration: CategoryTabBarStyleConfiguration(
+                items: _tabBarPreviewItems(selected: "Color")
+            ))
     }
     .preferredColorScheme(.dark)
 }

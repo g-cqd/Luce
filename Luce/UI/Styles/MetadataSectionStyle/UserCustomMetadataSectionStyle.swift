@@ -53,6 +53,36 @@ struct UserCustomMetadataSectionStyle: MetadataSectionStyle {
             configuration.content
         }
         .padding(tokens.spacing.m)
-        .background(tokens.colors.surfaceElevated, in: RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous))
+        .background(
+            tokens.colors.surfaceElevated,
+            in: RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous))
     }
+}
+
+// MARK: - Previews
+
+private struct _UserCustomMetadataSectionPreviewHost: View {
+    var body: some View {
+        MetadataSection("Capture") {
+            VStack(spacing: 12) {
+                MetadataRow("Camera", value: "Apple iPhone 16 Pro")
+                MetadataRow("ISO", value: "100")
+                MetadataRow("Focal Length", value: "24mm")
+            }
+        }
+        .metadataSectionStyle(UserCustomMetadataSectionStyle())
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.form) {
+        _UserCustomMetadataSectionPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.form) {
+        _UserCustomMetadataSectionPreviewHost()
+    }
+    .preferredColorScheme(.dark)
 }

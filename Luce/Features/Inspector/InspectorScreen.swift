@@ -8,7 +8,7 @@ import SwiftUI
 ///   is presented as a separate shelf in `EditorView`, and the metadata lives
 ///   behind the Photo Info toolbar action.
 /// - **Regular**: a scrollable column with an expandable Library carousel, the
-///   `AdjustmentPanel`, a divider, and the full `PhotoMetadataList`.
+///   `AdjustmentPanel`, and the standalone `PhotoMetadataSection` block.
 struct InspectorScreen: View {
     let presenter: EditorPresenter
 
@@ -35,7 +35,7 @@ struct InspectorScreen: View {
             }
         }
         #if os(iOS)
-        .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.interactively)
         #endif
     }
 
@@ -48,16 +48,13 @@ struct InspectorScreen: View {
 
                 AdjustmentPanel(adjustments: presenter.adjustments)
 
-                Divider()
-                    .padding(.horizontal)
-
-                PhotoMetadataList(asset: presenter.document.asset)
-                    .padding(.horizontal)
-                    .padding(.bottom, 20)
+                PhotoMetadataSection(
+                    model: PhotoMetadataSectionModel(asset: presenter.document.asset)
+                )
             }
         }
         #if os(iOS)
-        .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.interactively)
         #endif
     }
 

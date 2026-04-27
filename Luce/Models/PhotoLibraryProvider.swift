@@ -1,7 +1,7 @@
 import Photos
 
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 /// Provides access to the device photo library via PhotoKit.
@@ -68,25 +68,25 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
     // MARK: - Thumbnail Loading
 
     #if canImport(UIKit)
-    /// Loads a thumbnail for the given asset. Returns `nil` on failure.
-    nonisolated func thumbnail(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.deliveryMode = .highQualityFormat
-            options.isNetworkAccessAllowed = true
-            options.resizeMode = .fast
-            options.isSynchronous = false
+        /// Loads a thumbnail for the given asset. Returns `nil` on failure.
+        nonisolated func thumbnail(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
+            await withCheckedContinuation { continuation in
+                let options = PHImageRequestOptions()
+                options.deliveryMode = .highQualityFormat
+                options.isNetworkAccessAllowed = true
+                options.resizeMode = .fast
+                options.isSynchronous = false
 
-            cachingManager.requestImage(
-                for: asset,
-                targetSize: targetSize,
-                contentMode: .aspectFill,
-                options: options
-            ) { image, _ in
-                continuation.resume(returning: image)
+                cachingManager.requestImage(
+                    for: asset,
+                    targetSize: targetSize,
+                    contentMode: .aspectFill,
+                    options: options
+                ) { image, _ in
+                    continuation.resume(returning: image)
+                }
             }
         }
-    }
     #endif
 
     /// Loads full-resolution original image data for editing.
@@ -99,14 +99,14 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
         // actual file bytes, not a processed representation.
         let resources = PHAssetResource.assetResources(for: asset)
         let rawUTIs: Set<String> = [
-            "com.adobe.raw-image",       // DNG
+            "com.adobe.raw-image",  // DNG
             "com.canon.cr2-raw-image",
             "com.canon.cr3-raw-image",
-            "com.nikon.raw-image",        // NEF
-            "com.sony.raw-image",         // ARW
-            "com.olympus.raw-image",      // ORF
-            "com.fuji.raw-image",         // RAF
-            "com.panasonic.raw-image",    // RW2
+            "com.nikon.raw-image",  // NEF
+            "com.sony.raw-image",  // ARW
+            "com.olympus.raw-image",  // ORF
+            "com.fuji.raw-image",  // RAF
+            "com.panasonic.raw-image",  // RW2
         ]
 
         let rawResource = resources.first { resource in
@@ -182,8 +182,8 @@ enum PhotoLibraryError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .failedToLoadImageData:
-            return "Failed to load image data from the photo library."
+            case .failedToLoadImageData:
+                return "Failed to load image data from the photo library."
         }
     }
 }

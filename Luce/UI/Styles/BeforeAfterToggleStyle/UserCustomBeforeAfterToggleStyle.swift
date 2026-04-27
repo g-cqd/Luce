@@ -62,3 +62,34 @@ struct UserCustomBeforeAfterToggleStyle: BeforeAfterToggleStyle {
         .padding(.vertical, tokens.spacing.xxs)
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomBeforeAfterTogglePreviewHost: View {
+    var body: some View {
+        HStack(spacing: 16) {
+            UserCustomBeforeAfterToggleStyle().makeBody(
+                configuration: BeforeAfterToggleStyleConfiguration(
+                    isShowingBefore: true, action: {}
+                ))
+            UserCustomBeforeAfterToggleStyle().makeBody(
+                configuration: BeforeAfterToggleStyleConfiguration(
+                    isShowingBefore: false, action: {}
+                ))
+        }
+        .tint(.orange)
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface {
+        _UserCustomBeforeAfterTogglePreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface {
+        _UserCustomBeforeAfterTogglePreviewHost()
+    }
+    .preferredColorScheme(.dark)
+}

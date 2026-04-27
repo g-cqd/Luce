@@ -38,25 +38,33 @@ struct DefaultFullscreenCanvasChromeStyle: FullscreenCanvasChromeStyle {
 }
 
 #Preview("FullscreenCanvasChrome · visible") {
-    DefaultFullscreenCanvasChromeStyle().makeBody(configuration: FullscreenCanvasChromeStyleConfiguration(
-        canvas: AnyView(
-            Rectangle()
-                .fill(LinearGradient(colors: [.teal, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
-        ),
-        isChromeVisible: true,
-        reduceMotion: false,
-        onExitFullscreen: {}
-    ))
+    DefaultFullscreenCanvasChromeStyle().makeBody(
+        configuration: FullscreenCanvasChromeStyleConfiguration(
+            canvas: AnyView(
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [.teal, .orange], startPoint: .topLeading,
+                            endPoint: .bottomTrailing))
+            ),
+            isChromeVisible: true,
+            reduceMotion: false,
+            onExitFullscreen: {}
+        ))
 }
 
 #Preview("FullscreenCanvasChrome · hidden") {
-    DefaultFullscreenCanvasChromeStyle().makeBody(configuration: FullscreenCanvasChromeStyleConfiguration(
-        canvas: AnyView(
-            Rectangle()
-                .fill(LinearGradient(colors: [.teal, .orange], startPoint: .topLeading, endPoint: .bottomTrailing))
-        ),
-        isChromeVisible: false,
-        reduceMotion: false,
-        onExitFullscreen: {}
-    ))
+    DefaultFullscreenCanvasChromeStyle().makeBody(
+        configuration: FullscreenCanvasChromeStyleConfiguration(
+            canvas: AnyView(
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [.teal, .orange], startPoint: .topLeading,
+                            endPoint: .bottomTrailing))
+            ),
+            isChromeVisible: false,
+            reduceMotion: false,
+            onExitFullscreen: {}
+        ))
 }

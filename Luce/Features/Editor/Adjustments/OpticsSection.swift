@@ -69,7 +69,8 @@ struct OpticsSection: View {
                     format: "%.2f",
                     onEditingChanged: adjustments.setRenderedAdjustmentEditing,
                     enabled: adjustments.enabledBinding(for: .vignetteHighlightPriority),
-                    isToggleInteractive: adjustments.isToggleInteractive(for: \.vignetteHighlightPriority)
+                    isToggleInteractive: adjustments.isToggleInteractive(
+                        for: \.vignetteHighlightPriority)
                 )
             }
 
@@ -87,7 +88,8 @@ struct OpticsSection: View {
                 format: "%.2f",
                 onEditingChanged: adjustments.setRenderedAdjustmentEditing,
                 enabled: adjustments.enabledBinding(for: .chromaticAberrationIntensity),
-                isToggleInteractive: adjustments.isToggleInteractive(for: \.chromaticAberrationIntensity)
+                isToggleInteractive: adjustments.isToggleInteractive(
+                    for: \.chromaticAberrationIntensity)
             )
 
             if document.parameters.chromaticAberrationIntensity > 0 {
@@ -99,7 +101,8 @@ struct OpticsSection: View {
                     format: "%+.2f",
                     onEditingChanged: adjustments.setRenderedAdjustmentEditing,
                     enabled: adjustments.enabledBinding(for: .chromaticAberrationRedShift),
-                    isToggleInteractive: adjustments.isToggleInteractive(for: \.chromaticAberrationRedShift)
+                    isToggleInteractive: adjustments.isToggleInteractive(
+                        for: \.chromaticAberrationRedShift)
                 )
 
                 ValueSlider(
@@ -110,7 +113,8 @@ struct OpticsSection: View {
                     format: "%+.2f",
                     onEditingChanged: adjustments.setRenderedAdjustmentEditing,
                     enabled: adjustments.enabledBinding(for: .chromaticAberrationBlueShift),
-                    isToggleInteractive: adjustments.isToggleInteractive(for: \.chromaticAberrationBlueShift)
+                    isToggleInteractive: adjustments.isToggleInteractive(
+                        for: \.chromaticAberrationBlueShift)
                 )
             }
         }

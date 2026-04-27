@@ -54,8 +54,10 @@ nonisolated struct TemperatureEffect: ImageEffect, CoreImageEffect {
         // assignment here: the user-facing target temperature becomes the
         // filter's source white point, while the photo's as-shot/source white
         // point becomes the desired output white point.
-        filter.neutral = CIVector(x: CGFloat(params.targetTemperature), y: CGFloat(params.targetTint))
-        filter.targetNeutral = CIVector(x: CGFloat(params.sourceTemperature), y: CGFloat(params.sourceTint))
+        filter.neutral = CIVector(
+            x: CGFloat(params.targetTemperature), y: CGFloat(params.targetTint))
+        filter.targetNeutral = CIVector(
+            x: CGFloat(params.sourceTemperature), y: CGFloat(params.sourceTint))
         return filter.outputImage ?? image
     }
 }

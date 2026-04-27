@@ -1,25 +1,20 @@
 import SwiftUI
 
-/// Overflow menu for secondary actions on all layouts.
+/// Overflow ("More") menu hosting secondary editor actions.
 ///
-/// Extracted from `EditorView` in Phase 4a. Owns the reset-confirmation
-/// dialog state locally so the confirmation sheet stays attached to the
-/// Menu that triggers it.
-struct MoreMenu: View {
+/// On compact size class, prepends Photo Info + Presets so they remain
+/// reachable when the bar collapses Content Discovery into a single
+/// Library toggle. On all layouts: Copy/Paste edits, Settings Guide,
+/// and a destructive Reset (with confirmation dialog).
+///
+/// Renders the menu label via the ambient `MoreMenuStyle`, so visual
+/// chrome (icon size, background, accent) follows the user's themed
+/// style without leaking into this atom. Owns the reset-confirmation
+/// dialog locally so the dialog stays attached to the Menu that opens
+/// it.
+struct OverflowMenuGroup: View {
 
-    /// When `true`, the compact-only Photo Info / Presets items render at
-    /// the top of the menu. On regular layouts these actions have their
-    /// own toolbar buttons, so the menu stays short.
-    let isCompact: Bool
-    let canPasteEdits: Bool
-    let hasChanges: Bool
-
-    let onShowMetadata: () -> Void
-    let onShowPresets: () -> Void
-    let onShowSettingsGuide: () -> Void
-    let onCopyEdits: () -> Void
-    let onPasteEdits: () -> Void
-    let onReset: () -> Void
+    let actions: OverflowMenuActions
 
     @Environment(\.haptics) private var haptics
     @Environment(\.moreMenuStyle) private var style
@@ -28,32 +23,42 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu {
-            if isCompact {
-                Button { onShowMetadata() } label: {
+            if actions.isCompact {
+                Button {
+                    actions.onShowMetadata()
+                } label: {
                     Label("Photo Info", systemImage: "info.circle")
                 }
 
-                Button { onShowPresets() } label: {
+                Button {
+                    actions.onShowPresets()
+                } label: {
                     Label("Presets", systemImage: "square.stack")
                 }
 
                 Divider()
             }
 
-            Button { onCopyEdits() } label: {
+            Button {
+                actions.onCopy()
+            } label: {
                 Label("Copy Edits", systemImage: "doc.on.doc")
             }
             .keyboardShortcut("c", modifiers: .command)
 
-            Button { onPasteEdits() } label: {
+            Button {
+                actions.onPaste()
+            } label: {
                 Label("Paste Edits", systemImage: "doc.on.clipboard")
             }
             .keyboardShortcut("v", modifiers: .command)
-            .disabled(!canPasteEdits)
+            .disabled(!actions.canPaste)
 
             Divider()
 
-            Button { onShowSettingsGuide() } label: {
+            Button {
+                actions.onShowSettingsGuide()
+            } label: {
                 Label("Settings Guide", systemImage: "book")
             }
 
@@ -64,7 +69,7 @@ struct MoreMenu: View {
             } label: {
                 Label("Reset All Edits", systemImage: "arrow.counterclockwise")
             }
-            .disabled(!hasChanges)
+            .disabled(!actions.hasChanges)
         } label: {
             AnyView(
                 style.makeBody(
@@ -82,7 +87,7 @@ struct MoreMenu: View {
         ) {
             Button("Reset", role: .destructive) {
                 haptics.warning()
-                onReset()
+                actions.onReset()
             }
         }
     }

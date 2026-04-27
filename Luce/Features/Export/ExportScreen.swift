@@ -48,7 +48,7 @@ struct ExportScreen: View {
             }
             .navigationTitle("Export")
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
+                .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -68,8 +68,8 @@ struct ExportScreen: View {
                 }
             }
             #if os(iOS)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             #endif
             .alert(
                 "Export",
@@ -85,17 +85,17 @@ struct ExportScreen: View {
                 }
             }
             #if canImport(UIKit)
-            .sheet(
-                isPresented: Binding(
-                    get: { !presenter.shareURLs.isEmpty },
-                    set: { if !$0 { presenter.onShareSheetDismiss() } }
-                )
-            ) {
-                ShareSheet(items: presenter.shareURLs) {
-                    presenter.onShareSheetDismiss()
-                    dismiss()
+                .sheet(
+                    isPresented: Binding(
+                        get: { !presenter.shareURLs.isEmpty },
+                        set: { if !$0 { presenter.onShareSheetDismiss() } }
+                    )
+                ) {
+                    ShareSheet(items: presenter.shareURLs) {
+                        presenter.onShareSheetDismiss()
+                        dismiss()
+                    }
                 }
-            }
             #endif
         }
     }

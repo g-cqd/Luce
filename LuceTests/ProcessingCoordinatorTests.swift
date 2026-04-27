@@ -14,7 +14,7 @@ struct ProcessingCoordinatorTests {
     @Test func coordinatorProcessesSnapshot() async throws {
         let coordinator = ProcessingCoordinator(
             effects: ContiguousArray([
-                AnyImageEffect(AdjustmentsEffect()),
+                AnyImageEffect(AdjustmentsEffect())
             ])
         )
 
@@ -42,7 +42,7 @@ struct ProcessingCoordinatorTests {
     @Test func coordinatorDeduplicatesIdenticalSnapshots() async throws {
         let coordinator = ProcessingCoordinator(
             effects: ContiguousArray([
-                AnyImageEffect(AdjustmentsEffect()),
+                AnyImageEffect(AdjustmentsEffect())
             ])
         )
 
@@ -71,7 +71,7 @@ struct ProcessingCoordinatorTests {
     @Test func coordinatorHandlesDifferentSnapshots() async throws {
         let coordinator = ProcessingCoordinator(
             effects: ContiguousArray([
-                AnyImageEffect(AdjustmentsEffect()),
+                AnyImageEffect(AdjustmentsEffect())
             ])
         )
 

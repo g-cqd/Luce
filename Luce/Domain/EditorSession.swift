@@ -48,6 +48,14 @@ final class EditorSession {
     /// `setRenderedAdjustmentEditing(_:)` and `setRawAdjustmentEditing(_:)`.
     private(set) var isScrubbing: Bool = false
 
+    /// Bumped every time the source CIImage feeding the pipeline is
+    /// (re)materialized — photo install, RAW redecode, history-snapshot
+    /// apply that triggers a redecode, or `clearActivePhoto`. Consumed
+    /// by `HQPreviewRenderer` as the cache key for the demosaic'd
+    /// source texture: same generation means the cached texture is
+    /// still valid, different generation drops it.
+    private(set) var sourceGeneration: UInt64 = 0
+
     // MARK: - Pipeline
 
     let pipeline = ImagePipeline()
@@ -122,6 +130,12 @@ final class EditorSession {
         conversionTask?.cancel()
 
         guard let sourceImage = document.previewImage ?? document.originalImage else { return }
+
+        // The source CIImage is about to be (re)installed into the
+        // pipeline. HQ overlay's cached source texture, keyed by this
+        // generation, is now stale — bump so the next HQ render
+        // re-uploads.
+        sourceGeneration &+= 1
 
         let newCoordinator = ProcessingCoordinator(
             effects: ImagePipeline.defaultEffects()
@@ -550,7 +564,9 @@ final class EditorSession {
 
     private func restorePersistedEditIfAvailable() async {
         guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
-        guard let savedEdit = await photoEditStore.edit(for: document.asset.persistentID) else { return }
+        guard let savedEdit = await photoEditStore.edit(for: document.asset.persistentID) else {
+            return
+        }
 
         savedEdit.apply(to: document.parameters)
         updateEditedBadge()

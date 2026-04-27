@@ -37,28 +37,28 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
 
     private func symbolName(for state: Configuration.State) -> String {
         switch state {
-        case .latent:   "circle"
-        case .active:   "circle.fill"
-        case .bypassed: "circle.slash"
+            case .latent: "circle"
+            case .active: "circle.fill"
+            case .bypassed: "circle.slash"
         }
     }
 
     private func accessibilityLabel(for state: Configuration.State) -> String {
         switch state {
-        case .latent:   "Bypass (unavailable)"
-        case .active:   "Bypass adjustment"
-        case .bypassed: "Reactivate adjustment"
+            case .latent: "Bypass (unavailable)"
+            case .active: "Bypass adjustment"
+            case .bypassed: "Reactivate adjustment"
         }
     }
 
     private func accessibilityHint(for state: Configuration.State) -> String {
         switch state {
-        case .latent:
-            "Move the slider to enable this toggle."
-        case .active:
-            "Double-tap to temporarily disable this adjustment while keeping its value."
-        case .bypassed:
-            "Double-tap to re-apply this adjustment."
+            case .latent:
+                "Move the slider to enable this toggle."
+            case .active:
+                "Double-tap to temporarily disable this adjustment while keeping its value."
+            case .bypassed:
+                "Double-tap to re-apply this adjustment."
         }
     }
 
@@ -85,9 +85,9 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
             for state: SliderEnableToggleStyleConfiguration.State
         ) -> AnyShapeStyle {
             switch state {
-            case .latent:   AnyShapeStyle(.tertiary)
-            case .active:   AnyShapeStyle(.tint)
-            case .bypassed: AnyShapeStyle(.secondary)
+                case .latent: AnyShapeStyle(.tertiary)
+                case .active: AnyShapeStyle(.tint)
+                case .bypassed: AnyShapeStyle(.secondary)
             }
         }
 
@@ -95,11 +95,12 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
             for state: SliderEnableToggleStyleConfiguration.State,
             isPressed: Bool
         ) -> Double {
-            let base: Double = switch state {
-            case .latent:   0.4
-            case .active:   1.0
-            case .bypassed: 0.9
-            }
+            let base: Double =
+                switch state {
+                    case .latent: 0.4
+                    case .active: 1.0
+                    case .bypassed: 0.9
+                }
             return isPressed ? base * 0.7 : base
         }
     }
@@ -108,15 +109,18 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
 #Preview("SliderEnableToggle · three states") {
     PreviewSurface {
         HStack(spacing: 24) {
-            DefaultSliderEnableToggleStyle().makeBody(configuration: SliderEnableToggleStyleConfiguration(
-                state: .latent, action: {}
-            ))
-            DefaultSliderEnableToggleStyle().makeBody(configuration: SliderEnableToggleStyleConfiguration(
-                state: .active, action: {}
-            ))
-            DefaultSliderEnableToggleStyle().makeBody(configuration: SliderEnableToggleStyleConfiguration(
-                state: .bypassed, action: {}
-            ))
+            DefaultSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .latent, action: {}
+                ))
+            DefaultSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .active, action: {}
+                ))
+            DefaultSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .bypassed, action: {}
+                ))
         }
         .tint(.orange)
     }
@@ -125,15 +129,18 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
 #Preview("SliderEnableToggle · dark") {
     PreviewSurface {
         HStack(spacing: 24) {
-            DefaultSliderEnableToggleStyle().makeBody(configuration: SliderEnableToggleStyleConfiguration(
-                state: .latent, action: {}
-            ))
-            DefaultSliderEnableToggleStyle().makeBody(configuration: SliderEnableToggleStyleConfiguration(
-                state: .active, action: {}
-            ))
-            DefaultSliderEnableToggleStyle().makeBody(configuration: SliderEnableToggleStyleConfiguration(
-                state: .bypassed, action: {}
-            ))
+            DefaultSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .latent, action: {}
+                ))
+            DefaultSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .active, action: {}
+                ))
+            DefaultSliderEnableToggleStyle().makeBody(
+                configuration: SliderEnableToggleStyleConfiguration(
+                    state: .bypassed, action: {}
+                ))
         }
         .tint(.orange)
     }

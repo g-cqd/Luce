@@ -19,7 +19,9 @@ struct DefaultExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(maxHeight: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: tokens.radius.s, style: .continuous))
+                        .clipShape(
+                            RoundedRectangle(cornerRadius: tokens.radius.s, style: .continuous)
+                        )
                         .accessibilityLabel("Export preview")
                 } else {
                     RoundedRectangle(cornerRadius: tokens.radius.s, style: .continuous)
@@ -29,12 +31,14 @@ struct DefaultExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
                         .accessibilityLabel("Preparing export preview")
                 }
             }
-            .listRowInsets(EdgeInsets(
-                top: tokens.spacing.s,
-                leading: tokens.spacing.s,
-                bottom: tokens.spacing.s,
-                trailing: tokens.spacing.s
-            ))
+            .listRowInsets(
+                EdgeInsets(
+                    top: tokens.spacing.s,
+                    leading: tokens.spacing.s,
+                    bottom: tokens.spacing.s,
+                    trailing: tokens.spacing.s
+                )
+            )
             .listRowBackground(Color.clear)
         }
     }
@@ -42,17 +46,19 @@ struct DefaultExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
 
 #Preview("ExportPreviewSurface · placeholder") {
     Form {
-        DefaultExportPreviewSurfaceStyle().makeBody(configuration: ExportPreviewSurfaceStyleConfiguration(
-            previewImage: nil
-        ))
+        DefaultExportPreviewSurfaceStyle().makeBody(
+            configuration: ExportPreviewSurfaceStyleConfiguration(
+                previewImage: nil
+            ))
     }
 }
 
 #Preview("ExportPreviewSurface · placeholder · dark") {
     Form {
-        DefaultExportPreviewSurfaceStyle().makeBody(configuration: ExportPreviewSurfaceStyleConfiguration(
-            previewImage: nil
-        ))
+        DefaultExportPreviewSurfaceStyle().makeBody(
+            configuration: ExportPreviewSurfaceStyleConfiguration(
+                previewImage: nil
+            ))
     }
     .preferredColorScheme(.dark)
 }

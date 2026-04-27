@@ -79,7 +79,8 @@ struct ImageCanvas: View {
     private func displayedOffset(viewport: CGSize) -> CGSize {
         guard let image else { return .zero }
         let fitted = CanvasTransform.fittedSize(content: intrinsicSize(for: image), in: viewport)
-        let scaled = CGSize(width: fitted.width * effectiveZoom, height: fitted.height * effectiveZoom)
+        let scaled = CGSize(
+            width: fitted.width * effectiveZoom, height: fitted.height * effectiveZoom)
         let proposed = CGSize(
             width: offset.width + gestureOffset.width,
             height: offset.height + gestureOffset.height
@@ -197,10 +198,10 @@ struct ImageCanvas: View {
             .sequenced(before: DragGesture(minimumDistance: 0).onChanged { _ in })
             .updating($isPreviewingBefore) { value, state, _ in
                 switch value {
-                case .second(true, _):
-                    state = true
-                default:
-                    state = false
+                    case .second(true, _):
+                        state = true
+                    default:
+                        state = false
                 }
             }
     }
@@ -256,7 +257,8 @@ struct ImageCanvas: View {
     private func clamp(_ proposed: CGSize, viewport: CGSize) -> CGSize {
         guard let image else { return .zero }
         let fitted = CanvasTransform.fittedSize(content: intrinsicSize(for: image), in: viewport)
-        let scaled = CGSize(width: fitted.width * effectiveZoom, height: fitted.height * effectiveZoom)
+        let scaled = CGSize(
+            width: fitted.width * effectiveZoom, height: fitted.height * effectiveZoom)
         return CanvasTransform.clampOffset(proposed, scaledContent: scaled, viewport: viewport)
     }
 

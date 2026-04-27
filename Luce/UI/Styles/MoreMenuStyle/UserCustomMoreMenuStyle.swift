@@ -49,3 +49,34 @@ struct UserCustomMoreMenuStyle: MoreMenuStyle {
             .accessibilityLabel(configuration.title)
     }
 }
+
+// MARK: - Previews
+
+#Preview("UserCustom · trigger") {
+    PreviewSurface(.plain) {
+        HStack(spacing: 24) {
+            UserCustomMoreMenuStyle().makeBody(
+                configuration: MoreMenuStyleConfiguration(
+                    title: "More", systemImage: "ellipsis.circle"
+                ))
+            UserCustomMoreMenuStyle().makeBody(
+                configuration: MoreMenuStyleConfiguration(
+                    title: "More", systemImage: "ellipsis.circle"
+                )
+            )
+            .labelStyle(.iconOnly)
+        }
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain) {
+        HStack(spacing: 24) {
+            UserCustomMoreMenuStyle().makeBody(
+                configuration: MoreMenuStyleConfiguration(
+                    title: "More", systemImage: "ellipsis.circle"
+                ))
+        }
+    }
+    .preferredColorScheme(.dark)
+}

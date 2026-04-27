@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var drawerHandleStyle: AnyDrawerHandleStyle = AnyDrawerHandleStyle(DefaultDrawerHandleStyle())
+    @Entry var drawerHandleStyle: AnyDrawerHandleStyle = AnyDrawerHandleStyle(
+        DefaultDrawerHandleStyle())
 }
 
 extension View {

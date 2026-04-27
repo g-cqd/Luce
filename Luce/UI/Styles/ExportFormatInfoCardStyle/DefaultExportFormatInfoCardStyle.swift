@@ -24,25 +24,27 @@ struct DefaultExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
 
 #Preview("ExportFormatInfoCard · light") {
     Form {
-        DefaultExportFormatInfoCardStyle().makeBody(configuration: ExportFormatInfoCardStyleConfiguration(
-            settingsSummary: "HEIC · 85% quality · sRGB",
-            compression: "Lossy",
-            maxResolution: "Source size",
-            alpha: "Not supported",
-            quality: "0% – 100% adjustable"
-        ))
+        DefaultExportFormatInfoCardStyle().makeBody(
+            configuration: ExportFormatInfoCardStyleConfiguration(
+                settingsSummary: "HEIC · 85% quality · sRGB",
+                compression: "Lossy",
+                maxResolution: "Source size",
+                alpha: "Not supported",
+                quality: "0% – 100% adjustable"
+            ))
     }
 }
 
 #Preview("ExportFormatInfoCard · dark") {
     Form {
-        DefaultExportFormatInfoCardStyle().makeBody(configuration: ExportFormatInfoCardStyleConfiguration(
-            settingsSummary: "DNG · 14-bit · Original color",
-            compression: "Lossless",
-            maxResolution: "Source size",
-            alpha: "Preserved",
-            quality: "Fixed"
-        ))
+        DefaultExportFormatInfoCardStyle().makeBody(
+            configuration: ExportFormatInfoCardStyleConfiguration(
+                settingsSummary: "DNG · 14-bit · Original color",
+                compression: "Lossless",
+                maxResolution: "Source size",
+                alpha: "Preserved",
+                quality: "Fixed"
+            ))
     }
     .preferredColorScheme(.dark)
 }

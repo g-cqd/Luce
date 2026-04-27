@@ -1,7 +1,9 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var assetThumbnailButtonStyle: AnyAssetThumbnailButtonStyle = AnyAssetThumbnailButtonStyle(DefaultAssetThumbnailButtonStyle())
+    @Entry var assetThumbnailButtonStyle: AnyAssetThumbnailButtonStyle =
+        AnyAssetThumbnailButtonStyle(
+            DefaultAssetThumbnailButtonStyle())
 }
 
 extension View {

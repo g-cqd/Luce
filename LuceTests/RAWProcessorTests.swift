@@ -40,11 +40,13 @@ struct RAWProcessorTests {
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
 
         let context = CIContext()
-        guard let tiffData = context.tiffRepresentation(
-            of: ciImage,
-            format: .RGBA8,
-            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-        ) else {
+        guard
+            let tiffData = context.tiffRepresentation(
+                of: ciImage,
+                format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+            )
+        else {
             Issue.record("Failed to create test TIFF data")
             return
         }
@@ -69,11 +71,13 @@ struct RAWProcessorTests {
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
 
         let context = CIContext()
-        guard let pngData = context.pngRepresentation(
-            of: ciImage,
-            format: .RGBA8,
-            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-        ) else {
+        guard
+            let pngData = context.pngRepresentation(
+                of: ciImage,
+                format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+            )
+        else {
             Issue.record("Failed to create test PNG data")
             return
         }
@@ -98,12 +102,13 @@ struct RAWProcessorTests {
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
 
         let context = CIContext()
-        guard let pngData = context.pngRepresentation(
-            of: ciImage,
-            format: .RGBA8,
-            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-        ), let source = CGImageSourceCreateWithData(pngData as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        guard
+            let pngData = context.pngRepresentation(
+                of: ciImage,
+                format: .RGBA8,
+                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+            ), let source = CGImageSourceCreateWithData(pngData as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
         else {
             Issue.record("Failed to create PNG source")
             return

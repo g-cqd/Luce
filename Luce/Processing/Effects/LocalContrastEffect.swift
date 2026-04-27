@@ -48,15 +48,26 @@ nonisolated struct LocalContrastEffect: MultiPassEffect {
         let m = context.metal
 
         // Clarity blur chain (large radius)
-        try m.dispatch(functionName: "clarity_blur_h", input: input, output: clarityTemp, params: params, commandBuffer: cmd)
-        try m.dispatch(functionName: "clarity_blur_v", input: clarityTemp, output: clarityBlurred, params: params, commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "clarity_blur_h", input: input, output: clarityTemp, params: params,
+            commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "clarity_blur_v", input: clarityTemp, output: clarityBlurred,
+            params: params,
+            commandBuffer: cmd)
 
         // Texture blur chain (small radius)
-        try m.dispatch(functionName: "texture_blur_h", input: input, output: textureTemp, params: params, commandBuffer: cmd)
-        try m.dispatch(functionName: "texture_blur_v", input: textureTemp, output: textureBlurred, params: params, commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "texture_blur_h", input: input, output: textureTemp, params: params,
+            commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "texture_blur_v", input: textureTemp, output: textureBlurred,
+            params: params,
+            commandBuffer: cmd)
 
         // Edge mask (Sobel gradient magnitude)
-        try m.dispatch(functionName: "texture_edge_mask", input: input, output: edgeMask, commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "texture_edge_mask", input: input, output: edgeMask, commandBuffer: cmd)
 
         // Composite: [original, clarityBlurred, textureBlurred, edgeMask] → output
         try m.dispatch(

@@ -74,34 +74,38 @@ private func _assetThumbnailPreviewImage(color: UIColor) -> UIImage {
 #Preview("AssetThumbnailButton · states") {
     PreviewSurface(.plain) {
         HStack(spacing: 12) {
-            DefaultAssetThumbnailButtonStyle().makeBody(configuration: AssetThumbnailButtonStyleConfiguration(
-                thumbnail: _assetThumbnailPreviewImage(color: .systemTeal),
-                thumbnailEdge: 64,
-                isActive: false,
-                isEdited: false,
-                action: {}
-            ))
-            DefaultAssetThumbnailButtonStyle().makeBody(configuration: AssetThumbnailButtonStyleConfiguration(
-                thumbnail: _assetThumbnailPreviewImage(color: .systemOrange),
-                thumbnailEdge: 64,
-                isActive: true,
-                isEdited: false,
-                action: {}
-            ))
-            DefaultAssetThumbnailButtonStyle().makeBody(configuration: AssetThumbnailButtonStyleConfiguration(
-                thumbnail: _assetThumbnailPreviewImage(color: .systemPurple),
-                thumbnailEdge: 64,
-                isActive: false,
-                isEdited: true,
-                action: {}
-            ))
-            DefaultAssetThumbnailButtonStyle().makeBody(configuration: AssetThumbnailButtonStyleConfiguration(
-                thumbnail: nil,
-                thumbnailEdge: 64,
-                isActive: false,
-                isEdited: false,
-                action: {}
-            ))
+            DefaultAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: _assetThumbnailPreviewImage(color: .systemTeal),
+                    thumbnailEdge: 64,
+                    isActive: false,
+                    isEdited: false,
+                    action: {}
+                ))
+            DefaultAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: _assetThumbnailPreviewImage(color: .systemOrange),
+                    thumbnailEdge: 64,
+                    isActive: true,
+                    isEdited: false,
+                    action: {}
+                ))
+            DefaultAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: _assetThumbnailPreviewImage(color: .systemPurple),
+                    thumbnailEdge: 64,
+                    isActive: false,
+                    isEdited: true,
+                    action: {}
+                ))
+            DefaultAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: nil,
+                    thumbnailEdge: 64,
+                    isActive: false,
+                    isEdited: false,
+                    action: {}
+                ))
         }
     }
 }

@@ -46,11 +46,16 @@ nonisolated struct HDREffect: MultiPassEffect {
         let m = context.metal
 
         // 1. Log luminance
-        try m.dispatch(functionName: "hdr_log_luminance", input: input, output: logLum, commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "hdr_log_luminance", input: input, output: logLum, commandBuffer: cmd)
 
         // 2-3. Bilateral filter (separable approximation)
-        try m.dispatch(functionName: "hdr_bilateral_h", input: logLum, output: bilateralTemp, params: params, commandBuffer: cmd)
-        try m.dispatch(functionName: "hdr_bilateral_v", input: bilateralTemp, output: bilateralResult, params: params, commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "hdr_bilateral_h", input: logLum, output: bilateralTemp, params: params,
+            commandBuffer: cmd)
+        try m.dispatch(
+            functionName: "hdr_bilateral_v", input: bilateralTemp, output: bilateralResult,
+            params: params, commandBuffer: cmd)
 
         // 4. Reconstruct: [original, logLum, bilateralResult] → output
         try m.dispatch(

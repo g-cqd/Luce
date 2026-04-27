@@ -29,17 +29,21 @@ struct DefaultBottomDrawerStyle: BottomDrawerStyle {
 
 #Preview("BottomDrawer · chromeless") {
     PreviewSurface(.plain) {
-        DefaultBottomDrawerStyle().makeBody(configuration: BottomDrawerStyleConfiguration(
-            dragHandle: AnyView(DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.35).frame(height: 44)),
-            content: AnyView(
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Drawer content row 1")
-                    Text("Drawer content row 2")
-                    Text("Drawer content row 3")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-            )
-        ))
+        DefaultBottomDrawerStyle().makeBody(
+            configuration: BottomDrawerStyleConfiguration(
+                dragHandle: AnyView(
+                    DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.35).frame(
+                        height: 44)
+                ),
+                content: AnyView(
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Drawer content row 1")
+                        Text("Drawer content row 2")
+                        Text("Drawer content row 3")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                )
+            ))
     }
 }

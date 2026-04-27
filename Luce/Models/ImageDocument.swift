@@ -117,10 +117,15 @@ final class ImageDocument {
     /// Loads a full-resolution image from a Photos asset.
     func load(from asset: PHAsset) async throws {
         let imageData = try await requestImageData(for: asset)
-        guard let payload = await Task.detached(
-            priority: .userInitiated,
-            operation: { Self.makeLoadPayload(from: imageData, sourceIdentifier: "photos:\(asset.localIdentifier)") }
-        ).value else {
+        guard
+            let payload = await Task.detached(
+                priority: .userInitiated,
+                operation: {
+                    Self.makeLoadPayload(
+                        from: imageData, sourceIdentifier: "photos:\(asset.localIdentifier)")
+                }
+            ).value
+        else {
             throw ImageDocumentError.failedToLoadImage
         }
 
@@ -138,7 +143,9 @@ final class ImageDocument {
         apply(payload)
     }
 
-    nonisolated static func makeLoadPayload(from data: Data, sourceIdentifier: String? = nil) -> LoadPayload? {
+    nonisolated static func makeLoadPayload(from data: Data, sourceIdentifier: String? = nil)
+        -> LoadPayload?
+    {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
         let sourceMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
@@ -200,14 +207,16 @@ final class ImageDocument {
                 // demosaic via Lanczos-on-full-res-recipe.
                 let extent = result.image.extent
                 let maxDim = max(extent.width, extent.height)
-                let previewScale: Float? = maxDim > Self.maxPreviewDimension
+                let previewScale: Float? =
+                    maxDim > Self.maxPreviewDimension
                     ? Float(Self.maxPreviewDimension / maxDim)
                     : nil
                 if let previewScale,
-                   let scaled = RAWProcessor.loadRAWImage(
-                       from: data, proRAWEnabled: true,
-                       scaleFactor: previewScale, draft: true
-                   ) {
+                    let scaled = RAWProcessor.loadRAWImage(
+                        from: data, proRAWEnabled: true,
+                        scaleFactor: previewScale, draft: true
+                    )
+                {
                     previewImage = scaled.image
                 } else {
                     previewImage = result.image
@@ -216,8 +225,10 @@ final class ImageDocument {
             retainedRawData = data
             rawNeutralTemperature = result.neutralTemperature
             rawNeutralTint = result.neutralTint
-            rawCapabilities = (result.supportsLensCorrection, result.supportsMoireReduction,
-                               result.supportsContrast, result.supportsHighlightRecovery)
+            rawCapabilities = (
+                result.supportsLensCorrection, result.supportsMoireReduction,
+                result.supportsContrast, result.supportsHighlightRecovery
+            )
         } else {
             // Non-RAW (HEIC / JPEG / PNG …). `CIImage(cgImageSource:)`
             // is lazy, but feeding it through `lanczosScaleTransform`
@@ -243,9 +254,11 @@ final class ImageDocument {
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
             ]
-            guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(
-                source, 0, thumbnailOptions as CFDictionary
-            ) else {
+            guard
+                let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+                    source, 0, thumbnailOptions as CFDictionary
+                )
+            else {
                 return nil
             }
             previewImage = CIImage(cgImage: thumbnail)
@@ -357,14 +370,15 @@ final class ImageDocument {
     /// CIRAWFilter applies EXIF orientation internally — no manual orientation needed.
     func reloadRAW(proRAWEnabled: Bool) {
         guard let data = rawData,
-              let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
+            let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
         else { return }
-        let scaled = Self.previewScaleFactor(for: result.image.extent).map { scale in
-            RAWProcessor.loadRAWImage(
-                from: data, proRAWEnabled: proRAWEnabled,
-                scaleFactor: scale, draft: true
-            )?.image
-        } ?? nil
+        let scaled =
+            Self.previewScaleFactor(for: result.image.extent).map { scale in
+                RAWProcessor.loadRAWImage(
+                    from: data, proRAWEnabled: proRAWEnabled,
+                    scaleFactor: scale, draft: true
+                )?.image
+            } ?? nil
         setWorkingImages(originalImage: result.image, previewImage: scaled ?? result.image)
         isShowingEmbeddedPreview = false
     }
@@ -373,7 +387,7 @@ final class ImageDocument {
     /// Use `draft: true` during slider dragging for faster preview.
     func redecodeRAW(draft: Bool = false) {
         guard let data = rawData,
-              let rawImage = RAWProcessor.decode(from: data, settings: rawSettings, draft: draft)
+            let rawImage = RAWProcessor.decode(from: data, settings: rawSettings, draft: draft)
         else { return }
 
         // Decode a separate pre-scaled CIRAWFilter for the interactive
@@ -400,7 +414,7 @@ final class ImageDocument {
     /// doesn't carry a thumbnail.
     func loadEmbeddedPreview() {
         guard let data = rawData,
-              let thumbnail = Self.makeEmbeddedThumbnail(from: data)
+            let thumbnail = Self.makeEmbeddedThumbnail(from: data)
         else { return }
         // `originalImage` stays as the lazy CIRAWFilter recipe so export
         // still uses the real decode — we only swap the preview surface.
@@ -422,9 +436,11 @@ final class ImageDocument {
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
         ]
-        guard let thumb = CGImageSourceCreateThumbnailAtIndex(
-            source, 0, options as CFDictionary
-        ) else {
+        guard
+            let thumb = CGImageSourceCreateThumbnailAtIndex(
+                source, 0, options as CFDictionary
+            )
+        else {
             return nil
         }
         return CIImage(cgImage: thumb)
@@ -467,14 +483,16 @@ final class ImageDocument {
     nonisolated static let maxPreviewDimension: CGFloat = {
         let gb = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0
         switch gb {
-        case ..<6:  return 1536
-        case ..<8:  return 2048
-        case ..<12: return 3072
-        default:    return 4096
+            case ..<6: return 1536
+            case ..<8: return 2048
+            case ..<12: return 3072
+            default: return 4096
         }
     }()
 
-    nonisolated private static func makePersistentID(from data: Data, sourceIdentifier: String?) -> String {
+    nonisolated private static func makePersistentID(from data: Data, sourceIdentifier: String?)
+        -> String
+    {
         if let sourceIdentifier, !sourceIdentifier.isEmpty {
             return sourceIdentifier
         }
@@ -489,10 +507,12 @@ final class ImageDocument {
     /// Reads the EXIF orientation from image data using CGImageSource.
     /// This is the authoritative source — CIImage.properties and CIRAWFilter
     /// do not reliably report or apply orientation for all formats.
-    nonisolated private static func readOrientation(from source: CGImageSource) -> CGImagePropertyOrientation? {
+    nonisolated private static func readOrientation(from source: CGImageSource)
+        -> CGImagePropertyOrientation?
+    {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
-              let orientationValue = properties[kCGImagePropertyOrientation as String] as? UInt32,
-              orientationValue != CGImagePropertyOrientation.up.rawValue  // .up = no transform needed
+            let orientationValue = properties[kCGImagePropertyOrientation as String] as? UInt32,
+            orientationValue != CGImagePropertyOrientation.up.rawValue  // .up = no transform needed
         else {
             return nil
         }
@@ -541,7 +561,7 @@ final class ImageDocument {
         guard let properties else { return false }
 
         guard let makerApple = properties["{MakerApple}"] as? [String: Any],
-              !makerApple.isEmpty
+            !makerApple.isEmpty
         else {
             return false
         }
@@ -549,13 +569,13 @@ final class ImageDocument {
         // Require DNG container — ProRAW is always DNG-based.
         // Check both the {DNG} sub-dictionary and {TIFF} for DNGVersion.
         if let dngDict = properties["{DNG}"] as? [String: Any],
-           dngDict["DNGVersion"] != nil
+            dngDict["DNGVersion"] != nil
         {
             return true
         }
 
         if let tiffData = properties["{TIFF}"] as? [String: Any],
-           tiffData["DNGVersion"] != nil
+            tiffData["DNGVersion"] != nil
         {
             return true
         }
@@ -571,8 +591,8 @@ enum ImageDocumentError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .failedToLoadImage:
-            "Failed to load image data from Photos library."
+            case .failedToLoadImage:
+                "Failed to load image data from Photos library."
         }
     }
 }

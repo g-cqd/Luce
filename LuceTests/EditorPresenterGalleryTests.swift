@@ -16,16 +16,19 @@ struct EditorPresenterGalleryTests {
         let firstID = "file:/tmp/\(UUID().uuidString)-1.png"
         let secondID = "file:/tmp/\(UUID().uuidString)-2.png"
 
-        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
+        await viewModel.loadImage(
+            data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
         viewModel.updateRenderedParameter(\.exposure, to: 1.2)
         try await Task.sleep(for: .milliseconds(800))
 
-        await viewModel.loadImage(data: makePNGData(red: 0, green: 1, blue: 0), sourceIdentifier: secondID)
+        await viewModel.loadImage(
+            data: makePNGData(red: 0, green: 1, blue: 0), sourceIdentifier: secondID)
 
         #expect(viewModel.activePhotoID == secondID)
 
         // Reload the first image — edits should be restored from persistence
-        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
+        await viewModel.loadImage(
+            data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
         try await Task.sleep(for: .milliseconds(100))
 
         #expect(viewModel.activePhotoID == firstID)
@@ -41,7 +44,8 @@ struct EditorPresenterGalleryTests {
         defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
         let onlyID = "file:/tmp/\(UUID().uuidString).png"
-        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: onlyID)
+        await viewModel.loadImage(
+            data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: onlyID)
 
         #expect(viewModel.activePhotoID == onlyID)
 
@@ -62,7 +66,8 @@ struct EditorPresenterGalleryTests {
 
         let photoID = "file:/tmp/\(UUID().uuidString).png"
 
-        await viewModel.loadImage(data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: photoID)
+        await viewModel.loadImage(
+            data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: photoID)
         viewModel.updateRenderedParameter(\.exposure, to: 1.5)
         // Wait for debounced persistence
         try await Task.sleep(for: .milliseconds(800))

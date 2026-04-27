@@ -75,3 +75,37 @@ struct UserCustomExportQualityControlsStyle: ExportQualityControlsStyle {
         }
     }
 }
+
+// MARK: - Previews
+
+private struct _UserCustomExportQualityPreviewHost: View {
+    @State var quality: Float = 0.85
+    @State var bitDepth: Int = 8
+    let supportsQuality: Bool
+    let supportsBitDepth: Bool
+    var body: some View {
+        Form {
+            UserCustomExportQualityControlsStyle().makeBody(
+                configuration: ExportQualityControlsStyleConfiguration(
+                    quality: $quality,
+                    bitDepth: $bitDepth,
+                    bitDepthOptions: [8, 10, 12, 16],
+                    supportsQuality: supportsQuality,
+                    supportsBitDepth: supportsBitDepth
+                ))
+        }
+    }
+}
+
+#Preview("UserCustom · quality only") {
+    _UserCustomExportQualityPreviewHost(supportsQuality: true, supportsBitDepth: false)
+}
+
+#Preview("UserCustom · quality + bit depth") {
+    _UserCustomExportQualityPreviewHost(supportsQuality: true, supportsBitDepth: true)
+}
+
+#Preview("UserCustom · dark") {
+    _UserCustomExportQualityPreviewHost(supportsQuality: true, supportsBitDepth: true)
+        .preferredColorScheme(.dark)
+}

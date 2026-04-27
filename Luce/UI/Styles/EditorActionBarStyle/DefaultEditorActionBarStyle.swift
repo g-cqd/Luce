@@ -25,47 +25,82 @@ struct DefaultEditorActionBarStyle: EditorActionBarStyle {
 
 #Preview("EditorActionBar · compact") {
     PreviewSurface(.plain, padding: 0) {
-        DefaultEditorActionBarStyle().makeBody(configuration: EditorActionBarStyleConfiguration(
-            isCompact: true,
-            hasImage: true,
-            leading: AnyView(
-                HStack {
-                    Button { } label: { Image(systemName: "photo.badge.plus") }
-                    Button { } label: { Image(systemName: "arrow.uturn.backward") }
-                    Button { } label: { Image(systemName: "arrow.uturn.forward") }
-                }
-            ),
-            trailing: AnyView(
-                HStack {
-                    Button { } label: { Image(systemName: "sparkles") }
-                    Button { } label: { Image(systemName: "square.and.arrow.up") }
-                    Button { } label: { Image(systemName: "ellipsis.circle") }
-                }
-            )
-        ))
+        DefaultEditorActionBarStyle().makeBody(
+            configuration: EditorActionBarStyleConfiguration(
+                isCompact: true,
+                hasImage: true,
+                leading: AnyView(
+                    HStack {
+                        Button {
+                        } label: {
+                            Image(systemName: "photo.badge.plus")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.uturn.forward")
+                        }
+                    }
+                ),
+                trailing: AnyView(
+                    HStack {
+                        Button {
+                        } label: {
+                            Image(systemName: "sparkles")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+                )
+            ))
     }
     .preferredColorScheme(.dark)
 }
 
 #Preview("EditorActionBar · regular") {
     PreviewSurface(.plain, padding: 0) {
-        DefaultEditorActionBarStyle().makeBody(configuration: EditorActionBarStyleConfiguration(
-            isCompact: false,
-            hasImage: true,
-            leading: AnyView(
-                HStack {
-                    Button { } label: { Image(systemName: "photo.badge.plus") }
-                    Button { } label: { Image(systemName: "arrow.uturn.backward") }
-                    Button { } label: { Image(systemName: "arrow.uturn.forward") }
-                }
-            ),
-            trailing: AnyView(
-                HStack {
-                    Button { } label: { Image(systemName: "sidebar.right") }
-                    Button { } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                }
-            )
-        ))
+        DefaultEditorActionBarStyle().makeBody(
+            configuration: EditorActionBarStyleConfiguration(
+                isCompact: false,
+                hasImage: true,
+                leading: AnyView(
+                    HStack {
+                        Button {
+                        } label: {
+                            Image(systemName: "photo.badge.plus")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.uturn.forward")
+                        }
+                    }
+                ),
+                trailing: AnyView(
+                    HStack {
+                        Button {
+                        } label: {
+                            Image(systemName: "sidebar.right")
+                        }
+                        Button {
+                        } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        }
+                    }
+                )
+            ))
     }
     .preferredColorScheme(.dark)
 }

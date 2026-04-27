@@ -41,15 +41,22 @@ enum XMPParser {
             vignetteMidpoint: (floatVal(metadata, "crs:PostCropVignetteMidpoint") ?? 50) / 100.0,
             vignetteRoundness: (floatVal(metadata, "crs:PostCropVignetteRoundness") ?? 0) / 100.0,
             vignetteFeather: (floatVal(metadata, "crs:PostCropVignetteFeather") ?? 50) / 100.0,
-            vignetteHighlightPriority: floatVal(metadata, "prometheus:VignetteHighlightPriority") ?? 0,
+            vignetteHighlightPriority: floatVal(metadata, "prometheus:VignetteHighlightPriority")
+                ?? 0,
             grainIntensity: (floatVal(metadata, "crs:GrainAmount") ?? 0) / 100.0,
             grainSize: (floatVal(metadata, "crs:GrainSize") ?? 35) / 100.0,
             grainRoughness: (floatVal(metadata, "crs:GrainFrequency") ?? 30) / 100.0,
             grainColorAmount: floatVal(metadata, "prometheus:GrainColorAmount") ?? 0.2,
             grainLuminanceBias: floatVal(metadata, "prometheus:GrainLuminanceBias") ?? 0.5,
-            chromaticAberrationIntensity: floatVal(metadata, "prometheus:ChromaticAberrationIntensity") ?? 0,
-            chromaticAberrationRedShift: floatVal(metadata, "prometheus:ChromaticAberrationRedShift") ?? 0.5,
-            chromaticAberrationBlueShift: floatVal(metadata, "prometheus:ChromaticAberrationBlueShift") ?? -0.5
+            chromaticAberrationIntensity: floatVal(
+                metadata, "prometheus:ChromaticAberrationIntensity")
+                ?? 0,
+            chromaticAberrationRedShift: floatVal(
+                metadata, "prometheus:ChromaticAberrationRedShift")
+                ?? 0.5,
+            chromaticAberrationBlueShift: floatVal(
+                metadata, "prometheus:ChromaticAberrationBlueShift")
+                ?? -0.5
         )
     }
 
@@ -72,8 +79,8 @@ enum XMPParseError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .invalidXML(let reason):
-            "Invalid XMP: \(reason)"
+            case .invalidXML(let reason):
+                "Invalid XMP: \(reason)"
         }
     }
 }

@@ -25,7 +25,8 @@ import SwiftUI
 /// for built-in style protocols, minus the private `_makeView`
 /// compiler hook.
 extension EnvironmentValues {
-    @Entry var sliderEnableToggleStyle: AnySliderEnableToggleStyle = AnySliderEnableToggleStyle(DefaultSliderEnableToggleStyle())
+    @Entry var sliderEnableToggleStyle: AnySliderEnableToggleStyle = AnySliderEnableToggleStyle(
+        DefaultSliderEnableToggleStyle())
 }
 
 extension View {

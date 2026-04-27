@@ -64,10 +64,14 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
         )
 
         return AnyView(style.makeBody(configuration: configuration))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newValue in
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: { newValue in
                 containerWidth = newValue
             }
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { newValue in
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.bottom
+            } action: { newValue in
                 safeBottomInset = newValue
             }
             .animation(.smooth, value: containerWidth + safeBottomInset)

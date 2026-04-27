@@ -136,8 +136,8 @@ struct ImageExporterTests {
         #expect(data.count > 0)
 
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
-              let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+            let exif = properties[kCGImagePropertyExifDictionary as String] as? [String: Any]
         else {
             Issue.record("Failed to inspect exported metadata")
             return

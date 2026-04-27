@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var sideDrawerContainerStyle: AnySideDrawerContainerStyle = AnySideDrawerContainerStyle(DefaultSideDrawerContainerStyle())
+    @Entry var sideDrawerContainerStyle: AnySideDrawerContainerStyle = AnySideDrawerContainerStyle(
+        DefaultSideDrawerContainerStyle())
 }
 
 extension View {

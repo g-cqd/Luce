@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var fastPreviewToggleStyle: AnyFastPreviewToggleStyle = AnyFastPreviewToggleStyle(DefaultFastPreviewToggleStyle())
+    @Entry var fastPreviewToggleStyle: AnyFastPreviewToggleStyle = AnyFastPreviewToggleStyle(
+        DefaultFastPreviewToggleStyle())
 }
 
 extension View {

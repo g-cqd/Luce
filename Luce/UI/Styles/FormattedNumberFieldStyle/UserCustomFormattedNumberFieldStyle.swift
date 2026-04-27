@@ -57,8 +57,33 @@ struct UserCustomFormattedNumberFieldStyle: FormattedNumberFieldStyle {
             .padding(.vertical, tokens.spacing.hairline)
             .overlay(alignment: .bottom) {
                 Rectangle()
-                    .fill(configuration.isFocused ? tokens.colors.accent : tokens.colors.textSecondary)
+                    .fill(
+                        configuration.isFocused ? tokens.colors.accent : tokens.colors.textSecondary
+                    )
                     .frame(height: 1)
             }
     }
+}
+
+// MARK: - Previews
+
+private struct _UserCustomFormattedNumberFieldPreviewHost: View {
+    @State var value: Double = 42.5
+    var body: some View {
+        FormattedNumberField(accessibilityLabel: "Exposure", value: $value, fractionDigits: 2)
+            .formattedNumberFieldStyle(UserCustomFormattedNumberFieldStyle())
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain) {
+        _UserCustomFormattedNumberFieldPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain) {
+        _UserCustomFormattedNumberFieldPreviewHost()
+    }
+    .preferredColorScheme(.dark)
 }

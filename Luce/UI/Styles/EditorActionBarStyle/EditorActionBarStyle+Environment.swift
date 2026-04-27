@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var editorActionBarStyle: AnyEditorActionBarStyle = AnyEditorActionBarStyle(DefaultEditorActionBarStyle())
+    @Entry var editorActionBarStyle: AnyEditorActionBarStyle = AnyEditorActionBarStyle(
+        DefaultEditorActionBarStyle())
 }
 
 extension View {

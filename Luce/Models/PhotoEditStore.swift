@@ -49,7 +49,8 @@ actor PhotoEditStore {
 
         try await Task.detached(priority: .utility) {
             let directory = fileURL.deletingLastPathComponent()
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true)
 
             let data = try JSONEncoder().encode(snapshot)
             try data.write(to: fileURL, options: [.atomic])
@@ -57,10 +58,12 @@ actor PhotoEditStore {
     }
 
     nonisolated private static func defaultURL() -> URL {
-        let baseDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let baseDirectory =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
 
-        return baseDirectory
+        return
+            baseDirectory
             .appendingPathComponent("Luce", isDirectory: true)
             .appendingPathComponent("PhotoEdits.json")
     }

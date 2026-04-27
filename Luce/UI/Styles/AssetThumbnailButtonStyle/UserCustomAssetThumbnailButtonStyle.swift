@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // ─── Per-component worksheet ─────────────────────────────────────────
 // Component:      AssetThumbnailButton
@@ -93,4 +94,67 @@ struct UserCustomAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
                 }
         }
     }
+}
+
+// MARK: - Previews
+
+private func _userCustomAssetThumbnailPreviewImage(color: UIColor) -> UIImage {
+    let size = CGSize(width: 96, height: 96)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    return renderer.image { ctx in
+        color.setFill()
+        ctx.fill(CGRect(origin: .zero, size: size))
+    }
+}
+
+private struct _UserCustomAssetThumbnailButtonPreviewHost: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            UserCustomAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemTeal),
+                    thumbnailEdge: 64,
+                    isActive: false,
+                    isEdited: false,
+                    action: {}
+                ))
+            UserCustomAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemOrange),
+                    thumbnailEdge: 64,
+                    isActive: true,
+                    isEdited: false,
+                    action: {}
+                ))
+            UserCustomAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemPurple),
+                    thumbnailEdge: 64,
+                    isActive: false,
+                    isEdited: true,
+                    action: {}
+                ))
+            UserCustomAssetThumbnailButtonStyle().makeBody(
+                configuration: AssetThumbnailButtonStyleConfiguration(
+                    thumbnail: nil,
+                    thumbnailEdge: 64,
+                    isActive: false,
+                    isEdited: false,
+                    action: {}
+                ))
+        }
+    }
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain) {
+        _UserCustomAssetThumbnailButtonPreviewHost()
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain) {
+        _UserCustomAssetThumbnailButtonPreviewHost()
+    }
+    .preferredColorScheme(.dark)
 }

@@ -94,23 +94,26 @@ enum FieldCatalog {
         id: "raw",
         title: "RAW",
         entries: [
-            .init(bits: .rawExposure,                title: "Exposure",             indent: 0),
-            .init(bits: .rawBoostAmount,             title: "Boost",                indent: 0),
-            .init(bits: .rawBoostShadowAmount,       title: "Shadow Boost",         indent: 0),
-            .init(bits: [.rawTemperatureEnabled, .rawTemperature, .rawTint], title: "White Balance", indent: 0),
-            .init(bits: .rawNoiseReduction,          title: "Noise Reduction",      indent: 0),
-            .init(bits: .rawColorNoiseReduction,     title: "Color Noise",          indent: 0),
-            .init(bits: .rawSharpness,               title: "Sharpness",            indent: 0),
-            .init(bits: .rawDetail,                  title: "Detail",               indent: 0),
-            .init(bits: .rawContrast,                title: "Contrast",             indent: 0),
-            .init(bits: .rawLocalToneMap,            title: "Local Tone Map",       indent: 0),
-            .init(bits: .rawShadowBias,              title: "Shadow Bias",          indent: 0),
-            .init(bits: .rawEDRAmount,               title: "EDR Amount",           indent: 0),
-            .init(bits: .rawMoireReduction,          title: "Moiré Reduction",      indent: 0),
-            .init(bits: .rawHighlightRecoveryEnabled,title: "Highlight Recovery",   indent: 0),
-            .init(bits: .rawLensCorrectionEnabled,   title: "Lens Correction",      indent: 0),
-            .init(bits: .rawGamutMappingEnabled,     title: "Gamut Mapping",        indent: 0),
-            .init(bits: .proRAWEnabled,              title: "ProRAW",               indent: 0),
+            .init(bits: .rawExposure, title: "Exposure", indent: 0),
+            .init(bits: .rawBoostAmount, title: "Boost", indent: 0),
+            .init(bits: .rawBoostShadowAmount, title: "Shadow Boost", indent: 0),
+            .init(
+                bits: [.rawTemperatureEnabled, .rawTemperature, .rawTint], title: "White Balance",
+                indent: 0
+            ),
+            .init(bits: .rawNoiseReduction, title: "Noise Reduction", indent: 0),
+            .init(bits: .rawColorNoiseReduction, title: "Color Noise", indent: 0),
+            .init(bits: .rawSharpness, title: "Sharpness", indent: 0),
+            .init(bits: .rawDetail, title: "Detail", indent: 0),
+            .init(bits: .rawContrast, title: "Contrast", indent: 0),
+            .init(bits: .rawLocalToneMap, title: "Local Tone Map", indent: 0),
+            .init(bits: .rawShadowBias, title: "Shadow Bias", indent: 0),
+            .init(bits: .rawEDRAmount, title: "EDR Amount", indent: 0),
+            .init(bits: .rawMoireReduction, title: "Moiré Reduction", indent: 0),
+            .init(bits: .rawHighlightRecoveryEnabled, title: "Highlight Recovery", indent: 0),
+            .init(bits: .rawLensCorrectionEnabled, title: "Lens Correction", indent: 0),
+            .init(bits: .rawGamutMappingEnabled, title: "Gamut Mapping", indent: 0),
+            .init(bits: .proRAWEnabled, title: "ProRAW", indent: 0),
         ]
     )
 
@@ -118,13 +121,13 @@ enum FieldCatalog {
         id: "light",
         title: "Light",
         entries: [
-            .init(bits: .exposure,   title: "Exposure",   indent: 0),
-            .init(bits: .contrast,   title: "Contrast",   indent: 0),
+            .init(bits: .exposure, title: "Exposure", indent: 0),
+            .init(bits: .contrast, title: "Contrast", indent: 0),
             .init(bits: .brightness, title: "Brightness", indent: 0),
             .init(bits: .highlights, title: "Highlights", indent: 0),
-            .init(bits: .shadows,    title: "Shadows",    indent: 0),
-            .init(bits: .whites,     title: "Whites",     indent: 0),
-            .init(bits: .blacks,     title: "Blacks",     indent: 0),
+            .init(bits: .shadows, title: "Shadows", indent: 0),
+            .init(bits: .whites, title: "Whites", indent: 0),
+            .init(bits: .blacks, title: "Blacks", indent: 0),
         ]
     )
 
@@ -132,11 +135,11 @@ enum FieldCatalog {
         id: "color",
         title: "Color",
         entries: [
-            .init(bits: .temperature,         title: "Temperature",   indent: 0),
-            .init(bits: .tint,                title: "Tint",          indent: 0),
-            .init(bits: .saturation,          title: "Saturation",    indent: 0),
-            .init(bits: .vibrance,            title: "Vibrance",      indent: 0),
-            .init(bits: .blackAndWhiteEnabled,title: "Black & White", indent: 0),
+            .init(bits: .temperature, title: "Temperature", indent: 0),
+            .init(bits: .tint, title: "Tint", indent: 0),
+            .init(bits: .saturation, title: "Saturation", indent: 0),
+            .init(bits: .vibrance, title: "Vibrance", indent: 0),
+            .init(bits: .blackAndWhiteEnabled, title: "Black & White", indent: 0),
         ]
     )
 
@@ -144,10 +147,10 @@ enum FieldCatalog {
         id: "effects",
         title: "Effects",
         entries: [
-            .init(bits: .clarity,                        title: "Clarity",  indent: 0),
-            .init(bits: .texture,                        title: "Texture",  indent: 0),
-            .init(bits: [.halationEnabled, .halation],   title: "Halation", indent: 0),
-            .init(bits: [.hdrEnabled, .hdrIntensity],    title: "HDR",      indent: 0),
+            .init(bits: .clarity, title: "Clarity", indent: 0),
+            .init(bits: .texture, title: "Texture", indent: 0),
+            .init(bits: [.halationEnabled, .halation], title: "Halation", indent: 0),
+            .init(bits: [.hdrEnabled, .hdrIntensity], title: "HDR", indent: 0),
         ]
     )
 
@@ -163,10 +166,10 @@ enum FieldCatalog {
                 title: "Vignette",
                 indent: 0
             ),
-            .init(bits: .vignetteIntensity,         title: "• Intensity",          indent: 1),
-            .init(bits: .vignetteMidpoint,          title: "• Midpoint",           indent: 1),
-            .init(bits: .vignetteRoundness,         title: "• Roundness",          indent: 1),
-            .init(bits: .vignetteFeather,           title: "• Feather",            indent: 1),
+            .init(bits: .vignetteIntensity, title: "• Intensity", indent: 1),
+            .init(bits: .vignetteMidpoint, title: "• Midpoint", indent: 1),
+            .init(bits: .vignetteRoundness, title: "• Roundness", indent: 1),
+            .init(bits: .vignetteFeather, title: "• Feather", indent: 1),
             .init(bits: .vignetteHighlightPriority, title: "• Highlight Priority", indent: 1),
             .init(
                 bits: [
@@ -177,8 +180,8 @@ enum FieldCatalog {
                 title: "Chromatic Aberration",
                 indent: 0
             ),
-            .init(bits: .chromaticAberrationIntensity, title: "• Intensity",  indent: 1),
-            .init(bits: .chromaticAberrationRedShift,  title: "• Red Shift",  indent: 1),
+            .init(bits: .chromaticAberrationIntensity, title: "• Intensity", indent: 1),
+            .init(bits: .chromaticAberrationRedShift, title: "• Red Shift", indent: 1),
             .init(bits: .chromaticAberrationBlueShift, title: "• Blue Shift", indent: 1),
         ]
     )
@@ -187,11 +190,11 @@ enum FieldCatalog {
         id: "film",
         title: "Film",
         entries: [
-            .init(bits: .grainNoiseMode,     title: "Noise Mode",     indent: 0),
-            .init(bits: .grainIntensity,     title: "Grain Amount",   indent: 0),
-            .init(bits: .grainSize,          title: "Size",           indent: 0),
-            .init(bits: .grainRoughness,     title: "Roughness",      indent: 0),
-            .init(bits: .grainColorAmount,   title: "Color Amount",   indent: 0),
+            .init(bits: .grainNoiseMode, title: "Noise Mode", indent: 0),
+            .init(bits: .grainIntensity, title: "Grain Amount", indent: 0),
+            .init(bits: .grainSize, title: "Size", indent: 0),
+            .init(bits: .grainRoughness, title: "Roughness", indent: 0),
+            .init(bits: .grainColorAmount, title: "Color Amount", indent: 0),
             .init(bits: .grainLuminanceBias, title: "Luminance Bias", indent: 0),
         ]
     )

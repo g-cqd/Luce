@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var imageCanvasStyle: AnyImageCanvasStyle = AnyImageCanvasStyle(DefaultImageCanvasStyle())
+    @Entry var imageCanvasStyle: AnyImageCanvasStyle = AnyImageCanvasStyle(
+        DefaultImageCanvasStyle())
 }
 
 extension View {

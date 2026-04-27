@@ -20,8 +20,8 @@ import UIKit
 struct PresetFieldGroupSnapshotTests {
 
     private static let entries: [PresetFieldGroupEntry] = [
-        .init(bits: .exposure,   title: "Exposure",   indent: 0),
-        .init(bits: .contrast,   title: "Contrast",   indent: 0),
+        .init(bits: .exposure, title: "Exposure", indent: 0),
+        .init(bits: .contrast, title: "Contrast", indent: 0),
         .init(bits: .brightness, title: "Brightness", indent: 0),
     ]
 

@@ -2,8 +2,9 @@ import CoreImage
 import Foundation
 import Metal
 import Synchronization
+
 #if canImport(UIKit)
-import UIKit
+    import UIKit
 #endif
 
 // MARK: - MetalContext Errors
@@ -21,28 +22,28 @@ enum MetalContextError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .deviceNotFound:
-            "No Metal-compatible GPU device found."
-        case .commandQueueCreationFailed:
-            "Failed to create Metal command queue."
-        case .libraryNotFound:
-            "Default Metal library not found in bundle."
-        case .functionNotFound(let name):
-            "Metal function '\(name)' not found in library."
-        case .pipelineCreationFailed(let name):
-            "Failed to create compute pipeline state for '\(name)'."
-        case .commandBufferCreationFailed:
-            "Failed to create Metal command buffer."
-        case .commandBufferExecutionFailed(let error):
-            if let error {
-                "Metal command buffer failed: \(error.localizedDescription)"
-            } else {
-                "Metal command buffer failed without an underlying error."
-            }
-        case .textureCreationFailed:
-            "Failed to create Metal texture."
-        case .ciImageConversionFailed:
-            "Failed to convert CIImage to Metal texture."
+            case .deviceNotFound:
+                "No Metal-compatible GPU device found."
+            case .commandQueueCreationFailed:
+                "Failed to create Metal command queue."
+            case .libraryNotFound:
+                "Default Metal library not found in bundle."
+            case .functionNotFound(let name):
+                "Metal function '\(name)' not found in library."
+            case .pipelineCreationFailed(let name):
+                "Failed to create compute pipeline state for '\(name)'."
+            case .commandBufferCreationFailed:
+                "Failed to create Metal command buffer."
+            case .commandBufferExecutionFailed(let error):
+                if let error {
+                    "Metal command buffer failed: \(error.localizedDescription)"
+                } else {
+                    "Metal command buffer failed without an underlying error."
+                }
+            case .textureCreationFailed:
+                "Failed to create Metal texture."
+            case .ciImageConversionFailed:
+                "Failed to convert CIImage to Metal texture."
         }
     }
 }
@@ -77,7 +78,8 @@ final class MetalContext: Sendable {
     nonisolated static let workingPixelFormat: MTLPixelFormat = .rgba16Float
 
     /// Extended Linear Display P3 — the working color space for all processing.
-    nonisolated static let workingColorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+    nonisolated static let workingColorSpace: CGColorSpace = CGColorSpace(
+        name: CGColorSpace.extendedLinearDisplayP3)!
 
     /// CIContext backed by the same Metal device for CIImage <-> MTLTexture conversion.
     private let ciContext: CIContext
@@ -131,18 +133,18 @@ final class MetalContext: Sendable {
     }
 
     private func registerMemoryWarningObserver() {
-#if canImport(UIKit)
-        // Capture the ciContext directly so the handler doesn't retain
-        // `self` and doesn't need to reach through a main-actor hop.
-        let context = ciContext
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification,
-            object: nil,
-            queue: nil
-        ) { _ in
-            context.clearCaches()
-        }
-#endif
+        #if canImport(UIKit)
+            // Capture the ciContext directly so the handler doesn't retain
+            // `self` and doesn't need to reach through a main-actor hop.
+            let context = ciContext
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didReceiveMemoryWarningNotification,
+                object: nil,
+                queue: nil
+            ) { _ in
+                context.clearCaches()
+            }
+        #endif
     }
 
     // MARK: - Pipeline State Management
@@ -169,7 +171,9 @@ final class MetalContext: Sendable {
     // MARK: - Texture Creation
 
     /// Creates an empty texture with the working pixel format.
-    nonisolated func makeTexture(width: Int, height: Int, usage: MTLTextureUsage = [.shaderRead, .shaderWrite]) throws -> MTLTexture {
+    nonisolated func makeTexture(
+        width: Int, height: Int, usage: MTLTextureUsage = [.shaderRead, .shaderWrite]
+    ) throws -> MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Self.workingPixelFormat,
             width: width,
@@ -194,13 +198,15 @@ final class MetalContext: Sendable {
         // Guard against infinite extent (some CIFilter outputs are unbounded)
         let extent = ciImage.extent
         guard extent.width.isFinite, extent.height.isFinite,
-              extent.width > 0, extent.height > 0 else {
+            extent.width > 0, extent.height > 0
+        else {
             throw MetalContextError.ciImageConversionFailed
         }
 
         let width = Int(extent.width)
         let height = Int(extent.height)
-        let texture = try makeTexture(width: width, height: height, usage: [.shaderRead, .shaderWrite])
+        let texture = try makeTexture(
+            width: width, height: height, usage: [.shaderRead, .shaderWrite])
 
         // Use a dedicated command buffer so CIContext can write to .private storage.
         let cmdBuf = try makeCommandBuffer()
@@ -214,6 +220,42 @@ final class MetalContext: Sendable {
         try await commitAndWait(cmdBuf)
 
         return texture
+    }
+
+    // MARK: - Heap-Backed Intermediates
+
+    /// Provisions a private-storage heap sized to hold `capacity` working-format
+    /// textures of the given dimensions. Returns `nil` if the device cannot
+    /// satisfy the request (low memory, oversized capacity); callers must fall
+    /// back to direct `makeTexture` allocation in that case.
+    ///
+    /// Used by `ImagePipeline.process` to pool intermediate texture allocations
+    /// across the effect chain. Aliasing within a single `process()` call cuts
+    /// per-frame allocation overhead and keeps the working set in one
+    /// contiguous VM region rather than scattered allocations.
+    nonisolated func makeHeap(width: Int, height: Int, capacity: Int) -> MTLHeap? {
+        guard width > 0, height > 0, capacity > 0 else { return nil }
+
+        let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.workingPixelFormat,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        textureDescriptor.usage = [.shaderRead, .shaderWrite]
+        textureDescriptor.storageMode = .private
+
+        let sizeAndAlign = device.heapTextureSizeAndAlign(descriptor: textureDescriptor)
+        let alignment = max(sizeAndAlign.align, 1)
+        let alignedSize = (sizeAndAlign.size + alignment - 1) & ~(alignment - 1)
+
+        let heapDescriptor = MTLHeapDescriptor()
+        heapDescriptor.size = alignedSize * capacity
+        heapDescriptor.storageMode = .private
+        heapDescriptor.hazardTrackingMode = .tracked
+        heapDescriptor.type = .automatic
+
+        return device.makeHeap(descriptor: heapDescriptor)
     }
 
     /// Creates a `CIImage` from a Metal texture in the working color space.
@@ -372,14 +414,15 @@ final class MetalContext: Sendable {
         try await withCheckedThrowingContinuation { continuation in
             commandBuffer.addCompletedHandler { buffer in
                 switch buffer.status {
-                case .completed:
-                    continuation.resume()
-                case .error:
-                    continuation.resume(throwing: MetalContextError.commandBufferExecutionFailed(buffer.error))
-                default:
-                    continuation.resume(
-                        throwing: MetalContextError.commandBufferExecutionFailed(buffer.error)
-                    )
+                    case .completed:
+                        continuation.resume()
+                    case .error:
+                        continuation.resume(
+                            throwing: MetalContextError.commandBufferExecutionFailed(buffer.error))
+                    default:
+                        continuation.resume(
+                            throwing: MetalContextError.commandBufferExecutionFailed(buffer.error)
+                        )
                 }
             }
 
@@ -387,7 +430,9 @@ final class MetalContext: Sendable {
         }
     }
 
-    nonisolated private func dispatchThreads(encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, output: MTLTexture) {
+    nonisolated private func dispatchThreads(
+        encoder: MTLComputeCommandEncoder, pipeline: MTLComputePipelineState, output: MTLTexture
+    ) {
         let threadgroupSize = optimalThreadgroupSize(for: pipeline)
         let threadgroups = MTLSize(
             width: (output.width + threadgroupSize.width - 1) / threadgroupSize.width,
@@ -397,7 +442,9 @@ final class MetalContext: Sendable {
         encoder.dispatchThreadgroups(threadgroups, threadsPerThreadgroup: threadgroupSize)
     }
 
-    nonisolated private func optimalThreadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
+    nonisolated private func optimalThreadgroupSize(for pipeline: MTLComputePipelineState)
+        -> MTLSize
+    {
         let width = pipeline.threadExecutionWidth
         let height = pipeline.maxTotalThreadsPerThreadgroup / width
         return MTLSize(width: width, height: height, depth: 1)

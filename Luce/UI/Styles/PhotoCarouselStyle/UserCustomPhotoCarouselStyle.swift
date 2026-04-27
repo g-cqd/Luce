@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // ─── Per-component worksheet ─────────────────────────────────────────
 // Component:      PhotoCarousel
@@ -64,4 +65,59 @@ struct UserCustomPhotoCarouselStyle: PhotoCarouselStyle {
         }
         .scrollTargetBehavior(.viewAligned)
     }
+}
+
+// MARK: - Previews
+
+private func _userCustomPhotoCarouselPreviewThumbnail(
+    index: Int, activeIndex: Int
+) -> AnyView {
+    let palette: [UIColor] = [
+        .systemTeal, .systemOrange, .systemPurple, .systemPink, .systemIndigo, .systemMint,
+    ]
+    let color = palette[index % palette.count]
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96))
+    let image = renderer.image { ctx in
+        color.setFill()
+        ctx.fill(CGRect(origin: .zero, size: CGSize(width: 96, height: 96)))
+    }
+    return AnyView(
+        DefaultAssetThumbnailButtonStyle().makeBody(
+            configuration: AssetThumbnailButtonStyleConfiguration(
+                thumbnail: image,
+                thumbnailEdge: 64,
+                isActive: index == activeIndex,
+                isEdited: index == activeIndex + 1,
+                action: {}
+            ))
+    )
+}
+
+#Preview("UserCustom · light") {
+    PreviewSurface(.plain, padding: 0) {
+        UserCustomPhotoCarouselStyle().makeBody(
+            configuration: PhotoCarouselStyleConfiguration(
+                count: 12,
+                thumbnail: { index in
+                    _userCustomPhotoCarouselPreviewThumbnail(index: index, activeIndex: 2)
+                }
+            )
+        )
+        .frame(height: 80)
+    }
+}
+
+#Preview("UserCustom · dark") {
+    PreviewSurface(.plain, padding: 0) {
+        UserCustomPhotoCarouselStyle().makeBody(
+            configuration: PhotoCarouselStyleConfiguration(
+                count: 12,
+                thumbnail: { index in
+                    _userCustomPhotoCarouselPreviewThumbnail(index: index, activeIndex: 2)
+                }
+            )
+        )
+        .frame(height: 80)
+    }
+    .preferredColorScheme(.dark)
 }

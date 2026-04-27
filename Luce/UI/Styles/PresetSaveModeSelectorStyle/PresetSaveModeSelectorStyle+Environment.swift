@@ -7,7 +7,8 @@ import SwiftUI
 /// scope with `.presetSaveModeSelectorStyle(.automatic)` or
 /// `.presetSaveModeSelectorStyle(MyStyle())`.
 extension EnvironmentValues {
-    @Entry var presetSaveModeSelectorStyle: AnyPresetSaveModeSelectorStyle = AnyPresetSaveModeSelectorStyle(DefaultPresetSaveModeSelectorStyle())
+    @Entry var presetSaveModeSelectorStyle: AnyPresetSaveModeSelectorStyle =
+        AnyPresetSaveModeSelectorStyle(DefaultPresetSaveModeSelectorStyle())
 }
 
 extension View {
