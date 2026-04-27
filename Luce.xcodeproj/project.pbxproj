@@ -9,11 +9,10 @@
 /* Begin PBXBuildFile section */
 		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
 		AA0000000000000000000003 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000002 /* Inject */; };
-		AA0000000000000000000006 /* Dependencies in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000005 /* Dependencies */; };
-		AA0000000000000000000008 /* Dependencies in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000007 /* Dependencies */; };
-		AA000000000000000000000B /* IssueReporting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000A /* IssueReporting */; };
-		AA000000000000000000000D /* IssueReporting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000C /* IssueReporting */; };
+		AA0000000000000000000006 /* Dependence in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000005 /* Dependence */; };
+		AA000000000000000000000B /* DependenceTesting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000A /* DependenceTesting */; };
 		AA000000000000000000000F /* ConcurrencyExtras in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000E /* ConcurrencyExtras */; };
+		AA0000000000000000000013 /* DependenceMacros in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000012 /* DependenceMacros */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,16 +61,15 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				AA0000000000000000000003 /* Inject in Frameworks */,
-				AA0000000000000000000006 /* Dependencies in Frameworks */,
-				AA000000000000000000000B /* IssueReporting in Frameworks */,
+				AA0000000000000000000006 /* Dependence in Frameworks */,
+				AA0000000000000000000013 /* DependenceMacros in Frameworks */,
 			);
 		};
 		460935212F734E1600AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */,
-				AA0000000000000000000008 /* Dependencies in Frameworks */,
-				AA000000000000000000000D /* IssueReporting in Frameworks */,
+				AA000000000000000000000B /* DependenceTesting in Frameworks */,
 				AA000000000000000000000F /* ConcurrencyExtras in Frameworks */,
 			);
 		};
@@ -115,8 +113,8 @@
 			name = Luce;
 			packageProductDependencies = (
 				AA0000000000000000000002 /* Inject */,
-				AA0000000000000000000005 /* Dependencies */,
-				AA000000000000000000000A /* IssueReporting */,
+				AA0000000000000000000005 /* Dependence */,
+				AA0000000000000000000012 /* DependenceMacros */,
 			);
 			productName = Luce;
 			productReference = 460935102F734E1500AE1A5E /* Luce.app */;
@@ -141,8 +139,7 @@
 			name = LuceTests;
 			packageProductDependencies = (
 				460935322F734E1600AE1A5E /* SnapshotTesting */,
-				AA0000000000000000000007 /* Dependencies */,
-				AA000000000000000000000C /* IssueReporting */,
+				AA000000000000000000000A /* DependenceTesting */,
 				AA000000000000000000000E /* ConcurrencyExtras */,
 			);
 			productName = LuceTests;
@@ -180,8 +177,7 @@
 			packageReferences = (
 				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */,
-				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */,
-				AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */,
+				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */,
 				AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */,
 			);
 			preferredProjectObjectVersion = 90;
@@ -524,20 +520,12 @@
 				minimumVersion = 1.5.0;
 			};
 		};
-		AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */ = {
+		AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/pointfreeco/swift-dependencies";
+			repositoryURL = "https://github.com/Aemi-Studio/dependence";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.11.0;
-			};
-		};
-		AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/pointfreeco/xctest-dynamic-overlay";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.4.0;
+				branch = main;
+				kind = branch;
 			};
 		};
 		AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */ = {
@@ -561,30 +549,25 @@
 			package = AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */;
 			productName = Inject;
 		};
-		AA0000000000000000000005 /* Dependencies */ = {
+		AA0000000000000000000005 /* Dependence */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */;
-			productName = Dependencies;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			productName = Dependence;
 		};
-		AA0000000000000000000007 /* Dependencies */ = {
+		AA000000000000000000000A /* DependenceTesting */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */;
-			productName = Dependencies;
-		};
-		AA000000000000000000000A /* IssueReporting */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */;
-			productName = IssueReporting;
-		};
-		AA000000000000000000000C /* IssueReporting */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */;
-			productName = IssueReporting;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			productName = DependenceTesting;
 		};
 		AA000000000000000000000E /* ConcurrencyExtras */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */;
 			productName = ConcurrencyExtras;
+		};
+		AA0000000000000000000012 /* DependenceMacros */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			productName = DependenceMacros;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
