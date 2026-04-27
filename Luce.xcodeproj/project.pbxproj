@@ -9,6 +9,11 @@
 /* Begin PBXBuildFile section */
 		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
 		AA0000000000000000000003 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000002 /* Inject */; };
+		AA0000000000000000000006 /* Dependencies in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000005 /* Dependencies */; };
+		AA0000000000000000000008 /* Dependencies in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000007 /* Dependencies */; };
+		AA000000000000000000000B /* IssueReporting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000A /* IssueReporting */; };
+		AA000000000000000000000D /* IssueReporting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000C /* IssueReporting */; };
+		AA000000000000000000000F /* ConcurrencyExtras in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000E /* ConcurrencyExtras */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -57,12 +62,17 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				AA0000000000000000000003 /* Inject in Frameworks */,
+				AA0000000000000000000006 /* Dependencies in Frameworks */,
+				AA000000000000000000000B /* IssueReporting in Frameworks */,
 			);
 		};
 		460935212F734E1600AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */,
+				AA0000000000000000000008 /* Dependencies in Frameworks */,
+				AA000000000000000000000D /* IssueReporting in Frameworks */,
+				AA000000000000000000000F /* ConcurrencyExtras in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -105,6 +115,8 @@
 			name = Luce;
 			packageProductDependencies = (
 				AA0000000000000000000002 /* Inject */,
+				AA0000000000000000000005 /* Dependencies */,
+				AA000000000000000000000A /* IssueReporting */,
 			);
 			productName = Luce;
 			productReference = 460935102F734E1500AE1A5E /* Luce.app */;
@@ -129,6 +141,9 @@
 			name = LuceTests;
 			packageProductDependencies = (
 				460935322F734E1600AE1A5E /* SnapshotTesting */,
+				AA0000000000000000000007 /* Dependencies */,
+				AA000000000000000000000C /* IssueReporting */,
+				AA000000000000000000000E /* ConcurrencyExtras */,
 			);
 			productName = LuceTests;
 			productReference = 460935242F734E1600AE1A5E /* LuceTests.xctest */;
@@ -165,6 +180,9 @@
 			packageReferences = (
 				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */,
+				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */,
+				AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */,
+				AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */,
 			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
@@ -506,6 +524,30 @@
 				minimumVersion = 1.5.0;
 			};
 		};
+		AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-dependencies";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.11.0;
+			};
+		};
+		AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/xctest-dynamic-overlay";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.4.0;
+			};
+		};
+		AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pointfreeco/swift-concurrency-extras";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -518,6 +560,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */;
 			productName = Inject;
+		};
+		AA0000000000000000000005 /* Dependencies */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */;
+			productName = Dependencies;
+		};
+		AA0000000000000000000007 /* Dependencies */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "swift-dependencies" */;
+			productName = Dependencies;
+		};
+		AA000000000000000000000A /* IssueReporting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */;
+			productName = IssueReporting;
+		};
+		AA000000000000000000000C /* IssueReporting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000009 /* XCRemoteSwiftPackageReference "xctest-dynamic-overlay" */;
+			productName = IssueReporting;
+		};
+		AA000000000000000000000E /* ConcurrencyExtras */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */;
+			productName = ConcurrencyExtras;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

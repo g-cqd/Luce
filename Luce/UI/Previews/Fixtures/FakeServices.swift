@@ -1,5 +1,8 @@
 import CoreImage
+import Dependencies
 import Foundation
+import Photos
+import PhotosUI
 
 /// Preview- and test-time implementations of the domain service protocols
 /// declared in `Domain/Services.swift`.
@@ -122,5 +125,88 @@ extension FakeServices {
             if let error { throw error }
             storage.removeValue(forKey: id)
         }
+    }
+}
+
+// MARK: - Photo Import
+
+/// Deterministic, off-disk `ImageDocument.LoadPayload` for previews and
+/// tests. Built from a 1×1 solid-color `CIImage` so it never touches the
+/// photo library, the file system, or Metal.
+///
+/// `nonisolated` so the value is reachable from the `@Sendable` closures
+/// of `PhotoImportClient.preview` even though the project default is
+/// `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`.
+nonisolated enum PreviewPayload {
+    /// Cached so repeated `#Preview` reloads don't reconstruct the value.
+    static let sample: ImageDocument.LoadPayload = {
+        let ci = CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5))
+            .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return ImageDocument.LoadPayload(
+            originalImage: ci,
+            previewImage: ci,
+            isProRAW: false,
+            metadata: ImageMetadata(),
+            pixelWidth: 1,
+            pixelHeight: 1,
+            colorSpace: nil,
+            sourceProperties: nil,
+            sourceMetadata: nil,
+            rawData: nil,
+            persistentID: "preview:sample",
+            supportsLensCorrection: false,
+            supportsMoireReduction: false,
+            supportsRawContrast: false,
+            supportsHighlightRecovery: false,
+            rawNeutralTemperature: nil,
+            rawNeutralTint: nil
+        )
+    }()
+}
+
+/// `nonisolated` extension because every member is invoked from
+/// `@Sendable` closures (witnesses) that must be reachable from any
+/// actor under the project's MainActor-default isolation.
+nonisolated extension PhotoImportClient {
+
+    /// Side-effect-free witness for SwiftUI `#Preview`. Every load
+    /// closure returns `PreviewPayload.sample` so previews render the
+    /// same neutral 1×1 image without touching disk, the photo library,
+    /// or Metal.
+    static let preview = PhotoImportClient(
+        loadPayloadFromPicker: { _ in PreviewPayload.sample },
+        loadPayloadFromFileURL: { _ in PreviewPayload.sample },
+        loadPayloadFromAsset: { _, _ in PreviewPayload.sample },
+        loadPayloadFromData: { _, _ in PreviewPayload.sample }
+    )
+
+    /// Fail-on-call sentinel witness. `testValue` defaults to this so
+    /// any test that touches `\.photoImport` without an explicit
+    /// `withDependencies` override fails loudly with a precise message.
+    static let unimplemented = PhotoImportClient(
+        loadPayloadFromPicker: Dependencies.unimplemented(
+            "PhotoImportClient.loadPayloadFromPicker", placeholder: nil
+        ),
+        loadPayloadFromFileURL: Dependencies.unimplemented(
+            "PhotoImportClient.loadPayloadFromFileURL", placeholder: nil
+        ),
+        loadPayloadFromAsset: Dependencies.unimplemented(
+            "PhotoImportClient.loadPayloadFromAsset", placeholder: nil
+        ),
+        loadPayloadFromData: Dependencies.unimplemented(
+            "PhotoImportClient.loadPayloadFromData", placeholder: nil
+        )
+    )
+
+    /// Test convenience: a stubbed witness that returns the supplied
+    /// payload from every load closure. Use when a test only cares
+    /// *that* the presenter consulted `photoImport`, not which arm.
+    static func stubbed(_ payload: ImageDocument.LoadPayload?) -> PhotoImportClient {
+        PhotoImportClient(
+            loadPayloadFromPicker: { _ in payload },
+            loadPayloadFromFileURL: { _ in payload },
+            loadPayloadFromAsset: { _, _ in payload },
+            loadPayloadFromData: { _, _ in payload }
+        )
     }
 }

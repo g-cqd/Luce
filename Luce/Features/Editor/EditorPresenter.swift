@@ -1,4 +1,5 @@
 import CoreImage
+import Dependencies
 import ImageIO
 import Photos
 import PhotosUI
@@ -90,6 +91,14 @@ final class EditorPresenter {
     private var loadTask: Task<Void, Never>?
     private let presetStore: PhotoEditPresetStore
 
+    /// Read at the four call sites in this file. Annotated
+    /// `@ObservationIgnored` because the `@Dependency` storage isn't a
+    /// piece of UI state — it's a one-shot ambient lookup, and we don't
+    /// want SwiftUI to re-render `EditorScreen` if the witness ever
+    /// changes (it doesn't, but the property wrapper has a `set`).
+    @ObservationIgnored
+    @Dependency(\.photoImport) private var photoImport
+
     private static var copiedEditTransfer: PhotoEditTransfer?
 
     // MARK: - Init
@@ -158,7 +167,7 @@ final class EditorPresenter {
         errorMessage = nil
 
         do {
-            guard let payload = try await PhotoImportService.loadPayload(from: item) else {
+            guard let payload = try await photoImport.loadPayloadFromPicker(item) else {
                 errorMessage = "Unable to load image data."
                 session.isProcessing = false
                 return
@@ -183,7 +192,7 @@ final class EditorPresenter {
         loadTask = Task { [weak self, url] in
             guard let self else { return }
             do {
-                let payload = try await PhotoImportService.loadPayload(fromFileURL: url)
+                let payload = try await photoImport.loadPayloadFromFileURL(url)
                 guard !Task.isCancelled else { return }
                 guard let payload else {
                     self.errorMessage = "Unable to decode image."
@@ -202,10 +211,7 @@ final class EditorPresenter {
     /// Shared image loading from raw data (called from already-async contexts).
     func loadImage(data: Data, sourceIdentifier: String? = nil) async {
         guard
-            let payload = await PhotoImportService.loadPayload(
-                fromData: data,
-                sourceIdentifier: sourceIdentifier
-            )
+            let payload = await photoImport.loadPayloadFromData(data, sourceIdentifier)
         else {
             errorMessage = "Unable to decode image."
             session.isProcessing = false
@@ -225,13 +231,10 @@ final class EditorPresenter {
         session.isProcessing = true
         errorMessage = nil
 
-        loadTask = Task { [weak self, library] in
+        loadTask = Task { [weak self, library, photoImport] in
             guard let self else { return }
             do {
-                let payload = try await PhotoImportService.loadPayload(
-                    from: asset,
-                    library: library
-                )
+                let payload = try await photoImport.loadPayloadFromAsset(asset, library)
                 guard !Task.isCancelled else { return }
                 guard let payload else {
                     self.errorMessage = "Unable to decode image."
