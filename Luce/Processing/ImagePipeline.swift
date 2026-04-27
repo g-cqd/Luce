@@ -1,4 +1,5 @@
 import CoreImage
+import Dependencies
 import Metal
 import simd
 
@@ -113,8 +114,18 @@ final class ImagePipeline: Sendable {
     private let metal: MetalContext
     private let effects: ContiguousArray<AnyImageEffect>
 
-    init(metal: MetalContext = .shared) {
-        self.metal = metal
+    init(metal: MetalContext? = nil) {
+        if let metal {
+            self.metal = metal
+        } else {
+            // No explicit context — read the live `MetalContext` via DI.
+            // Tests can still override via `withDependencies`, and the
+            // production composition root in `EditorSession` passes
+            // `metal:` explicitly, so this branch is reserved for the
+            // direct-test and convenience-init call sites.
+            @Dependency(MetalContext.self) var metalContext
+            self.metal = metalContext
+        }
         self.effects = Self.defaultEffects()
     }
 

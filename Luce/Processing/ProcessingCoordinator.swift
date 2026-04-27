@@ -1,4 +1,5 @@
 import CoreImage
+import Dependencies
 import Metal
 import Synchronization
 
@@ -46,9 +47,14 @@ final class ProcessingCoordinator: Sendable {
 
     // MARK: - Initialization
 
-    init(effects: ContiguousArray<AnyImageEffect>, metal: MetalContext = .shared) {
+    init(effects: ContiguousArray<AnyImageEffect>, metal: MetalContext? = nil) {
         self.effects = effects
-        self.metal = metal
+        if let metal {
+            self.metal = metal
+        } else {
+            @Dependency(MetalContext.self) var metalContext
+            self.metal = metalContext
+        }
 
         // Edit stream — buffers only the newest snapshot, dropping stale ones
         var editCont: AsyncStream<EditSnapshot>.Continuation!

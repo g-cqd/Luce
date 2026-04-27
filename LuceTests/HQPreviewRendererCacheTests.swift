@@ -1,4 +1,5 @@
 import CoreImage
+import Dependencies
 import Foundation
 import Metal
 import Testing
@@ -35,8 +36,9 @@ struct HQPreviewRendererCacheTests {
 
     @Test
     func firstRenderPopulatesCache() async throws {
+        @Dependency(MetalContext.self) var metal
         let pipeline = ImagePipeline()
-        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
+        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: metal)
 
         let source = makeSourceImage()
         let request = makeRequest(sourceGeneration: 1)
@@ -57,8 +59,9 @@ struct HQPreviewRendererCacheTests {
 
     @Test
     func secondRenderWithSameKeyReusesCachedTexture() async throws {
+        @Dependency(MetalContext.self) var metal
         let pipeline = ImagePipeline()
-        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
+        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: metal)
         let source = makeSourceImage()
 
         // Prime the cache.
@@ -89,8 +92,9 @@ struct HQPreviewRendererCacheTests {
 
     @Test
     func generationBumpReplacesCachedTexture() async throws {
+        @Dependency(MetalContext.self) var metal
         let pipeline = ImagePipeline()
-        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
+        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: metal)
         let source = makeSourceImage()
 
         _ = try await renderer.render(
@@ -108,8 +112,9 @@ struct HQPreviewRendererCacheTests {
 
     @Test
     func differentSourceRectReplacesCachedTexture() async throws {
+        @Dependency(MetalContext.self) var metal
         let pipeline = ImagePipeline()
-        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
+        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: metal)
         let source = makeSourceImage()
 
         let firstRect = CGRect(x: 0, y: 0, width: 16, height: 16)
@@ -130,8 +135,9 @@ struct HQPreviewRendererCacheTests {
 
     @Test
     func invalidateDoesNotDropCache() async throws {
+        @Dependency(MetalContext.self) var metal
         let pipeline = ImagePipeline()
-        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
+        let renderer = HQPreviewRenderer(pipeline: pipeline, metal: metal)
         let source = makeSourceImage()
 
         _ = try await renderer.render(

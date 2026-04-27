@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import Dependencies
 import Foundation
 
 /// Owns the high-quality viewport overlay surface: wraps
@@ -38,7 +39,8 @@ final class HQViewportController {
     // MARK: - Init
 
     init(pipeline: ImagePipeline) {
-        self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: .shared)
+        @Dependency(MetalContext.self) var metalContext
+        self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: metalContext)
     }
 
     /// Test / preview hook: inject a pre-built renderer (e.g. one wired

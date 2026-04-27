@@ -1,4 +1,5 @@
 import CoreImage
+import Dependencies
 import Foundation
 
 /// Owns the editor's pipeline-side state: the `ImageDocument`, the
@@ -58,7 +59,7 @@ final class EditorSession {
 
     // MARK: - Pipeline
 
-    let pipeline = ImagePipeline()
+    let pipeline: ImagePipeline
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
@@ -70,6 +71,16 @@ final class EditorSession {
     // MARK: - Persistence
 
     private let photoEditStore: PhotoEditStore
+
+    // MARK: - Dependencies
+
+    /// Persisted user preferences (preview color space, HDR override).
+    /// Replaces the former `AppSettings.shared` singleton. Read on the
+    /// MainActor at the call sites in `startProcessingPipeline`,
+    /// `enqueueCurrentSnapshot`, and `scheduleBaselineRender` so values
+    /// hop into detached tasks as plain `Sendable` snapshots.
+    @ObservationIgnored
+    @Dependency(\.appSettings) private var appSettings
 
     // MARK: - RAW editing mode
 
@@ -107,6 +118,13 @@ final class EditorSession {
 
     init(photoEditStore: PhotoEditStore = PhotoEditStore()) {
         self.photoEditStore = photoEditStore
+
+        // Read `metalContext` as a local `@Dependency` so the value is
+        // available before `self` is fully initialized — `pipeline` is a
+        // stored `let` and must be assigned before `self.metalContext`
+        // (the stored-wrapper variant) could be accessed.
+        @Dependency(MetalContext.self) var metalContext
+        self.pipeline = ImagePipeline(metal: metalContext)
     }
 
     isolated deinit {
@@ -137,8 +155,10 @@ final class EditorSession {
         // re-uploads.
         sourceGeneration &+= 1
 
+        @Dependency(MetalContext.self) var metalContext
         let newCoordinator = ProcessingCoordinator(
-            effects: ImagePipeline.defaultEffects()
+            effects: ImagePipeline.defaultEffects(),
+            metal: metalContext
         )
         self.coordinator = newCoordinator
 
@@ -173,7 +193,7 @@ final class EditorSession {
             for await ciImage in conversionStream {
                 guard let self, !Task.isCancelled else { break }
 
-                let outputColorSpace = AppSettings.shared.previewColorSpace.cgColorSpace
+                let outputColorSpace = appSettings.previewColorSpace.cgColorSpace
                 let cgImage = await Task.detached(priority: .userInitiated) {
                     ctx.createCGImage(
                         ciImage,
@@ -212,7 +232,7 @@ final class EditorSession {
     func enqueueCurrentSnapshot() {
         guard let coordinator else { return }
         var snapshot = document.photoEdit.snapshot
-        if AppSettings.shared.disableHDRRendering {
+        if appSettings.disableHDRRendering {
             snapshot.hdrEnabled = false
         }
         isProcessing = true
@@ -256,7 +276,7 @@ final class EditorSession {
         let baseline = document.baselineSnapshot
         let pipeline = self.pipeline
         let ctx = Self.renderContext
-        let outputColorSpace = AppSettings.shared.previewColorSpace.cgColorSpace
+        let outputColorSpace = appSettings.previewColorSpace.cgColorSpace
 
         baselineRenderTask = Task { [weak self] in
             let cgImage: CGImage? = await Task.detached(priority: .utility) {

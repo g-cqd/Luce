@@ -57,17 +57,6 @@ enum MetalContextError: Error, CustomStringConvertible {
 /// use `rgba16Float` (linear, wide-gamut, Extended Linear Display P3).
 final class MetalContext: Sendable {
 
-    // MARK: - Singleton
-
-    /// Shared instance. Crashes at launch if Metal is unavailable — intentional;
-    /// the app cannot function without GPU access.
-    static let shared: MetalContext = {
-        guard let context = try? MetalContext() else {
-            fatalError("MetalContext: GPU initialization failed. Metal is required.")
-        }
-        return context
-    }()
-
     // MARK: - Properties
 
     let device: MTLDevice
@@ -89,7 +78,16 @@ final class MetalContext: Sendable {
 
     // MARK: - Initialization
 
-    private init() throws {
+    /// `internal` (was `private`) so tests can construct an isolated
+    /// instance and the `DependencyKey` `liveValue` factory can build the
+    /// production singleton. The constructor throws on Metal init failure;
+    /// `liveValue` converts the throw into the long-standing `fatalError`
+    /// — see `MetalContext+DependencyKey.swift`.
+    ///
+    /// `nonisolated` so the dependency machinery can build `liveValue`
+    /// from any actor — every other member of the class is already
+    /// `nonisolated`, so MainActor isolation here was vestigial.
+    nonisolated init() throws {
         guard let device = MTLCreateSystemDefaultDevice() else {
             throw MetalContextError.deviceNotFound
         }
@@ -132,7 +130,7 @@ final class MetalContext: Sendable {
         ciContext.clearCaches()
     }
 
-    private func registerMemoryWarningObserver() {
+    nonisolated private func registerMemoryWarningObserver() {
         #if canImport(UIKit)
             // Capture the ciContext directly so the handler doesn't retain
             // `self` and doesn't need to reach through a main-actor hop.

@@ -1,5 +1,6 @@
 import CoreImage
 import Darwin
+import Dependencies
 import Foundation
 import Metal
 import Testing
@@ -69,7 +70,7 @@ struct MemoryDiagnosticsTests {
             previewMaxDim <= ImageDocument.maxPreviewDimension + 4,
             "preview should be downscaled to maxPreviewDimension; was \(previewMaxDim)")
 
-        let metal = MetalContext.shared
+        @Dependency(MetalContext.self) var metal
         let inputTexture = try await metal.makeTexture(from: payload.previewImage)
         probe.snapshot(label: "after makeTexture(preview)")
 
@@ -80,7 +81,7 @@ struct MemoryDiagnosticsTests {
         // (proxy + Halation + LocalContrast + HDR + ChromaticAberration
         // + Vignette + Grain + B&W) so the memory peak reflects what
         // the live editor actually does on the first frame after load.
-        let pipeline = ImagePipeline()
+        let pipeline = ImagePipeline(metal: metal)
         _ = try await pipeline.process(
             image: payload.previewImage,
             snapshot: EditSnapshot.identity

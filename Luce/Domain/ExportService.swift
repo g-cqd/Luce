@@ -1,4 +1,5 @@
 import CoreImage
+import Dependencies
 import Foundation
 
 /// Live implementation of `ExportServicing`. Owns an `ImagePipeline` and
@@ -11,8 +12,16 @@ final class ExportService: ExportServicing {
 
     private let pipeline: ImagePipeline
 
-    init(pipeline: ImagePipeline = ImagePipeline()) {
-        self.pipeline = pipeline
+    init(pipeline: ImagePipeline? = nil) {
+        if let pipeline {
+            self.pipeline = pipeline
+        } else {
+            // Read the live `MetalContext` via DI so production wiring
+            // and tests (which can override `\.metalContext`) share the
+            // same composition root.
+            @Dependency(MetalContext.self) var metalContext
+            self.pipeline = ImagePipeline(metal: metalContext)
+        }
     }
 
     nonisolated func export(_ request: sending ExportRequest) async throws -> Data {

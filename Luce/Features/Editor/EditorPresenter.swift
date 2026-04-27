@@ -84,7 +84,7 @@ final class EditorPresenter {
 
     var canUndo: Bool { undoController.canUndo }
     var canRedo: Bool { undoController.canRedo }
-    var canPasteEdits: Bool { Self.copiedEditTransfer != nil }
+    var canPasteEdits: Bool { clipboard.hasContents() }
 
     // MARK: - Private
 
@@ -99,7 +99,20 @@ final class EditorPresenter {
     @ObservationIgnored
     @Dependency(\.photoImport) private var photoImport
 
-    private static var copiedEditTransfer: PhotoEditTransfer?
+    /// Process-shared clipboard for Copy / Paste. Replaces the former
+    /// `private static var copiedEditTransfer: PhotoEditTransfer?`.
+    /// `@ObservationIgnored` for the same reason as `photoImport` —
+    /// the witness is an ambient lookup, not UI state.
+    @ObservationIgnored
+    @Dependency(\.editClipboard) private var clipboard
+
+    /// Persisted user preferences (preview color space, HDR toggle).
+    /// Replaces the former `AppSettings.shared` singleton. Read on the
+    /// MainActor at the HQ enqueue site to fold the HDR override into
+    /// the snapshot before it crosses the actor boundary into the
+    /// pipeline.
+    @ObservationIgnored
+    @Dependency(\.appSettings) private var appSettings
 
     // MARK: - Init
 
@@ -344,11 +357,11 @@ final class EditorPresenter {
     }
 
     func copyCurrentEdits() {
-        Self.copiedEditTransfer = PhotoEditTransfer(edit: session.document.photoEdit)
+        clipboard.copy(PhotoEditTransfer(edit: session.document.photoEdit))
     }
 
     func pasteCopiedEdits() {
-        guard let transfer = Self.copiedEditTransfer else { return }
+        guard let transfer = clipboard.paste() else { return }
         applyTransfer(transfer)
     }
 
@@ -460,7 +473,7 @@ final class EditorPresenter {
         }
 
         var snapshot = session.document.photoEdit.snapshot
-        if AppSettings.shared.disableHDRRendering {
+        if appSettings.disableHDRRendering {
             snapshot.hdrEnabled = false
         }
 
