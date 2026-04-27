@@ -1,11 +1,12 @@
 import ConcurrencyExtras
-import Dependencies
+import Dependence
+import DependenceTesting
 import Foundation
 import Testing
 
 @testable import Luce
 
-/// Pilot test for the `swift-dependencies` adoption.
+/// Pilot test for the `Aemi-Studio/dependence` adoption.
 ///
 /// Demonstrates that:
 ///   1. `EditorPresenter` reads `\.photoImport` from the ambient
@@ -14,9 +15,10 @@ import Testing
 ///      `testValue`, so an accidental dependency reach in production code
 ///      surfaces immediately as a test failure rather than silently using
 ///      the live implementation.
-///   3. `LockIsolated` (from `swift-concurrency-extras`, re-exported by
-///      `Dependencies`) gives deterministic capture under Swift 6 strict
-///      concurrency without the test having to reach for a custom actor.
+///   3. `LockIsolated` (from `swift-concurrency-extras`) gives deterministic
+///      capture under Swift 6 strict concurrency without the test having to
+///      reach for a custom actor. `Dependence` doesn't re-export it so the
+///      package stays as an explicit dependency.
 @Suite("EditorPresenter — PhotoImport DI")
 struct EditorPresenterPhotoImportTests {
 
@@ -25,15 +27,18 @@ struct EditorPresenterPhotoImportTests {
         let received = LockIsolated<Data?>(nil)
         let stubPayload = PreviewPayload.sample
         let stub = PhotoImportClient(
-            loadPayloadFromPicker: unimplemented(
-                "loadPayloadFromPicker should not be called", placeholder: nil
-            ),
-            loadPayloadFromFileURL: unimplemented(
-                "loadPayloadFromFileURL should not be called", placeholder: nil
-            ),
-            loadPayloadFromAsset: unimplemented(
-                "loadPayloadFromAsset should not be called", placeholder: nil
-            ),
+            loadPayloadFromPicker: { _ in
+                reportIssue("loadPayloadFromPicker should not be called")
+                throw DependencyError.unimplemented("loadPayloadFromPicker")
+            },
+            loadPayloadFromFileURL: { _ in
+                reportIssue("loadPayloadFromFileURL should not be called")
+                throw DependencyError.unimplemented("loadPayloadFromFileURL")
+            },
+            loadPayloadFromAsset: { _, _ in
+                reportIssue("loadPayloadFromAsset should not be called")
+                throw DependencyError.unimplemented("loadPayloadFromAsset")
+            },
             loadPayloadFromData: { data, _ in
                 received.setValue(data)
                 return stubPayload

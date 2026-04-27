@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Foundation
 import Metal
 import Testing
@@ -13,7 +13,7 @@ struct HeapAliasingTests {
 
     @Test
     func makeHeapReturnsHeapForReasonableCapacity() {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let heap = metal.makeHeap(width: 256, height: 256, capacity: 4)
         #expect(heap != nil)
         #expect((heap?.size ?? 0) > 0)
@@ -21,7 +21,7 @@ struct HeapAliasingTests {
 
     @Test
     func makeHeapReturnsNilForInvalidInputs() {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         #expect(metal.makeHeap(width: 0, height: 256, capacity: 4) == nil)
         #expect(metal.makeHeap(width: 256, height: 0, capacity: 4) == nil)
         #expect(metal.makeHeap(width: 256, height: 256, capacity: 0) == nil)
@@ -31,7 +31,7 @@ struct HeapAliasingTests {
 
     @Test
     func allocatorMakeTempReturnsHeapBackedTextureWhenHeapAvailable() throws {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let heap = metal.makeHeap(width: 128, height: 128, capacity: 4)
         try #require(heap != nil)
 
@@ -49,7 +49,7 @@ struct HeapAliasingTests {
 
     @Test
     func allocatorFallsBackWhenHeapIsNil() throws {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let allocator = HeapTextureAllocator(
             metal: metal, heap: nil, width: 64, height: 64
         )
@@ -60,7 +60,7 @@ struct HeapAliasingTests {
 
     @Test
     func allocatorTracksLiveTextures() throws {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let heap = metal.makeHeap(width: 64, height: 64, capacity: 4)
         let allocator = HeapTextureAllocator(
             metal: metal, heap: heap, width: 64, height: 64
@@ -84,7 +84,7 @@ struct HeapAliasingTests {
 
     @Test
     func allocatorReleaseAllWithUntrackedKeepStillAliasesEverything() throws {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let heap = metal.makeHeap(width: 64, height: 64, capacity: 4)
         let allocator = HeapTextureAllocator(
             metal: metal, heap: heap, width: 64, height: 64
@@ -110,7 +110,7 @@ struct HeapAliasingTests {
 
     @Test
     func pipelineRunsWithHeapBackedIntermediates() async throws {
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let pipeline = ImagePipeline(metal: metal)
         // Use a non-trivial size and an effect-heavy snapshot so the
         // worst-case live-set (LocalContrast=6 temps) is actually

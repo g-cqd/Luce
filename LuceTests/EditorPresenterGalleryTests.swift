@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Testing
 
 @testable import Luce

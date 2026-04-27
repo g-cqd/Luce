@@ -1,6 +1,6 @@
 import CoreImage
 import Darwin
-import Dependencies
+import Dependence
 import Foundation
 import Metal
 import Testing
@@ -70,7 +70,7 @@ struct MemoryDiagnosticsTests {
             previewMaxDim <= ImageDocument.maxPreviewDimension + 4,
             "preview should be downscaled to maxPreviewDimension; was \(previewMaxDim)")
 
-        @Dependency(MetalContext.self) var metal
+        @Dependency(\.metalContext) var metal
         let inputTexture = try await metal.makeTexture(from: payload.previewImage)
         probe.snapshot(label: "after makeTexture(preview)")
 

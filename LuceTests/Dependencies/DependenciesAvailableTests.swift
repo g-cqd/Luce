@@ -1,8 +1,9 @@
-import Dependencies
+import Dependence
+import DependenceTesting
 import Testing
 
-/// Guardrail: proves the `swift-dependencies` library is linked into the
-/// test target and `withDependencies` is callable. If P0.1 (the SPM
+/// Guardrail: proves the `Aemi-Studio/dependence` library is linked into
+/// the test target and `withDependencies` is callable. If P0.1 (the SPM
 /// addition in `Luce.xcodeproj/project.pbxproj`) regressed, this fails
 /// at link time before any real DI test runs.
 @Suite("Dependencies — library linkage")
