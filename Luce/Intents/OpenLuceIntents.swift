@@ -24,7 +24,12 @@ struct OpenEditorIntent: AppIntent {
     )
     static let openAppWhenRun: Bool = true
 
-    @Dependency private var router: Router
+    /// Resolved through `AppDependencyManager.shared` in production. Exposed
+    /// (not `private`) so tests can inject a router directly via
+    /// `intent.$router.wrappedValue = router` — the framework's documented
+    /// "manually set prior to access" escape hatch — bypassing the
+    /// system-only bootstrap that doesn't fire under XCTest/Swift Testing.
+    @Dependency var router: Router
 
     init() {}
 
@@ -51,7 +56,7 @@ struct OpenPresetsIntent: AppIntent {
     @Parameter(title: "Preset")
     var preset: PresetEntity?
 
-    @Dependency private var router: Router
+    @Dependency var router: Router
 
     init() {}
 
@@ -77,7 +82,7 @@ struct OpenExportIntent: AppIntent {
     )
     static let openAppWhenRun: Bool = true
 
-    @Dependency private var router: Router
+    @Dependency var router: Router
 
     init() {}
 
@@ -104,7 +109,7 @@ struct OpenSettingsGuideIntent: AppIntent {
     @Parameter(title: "Level")
     var level: GuideLevelAppEnum?
 
-    @Dependency private var router: Router
+    @Dependency var router: Router
 
     init() {}
 
