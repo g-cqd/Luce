@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Foundation
 
 /// Owns the editor's pipeline-side state: the `ImageDocument`, the
@@ -123,7 +123,7 @@ final class EditorSession {
         // available before `self` is fully initialized — `pipeline` is a
         // stored `let` and must be assigned before `self.metalContext`
         // (the stored-wrapper variant) could be accessed.
-        @Dependency(MetalContext.self) var metalContext
+        @Dependency(\.metalContext) var metalContext
         self.pipeline = ImagePipeline(metal: metalContext)
     }
 
@@ -155,7 +155,7 @@ final class EditorSession {
         // re-uploads.
         sourceGeneration &+= 1
 
-        @Dependency(MetalContext.self) var metalContext
+        @Dependency(\.metalContext) var metalContext
         let newCoordinator = ProcessingCoordinator(
             effects: ImagePipeline.defaultEffects(),
             metal: metalContext

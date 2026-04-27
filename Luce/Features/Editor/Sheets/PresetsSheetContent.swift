@@ -25,8 +25,11 @@ struct PresetsSheetContent: View {
     }
 
     private static func makePresenter(presenter: EditorPresenter) -> PresetsPresenter {
+        // No `service:` — `PresetsPresenter` resolves `\.presetService`
+        // from the ambient dependency container. `LuceApp.init` registers
+        // a single live `PresetService` so the editor, this sheet, and
+        // App Intents all share one on-disk preset store.
         PresetsPresenter(
-            service: PresetService(),
             transferProvider: { [weak presenter] in
                 guard let presenter else { return nil }
                 return PhotoEditTransfer(edit: presenter.document.photoEdit)

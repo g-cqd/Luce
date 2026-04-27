@@ -85,7 +85,13 @@ enum ExportServiceError: Error, LocalizedError {
 
 /// Turns an `ExportRequest` into either encoded image data or an array of
 /// file URLs suitable for a system share sheet.
-protocol ExportServicing: Sendable {
+///
+/// `nonisolated` because the project default is
+/// `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`. Without it, conforming
+/// types (and the `\.exportService` `DependencyKey`'s `liveValue`) would
+/// be inferred as MainActor-bound, which collides with the dependency
+/// machinery's nonisolated resolution path.
+nonisolated protocol ExportServicing: Sendable {
 
     /// Encode the request as a single `Data` blob in the requested format.
     ///
@@ -107,7 +113,11 @@ protocol ExportServicing: Sendable {
 /// The concrete live implementation wraps `PhotoEditPresetStore` (an actor
 /// that serializes JSON to `Application Support`). Fakes substitute an
 /// in-memory dictionary so previews and tests stay off disk.
-protocol PresetServicing: Sendable {
+///
+/// `nonisolated` for the same reason as `ExportServicing` —
+/// `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` would otherwise force
+/// conformers (and the dependency key's `liveValue`) onto the MainActor.
+nonisolated protocol PresetServicing: Sendable {
 
     /// All presets sorted by the same order the store guarantees
     /// (case-insensitive by name).

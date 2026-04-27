@@ -1,5 +1,6 @@
 import CoreImage
-import Dependencies
+import Dependence
+import DependenceMacros
 import ImageIO
 import Photos
 import PhotosUI
@@ -22,6 +23,7 @@ nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
 /// consumed by `EditorScreen`.
 @MainActor
 @Observable
+@Dependencies(\.presetService, \.photoImport, \.editClipboard, \.appSettings)
 final class EditorPresenter {
     // MARK: - Composed sub-components
 
@@ -84,45 +86,27 @@ final class EditorPresenter {
 
     var canUndo: Bool { undoController.canUndo }
     var canRedo: Bool { undoController.canRedo }
-    var canPasteEdits: Bool { clipboard.hasContents() }
+    var canPasteEdits: Bool { editClipboard.hasContents() }
 
     // MARK: - Private
 
     private var loadTask: Task<Void, Never>?
-    private let presetStore: PhotoEditPresetStore
 
-    /// Read at the four call sites in this file. Annotated
-    /// `@ObservationIgnored` because the `@Dependency` storage isn't a
-    /// piece of UI state — it's a one-shot ambient lookup, and we don't
-    /// want SwiftUI to re-render `EditorScreen` if the witness ever
-    /// changes (it doesn't, but the property wrapper has a `set`).
-    @ObservationIgnored
-    @Dependency(\.photoImport) private var photoImport
-
-    /// Process-shared clipboard for Copy / Paste. Replaces the former
-    /// `private static var copiedEditTransfer: PhotoEditTransfer?`.
-    /// `@ObservationIgnored` for the same reason as `photoImport` —
-    /// the witness is an ambient lookup, not UI state.
-    @ObservationIgnored
-    @Dependency(\.editClipboard) private var clipboard
-
-    /// Persisted user preferences (preview color space, HDR toggle).
-    /// Replaces the former `AppSettings.shared` singleton. Read on the
-    /// MainActor at the HQ enqueue site to fold the HDR override into
-    /// the snapshot before it crosses the actor boundary into the
-    /// pipeline.
-    @ObservationIgnored
-    @Dependency(\.appSettings) private var appSettings
+    // Ambient services (`presetService`, `photoImport`, `editClipboard`,
+    // `appSettings`) are synthesized by the `@Dependencies(...)` macro on
+    // the class — each becomes a `@ObservationIgnored @Dependency(\.foo)
+    // private var foo`. `@ObservationIgnored` is intentional: a
+    // dependency witness is a resolution port, not view-model state, so
+    // it must never trigger `Observation` re-renders if the value ever
+    // changes (it doesn't in production, but the wrapper has a `set`).
 
     // MARK: - Init
 
     init(
         library: PhotoLibraryProvider = PhotoLibraryProvider(),
-        photoEditStore: PhotoEditStore = PhotoEditStore(),
-        presetStore: PhotoEditPresetStore = PhotoEditPresetStore()
+        photoEditStore: PhotoEditStore = PhotoEditStore()
     ) {
         self.library = library
-        self.presetStore = presetStore
         let session = EditorSession(photoEditStore: photoEditStore)
         let undoController = UndoController()
         self.session = session
@@ -353,15 +337,15 @@ final class EditorPresenter {
     // MARK: - Presets / copy-paste
 
     func refreshPresets() async {
-        presets = await presetStore.allPresets()
+        presets = await presetService.all()
     }
 
     func copyCurrentEdits() {
-        clipboard.copy(PhotoEditTransfer(edit: session.document.photoEdit))
+        editClipboard.copy(PhotoEditTransfer(edit: session.document.photoEdit))
     }
 
     func pasteCopiedEdits() {
-        guard let transfer = clipboard.paste() else { return }
+        guard let transfer = editClipboard.paste() else { return }
         applyTransfer(transfer)
     }
 
@@ -371,7 +355,7 @@ final class EditorPresenter {
             transfer: PhotoEditTransfer(edit: session.document.photoEdit)
         )
 
-        try? await presetStore.savePreset(preset)
+        try? await presetService.save(preset)
         await refreshPresets()
     }
 
@@ -396,7 +380,7 @@ final class EditorPresenter {
     }
 
     func deletePreset(_ preset: PhotoEditPreset) async {
-        try? await presetStore.deletePreset(id: preset.id)
+        try? await presetService.delete(id: preset.id)
         await refreshPresets()
     }
 

@@ -1,6 +1,6 @@
 import CoreGraphics
 import CoreImage
-import Dependencies
+import Dependence
 import Foundation
 
 /// Owns the high-quality viewport overlay surface: wraps
@@ -39,7 +39,7 @@ final class HQViewportController {
     // MARK: - Init
 
     init(pipeline: ImagePipeline) {
-        @Dependency(MetalContext.self) var metalContext
+        @Dependency(\.metalContext) var metalContext
         self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: metalContext)
     }
 

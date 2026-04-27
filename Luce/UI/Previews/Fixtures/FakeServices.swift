@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Foundation
 import Photos
 import PhotosUI
@@ -24,6 +24,21 @@ enum FakeServices {}
 // MARK: - Export
 
 extension FakeServices {
+
+    /// Fail-on-call sentinel used as `testValue` for `\.exportService`.
+    /// Mirrors the `PhotoImportClient.unimplemented` pattern: any test
+    /// that resolves the dependency without a `withDependencies` override
+    /// fails loudly instead of silently driving the live exporter.
+    struct UnimplementedExportService: ExportServicing {
+        func export(_ request: sending ExportRequest) async throws -> Data {
+            reportIssue("ExportServicing.export is unimplemented")
+            throw DependencyError.unimplemented("ExportServicing.export")
+        }
+        func share(_ request: sending ExportRequest) async throws -> [URL] {
+            reportIssue("ExportServicing.share is unimplemented")
+            throw DependencyError.unimplemented("ExportServicing.share")
+        }
+    }
 
     /// In-memory `ExportServicing` for previews and unit tests.
     ///
@@ -77,6 +92,24 @@ extension FakeServices {
 // MARK: - Presets
 
 extension FakeServices {
+
+    /// Fail-on-call sentinel used as `testValue` for `\.presetService`.
+    /// Same rationale as `UnimplementedExportService` — surfaces unmocked
+    /// dependency reads as test failures.
+    actor UnimplementedPresetService: PresetServicing {
+        func all() async -> [PhotoEditPreset] {
+            reportIssue("PresetServicing.all is unimplemented")
+            return []
+        }
+        func save(_ preset: PhotoEditPreset) async throws {
+            reportIssue("PresetServicing.save is unimplemented")
+            throw DependencyError.unimplemented("PresetServicing.save")
+        }
+        func delete(id: PhotoEditPreset.ID) async throws {
+            reportIssue("PresetServicing.delete is unimplemented")
+            throw DependencyError.unimplemented("PresetServicing.delete")
+        }
+    }
 
     /// In-memory `PresetServicing` for previews and unit tests.
     ///
@@ -183,19 +216,29 @@ nonisolated extension PhotoImportClient {
     /// Fail-on-call sentinel witness. `testValue` defaults to this so
     /// any test that touches `\.photoImport` without an explicit
     /// `withDependencies` override fails loudly with a precise message.
+    ///
+    /// `Dependence` doesn't ship a generic `unimplemented(...)` helper —
+    /// each closure inlines the same pattern: route through `reportIssue`
+    /// (which surfaces as an `Issue.record` failure when `DependenceTesting`
+    /// is linked) and either throw `DependencyError.unimplemented` or
+    /// return a neutral value when the closure is non-throwing.
     static let unimplemented = PhotoImportClient(
-        loadPayloadFromPicker: Dependencies.unimplemented(
-            "PhotoImportClient.loadPayloadFromPicker", placeholder: nil
-        ),
-        loadPayloadFromFileURL: Dependencies.unimplemented(
-            "PhotoImportClient.loadPayloadFromFileURL", placeholder: nil
-        ),
-        loadPayloadFromAsset: Dependencies.unimplemented(
-            "PhotoImportClient.loadPayloadFromAsset", placeholder: nil
-        ),
-        loadPayloadFromData: Dependencies.unimplemented(
-            "PhotoImportClient.loadPayloadFromData", placeholder: nil
-        )
+        loadPayloadFromPicker: { _ in
+            reportIssue("PhotoImportClient.loadPayloadFromPicker is unimplemented")
+            throw DependencyError.unimplemented("PhotoImportClient.loadPayloadFromPicker")
+        },
+        loadPayloadFromFileURL: { _ in
+            reportIssue("PhotoImportClient.loadPayloadFromFileURL is unimplemented")
+            throw DependencyError.unimplemented("PhotoImportClient.loadPayloadFromFileURL")
+        },
+        loadPayloadFromAsset: { _, _ in
+            reportIssue("PhotoImportClient.loadPayloadFromAsset is unimplemented")
+            throw DependencyError.unimplemented("PhotoImportClient.loadPayloadFromAsset")
+        },
+        loadPayloadFromData: { _, _ in
+            reportIssue("PhotoImportClient.loadPayloadFromData is unimplemented")
+            return nil
+        }
     )
 
     /// Test convenience: a stubbed witness that returns the supplied

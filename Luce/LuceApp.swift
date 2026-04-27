@@ -6,6 +6,7 @@
 //
 
 import AppIntents
+import Dependence
 import SwiftUI
 
 @main
@@ -22,12 +23,23 @@ struct LuceApp: App {
         let router = Router()
         let presetService = PresetService()
 
-        // Single registration point. Every App Intent that touches navigation
-        // or preset data reads from this manager — no static singletons, no
-        // dual ownership. Re-running `add(dependency:)` for the same type
-        // overwrites, which keeps tests simple.
+        // Two DI containers, one source of truth.
+        //
+        // * `AppDependencyManager` is Apple's App Intents container —
+        //   `PresetEntityQuery` and intent perform-flows read from it.
+        // * `prepareDependencies` is `Dependence`'s composition root —
+        //   the editor, sheets, and presenters read from it via
+        //   `@Dependency(\.presetService)`.
+        //
+        // Registering the *same* `PresetService` instance with both
+        // containers guarantees that Siri / Shortcuts and the in-app
+        // UI mutate one on-disk preset store. Re-running these calls
+        // for the same type overwrites, which keeps tests simple.
         AppDependencyManager.shared.add(dependency: router)
         AppDependencyManager.shared.add(dependency: presetService as any PresetServicing)
+        prepareDependencies {
+            $0.presetService = presetService
+        }
 
         self._router = State(initialValue: router)
     }

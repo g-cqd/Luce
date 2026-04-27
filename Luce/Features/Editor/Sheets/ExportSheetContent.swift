@@ -31,12 +31,16 @@ struct ExportSheetContent: View {
     }
 
     private static func makePresenter(presenter: EditorPresenter) -> ExportPresenter {
+        // No `service:` — `ExportPresenter` resolves `\.exportService`
+        // from the ambient dependency container. The live key registers
+        // a single `ExportService` instance whose pipeline reuses the
+        // app's `\.metalContext`, so behaviour matches the previous
+        // `ExportService(pipeline: presenter.pipeline)` wiring.
         ExportPresenter(
             settings: presenter.exportSettings,
             capabilities: ExportCapabilities(
                 hasRAWSource: presenter.document.capabilities.hasRAWSource
             ),
-            service: ExportService(pipeline: presenter.pipeline),
             requestProvider: { [weak presenter] currentSettings in
                 guard let presenter,
                     let originalImage = presenter.document.originalImage

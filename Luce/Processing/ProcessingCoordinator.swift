@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Metal
 import Synchronization
 
@@ -52,7 +52,7 @@ final class ProcessingCoordinator: Sendable {
         if let metal {
             self.metal = metal
         } else {
-            @Dependency(MetalContext.self) var metalContext
+            @Dependency(\.metalContext) var metalContext
             self.metal = metalContext
         }
 

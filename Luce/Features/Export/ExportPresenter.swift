@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import Dependence
 import Foundation
 import ImageIO
 import Observation
@@ -54,16 +55,25 @@ final class ExportPresenter {
     private let requestProvider: RequestProvider
     private let persistSettings: @Sendable (ExportSettings) -> Void
 
+    /// `service` is optional so production call sites (the sheet host)
+    /// can rely on the ambient `\.exportService` dependency. Tests still
+    /// pass a fake explicitly to keep their assertions self-contained
+    /// without a `withDependencies` block.
     init(
         settings: ExportSettings = ExportSettings(),
         capabilities: ExportCapabilities = .empty,
-        service: ExportServicing,
+        service: (any ExportServicing)? = nil,
         requestProvider: @escaping RequestProvider,
         persistSettings: @escaping @Sendable (ExportSettings) -> Void = { _ in }
     ) {
         self.settings = settings
         self.capabilities = capabilities
-        self.service = service
+        if let service {
+            self.service = service
+        } else {
+            @Dependency(\.exportService) var resolved
+            self.service = resolved
+        }
         self.requestProvider = requestProvider
         self.persistSettings = persistSettings
     }

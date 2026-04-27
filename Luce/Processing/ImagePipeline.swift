@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Metal
 import simd
 
@@ -114,7 +114,13 @@ final class ImagePipeline: Sendable {
     private let metal: MetalContext
     private let effects: ContiguousArray<AnyImageEffect>
 
-    init(metal: MetalContext? = nil) {
+    /// `nonisolated` so the dependency machinery can construct the
+    /// pipeline from `liveValue` (a nonisolated context) and so
+    /// `ExportService.init` — itself nonisolated through the
+    /// `ExportServicing` protocol — can compose one without hopping
+    /// to MainActor. The class is `Sendable` and only stores immutable
+    /// state, so nonisolated construction is sound.
+    nonisolated init(metal: MetalContext? = nil) {
         if let metal {
             self.metal = metal
         } else {
@@ -123,7 +129,7 @@ final class ImagePipeline: Sendable {
             // production composition root in `EditorSession` passes
             // `metal:` explicitly, so this branch is reserved for the
             // direct-test and convenience-init call sites.
-            @Dependency(MetalContext.self) var metalContext
+            @Dependency(\.metalContext) var metalContext
             self.metal = metalContext
         }
         self.effects = Self.defaultEffects()
@@ -134,7 +140,10 @@ final class ImagePipeline: Sendable {
     /// Order matters — effects execute in array order on the same command buffer.
     /// Shared by both `ImagePipeline` and `ProcessingCoordinator` to maintain
     /// a single source of truth for the effect ordering.
-    static func defaultEffects() -> ContiguousArray<AnyImageEffect> {
+    ///
+    /// `nonisolated` so it can be called from `ImagePipeline.init` (also
+    /// nonisolated). The factory is pure — no state, no I/O.
+    nonisolated static func defaultEffects() -> ContiguousArray<AnyImageEffect> {
         // Adjustments and Temperature are both pure Core Image filter
         // chains. Batching them into a single `CompositeCoreImageEffect`
         // collapses two `ciContext.render` calls + two RGBA16F

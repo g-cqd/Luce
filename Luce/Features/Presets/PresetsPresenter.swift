@@ -1,3 +1,4 @@
+import Dependence
 import Foundation
 import Observation
 
@@ -56,13 +57,22 @@ final class PresetsPresenter {
     private let baselineProvider: BaselineProvider
     private let onApply: ApplyHandler
 
+    /// `service` is optional so production call sites (the sheet host)
+    /// can rely on the ambient `\.presetService` dependency. Tests still
+    /// pass a fake explicitly to keep their assertions self-contained
+    /// without a `withDependencies` block.
     init(
-        service: PresetServicing,
+        service: (any PresetServicing)? = nil,
         transferProvider: @escaping TransferProvider,
         baselineProvider: @escaping BaselineProvider = { nil },
         onApply: @escaping ApplyHandler
     ) {
-        self.service = service
+        if let service {
+            self.service = service
+        } else {
+            @Dependency(\.presetService) var resolved
+            self.service = resolved
+        }
         self.transferProvider = transferProvider
         self.baselineProvider = baselineProvider
         self.onApply = onApply

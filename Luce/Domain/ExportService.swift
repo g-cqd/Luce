@@ -1,5 +1,5 @@
 import CoreImage
-import Dependencies
+import Dependence
 import Foundation
 
 /// Live implementation of `ExportServicing`. Owns an `ImagePipeline` and
@@ -19,7 +19,7 @@ final class ExportService: ExportServicing {
             // Read the live `MetalContext` via DI so production wiring
             // and tests (which can override `\.metalContext`) share the
             // same composition root.
-            @Dependency(MetalContext.self) var metalContext
+            @Dependency(\.metalContext) var metalContext
             self.pipeline = ImagePipeline(metal: metalContext)
         }
     }

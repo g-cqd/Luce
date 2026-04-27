@@ -8,8 +8,10 @@ import Foundation
 ///
 /// Backed by `PresetServicing` (the same protocol the editor screens
 /// already consume). The service is fetched from `AppDependencyManager`
-/// at call time — register it from `LuceApp.init` via
-/// `AppDependencyManager.shared.add(dependency: PresetService())`.
+/// at call time — `LuceApp.init` registers a single live `PresetService`
+/// with both `AppDependencyManager` (this code path) and `Dependence`'s
+/// `\.presetService` (the in-app code path) so all readers see the same
+/// on-disk preset store.
 struct PresetEntityQuery: EntityQuery, EntityStringQuery {
 
     /// Resolved per-call (not stored as a property) so the query value
