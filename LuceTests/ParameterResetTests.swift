@@ -26,13 +26,13 @@ struct ParameterResetTests {
         #expect(viewModel.document.baselineSnapshot.temperature == 5500)
 
         // User moves the slider away from baseline.
-        viewModel.updateRenderedParameter(\.temperature, to: 7500)
+        viewModel.adjustments.updateRenderedParameter(\.temperature, to: 7500)
         #expect(viewModel.document.parameters.temperature == 7500)
 
         // Reset path: the slider's context-menu / double-tap affordance writes
         // `baseline` through the same binding used by normal edits.
         let baseline = viewModel.document.baselineSnapshot.temperature
-        viewModel.updateRenderedParameter(\.temperature, to: baseline)
+        viewModel.adjustments.updateRenderedParameter(\.temperature, to: baseline)
 
         #expect(viewModel.document.parameters.temperature == 5500)
     }
@@ -45,11 +45,11 @@ struct ParameterResetTests {
         // carries 0, which is what reset should restore.
         #expect(viewModel.document.baselineSnapshot.brightness == 0)
 
-        viewModel.updateRenderedParameter(\.brightness, to: 0.6)
+        viewModel.adjustments.updateRenderedParameter(\.brightness, to: 0.6)
         #expect(viewModel.document.parameters.brightness == 0.6)
 
         let baseline = viewModel.document.baselineSnapshot.brightness
-        viewModel.updateRenderedParameter(\.brightness, to: baseline)
+        viewModel.adjustments.updateRenderedParameter(\.brightness, to: baseline)
 
         #expect(viewModel.document.parameters.brightness == 0)
     }

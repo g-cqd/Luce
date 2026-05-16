@@ -39,7 +39,20 @@ struct SliderEnableToggle: View {
                 isEnabled.toggle()
             }
         )
+        // VoiceOver label set on the shell because the default style is
+        // an icon-only Button. HIG `accessibility`: "custom buttons …
+        // should be operable with VoiceOver and convey the same
+        // information as controls using standard API equivalents."
+        let label: String = {
+            switch state {
+                case .latent: "Bypass — unavailable at baseline"
+                case .active: "Bypass parameter"
+                case .bypassed: "Reactivate parameter"
+            }
+        }()
         return style.makeBody(configuration: configuration)
+            .accessibilityLabel(label)
+            .accessibilityHint("Double tap to toggle whether this adjustment affects the photo.")
     }
 }
 

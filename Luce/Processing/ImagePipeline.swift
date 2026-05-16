@@ -111,7 +111,13 @@ struct ChromaticAberrationParams: BitwiseCopyable, Sendable {
 /// `ImageEffect` and appending to the effects list.
 final class ImagePipeline: Sendable {
 
-    private let metal: MetalContext
+    /// `internal let` — exposed so collaborators that already hold the
+    /// pipeline (e.g. `HQViewportController`) can reuse this resolved
+    /// `MetalContext` instead of going back through
+    /// `@Dependency(\.metalContext)` for the same singleton. Reads are
+    /// thread-safe: `MetalContext` is `Sendable` and the field is
+    /// immutable after init.
+    let metal: MetalContext
     private let effects: ContiguousArray<AnyImageEffect>
 
     /// `nonisolated` so the dependency machinery can construct the
@@ -150,11 +156,21 @@ final class ImagePipeline: Sendable {
         // intermediate textures into one, which is the dominant cost on
         // memory-constrained devices (iPhone 15 Pro Max OOM during
         // preview rendering of ProRAW assets).
+        // Tone curve + HSL ride inside the same `CompositeCoreImageEffect`
+        // as Adjustments + Temperature so they collapse into the same
+        // single `ciContext.render` call. Both gate on identity via
+        // their `isActive(for:)`, so the composite skips them whenever
+        // the user hasn't touched the curve / Color Mix sections.
         ContiguousArray([
             AnyImageEffect(
                 CompositeCoreImageEffect(
                     name: "Tone",
-                    effects: [AdjustmentsEffect(), TemperatureEffect()]
+                    effects: [
+                        AdjustmentsEffect(),
+                        TemperatureEffect(),
+                        ToneCurveEffect(),
+                        HSLEffect(),
+                    ]
                 )),
             AnyImageEffect(HalationEffect()),
             AnyImageEffect(LocalContrastEffect()),

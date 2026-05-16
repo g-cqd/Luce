@@ -46,6 +46,9 @@ import SwiftUI
 /// a tick-mark underlay on the track, or a tabular-numeric value badge
 /// above the thumb. Stay in `tokens.*` so the variant participates in
 /// theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomValueSliderStyle: ValueSliderStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -119,3 +122,5 @@ private struct _UserCustomValueSliderPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

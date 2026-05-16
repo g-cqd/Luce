@@ -50,6 +50,9 @@ import SwiftUI
 /// `configuration.visibleWidth` / `.hiddenAmount` / `.layoutWidth` —
 /// those are the shell's physics output and mutating them desyncs the
 /// canvas reservation from the drawer position.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomSideDrawerContainerStyle: SideDrawerContainerStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -102,3 +105,5 @@ struct UserCustomSideDrawerContainerStyle: SideDrawerContainerStyle {
 
 // No preview: container styles host their content from `EditorScreen` and have
 // no useful standalone preview. See `Luce/Features/Editor/EditorScreen.swift`.
+
+#endif

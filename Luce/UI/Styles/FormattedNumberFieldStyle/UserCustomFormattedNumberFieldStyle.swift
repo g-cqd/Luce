@@ -42,6 +42,9 @@ import SwiftUI
 /// adjacent for unit switching, a prominent accent when modified, or
 /// a tabular-numeric alignment treatment for RAW / export grids. Stay
 /// in `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomFormattedNumberFieldStyle: FormattedNumberFieldStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -87,3 +90,5 @@ private struct _UserCustomFormattedNumberFieldPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

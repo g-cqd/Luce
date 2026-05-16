@@ -65,11 +65,15 @@ enum EditorActionModelBuilder {
                 isCompact: isCompact,
                 canPaste: presenter.canPasteEdits,
                 hasChanges: presenter.document.parameters.hasChanges,
+                canImportXMPSidecar: hasImage,
+                showHistogram: presenter.showHistogram,
                 onShowMetadata: { router.openMetadata() },
                 onShowPresets: { router.openPresets() },
                 onShowSettingsGuide: { router.openSettingsGuide() },
                 onCopy: { presenter.copyCurrentEdits() },
                 onPaste: { presenter.pasteCopiedEdits() },
+                onImportXMPSidecar: { importCoordinator.showXMPSidecarImporter = true },
+                onToggleHistogram: { presenter.showHistogram.toggle() },
                 onReset: { presenter.reset() }
             )
         )

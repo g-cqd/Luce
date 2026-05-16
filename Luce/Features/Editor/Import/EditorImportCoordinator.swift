@@ -28,9 +28,21 @@ final class EditorImportCoordinator {
     /// Whether the system file importer is currently presented.
     var showFileImporter: Bool = false
 
-    init(showPhotoPicker: Bool = false, showFileImporter: Bool = false) {
+    /// Whether the XMP-sidecar file importer is currently presented.
+    /// Pairs with `EditorImportSourcesModifier`'s `.fileImporter` for
+    /// `.xml` UTType. Sidecar import applies an `EditSnapshot` parsed
+    /// from a Camera Raw / Lightroom-style XMP file via `XMPParser` —
+    /// it does not load a photo, so it lives on its own flag.
+    var showXMPSidecarImporter: Bool = false
+
+    init(
+        showPhotoPicker: Bool = false,
+        showFileImporter: Bool = false,
+        showXMPSidecarImporter: Bool = false
+    ) {
         self.showPhotoPicker = showPhotoPicker
         self.showFileImporter = showFileImporter
+        self.showXMPSidecarImporter = showXMPSidecarImporter
     }
 }
 
@@ -84,6 +96,7 @@ struct EditorImportSourcesModifier: ViewModifier {
     @Bindable var coordinator: EditorImportCoordinator
     let onLoadPhotoItem: (PhotosPickerItem) async -> Void
     let onLoadURL: (URL) -> Void
+    let onLoadXMPSidecar: (URL) -> Void
 
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var photoImportHolder = TaskHolder()
@@ -111,6 +124,15 @@ struct EditorImportSourcesModifier: ViewModifier {
             ) { result in
                 if case .success(let urls) = result, let url = urls.first {
                     onLoadURL(url)
+                }
+            }
+            .fileImporter(
+                isPresented: $coordinator.showXMPSidecarImporter,
+                allowedContentTypes: Self.supportedSidecarTypes,
+                allowsMultipleSelection: false
+            ) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    onLoadXMPSidecar(url)
                 }
             }
             .onDrop(of: [.image, .rawImage], isTargeted: nil, perform: handleDrop)
@@ -143,6 +165,13 @@ struct EditorImportSourcesModifier: ViewModifier {
     static let supportedImageTypes: [UTType] = [
         .image, .rawImage, .heic, .heif, .tiff, .bmp, .png, .jpeg,
     ]
+
+    /// XMP sidecars are plain XML files (Camera Raw / Lightroom-style).
+    /// Accepting `.xml` is the broad match; UTI-tagged `.xmp` would be
+    /// preferable but `UTType("com.adobe.xmp")` is not registered in the
+    /// app's `LSItemContentTypes`. Plain `.xml` catches both XMP and
+    /// arbitrary XML — `XMPParser` rejects unparseable input gracefully.
+    static let supportedSidecarTypes: [UTType] = [.xml]
 }
 
 // MARK: - Public extension
@@ -163,13 +192,15 @@ extension View {
     func editorImportSources(
         coordinator: EditorImportCoordinator,
         onLoadPhotoItem: @escaping (PhotosPickerItem) async -> Void,
-        onLoadURL: @escaping (URL) -> Void
+        onLoadURL: @escaping (URL) -> Void,
+        onLoadXMPSidecar: @escaping (URL) -> Void
     ) -> some View {
         modifier(
             EditorImportSourcesModifier(
                 coordinator: coordinator,
                 onLoadPhotoItem: onLoadPhotoItem,
-                onLoadURL: onLoadURL
+                onLoadURL: onLoadURL,
+                onLoadXMPSidecar: onLoadXMPSidecar
             )
         )
     }

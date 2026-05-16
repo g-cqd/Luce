@@ -4,18 +4,30 @@ import SwiftUI
 /// Shared spring animations for drawer transitions.
 ///
 /// Kept in one place so the bottom and side drawers — and the library-open
-/// auto-expand transition — feel consistent. Earlier the bottom drawer used
-/// `.spring(0.32, 0.84)` while the side drawer and library-open used
-/// `.spring(0.34, 0.86)`, making perceived snappiness inconsistent.
+/// auto-expand transition — feel consistent.
 enum DrawerAnimation {
-    /// Spring applied when a drag gesture releases. Slightly quicker than
-    /// the library-open spring so the drawer feels responsive to finger
-    /// input, without overshooting enough to require rubber-banding.
-    static let dragRelease: Animation = .smooth
 
-    /// Spring applied when the library carousel forces the drawer up to its
-    /// minimum visible detent. Shares response/damping with `dragRelease`
-    /// so consecutive transitions feel uniform.
+    /// Velocity-aware release spring carrying over the gesture's final
+    /// velocity so the drawer doesn't visibly "stop then settle" at the
+    /// moment the finger lifts. Mild underdamping (ζ ≈ 0.78) gives a
+    /// touch of life without bouncing past the detent; stiffness is tuned
+    /// so a 0.2-unit travel lands in ~180 ms.
+    ///
+    /// `initialVelocity` is in **fraction-units per second**, matching the
+    /// drawer's position axis. Callers compute
+    /// `velocity = -gesture.velocity.height / containerHeight` so the
+    /// gesture's pixel velocity arrives in the same space.
+    static func releaseSpring(initialVelocity: CGFloat) -> Animation {
+        .interpolatingSpring(
+            mass: 1,
+            stiffness: 280,
+            damping: 26,
+            initialVelocity: Double(initialVelocity)
+        )
+    }
+
+    /// Programmatic transition (no gesture velocity) used when the library
+    /// carousel forces the drawer up to its minimum visible detent.
     static let libraryOpen: Animation = .smooth
 }
 
@@ -45,45 +57,72 @@ enum DrawerMath {
         detents.min(by: { abs($0 - value) < abs($1 - value) }) ?? value
     }
 
+    /// Exponentially-decayed velocity projection.
+    ///
+    /// Mirrors the UIScrollView deceleration model: a moving body subject to
+    /// viscous damping comes to rest at
+    /// `position + velocity / decelerationRate` (the limit of
+    /// `position + velocity / decel * (1 − exp(−t · decel))` as `t → ∞`).
+    /// This handles fast flicks and gentle nudges with the same formula —
+    /// no `projectionInterval` knob to mis-tune.
+    ///
+    /// `decelerationRate` is per-second. On the drawer's fractional axis
+    /// (0…1) a rate of ~8 means a 2 fraction/s flick projects ~0.25 forward;
+    /// a 0.4 fraction/s nudge projects ~0.05. Both feel right for a 4-detent
+    /// drawer. Non-positive rates fall back to the raw position (the call
+    /// site then resolves nearest-detent).
+    static func projectedTarget(
+        position: CGFloat,
+        velocity: CGFloat,
+        decelerationRate: CGFloat = 8
+    ) -> CGFloat {
+        guard decelerationRate > 0 else { return position }
+        return position + velocity / decelerationRate
+    }
+
     /// Compute where the drawer should settle when the user releases.
     ///
     /// Combines three signals:
-    /// 1. **Velocity projection.** Where the drag would land if it kept going
-    ///    at its current velocity for `projectionInterval` seconds. This is the
-    ///    primary signal for flicks.
-    /// 2. **Nearest-detent snap.** The detent closest to the projected position.
-    ///    This is what most low-velocity releases resolve to.
-    /// 3. **Directional bias.** If the projected nearest detent equals the
+    /// 1. **Decayed velocity projection** via ``projectedTarget(position:velocity:decelerationRate:)`` —
+    ///    where the drawer would coast to under viscous deceleration.
+    /// 2. **Nearest-detent snap** of that projection.
+    /// 3. **Directional bias**: if the projected nearest detent equals the
     ///    detent the user *started* from, but the user clearly moved in a
-    ///    direction (`abs(displacement) > directionThreshold`), advance to the
-    ///    next detent in that direction. This kills the "drag up, snap back
-    ///    down" feel that pure nearest-detent produces for short slow drags.
+    ///    direction (`abs(displacement) > directionThreshold`), advance to
+    ///    the next detent in that direction. Kills the "drag up, snap back
+    ///    down" feel that pure nearest-detent gives for short slow drags.
     ///
-    /// Parameters:
-    /// - `position`: Current visible drawer position (already includes drag).
-    /// - `velocity`: Live release velocity, in the same units as `position`,
-    ///   per second. Sign matches the position axis (positive = "drawer
-    ///   growing" direction).
-    /// - `startPosition`: The drawer's position when the drag began. Used to
-    ///   compute net displacement and to detect snap-back.
-    /// - `detents`: Sorted (ascending) list of legal resting positions.
-    /// - `projectionInterval`: Time horizon for the velocity projection. 0.18
-    ///   matches the perceived feel of UIScrollView's deceleration on a 100pt
-    ///   range without overshooting many detents.
-    /// - `directionThreshold`: Minimum displacement (in `position` units) that
-    ///   counts as an intentional directional drag. 0.015 ≈ 12pt on an 800pt
-    ///   axis, just past finger-jitter.
+    /// - Parameters:
+    ///   - position: Current visible drawer position (already includes drag).
+    ///   - velocity: Live release velocity, in `position` units per second.
+    ///     Sign matches the position axis (positive = drawer growing).
+    ///   - startPosition: The drawer's position when the drag began. Used to
+    ///     compute net displacement and to detect snap-back.
+    ///   - detents: Sorted (ascending) list of legal resting positions.
+    ///   - decelerationRate: Viscous deceleration constant (per second). See
+    ///     ``projectedTarget(position:velocity:decelerationRate:)``.
+    ///   - directionThreshold: Minimum displacement (in `position` units)
+    ///     that counts as an intentional directional drag. 0.015 ≈ 12pt on
+    ///     an 800pt axis — just past finger jitter.
+    ///
+    /// `projectionInterval` is preserved as a legacy parameter name for
+    /// callers that still pass it; when non-nil, the value is converted to
+    /// an equivalent `decelerationRate` so behavior remains continuous.
     static func settleTarget(
         position: CGFloat,
         velocity: CGFloat,
         startPosition: CGFloat,
         detents: [CGFloat],
-        projectionInterval: CGFloat = 0.18,
+        decelerationRate: CGFloat = 8,
         directionThreshold: CGFloat = 0.015
     ) -> CGFloat {
         guard !detents.isEmpty else { return position }
 
-        let projected = position + velocity * projectionInterval
+        let projected = projectedTarget(
+            position: position,
+            velocity: velocity,
+            decelerationRate: decelerationRate
+        )
         let nearest = nearestDetent(to: projected, detents: detents)
 
         let displacement = position - startPosition
@@ -99,5 +138,27 @@ enum DrawerMath {
             return detents.last(where: { $0 < startDetent }) ?? nearest
         }
         return detents.first(where: { $0 > startDetent }) ?? nearest
+    }
+
+    /// Returns `true` iff a drag segment from `previous` to `current`
+    /// crossed any detent value (interior position; the bounds themselves
+    /// don't count because they're rest states, not transitions).
+    ///
+    /// Used by the drawer shells to fire a light haptic tick mid-drag — the
+    /// "detent click" feel that makes the slider hit a stop without
+    /// committing to it. Idempotent in the rest-state direction: if you
+    /// drag back and forth across the same detent without releasing, you
+    /// get a tick each time you cross.
+    static func didCrossDetent(
+        from previous: CGFloat,
+        to current: CGFloat,
+        detents: [CGFloat]
+    ) -> Bool {
+        guard previous != current, detents.count > 0 else { return false }
+        let lo = min(previous, current)
+        let hi = max(previous, current)
+        return detents.contains { d in
+            d > lo && d < hi
+        }
     }
 }

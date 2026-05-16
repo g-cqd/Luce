@@ -13,6 +13,13 @@ struct InspectorScreen: View {
     let presenter: EditorPresenter
 
     @Environment(\.horizontalSizeClass) private var hSizeClass
+    /// Points the host drawer is translated below the visible region. When
+    /// the compact panel sits inside a `BottomDrawerContainer` at a detent
+    /// other than the highest, the scroll viewport extends below the
+    /// on-screen drawer; reserving this as bottom content margin lets the
+    /// last item scroll up into the visible region. Outside a drawer the
+    /// value is `0` and behavior is unchanged.
+    @Environment(\.drawerBottomScrollPadding) private var drawerBottomScrollPadding
     @State private var showLibrary = false
 
     private var isCompact: Bool { hSizeClass == .compact }
@@ -34,6 +41,11 @@ struct InspectorScreen: View {
                 AdjustmentPanel(adjustments: presenter.adjustments)
             }
         }
+        // Reserve the off-screen drawer slack at the bottom of the scroll
+        // content so the last adjustment row can scroll up into the visible
+        // region when the drawer is below its highest detent. At the highest
+        // detent the value is 0 and this is a no-op.
+        .contentMargins(.bottom, drawerBottomScrollPadding, for: .scrollContent)
         #if os(iOS)
             .scrollDismissesKeyboard(.interactively)
         #endif

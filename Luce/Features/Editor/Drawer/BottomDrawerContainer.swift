@@ -50,6 +50,9 @@ struct BottomDrawerContainer<
     /// The fraction at the moment the drag started, used by the settle logic
     /// to apply directional bias.
     @State private var dragStartFraction: CGFloat?
+    /// Previous-frame fraction during an active drag — drives the
+    /// mid-drag detent-crossing haptic tick. Cleared on drag end.
+    @State private var lastDragFraction: CGFloat?
     /// The last settled detent. Drives the compact-bar swap so it doesn't
     /// flicker mid-drag near the minimum.
     @State private var settledDetent: CGFloat = 0.28
@@ -144,6 +147,17 @@ struct BottomDrawerContainer<
             }
     }
 
+    /// `true` when the drawer is parked at either extremum and no drag
+    /// is in progress — used to dim the handle as the HIG-recommended
+    /// "indicate when a gesture isn't available" cue.
+    private var handleIsAtExtremum: Bool {
+        guard let lo = Self.detents.first, let hi = Self.detents.last,
+              dragStartFraction == nil
+        else { return false }
+        let tol: CGFloat = 0.001
+        return abs(fraction - lo) < tol || abs(fraction - hi) < tol
+    }
+
     private func dragHandle(geoHeight: CGFloat) -> some View {
         VStack(spacing: 0) {
             Capsule()
@@ -154,6 +168,8 @@ struct BottomDrawerContainer<
         .frame(maxWidth: .infinity)
         .frame(height: handleHitArea)
         .contentShape(Rectangle())
+        .opacity(handleIsAtExtremum ? 0.55 : 1.0)
+        .animation(.easeInOut(duration: 0.15), value: handleIsAtExtremum)
         .accessibilityLabel("Panel resize handle")
         .accessibilityHint("Drag up or down to resize the panel")
         .accessibilityAddTraits(.allowsDirectInteraction)
@@ -163,13 +179,25 @@ struct BottomDrawerContainer<
                     let baseline = dragStartFraction ?? fraction
                     if dragStartFraction == nil { dragStartFraction = baseline }
                     let delta = -value.translation.height / geoHeight
+                    let next = clamped(baseline + delta)
+
+                    // Light tick when the drag crosses a detent. Fires
+                    // once per crossing because `lastDragFraction`
+                    // advances in lockstep with the assignment below.
+                    if let last = lastDragFraction,
+                       DrawerMath.didCrossDetent(from: last, to: next, detents: Self.detents)
+                    {
+                        haptics.tick()
+                    }
+                    lastDragFraction = next
+
                     // Disable implicit animations during drag so any ambient
                     // `.animation(value:)` in the tree can't interpolate the
                     // per-frame fraction update into visible stutter.
                     var t = Transaction()
                     t.disablesAnimations = true
                     withTransaction(t) {
-                        fraction = clamped(baseline + delta)
+                        fraction = next
                     }
                 }
                 .onEnded { value in
@@ -181,14 +209,27 @@ struct BottomDrawerContainer<
                         startPosition: baseline,
                         detents: Self.detents
                     )
+                    let previousSettled = settledDetent
                     dragStartFraction = nil
-                    haptics.snap()
+                    lastDragFraction = nil
                     settledDetent = target
                     // A manual drag invalidates the library-open restore
                     // target — the user has chosen their own resting place.
                     preLibraryDetent = nil
-                    withAnimation(reduceMotion ? nil : DrawerAnimation.dragRelease) {
+
+                    // Snap haptic only when the release actually commits to
+                    // a new detent. A tap-release at the resting position
+                    // shouldn't buzz.
+                    if target != previousSettled {
+                        haptics.snap()
+                    }
+
+                    if reduceMotion {
                         fraction = target
+                    } else {
+                        withAnimation(DrawerAnimation.releaseSpring(initialVelocity: velocity)) {
+                            fraction = target
+                        }
                     }
                 }
         )

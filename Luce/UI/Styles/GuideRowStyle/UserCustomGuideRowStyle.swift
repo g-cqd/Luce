@@ -46,6 +46,9 @@ import SwiftUI
 /// `tokens.opacity.chipFill`. You can fork on `configuration.kind` to
 /// give entry and glossary different treatments. Stay in `tokens.*`
 /// so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomGuideRowStyle: GuideRowStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -123,3 +126,5 @@ struct UserCustomGuideRowStyle: GuideRowStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

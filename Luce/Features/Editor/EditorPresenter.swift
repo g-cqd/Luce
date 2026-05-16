@@ -1,14 +1,9 @@
 import CoreImage
 import Dependence
 import DependenceMacros
-import ImageIO
 import Photos
 import PhotosUI
 import SwiftUI
-
-nonisolated private struct DetachedExportMetadata: @unchecked Sendable {
-    let value: CGImageMetadata?
-}
 
 /// Top-level `@Observable` presenter composing `EditorSession`,
 /// `UndoController`, `HQViewportController`, `AdjustmentPresenter`, and
@@ -71,6 +66,14 @@ final class EditorPresenter {
     }
     var editedPhotoIDs: Set<String> { session.editedPhotoIDs }
     var pipeline: ImagePipeline { session.pipeline }
+    /// Live four-channel histogram of the latest processed frame.
+    /// Decorative read-through; the canvas chrome's overlay binds to it
+    /// when the user enables the histogram toggle.
+    var histogram: ImageHistogram { session.histogram }
+    var showHistogram: Bool {
+        get { appSettings.showHistogram }
+        set { appSettings.showHistogram = newValue }
+    }
 
     /// High-quality overlay for the currently-zoomed viewport. `nil` at
     /// fit-view, while a zoom/pan gesture is in flight, or until the
@@ -247,74 +250,6 @@ final class EditorPresenter {
         }
     }
 
-    // MARK: - RAW redecode plan (static pass-throughs for tests)
-
-    typealias RAWRedecodePlan = EditorSession.RAWRedecodePlan
-
-    static func rawRedecodePlan(isEditingRAWAdjustment: Bool) -> RAWRedecodePlan {
-        EditorSession.rawRedecodePlan(isEditingRAWAdjustment: isEditingRAWAdjustment)
-    }
-
-    /// Builds RAWDevelopSettings from the current EditParameters.
-    func buildRAWSettings() -> RAWDevelopSettings {
-        session.buildRAWSettings()
-    }
-
-    static func buildRAWSettings(from snapshot: EditSnapshot) -> RAWDevelopSettings {
-        EditorSession.buildRAWSettings(from: snapshot)
-    }
-
-    // MARK: - Parameter intents (forwarded to AdjustmentPresenter)
-    //
-    // These pass-throughs exist so call-sites that haven't been
-    // migrated yet (notably the presenter-backed test suites) keep
-    // working. New call-sites should route through
-    // `presenter.adjustments` directly — the typed bindings there drop
-    // the `EditorPresenter` dependency entirely.
-
-    /// Captures the current parameters as a snapshot and enqueues it
-    /// for processing. HDR handling and HQ-overlay invalidation are
-    /// inside the session.
-    func enqueueCurrentSnapshot() {
-        adjustments.enqueueCurrentSnapshot()
-    }
-
-    func updateRenderedParameter(
-        _ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float
-    ) {
-        adjustments.updateRenderedParameter(keyPath, to: value)
-    }
-
-    func updateRenderedParameter(
-        _ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool
-    ) {
-        adjustments.updateRenderedParameter(keyPath, to: value)
-    }
-
-    func updateRAWParameter(
-        _ keyPath: ReferenceWritableKeyPath<EditParameters, Float>, to value: Float
-    ) {
-        adjustments.updateRAWParameter(keyPath, to: value)
-    }
-
-    func updateRAWParameter(
-        _ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>, to value: Bool
-    ) {
-        adjustments.updateRAWParameter(keyPath, to: value)
-    }
-
-    func updateRAWTemperatureEnabled(_ isEnabled: Bool) {
-        adjustments.updateRAWTemperatureEnabled(isEnabled)
-    }
-
-    func updateProRAWEnabled(_ isEnabled: Bool) {
-        adjustments.updateProRAWEnabled(isEnabled)
-    }
-
-    func setRawAdjustmentEditing(_ isEditing: Bool) {
-        adjustments.setRawAdjustmentEditing(isEditing)
-    }
-
     // MARK: - Fast Preview toggle
 
     /// Swaps the displayed preview between the camera-supplied embedded
@@ -457,7 +392,7 @@ final class EditorPresenter {
         }
 
         var snapshot = session.document.photoEdit.snapshot
-        if appSettings.disableHDRRendering {
+        if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
             snapshot.hdrEnabled = false
         }
 
@@ -480,36 +415,53 @@ final class EditorPresenter {
         undoController.redo()
     }
 
-    // MARK: - Export
+    // MARK: - XMP sidecar import
 
-    func exportImage() async throws -> Data {
-        guard let original = session.document.originalImage else {
-            throw ImageDocumentError.failedToLoadImage
+    /// Read a Camera Raw / Lightroom-style XMP sidecar file, parse it
+    /// via `XMPParser`, and apply the resulting `EditSnapshot` to the
+    /// current document through the normal `applyTransfer` path.
+    ///
+    /// The sidecar describes **edits**, not a photo — the active document
+    /// must already be loaded. With no document we surface a friendly
+    /// error rather than silently no-op so the action's outcome is
+    /// observable. Decode / parse failures route to `errorMessage` for
+    /// the standard alert path.
+    ///
+    /// Honors `startAccessingSecurityScopedResource` because the URL
+    /// originates from a system file importer (security-scoped on iOS).
+    func importXMPSidecar(from url: URL) {
+        guard session.document.originalImage != nil else {
+            errorMessage = "Open a photo first, then import an XMP sidecar to apply its edits."
+            return
         }
 
-        let snapshot = session.document.photoEdit.snapshot
-        let settings = exportSettings
-        let metadata = DetachedExportMetadata(value: session.document.sourceMetadata)
-        let pipeline = session.pipeline
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
 
-        return try await Task.detached(
-            priority: .userInitiated,
-            operation: {
-                let processed = try await pipeline.process(image: original, snapshot: snapshot)
-                return try ImageExporter.export(
-                    image: processed,
-                    settings: settings,
-                    metadata: metadata.value
-                )
-            }
-        ).value
+        do {
+            let data = try Data(contentsOf: url)
+            let snapshot = try XMPParser.parse(data: data)
+            let edit = PhotoEdit(snapshot: snapshot)
+            applyTransfer(PhotoEditTransfer(edit: edit))
+        } catch {
+            errorMessage = "Could not import XMP sidecar: \(error.localizedDescription)"
+        }
     }
 
+    // MARK: - Export naming
+
+    /// Filename stem (no extension) used when building an export
+    /// `ExportRequest`. Derived from the source identifier (file URL last
+    /// component, camera model fallback, "Luce" as last resort) plus a
+    /// sortable timestamp.
+    ///
+    /// Kept on the presenter because `ExportSheetContent.requestProvider`
+    /// reads it from outside the `\.exportService` flow — it's a per-photo
+    /// derivation, not pipeline work.
     var exportBaseName: String {
         let timestamp = Self.exportTimestampFormatter.string(from: Date())
         let source = session.document.asset.persistentID
 
-        // Extract a meaningful name from the source identifier
         let name: String
         if source.hasPrefix("file:") {
             // "file:/path/to/IMG_2515.DNG" → "IMG_2515"
@@ -531,31 +483,6 @@ final class EditorPresenter {
         f.dateFormat = "yyyyMMdd_HHmmss"
         return f
     }()
-
-    func shareImage() async throws -> [URL] {
-        let baseName = exportBaseName
-
-        if exportSettings.format == .dngSidecar {
-            guard let rawData = session.document.rawData else {
-                throw ImageExporterError.missingRawSource
-            }
-
-            let result = try ImageExporter.exportDNGWithSidecar(
-                originalData: rawData,
-                snapshot: session.document.photoEdit.snapshot,
-                fileName: "\(baseName).dng"
-            )
-            return [result.dngURL, result.xmpURL]
-        }
-
-        let data = try await exportImage()
-        let url = try ImageExporter.writeToTemporaryFile(
-            data: data,
-            format: exportSettings.format,
-            fileName: baseName
-        )
-        return [url]
-    }
 
     // MARK: - Reset
 

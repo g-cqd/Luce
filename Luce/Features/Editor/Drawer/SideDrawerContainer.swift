@@ -31,6 +31,12 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
 
     @State private var fraction: CGFloat = 0.28
     @State private var dragStartFraction: CGFloat?
+    /// Previous-frame fraction during an active drag — drives mid-drag
+    /// detent-crossing haptic tick. Cleared on drag end.
+    @State private var lastDragFraction: CGFloat?
+    /// Last settled detent for the snap-haptic gate (no buzz if release
+    /// commits to the same resting position).
+    @State private var settledFraction: CGFloat = 0.28
     /// Container width cached from `onGeometryChange`. Updated only when
     /// geometry actually changes, not on drag-induced body re-evaluation.
     @State private var containerWidth: CGFloat = 0
@@ -84,6 +90,14 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
             }
     }
 
+    private var handleIsAtExtremum: Bool {
+        guard let lo = Self.detents.first, let hi = Self.detents.last,
+              dragStartFraction == nil
+        else { return false }
+        let tol: CGFloat = 0.001
+        return abs(fraction - lo) < tol || abs(fraction - hi) < tol
+    }
+
     private func sideHandle(geoWidth: CGFloat) -> some View {
         VStack {
             Capsule()
@@ -93,6 +107,8 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
         .frame(width: handleHitArea)
         .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
+        .opacity(handleIsAtExtremum ? 0.55 : 1.0)
+        .animation(.easeInOut(duration: 0.15), value: handleIsAtExtremum)
         .accessibilityLabel("Panel resize handle")
         .accessibilityHint("Drag left or right to resize the panel")
         .accessibilityAddTraits(.allowsDirectInteraction)
@@ -102,10 +118,19 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
                     let baseline = dragStartFraction ?? fraction
                     if dragStartFraction == nil { dragStartFraction = baseline }
                     let delta = -value.translation.width / geoWidth
+                    let next = clamped(baseline + delta)
+
+                    if let last = lastDragFraction,
+                       DrawerMath.didCrossDetent(from: last, to: next, detents: Self.detents)
+                    {
+                        haptics.tick()
+                    }
+                    lastDragFraction = next
+
                     var t = Transaction()
                     t.disablesAnimations = true
                     withTransaction(t) {
-                        fraction = clamped(baseline + delta)
+                        fraction = next
                     }
                 }
                 .onEnded { value in
@@ -117,10 +142,21 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
                         startPosition: baseline,
                         detents: Self.detents
                     )
+                    let previousSettled = settledFraction
                     dragStartFraction = nil
-                    haptics.snap()
-                    withAnimation(reduceMotion ? nil : DrawerAnimation.dragRelease) {
+                    lastDragFraction = nil
+                    settledFraction = target
+
+                    if target != previousSettled {
+                        haptics.snap()
+                    }
+
+                    if reduceMotion {
                         fraction = target
+                    } else {
+                        withAnimation(DrawerAnimation.releaseSpring(initialVelocity: velocity)) {
+                            fraction = target
+                        }
                     }
                 }
         )

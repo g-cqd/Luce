@@ -505,6 +505,18 @@ final class EditParameters {
         }
     }
 
+    // MARK: - Tone curve & Color Mix
+
+    /// Composite + per-channel tone curve. Identity = linear 0→1 per
+    /// channel; the future Tone Curve section binds to this directly.
+    /// The pipeline gate (`ToneCurveEffect.isActive`) short-circuits on
+    /// identity, so leaving this at the default costs nothing.
+    var toneCurve: ToneCurveData = .identity
+
+    /// Per-band HSL adjustments. Identity = every band at zero; the
+    /// future Color Mix section binds to this.
+    var hslAdjustments: HSLAdjustments = .identity
+
     // MARK: - Enable Mask (F4 — per-slider bypass)
 
     /// Which slider parameters are currently active. Bits not in this
@@ -622,6 +634,8 @@ final class EditParameters {
             || chromaticAberrationIntensity != Self.defaultChromaticAberrationIntensity
             || chromaticAberrationRedShift != Self.defaultChromaticAberrationRedShift
             || chromaticAberrationBlueShift != Self.defaultChromaticAberrationBlueShift
+            || !toneCurve.isIdentity
+            || !hslAdjustments.isIdentity
             || proRAWEnabled != true
     }
 
@@ -679,6 +693,8 @@ final class EditParameters {
         chromaticAberrationIntensity = Self.defaultChromaticAberrationIntensity
         chromaticAberrationRedShift = Self.defaultChromaticAberrationRedShift
         chromaticAberrationBlueShift = Self.defaultChromaticAberrationBlueShift
+        toneCurve = .identity
+        hslAdjustments = .identity
         enabledMask = .all
     }
 

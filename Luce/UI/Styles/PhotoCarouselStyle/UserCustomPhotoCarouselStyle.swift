@@ -47,6 +47,9 @@ import UIKit
 /// scroll with `scrollTargetBehavior(.viewAligned)`, or a thumbnail-plus-
 /// filmstrip hybrid. Stay in `tokens.*` so the variant participates in
 /// theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomPhotoCarouselStyle: PhotoCarouselStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -121,3 +124,5 @@ private func _userCustomPhotoCarouselPreviewThumbnail(
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

@@ -38,6 +38,9 @@ import SwiftUI
 /// variant that drops the subtitle, or a stamped "Apply" button trailing
 /// the name. Stay in `tokens.*` so the variant participates in theme
 /// swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomPresetRowStyle: PresetRowStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -92,3 +95,5 @@ struct UserCustomPresetRowStyle: PresetRowStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

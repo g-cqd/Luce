@@ -45,6 +45,9 @@ import SwiftUI
 /// restyle the summary badge, or restyle the include-all row.
 ///
 /// # USER: craft your design here
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomPresetFieldGroupStyle: PresetFieldGroupStyle {
 
     func makeBody(configuration: Configuration) -> some View {
@@ -101,3 +104,5 @@ struct UserCustomPresetFieldGroupStyle: PresetFieldGroupStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

@@ -53,6 +53,9 @@ import SwiftUI
 /// frame / `scaleEffect` / `offset` — those are shell-computed and
 /// the HQ-render viewport invalidation depends on them matching the
 /// shell's math exactly.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomImageCanvasStyle: ImageCanvasStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -134,3 +137,5 @@ struct UserCustomImageCanvasStyle: ImageCanvasStyle {
             onOpenPhotoPicker: nil
         ))
 }
+
+#endif

@@ -54,7 +54,21 @@ struct OverflowMenuGroup: View {
             .keyboardShortcut("v", modifiers: .command)
             .disabled(!actions.canPaste)
 
+            Button {
+                actions.onImportXMPSidecar()
+            } label: {
+                Label("Import XMP Sidecar…", systemImage: "doc.text.below.ecg")
+            }
+            .disabled(!actions.canImportXMPSidecar)
+
             Divider()
+
+            Toggle(isOn: Binding(
+                get: { actions.showHistogram },
+                set: { _ in actions.onToggleHistogram() }
+            )) {
+                Label("Histogram", systemImage: "chart.bar.xaxis")
+            }
 
             Button {
                 actions.onShowSettingsGuide()

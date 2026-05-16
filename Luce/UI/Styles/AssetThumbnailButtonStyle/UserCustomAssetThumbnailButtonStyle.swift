@@ -50,6 +50,9 @@ import UIKit
 /// a shimmer placeholder instead of the tinted photo glyph, or a
 /// drop-shadow ring for active state. Stay in `tokens.*` so the variant
 /// participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -158,3 +161,5 @@ private struct _UserCustomAssetThumbnailButtonPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

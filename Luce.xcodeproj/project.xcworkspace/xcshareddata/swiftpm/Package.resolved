@@ -1,5 +1,5 @@
 {
-  "originHash" : "bf6109e7969094c1e94c4ffca32233213dc49f812039644640594bca8a774be6",
+  "originHash" : "61386d26ecbe6296fa396ce26f998bb57d5b09ea3204da878d05c070e5241ed8",
   "pins" : [
     {
       "identity" : "dependence",
@@ -7,16 +7,7 @@
       "location" : "https://github.com/Aemi-Studio/dependence",
       "state" : {
         "branch" : "main",
-        "revision" : "31ea4ce347bc7fc8a841b96ca99329c1c0e05223"
-      }
-    },
-    {
-      "identity" : "inject",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/krzysztofzablocki/Inject",
-      "state" : {
-        "revision" : "f53380e986a8b056e37d7ce9ca68de610b8415ef",
-        "version" : "1.6.0"
+        "revision" : "4b4d45884cfce3b02eb1db1a64ea8d6d4816556b"
       }
     },
     {

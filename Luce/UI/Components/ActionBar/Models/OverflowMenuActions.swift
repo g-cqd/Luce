@@ -11,10 +11,18 @@ struct OverflowMenuActions {
     let isCompact: Bool
     let canPaste: Bool
     let hasChanges: Bool
+    /// `true` when an XMP sidecar can be applied — i.e. a photo is
+    /// loaded. Disables the import menu entry on an empty editor where
+    /// the parsed `EditSnapshot` would have nothing to apply against.
+    let canImportXMPSidecar: Bool
+    /// Current state of the canvas histogram overlay (`AppSettings`).
+    let showHistogram: Bool
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
     let onShowSettingsGuide: () -> Void
     let onCopy: () -> Void
     let onPaste: () -> Void
+    let onImportXMPSidecar: () -> Void
+    let onToggleHistogram: () -> Void
     let onReset: () -> Void
 }

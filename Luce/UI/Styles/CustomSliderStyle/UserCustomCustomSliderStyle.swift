@@ -47,6 +47,9 @@ import SwiftUI
 /// `isDragging`, an inset / pressed-look track, or asymmetric end caps
 /// (square at zero, rounded at max). Stay in `tokens.*` so the variant
 /// participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomCustomSliderStyle: CustomSliderStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -161,3 +164,5 @@ private struct _UserCustomCustomSliderPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

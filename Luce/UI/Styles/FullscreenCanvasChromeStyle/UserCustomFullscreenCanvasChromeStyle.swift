@@ -44,6 +44,9 @@ import SwiftUI
 /// transition instead of plain opacity, or a gradient vignette that
 /// darkens the canvas corners when chrome is visible. Stay in
 /// `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomFullscreenCanvasChromeStyle: FullscreenCanvasChromeStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -114,3 +117,5 @@ struct UserCustomFullscreenCanvasChromeStyle: FullscreenCanvasChromeStyle {
             onExitFullscreen: {}
         ))
 }
+
+#endif

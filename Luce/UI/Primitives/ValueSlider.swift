@@ -79,6 +79,16 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     /// Bridge between the generic `Value` binding and the `Double`-typed
     /// `Slider`. Clamps, snaps to `step`, and emits a haptic tick when drag
     /// crosses `baseline`.
+    ///
+    /// Note on haptic stacking: SwiftUI's native `Slider` already fires
+    /// the system selection haptic for every value change on supported
+    /// iPhones. The extra `haptics.tick()` here is intentional and
+    /// fires only on a *specific named anchor* (baseline) — a different
+    /// semantic meaning ("you're at the reset value") that the system
+    /// haptic can't convey. HIG `Playing haptics` allows custom
+    /// patterns when they encode meaning the system can't. The crossing
+    /// detection (`prev → current` straddles `baseline`) makes this
+    /// fire at most once per anchor cross, never on every step.
     private var doubleBinding: Binding<Double> {
         let step = doubleStep
         return Binding<Double>(

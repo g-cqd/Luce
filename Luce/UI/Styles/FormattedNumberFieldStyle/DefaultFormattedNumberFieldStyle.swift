@@ -19,19 +19,45 @@ import SwiftUI
 struct DefaultFormattedNumberFieldStyle: FormattedNumberFieldStyle {
 
     @Environment(\.designTokens) private var tokens
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.body
+        // At Accessibility sizes 3+ the dense `.caption` pill clips wide
+        // numbers (`+12 000`, `-0.75`). Drop the fixed width and let the
+        // field grow to its intrinsic content size so the value stays
+        // readable. Standard sizes keep the dense pill that adjustment
+        // rows depend on for column alignment.
+        let useIntrinsicWidth =
+            dynamicTypeSize.isAccessibilitySize && dynamicTypeSize >= .accessibility3
+
+        return configuration.body
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.trailing)
-            .frame(width: configuration.width)
+            .frame(
+                minWidth: useIntrinsicWidth ? configuration.width : nil,
+                idealWidth: useIntrinsicWidth ? nil : configuration.width,
+                maxWidth: useIntrinsicWidth ? nil : configuration.width
+            )
+            .fixedSize(horizontal: useIntrinsicWidth, vertical: false)
             .padding(.horizontal, tokens.spacing.xxs)
             .padding(.vertical, 3)
             .background(
                 RoundedRectangle(cornerRadius: tokens.radius.field, style: .continuous)
-                    .fill(.primary.opacity(configuration.isFocused ? 0.1 : 0.05))
+                    .fill(.primary.opacity(backgroundOpacity(focused: configuration.isFocused)))
             )
+    }
+
+    /// Bumps the pill fill opacity ~2× under Increase Contrast so the
+    /// field's outline stays visible against complex sheet backgrounds.
+    /// HIG `accessibility`: *"If your app doesn't provide this minimum
+    /// contrast by default, ensure it at least provides a higher
+    /// contrast color scheme when the system setting Increase Contrast
+    /// is turned on."*
+    private func backgroundOpacity(focused: Bool) -> Double {
+        let base = focused ? 0.10 : 0.05
+        return colorSchemeContrast == .increased ? base * 2.4 : base
     }
 }
 

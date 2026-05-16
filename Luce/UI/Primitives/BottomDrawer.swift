@@ -58,6 +58,10 @@ struct BottomDrawer<Content: View>: View {
     /// The fraction at the moment the drag started, used by the settle logic
     /// to apply directional bias and to compute velocity reliably.
     @State private var dragStartFraction: CGFloat?
+    /// Previous frame's fraction during an active drag — used to detect
+    /// detent crossings for the mid-drag haptic tick. Reset to `nil` on
+    /// drag end so the next drag starts clean.
+    @State private var lastDragFraction: CGFloat?
     /// The last settled detent — exposed to `content` via
     /// `DrawerSettledDetentKey` through the preference system so callers
     /// can swap content between compact and expanded representations
@@ -130,9 +134,24 @@ struct BottomDrawer<Content: View>: View {
 
     @ViewBuilder
     private var drawerSubtree: some View {
+        // Dim the handle when the drawer is parked at either extremum:
+        // there's nothing to drag toward in the dimming direction,
+        // and HIG `Gestures` asks us to "indicate when a gesture isn't
+        // available". The handle stays interactive — dragging the other
+        // direction still works — so dimming (not disabling) is the
+        // right cue.
+        let atExtremum: Bool = {
+            guard let lo = detents.first, let hi = detents.last,
+                  dragStartFraction == nil
+            else { return false }
+            let tol: CGFloat = 0.001
+            return abs(detent - lo) < tol || abs(detent - hi) < tol
+        }()
         let configuration = BottomDrawerStyleConfiguration(
             dragHandle: AnyView(
                 DrawerHandle(orientation: .horizontal)
+                    .opacity(atExtremum ? 0.55 : 1.0)
+                    .animation(.easeInOut(duration: 0.15), value: atExtremum)
                     .highPriorityGesture(dragGesture)
             ),
             content: AnyView(content())
@@ -147,10 +166,23 @@ struct BottomDrawer<Content: View>: View {
                 if dragStartFraction == nil { dragStartFraction = baseline }
                 let height = max(containerHeight, 1)
                 let delta = -value.translation.height / height
+                let next = clamped(baseline + delta)
+
+                // Light tick when the drag crosses a detent. Fires once per
+                // crossing (not per frame) because `lastDragFraction`
+                // advances in lockstep with `detent` below — so the next
+                // frame the comparison sees a fresh segment.
+                if let last = lastDragFraction,
+                   DrawerMath.didCrossDetent(from: last, to: next, detents: detents)
+                {
+                    haptics.tick()
+                }
+                lastDragFraction = next
+
                 var t = Transaction()
                 t.disablesAnimations = true
                 withTransaction(t) {
-                    detent = clamped(baseline + delta)
+                    detent = next
                 }
             }
             .onEnded { value in
@@ -163,11 +195,24 @@ struct BottomDrawer<Content: View>: View {
                     startPosition: baseline,
                     detents: detents
                 )
+                let previousSettled = settledDetent
                 dragStartFraction = nil
-                haptics.snap()
+                lastDragFraction = nil
                 settledDetent = target
-                withAnimation(reduceMotion ? nil : DrawerAnimation.dragRelease) {
+
+                // Snap haptic only when we actually commit to a new detent
+                // — releasing without movement at the same resting position
+                // shouldn't buzz.
+                if target != previousSettled {
+                    haptics.snap()
+                }
+
+                if reduceMotion {
                     detent = target
+                } else {
+                    withAnimation(DrawerAnimation.releaseSpring(initialVelocity: velocity)) {
+                        detent = target
+                    }
                 }
             }
     }

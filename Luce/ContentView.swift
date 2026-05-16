@@ -1,17 +1,9 @@
 import SwiftUI
 
-#if DEBUG
-    import Inject
-#endif
-
 struct ContentView: View {
 
     @State private var presenter = EditorPresenter()
     @Environment(Router.self) private var router
-
-    #if DEBUG
-        @ObserveInjection private var inject
-    #endif
 
     var body: some View {
         @Bindable var router = router
@@ -27,9 +19,6 @@ struct ContentView: View {
             // the modifier alongside the first pushed case.
             // See `Luce/Navigation/Route.swift`.
         }
-        #if DEBUG
-            .enableInjection()
-        #endif
     }
 }
 

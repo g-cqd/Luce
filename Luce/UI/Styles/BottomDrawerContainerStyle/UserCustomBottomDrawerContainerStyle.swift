@@ -52,6 +52,9 @@ import SwiftUI
 /// and never touch `configuration.visibleHeight` / `.hiddenAmount` /
 /// `.layoutHeight` — those are the shell's physics output and mutating
 /// them desyncs the canvas reservation from the drawer position.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomBottomDrawerContainerStyle: BottomDrawerContainerStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -115,3 +118,5 @@ struct UserCustomBottomDrawerContainerStyle: BottomDrawerContainerStyle {
 
 // No preview: container styles host their content from `EditorScreen` and have
 // no useful standalone preview. See `Luce/Features/Editor/EditorScreen.swift`.
+
+#endif

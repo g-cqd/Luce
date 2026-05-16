@@ -40,6 +40,9 @@ import SwiftUI
 /// propagates.
 ///
 /// # USER: craft your design here
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomStatusChipStyle: StatusChipStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -84,3 +87,5 @@ private struct _UserCustomStatusChipPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

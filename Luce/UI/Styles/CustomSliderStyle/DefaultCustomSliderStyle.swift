@@ -71,21 +71,15 @@ struct DefaultCustomSliderStyle: CustomSliderStyle {
                     )
             }
 
-            // Thumb
-            Circle()
-                .fill(.white)
-                .overlay(
-                    Circle().strokeBorder(
-                        tokens.colors.textSecondary.opacity(0.18),
-                        lineWidth: 0.5
-                    )
-                )
-                .shadow(
-                    color: .black.opacity(0.18),
-                    radius: configuration.isDragging ? 6 : 3,
-                    x: 0,
-                    y: configuration.isDragging ? 3 : 1
-                )
+            // Thumb. HIG `materials` sanctions an exception to the
+            // "no Liquid Glass in the content layer" rule for
+            // "controls in the content layer with a transient
+            // interactive element like Sliders and Toggles … take on
+            // a Liquid Glass appearance to emphasize its
+            // interactivity when a person activates it." We apply
+            // `.glassEffect()` only during drag, on iOS 26+, and fall
+            // back to the existing white thumb otherwise.
+            thumbView(diameter: renderedThumbDiameter, isDragging: configuration.isDragging)
                 .frame(width: renderedThumbDiameter, height: renderedThumbDiameter)
                 .offset(
                     x: configuration.axis == .horizontal
@@ -102,6 +96,29 @@ struct DefaultCustomSliderStyle: CustomSliderStyle {
     }
 
     // MARK: - Axis helpers
+
+    /// Renders the thumb. When dragging on iOS 26+, uses
+    /// `.glassEffect()` per HIG's slider-thumb-transient-Liquid-Glass
+    /// exception. Falls back to the white-fill thumb otherwise so
+    /// existing snapshot tests continue to match pixels at rest.
+    @ViewBuilder
+    private func thumbView(diameter: CGFloat, isDragging: Bool) -> some View {
+        let strokeColor = tokens.colors.textSecondary.opacity(0.18)
+        let shadow = (radius: isDragging ? CGFloat(6) : 3, y: isDragging ? CGFloat(3) : 1)
+
+        if #available(iOS 26.0, *), isDragging {
+            Circle()
+                .fill(.white.opacity(0.3))
+                .overlay(Circle().strokeBorder(strokeColor, lineWidth: 0.5))
+                .glassEffect(in: .circle)
+                .shadow(color: .black.opacity(0.18), radius: shadow.radius, x: 0, y: shadow.y)
+        } else {
+            Circle()
+                .fill(.white)
+                .overlay(Circle().strokeBorder(strokeColor, lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.18), radius: shadow.radius, x: 0, y: shadow.y)
+        }
+    }
 
     private func alignmentForTrack(axis: Axis) -> Alignment {
         // Centred so positive/negative offsets work symmetrically.

@@ -40,6 +40,9 @@ import SwiftUI
 /// uppercase tracking-wide labels (`.textCase(.uppercase)` +
 /// `.kerning(0.5)`). Stay in `tokens.*` so the variant participates in
 /// theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomMetadataRowStyle: MetadataRowStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -85,3 +88,5 @@ private struct _UserCustomMetadataRowPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

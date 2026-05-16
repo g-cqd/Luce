@@ -79,6 +79,15 @@ struct DefaultBottomDrawerContainerStyle: BottomDrawerContainerStyle {
                         configuration.panel
                             .clipShape(Rectangle())
                             .frame(maxHeight: .infinity)
+                            // Publish the off-screen drawer slack to the
+                            // panel subtree. A scrollable panel reads this
+                            // and adds it as bottom content margin so the
+                            // last item can scroll up into the visible
+                            // region at every detent — without this, the
+                            // ScrollView's viewport extends below the
+                            // visible drawer and the bottom items live
+                            // off-screen even after fully scrolling.
+                            .environment(\.drawerBottomScrollPadding, configuration.hiddenAmount)
                     }
                 }
             }

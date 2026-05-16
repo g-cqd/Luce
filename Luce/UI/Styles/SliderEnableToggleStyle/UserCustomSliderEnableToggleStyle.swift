@@ -48,6 +48,9 @@ import SwiftUI
 /// so a theme swap still propagates.
 ///
 /// # USER: craft your design here
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomSliderEnableToggleStyle: SliderEnableToggleStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -107,3 +110,5 @@ private struct _UserCustomSliderEnableTogglePreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

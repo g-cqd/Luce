@@ -3,6 +3,17 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var bottomDrawerContainerStyle: AnyBottomDrawerContainerStyle =
         AnyBottomDrawerContainerStyle(DefaultBottomDrawerContainerStyle())
+
+    /// Points by which the drawer overlay is translated below the visible
+    /// region (`layoutHeight − visibleHeight`). Scrollable panel content
+    /// inside the drawer should reserve this as a bottom content margin so
+    /// the last item can still scroll up into the on-screen portion of the
+    /// drawer when the drawer is below its highest detent.
+    ///
+    /// Defaults to `0`. The drawer container style publishes the live value
+    /// onto the panel subtree; consumers that don't live inside a drawer
+    /// receive the default and behave normally.
+    @Entry var drawerBottomScrollPadding: CGFloat = 0
 }
 
 extension View {

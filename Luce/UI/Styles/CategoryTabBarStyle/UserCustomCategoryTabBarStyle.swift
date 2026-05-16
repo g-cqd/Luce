@@ -41,6 +41,9 @@ import SwiftUI
 /// background), icon-only compact mode for landscape, or a text-only
 /// tab strip for a typographic theme. Stay in `tokens.*` so the
 /// variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomCategoryTabBarStyle: CategoryTabBarStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -118,3 +121,5 @@ private struct _UserCustomCategoryTabBarPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

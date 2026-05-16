@@ -22,7 +22,7 @@ struct EditorPresenterGalleryTests {
 
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
-            viewModel.updateRenderedParameter(\.exposure, to: 1.2)
+            viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.2)
             try await Task.sleep(for: .milliseconds(800))
 
             await viewModel.loadImage(
@@ -80,7 +80,7 @@ struct EditorPresenterGalleryTests {
 
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: photoID)
-            viewModel.updateRenderedParameter(\.exposure, to: 1.5)
+            viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.5)
             // Wait for debounced persistence
             try await Task.sleep(for: .milliseconds(800))
 

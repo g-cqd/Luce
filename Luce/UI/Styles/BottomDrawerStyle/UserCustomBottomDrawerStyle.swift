@@ -40,6 +40,9 @@ import SwiftUI
 /// so the variant participates in theme swaps. Do NOT apply
 /// `.offset(...)` or `.frame(height:)` — the shell owns drawer
 /// geometry, not the style.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomBottomDrawerStyle: BottomDrawerStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -99,3 +102,5 @@ private struct _UserCustomBottomDrawerPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

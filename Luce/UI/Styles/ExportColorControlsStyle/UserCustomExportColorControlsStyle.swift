@@ -40,6 +40,9 @@ import SwiftUI
 /// accessories next to each color-space tag, or a card-style
 /// fallback for RAW formats with a subtle tinted background. Stay
 /// in `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomExportColorControlsStyle: ExportColorControlsStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -100,3 +103,5 @@ private struct _UserCustomExportColorPreviewHost: View {
     _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
         .preferredColorScheme(.dark)
 }
+
+#endif

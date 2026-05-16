@@ -38,6 +38,9 @@ import SwiftUI
 /// count is small, a wrap-grid of labeled cards (icon + format name),
 /// a horizontally scrolling chip row, or an accent-tinted menu button.
 /// Stay in `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomExportFormatPickerStyle: ExportFormatPickerStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -82,3 +85,5 @@ private struct _UserCustomExportFormatPickerPreviewHost: View {
     _UserCustomExportFormatPickerPreviewHost()
         .preferredColorScheme(.dark)
 }
+
+#endif

@@ -43,6 +43,9 @@ import SwiftUI
 /// two-row layout when `!configuration.isCompact` that stacks history
 /// above the trailing group. Stay in `tokens.*` so the variant
 /// participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomEditorActionBarStyle: EditorActionBarStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -121,3 +124,5 @@ private struct _UserCustomEditorActionBarPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

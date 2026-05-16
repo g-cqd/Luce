@@ -36,6 +36,9 @@ import SwiftUI
 /// cards with icons, or for a segmented control with copy underneath.
 ///
 /// # USER: craft your design here
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
 
     func makeBody(configuration: Configuration) -> some View {
@@ -79,3 +82,5 @@ struct UserCustomPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

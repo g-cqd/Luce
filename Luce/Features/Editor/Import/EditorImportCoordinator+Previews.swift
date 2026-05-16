@@ -27,7 +27,8 @@ import SwiftUI
         .editorImportSources(
             coordinator: coordinator,
             onLoadPhotoItem: { _ in },
-            onLoadURL: { _ in }
+            onLoadURL: { _ in },
+            onLoadXMPSidecar: { _ in }
         )
     }
 }

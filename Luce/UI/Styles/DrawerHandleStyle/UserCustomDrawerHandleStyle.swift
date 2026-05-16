@@ -39,6 +39,9 @@ import SwiftUI
 /// that mirrors Liquid Glass, or a dual-tick "grab rails" look. Keep
 /// the `hitAreaExtent` honored — it's the only thing the drawer's
 /// drag gesture uses to reach HIG's 44pt target.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomDrawerHandleStyle: DrawerHandleStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -83,3 +86,5 @@ struct UserCustomDrawerHandleStyle: DrawerHandleStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

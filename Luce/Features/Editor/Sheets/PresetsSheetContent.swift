@@ -9,9 +9,13 @@ struct PresetsSheetContent: View {
 
     @Bindable var presenter: EditorPresenter
     @State private var presetsPresenter: PresetsPresenter
+    /// Threaded from `Modal.presets(focus:)` so a deep link can land on a
+    /// specific row. `nil` for the plain "Open Presets" entry point.
+    private let initialFocus: PhotoEditPreset.ID?
 
-    init(presenter: EditorPresenter) {
+    init(presenter: EditorPresenter, initialFocus: PhotoEditPreset.ID? = nil) {
         self.presenter = presenter
+        self.initialFocus = initialFocus
         self._presetsPresenter = State(
             wrappedValue: Self.makePresenter(presenter: presenter)
         )
@@ -20,7 +24,8 @@ struct PresetsSheetContent: View {
     var body: some View {
         PresetsScreen(
             presenter: presetsPresenter,
-            showRAWSection: presenter.document.hasRAWData || presenter.document.isProRAW
+            showRAWSection: presenter.document.hasRAWData || presenter.document.isProRAW,
+            initialFocus: initialFocus
         )
     }
 

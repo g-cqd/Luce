@@ -37,6 +37,9 @@ import SwiftUI
 /// that surfaces the current document name alongside the menu
 /// affordance. Stay in `tokens.*` so the variant participates in
 /// theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomMoreMenuStyle: MoreMenuStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -80,3 +83,5 @@ struct UserCustomMoreMenuStyle: MoreMenuStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

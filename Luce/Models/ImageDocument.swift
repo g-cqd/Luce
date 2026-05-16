@@ -241,7 +241,14 @@ final class ImageDocument {
             // (HEIC tile decode, JPEG 1/8–1/2 DCT scaling), so the
             // full buffer never exists. EXIF orientation is baked in
             // by `kCGImageSourceCreateThumbnailWithTransform`.
-            let lazyFullRes = CIImage(cgImageSource: source, index: 0, options: nil)
+            //
+            // `expandToHDR` opts into Core Image's gain-map expansion
+            // for HDR HEIC files (iOS 17+). On SDR sources the option
+            // is a no-op; on HDR HEIC it preserves the brighter-than-
+            // SDR pixels for the working pipeline. Apple sample:
+            // *Supporting HDR images in your app* (WWDC23 #10181).
+            let ciOptions: [CIImageOption: Any] = [.expandToHDR: true]
+            let lazyFullRes = CIImage(cgImageSource: source, index: 0, options: ciOptions)
             if let orientation = exifOrientation {
                 originalImage = lazyFullRes.oriented(orientation)
             } else {

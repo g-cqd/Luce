@@ -29,6 +29,18 @@ final class EditorSession {
     var activePhotoID: String?
     private(set) var editedPhotoIDs: Set<String> = []
 
+    /// Live four-channel histogram of `processedImage`. Recomputed on a
+    /// background task each time the canvas paints a new frame, with
+    /// throttling baked into `recomputeHistogram` so a fast slider
+    /// scrub doesn't queue dozens of computations.
+    ///
+    /// Apple sample: *Specifying histograms with vImage*. The data is
+    /// purely decorative — the canvas overlay reads this and the
+    /// editor never branches on it.
+    private(set) var histogram: ImageHistogram = .empty
+    private var histogramTask: Task<Void, Never>?
+    private var pendingHistogramSource: CGImage?
+
     /// Which image the canvas should display. Flipping to `.showingBefore`
     /// does not touch the edit state — the user's adjustments are preserved.
     /// `EditorScreen` reads this to hand `processedImage` or
@@ -60,6 +72,15 @@ final class EditorSession {
     // MARK: - Pipeline
 
     let pipeline: ImagePipeline
+
+    /// `MetalContext` resolved once in `init` and reused for every
+    /// pipeline restart. Replaces the per-restart `@Dependency(\.metalContext)`
+    /// read that re-traversed the resolution chain on each photo swap /
+    /// RAW redecode commit. The context is a process-wide singleton — once
+    /// `prepareDependencies` runs in `LuceApp.init` the value is stable
+    /// for the process lifetime.
+    private let metal: MetalContext
+
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
     private var renderLoopTask: Task<Void, Never>?
@@ -119,11 +140,12 @@ final class EditorSession {
     init(photoEditStore: PhotoEditStore = PhotoEditStore()) {
         self.photoEditStore = photoEditStore
 
-        // Read `metalContext` as a local `@Dependency` so the value is
-        // available before `self` is fully initialized — `pipeline` is a
-        // stored `let` and must be assigned before `self.metalContext`
-        // (the stored-wrapper variant) could be accessed.
+        // Resolve `metalContext` once and cache. Used both for the initial
+        // `pipeline` construction and (later) for the `ProcessingCoordinator`
+        // restart in `startProcessingPipeline` — the previous code re-read
+        // it on every restart.
         @Dependency(\.metalContext) var metalContext
+        self.metal = metalContext
         self.pipeline = ImagePipeline(metal: metalContext)
     }
 
@@ -155,10 +177,9 @@ final class EditorSession {
         // re-uploads.
         sourceGeneration &+= 1
 
-        @Dependency(\.metalContext) var metalContext
         let newCoordinator = ProcessingCoordinator(
             effects: ImagePipeline.defaultEffects(),
-            metal: metalContext
+            metal: self.metal
         )
         self.coordinator = newCoordinator
 
@@ -205,10 +226,45 @@ final class EditorSession {
 
                 self.processedImage = cgImage
                 self.isProcessing = false
+                if let cgImage {
+                    self.scheduleHistogramRecompute(source: cgImage)
+                }
             }
         }
 
         enqueueCurrentSnapshot()
+    }
+
+    /// Schedules a histogram recomputation on a background task. If a
+    /// recompute is already in flight, the latest `source` overwrites
+    /// the pending one — the previous computation finishes and the
+    /// next iteration immediately picks up the freshest frame. This
+    /// gives at most one stale histogram between scrub frames, with
+    /// no queue growth.
+    private func scheduleHistogramRecompute(source: CGImage) {
+        pendingHistogramSource = source
+        guard histogramTask == nil else { return }
+        histogramTask = Task.detached(priority: .utility) { [weak self] in
+            while true {
+                guard let nextSource = await self?.takeNextHistogramSource() else { break }
+                let computed = HistogramComputer.compute(nextSource)
+                await self?.applyHistogram(computed)
+            }
+            await self?.finishHistogramTask()
+        }
+    }
+
+    private func takeNextHistogramSource() -> CGImage? {
+        defer { pendingHistogramSource = nil }
+        return pendingHistogramSource
+    }
+
+    private func applyHistogram(_ value: ImageHistogram) {
+        histogram = value
+    }
+
+    private func finishHistogramTask() {
+        histogramTask = nil
     }
 
     /// Tears the running pipeline down but leaves the document in
@@ -229,10 +285,17 @@ final class EditorSession {
     /// Enqueues the current document snapshot for processing. Invalidates
     /// any HQ overlay via `onPipelineInvalidate` (the overlay's source
     /// snapshot has now been superseded).
+    ///
+    /// HDR is force-disabled when either the user opted out
+    /// (`appSettings.disableHDRRendering`) **or** the active display
+    /// has no usable EDR headroom (`EDRDisplay.lacksHeadroom`). The
+    /// second check prevents HDR-flagged renders from looking broken
+    /// on SDR-only screens; see Apple's *Determining support for EDR
+    /// values* sample.
     func enqueueCurrentSnapshot() {
         guard let coordinator else { return }
         var snapshot = document.photoEdit.snapshot
-        if appSettings.disableHDRRendering {
+        if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
             snapshot.hdrEnabled = false
         }
         isProcessing = true

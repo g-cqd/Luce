@@ -7,6 +7,7 @@
 
 import AppIntents
 import Dependence
+import DependenceAppIntents
 import SwiftUI
 
 @main
@@ -23,23 +24,27 @@ struct LuceApp: App {
         let router = Router()
         let presetService = PresetService()
 
-        // Two DI containers, one source of truth.
+        // One source of truth, two containers, one bridge.
         //
-        // * `AppDependencyManager` is Apple's App Intents container —
-        //   `PresetEntityQuery` and intent perform-flows read from it.
-        // * `prepareDependencies` is `Dependence`'s composition root —
-        //   the editor, sheets, and presenters read from it via
-        //   `@Dependency(\.presetService)`.
+        // * `prepareDependencies` is Dependence's composition root —
+        //   editor, sheets, presenters resolve `@Dependency(\.presetService)`.
+        // * `AppDependencyManager.bridge(\.presetService)` republishes the
+        //   prepared value to App Intents on each access through Apple's
+        //   `AppDependency`. The bridge resolves through
+        //   `DependencyValues.current` so Siri / Shortcuts always see the
+        //   same instance the in-app UI uses — no manual double-registration
+        //   to drift out of sync.
         //
-        // Registering the *same* `PresetService` instance with both
-        // containers guarantees that Siri / Shortcuts and the in-app
-        // UI mutate one on-disk preset store. Re-running these calls
-        // for the same type overwrites, which keeps tests simple.
+        // `Router` is `@MainActor @Observable`, not `Sendable`, so it cannot
+        // ride through `DependencyValues` (which stores `Sendable` values).
+        // It is registered directly on `AppDependencyManager` and held in
+        // `@State` for the SwiftUI environment. App Intents `perform()`
+        // hops onto `@MainActor` before touching it.
         AppDependencyManager.shared.add(dependency: router)
-        AppDependencyManager.shared.add(dependency: presetService as any PresetServicing)
         prepareDependencies {
             $0.presetService = presetService
         }
+        AppDependencyManager.shared.bridge(\.presetService)
 
         self._router = State(initialValue: router)
     }

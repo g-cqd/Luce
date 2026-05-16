@@ -40,6 +40,9 @@ import SwiftUI
 /// around the image via `.shadow(radius: tokens.radius.xs)`, or a
 /// checkerboard backdrop behind transparent PNGs. Stay in `tokens.*` so
 /// the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -101,3 +104,5 @@ struct UserCustomExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

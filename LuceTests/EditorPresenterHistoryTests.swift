@@ -8,9 +8,9 @@ struct EditorPresenterHistoryTests {
     @Test func undoAndRedoRestoreRenderedEdits() async throws {
         let viewModel = EditorPresenter()
 
-        viewModel.updateRenderedParameter(\.exposure, to: 1.25)
+        viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.25)
         try await Task.sleep(for: .milliseconds(400))
-        viewModel.updateRenderedParameter(\.contrast, to: 0.4)
+        viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.4)
         try await Task.sleep(for: .milliseconds(400))
 
         #expect(viewModel.canUndo == true)
@@ -32,7 +32,7 @@ struct EditorPresenterHistoryTests {
         let viewModel = EditorPresenter()
 
         for i in 0..<5 {
-            viewModel.updateRenderedParameter(\.exposure, to: Float(i + 1) * 0.2)
+            viewModel.adjustments.updateRenderedParameter(\.exposure, to: Float(i + 1) * 0.2)
             try await Task.sleep(for: .milliseconds(200))
         }
 
@@ -56,7 +56,7 @@ struct EditorPresenterHistoryTests {
         // true, further calls to undo()/redo() are dropped.
         let viewModel = EditorPresenter()
 
-        viewModel.updateRenderedParameter(\.exposure, to: 0.6)
+        viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.6)
         try await waitUntil(
             timeout: .seconds(5),
             poll: .milliseconds(50)
@@ -77,15 +77,15 @@ struct EditorPresenterHistoryTests {
     @Test func newEditAfterUndoDropsRedoBranch() async throws {
         let viewModel = EditorPresenter()
 
-        viewModel.updateRenderedParameter(\.exposure, to: 0.8)
+        viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.8)
         try await Task.sleep(for: .milliseconds(400))
-        viewModel.updateRenderedParameter(\.brightness, to: 0.25)
+        viewModel.adjustments.updateRenderedParameter(\.brightness, to: 0.25)
         try await Task.sleep(for: .milliseconds(400))
 
         viewModel.undo()
         #expect(viewModel.canRedo == true)
 
-        viewModel.updateRenderedParameter(\.contrast, to: 0.5)
+        viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.5)
         try await Task.sleep(for: .milliseconds(400))
 
         #expect(viewModel.document.parameters.brightness == 0)

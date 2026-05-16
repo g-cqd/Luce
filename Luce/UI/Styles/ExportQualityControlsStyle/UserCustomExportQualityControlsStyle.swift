@@ -43,6 +43,9 @@ import SwiftUI
 /// a combined card that shows both controls side by side, or an
 /// annotated footnote explaining the quality/size tradeoff. Stay in
 /// `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomExportQualityControlsStyle: ExportQualityControlsStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -109,3 +112,5 @@ private struct _UserCustomExportQualityPreviewHost: View {
     _UserCustomExportQualityPreviewHost(supportsQuality: true, supportsBitDepth: true)
         .preferredColorScheme(.dark)
 }
+
+#endif

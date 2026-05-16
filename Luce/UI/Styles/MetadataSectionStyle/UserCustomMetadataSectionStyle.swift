@@ -38,6 +38,9 @@ import SwiftUI
 /// `tokens.colors.surfaceElevated` background + `tokens.radius.m`
 /// corners. Stay in `tokens.*` so the variant participates in theme
 /// swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomMetadataSectionStyle: MetadataSectionStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -86,3 +89,5 @@ private struct _UserCustomMetadataSectionPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

@@ -42,6 +42,9 @@ import SwiftUI
 /// `\.designTokens` so a theme swap still propagates.
 ///
 /// # USER: craft your design here
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomBeforeAfterToggleStyle: BeforeAfterToggleStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -93,3 +96,5 @@ private struct _UserCustomBeforeAfterTogglePreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

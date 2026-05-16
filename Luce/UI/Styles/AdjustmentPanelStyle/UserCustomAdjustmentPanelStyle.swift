@@ -39,6 +39,9 @@ import SwiftUI
 /// variant that puts the tab bar on the leading edge instead of on
 /// top, or a floating "pill" tab bar with surface elevation. Stay in
 /// `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomAdjustmentPanelStyle: AdjustmentPanelStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -110,3 +113,5 @@ private struct _UserCustomAdjustmentPanelPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

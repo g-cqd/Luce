@@ -15,7 +15,7 @@ struct EditorPresenterObservationTests {
             rawLocalToneMap: 0.9
         )
 
-        let settings = EditorPresenter.buildRAWSettings(from: snapshot)
+        let settings = EditorSession.buildRAWSettings(from: snapshot)
 
         #expect(settings.exposure == 0.5)
         #expect(settings.temperature == nil)
@@ -32,21 +32,21 @@ struct EditorPresenterObservationTests {
             rawTint: 24
         )
 
-        let settings = EditorPresenter.buildRAWSettings(from: snapshot)
+        let settings = EditorSession.buildRAWSettings(from: snapshot)
 
         #expect(settings.temperature == 3200)
         #expect(settings.tint == 24)
     }
 
     @Test func rawRedecodePlanUsesDraftWhileEditing() {
-        let plan = EditorPresenter.rawRedecodePlan(isEditingRAWAdjustment: true)
+        let plan = EditorSession.rawRedecodePlan(isEditingRAWAdjustment: true)
 
-        #expect(plan == EditorPresenter.RAWRedecodePlan(draft: true, delayMilliseconds: 100))
+        #expect(plan == EditorSession.RAWRedecodePlan(draft: true, delayMilliseconds: 100))
     }
 
     @Test func rawRedecodePlanCommitsImmediatelyWhenEditingEnds() {
-        let plan = EditorPresenter.rawRedecodePlan(isEditingRAWAdjustment: false)
+        let plan = EditorSession.rawRedecodePlan(isEditingRAWAdjustment: false)
 
-        #expect(plan == EditorPresenter.RAWRedecodePlan(draft: false, delayMilliseconds: 0))
+        #expect(plan == EditorSession.RAWRedecodePlan(draft: false, delayMilliseconds: 0))
     }
 }

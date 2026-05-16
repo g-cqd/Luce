@@ -135,4 +135,67 @@ struct DrawerMathTests {
         )
         #expect(target == 0.68)
     }
+
+    // MARK: - projectedTarget (decayed velocity)
+
+    @Test func projectedTargetWithZeroVelocityReturnsPosition() {
+        let p = DrawerMath.projectedTarget(position: 0.42, velocity: 0)
+        #expect(p == 0.42)
+    }
+
+    @Test func projectedTargetExtendsInVelocityDirection() {
+        let forward = DrawerMath.projectedTarget(
+            position: 0.30, velocity: 1.6, decelerationRate: 8
+        )
+        #expect(forward > 0.30)
+
+        let backward = DrawerMath.projectedTarget(
+            position: 0.30, velocity: -1.6, decelerationRate: 8
+        )
+        #expect(backward < 0.30)
+    }
+
+    @Test func projectedTargetUsesDecayedVelocity() {
+        // p + v / decel : 0.30 + 1.6 / 8 = 0.50
+        let p = DrawerMath.projectedTarget(
+            position: 0.30, velocity: 1.6, decelerationRate: 8
+        )
+        #expect(abs(p - 0.50) < 1e-9)
+    }
+
+    @Test func projectedTargetNonPositiveDecelerationFallsBackToPosition() {
+        let zero = DrawerMath.projectedTarget(
+            position: 0.30, velocity: 1.0, decelerationRate: 0
+        )
+        #expect(zero == 0.30)
+
+        let negative = DrawerMath.projectedTarget(
+            position: 0.30, velocity: 1.0, decelerationRate: -1
+        )
+        #expect(negative == 0.30)
+    }
+
+    // MARK: - didCrossDetent
+
+    @Test func didCrossDetentFiresOnInteriorCrossing() {
+        #expect(DrawerMath.didCrossDetent(from: 0.25, to: 0.30, detents: Self.detents))
+        #expect(DrawerMath.didCrossDetent(from: 0.30, to: 0.25, detents: Self.detents))
+    }
+
+    @Test func didCrossDetentIsFalseWhenSegmentDoesNotSpanDetent() {
+        #expect(!DrawerMath.didCrossDetent(from: 0.29, to: 0.30, detents: Self.detents))
+        #expect(!DrawerMath.didCrossDetent(from: 0.30, to: 0.31, detents: Self.detents))
+    }
+
+    @Test func didCrossDetentExcludesEndpoints() {
+        // Endpoints are rest states, not transitions — landing exactly on a
+        // detent shouldn't repeatedly fire a tick.
+        #expect(!DrawerMath.didCrossDetent(from: 0.28, to: 0.28, detents: Self.detents))
+        #expect(!DrawerMath.didCrossDetent(from: 0.28, to: 0.30, detents: Self.detents))
+        #expect(!DrawerMath.didCrossDetent(from: 0.26, to: 0.28, detents: Self.detents))
+    }
+
+    @Test func didCrossDetentHandlesEmptyDetents() {
+        #expect(!DrawerMath.didCrossDetent(from: 0.1, to: 0.9, detents: []))
+    }
 }

@@ -53,11 +53,15 @@ nonisolated final class AppSettings: Sendable {
     private struct State: Sendable {
         var previewColorSpace: PreviewColorSpace
         var disableHDRRendering: Bool
+        var hapticsEnabled: Bool
+        var showHistogram: Bool
     }
 
     private enum Keys {
         static let previewColorSpace = "settings.preview.colorSpace"
         static let disableHDRRendering = "settings.preview.disableHDR"
+        static let hapticsEnabled = "settings.feedback.hapticsEnabled"
+        static let showHistogram = "settings.canvas.showHistogram"
     }
 
     private let state: Mutex<State>
@@ -97,6 +101,43 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
+    /// Master switch for tactile feedback. When `false`, the `SystemHaptics`
+    /// implementation no-ops every call so the editor stays silent — useful
+    /// in libraries, classrooms, and for users who find the per-frame
+    /// slider ticks distracting. Default `true`, matching HIG's "feedback
+    /// helps people know what's happening" guidance while still honoring
+    /// the HIG's parallel "make haptics optional" rule.
+    var hapticsEnabled: Bool {
+        get { state.withLock { $0.hapticsEnabled } }
+        set {
+            let didChange = state.withLock { current -> Bool in
+                guard current.hapticsEnabled != newValue else { return false }
+                current.hapticsEnabled = newValue
+                return true
+            }
+            if didChange {
+                defaults.set(newValue, forKey: Keys.hapticsEnabled)
+            }
+        }
+    }
+
+    /// Whether the canvas chrome shows the live RGB histogram overlay.
+    /// Off by default — most users don't want a histogram on by default;
+    /// power users toggle it via the canvas chrome.
+    var showHistogram: Bool {
+        get { state.withLock { $0.showHistogram } }
+        set {
+            let didChange = state.withLock { current -> Bool in
+                guard current.showHistogram != newValue else { return false }
+                current.showHistogram = newValue
+                return true
+            }
+            if didChange {
+                defaults.set(newValue, forKey: Keys.showHistogram)
+            }
+        }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
@@ -109,10 +150,19 @@ nonisolated final class AppSettings: Sendable {
             return .displayP3
         }()
 
+        // `bool(forKey:)` returns `false` for absent keys; we want
+        // haptics enabled by default, so flip the default when absent.
+        let initialHaptics: Bool = {
+            if defaults.object(forKey: Keys.hapticsEnabled) == nil { return true }
+            return defaults.bool(forKey: Keys.hapticsEnabled)
+        }()
+
         self.state = Mutex(
             State(
                 previewColorSpace: initialColorSpace,
-                disableHDRRendering: defaults.bool(forKey: Keys.disableHDRRendering)
+                disableHDRRendering: defaults.bool(forKey: Keys.disableHDRRendering),
+                hapticsEnabled: initialHaptics,
+                showHistogram: defaults.bool(forKey: Keys.showHistogram)
             )
         )
     }

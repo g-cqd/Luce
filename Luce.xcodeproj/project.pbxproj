@@ -3,16 +3,16 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 90;
+	objectVersion = 100;
 	objects = {
 
 /* Begin PBXBuildFile section */
 		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
-		AA0000000000000000000003 /* Inject in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000002 /* Inject */; };
 		AA0000000000000000000006 /* Dependence in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000005 /* Dependence */; };
 		AA000000000000000000000B /* DependenceTesting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000A /* DependenceTesting */; };
 		AA000000000000000000000F /* ConcurrencyExtras in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000E /* ConcurrencyExtras */; };
 		AA0000000000000000000013 /* DependenceMacros in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000012 /* DependenceMacros */; };
+		AA0000000000000000000021 /* DependenceAppIntents in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000020 /* DependenceAppIntents */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,9 +60,9 @@
 		4609350D2F734E1500AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				AA0000000000000000000003 /* Inject in Frameworks */,
 				AA0000000000000000000006 /* Dependence in Frameworks */,
 				AA0000000000000000000013 /* DependenceMacros in Frameworks */,
+				AA0000000000000000000021 /* DependenceAppIntents in Frameworks */,
 			);
 		};
 		460935212F734E1600AE1A5E /* Frameworks */ = {
@@ -112,9 +112,9 @@
 			);
 			name = Luce;
 			packageProductDependencies = (
-				AA0000000000000000000002 /* Inject */,
 				AA0000000000000000000005 /* Dependence */,
 				AA0000000000000000000012 /* DependenceMacros */,
+				AA0000000000000000000020 /* DependenceAppIntents */,
 			);
 			productName = Luce;
 			productReference = 460935102F734E1500AE1A5E /* Luce.app */;
@@ -176,11 +176,10 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
-				AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */,
 				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */,
 				AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */,
 			);
-			preferredProjectObjectVersion = 90;
+			preferredProjectObjectVersion = 100;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -355,7 +354,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2026041801;
+				CURRENT_PROJECT_VERSION = 2026050501;
 				DEVELOPMENT_TEAM = NP94WB3P75;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -397,7 +396,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2026041801;
+				CURRENT_PROJECT_VERSION = 2026050501;
 				DEVELOPMENT_TEAM = NP94WB3P75;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -512,14 +511,6 @@
 				minimumVersion = 1.17.0;
 			};
 		};
-		AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/krzysztofzablocki/Inject";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.5.0;
-			};
-		};
 		AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/Aemi-Studio/dependence";
@@ -544,11 +535,6 @@
 			package = 460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
 			productName = SnapshotTesting;
 		};
-		AA0000000000000000000002 /* Inject */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000001 /* XCRemoteSwiftPackageReference "Inject" */;
-			productName = Inject;
-		};
 		AA0000000000000000000005 /* Dependence */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
@@ -568,6 +554,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
 			productName = DependenceMacros;
+		};
+		AA0000000000000000000020 /* DependenceAppIntents */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			productName = DependenceAppIntents;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

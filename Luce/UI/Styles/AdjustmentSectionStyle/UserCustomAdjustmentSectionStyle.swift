@@ -35,6 +35,9 @@ import SwiftUI
 /// tighter spacing for a dense "tape" layout, or an accent strip on
 /// the leading edge. Stay in `tokens.*` so the variant participates
 /// in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomAdjustmentSectionStyle: AdjustmentSectionStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -80,3 +83,5 @@ private struct _UserCustomAdjustmentSectionPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

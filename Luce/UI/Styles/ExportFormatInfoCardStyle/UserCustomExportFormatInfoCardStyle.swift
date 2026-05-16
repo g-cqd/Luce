@@ -40,6 +40,9 @@ import SwiftUI
 /// status dot next to each value, or a more compact inline
 /// "HEIC · Lossy · 85%" pill. Stay in `tokens.*` so the variant
 /// participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -111,3 +114,5 @@ struct UserCustomExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

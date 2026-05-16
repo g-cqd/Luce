@@ -45,6 +45,9 @@ import SwiftUI
 /// leading-colored bar (4pt wide rectangle) that replaces the glyph, or
 /// a larger title with no subhead treatment. Stay in `tokens.*` so the
 /// variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomCapabilityRowStyle: CapabilityRowStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -123,3 +126,5 @@ private struct _UserCustomCapabilityRowPreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

@@ -72,28 +72,21 @@ struct EditorScreen: View {
             switch modal {
                 case .export:
                     ExportSheetContent(presenter: presenter)
-                case .presets:
-                    // NOTE: focus id is threaded through `router.sheet` so deep
-                    // links land on a specific preset. The list sheet reads it
-                    // off the modal case once `PresetsSheetContent` grows the
-                    // API to accept an initial focus (tracked separately).
-                    PresetsSheetContent(presenter: presenter)
+                case .presets(let focus):
+                    PresetsSheetContent(presenter: presenter, initialFocus: focus)
                 case .savePreset:
-                    // The save sub-flow currently lives inside the presets sheet
-                    // as a row; route here until the dedicated save sheet lands.
-                    PresetsSheetContent(presenter: presenter)
+                    SavePresetSheetContent(presenter: presenter)
                 case .metadata:
                     PhotoMetadataSheet(asset: presenter.document.asset)
-                case .settingsGuide:
-                    // `level` from the modal case becomes the SettingsGuideSheet's
-                    // initial level once that API exists (tracked separately).
-                    SettingsGuideSheet()
+                case .settingsGuide(let level):
+                    SettingsGuideSheet(initialLevel: level)
             }
         }
         .editorImportSources(
             coordinator: importCoordinator,
             onLoadPhotoItem: { item in await presenter.loadImage(from: item) },
-            onLoadURL: { url in presenter.loadImage(from: url) }
+            onLoadURL: { url in presenter.loadImage(from: url) },
+            onLoadXMPSidecar: { url in presenter.importXMPSidecar(from: url) }
         )
         .onDisappear { chrome.cancel() }
         .onAppear { presenter.setUndoManager(undoManager) }
@@ -154,6 +147,13 @@ struct EditorScreen: View {
             onToggleBeforeAfter: toggleBeforeAfter
         )
         // Drop target is attached at the body root via `.editorImportSources`.
+        .overlay(alignment: .topLeading) {
+            if presenter.showHistogram && hasImage {
+                HistogramView(histogram: presenter.histogram)
+                    .frame(width: 220)
+                    .transition(.opacity)
+            }
+        }
     }
 
     /// `.inspector(isPresented:)` wants a `Binding<Bool>`, not a keypath

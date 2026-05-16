@@ -137,10 +137,18 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 // MARK: - ExportColorSpace
 
 /// Color spaces available for export.
+///
+/// `.bt2100PQ` is the HDR option — Rec. ITU-R BT.2100 with the
+/// Perceptual Quantizer transfer function. Pairs naturally with HEIF
+/// at 10 bits and is the canonical export space documented in Apple's
+/// *Supporting HDR images in your app* sample (WWDC23 #10181). On
+/// non-HDR-aware viewers the file degrades gracefully via the format's
+/// tone-mapping fallback.
 enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
     case sRGB
     case displayP3
     case adobeRGB
+    case bt2100PQ
 
     var id: String { rawValue }
 
@@ -149,6 +157,7 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
             case .sRGB: "sRGB"
             case .displayP3: "Display P3"
             case .adobeRGB: "Adobe RGB"
+            case .bt2100PQ: "Rec. 2100 PQ (HDR)"
         }
     }
 
@@ -157,7 +166,15 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
             case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)
             case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)
             case .adobeRGB: CGColorSpace(name: CGColorSpace.adobeRGB1998)
+            case .bt2100PQ: CGColorSpace(name: CGColorSpace.itur_2100_PQ)
         }
+    }
+
+    /// `true` when this is an HDR color space and the exporter should
+    /// prefer 10-bit output (HEIF/AVIF only). Callers gate the
+    /// availability of the picker entry on `format.maxBitDepth >= 10`.
+    nonisolated var isHDR: Bool {
+        self == .bt2100PQ
     }
 }
 

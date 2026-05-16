@@ -61,11 +61,15 @@ extension EditorActionModels {
                 isCompact: isCompact,
                 canPaste: canPaste,
                 hasChanges: hasChanges,
+                canImportXMPSidecar: true,
+                showHistogram: false,
                 onShowMetadata: {},
                 onShowPresets: {},
                 onShowSettingsGuide: {},
                 onCopy: {},
                 onPaste: {},
+                onImportXMPSidecar: {},
+                onToggleHistogram: {},
                 onReset: {}
             )
         )

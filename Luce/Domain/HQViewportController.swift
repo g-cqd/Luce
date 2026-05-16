@@ -39,8 +39,10 @@ final class HQViewportController {
     // MARK: - Init
 
     init(pipeline: ImagePipeline) {
-        @Dependency(\.metalContext) var metalContext
-        self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: metalContext)
+        // Reuse the pipeline's already-resolved `MetalContext` instead of
+        // resolving `@Dependency(\.metalContext)` again — both refer to
+        // the same process-wide singleton after `prepareDependencies`.
+        self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: pipeline.metal)
     }
 
     /// Test / preview hook: inject a pre-built renderer (e.g. one wired

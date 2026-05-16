@@ -90,22 +90,30 @@ extension OverflowMenuActions {
         isCompact: false,
         canPaste: true,
         hasChanges: true,
+        canImportXMPSidecar: true,
+        showHistogram: false,
         onShowMetadata: {},
         onShowPresets: {},
         onShowSettingsGuide: {},
         onCopy: {},
         onPaste: {},
+        onImportXMPSidecar: {},
+        onToggleHistogram: {},
         onReset: {}
     )
     fileprivate static let previewCompact = OverflowMenuActions(
         isCompact: true,
         canPaste: true,
         hasChanges: true,
+        canImportXMPSidecar: true,
+        showHistogram: false,
         onShowMetadata: {},
         onShowPresets: {},
         onShowSettingsGuide: {},
         onCopy: {},
         onPaste: {},
+        onImportXMPSidecar: {},
+        onToggleHistogram: {},
         onReset: {}
     )
 }

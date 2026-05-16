@@ -93,6 +93,12 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         static let rawHighlightRecoveryEnabled = ParameterMask(rawValue: 1 << 49)
         static let grainNoiseMode = ParameterMask(rawValue: 1 << 50)
 
+        // Tone curve & Color Mix (new fields land their entire data
+        // payload behind a single mask bit each, because the curve /
+        // HSL data has its own internal identity helpers).
+        static let toneCurve = ParameterMask(rawValue: 1 << 51)
+        static let hslAdjustments = ParameterMask(rawValue: 1 << 52)
+
         /// All parameter bits set — the default for new snapshots. Using
         /// `~0` rather than an explicit union so newly-introduced bits
         /// are automatically enabled without touching this constant.
@@ -177,6 +183,19 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     let chromaticAberrationRedShift: Float
     let chromaticAberrationBlueShift: Float
 
+    // MARK: - Tone curve & Color Mix
+
+    /// Composite + per-channel tone curve. Identity = a linear 0→1 ramp
+    /// per channel; `ToneCurveEffect.isActive` short-circuits when
+    /// `toneCurve.isIdentity` so the pipeline pays nothing until the
+    /// user actually touches the curve.
+    let toneCurve: ToneCurveData
+
+    /// Per-band HSL adjustments (8 bands × {hue, saturation, luminance}).
+    /// Identity = every band at zero; `HSLEffect.isActive` short-circuits
+    /// on `hslAdjustments.isIdentity`.
+    let hslAdjustments: HSLAdjustments
+
     // MARK: - Enable Mask
 
     /// Which parameters are currently active. Bits not in this mask are
@@ -243,6 +262,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationIntensity = parameters.chromaticAberrationIntensity
         self.chromaticAberrationRedShift = parameters.chromaticAberrationRedShift
         self.chromaticAberrationBlueShift = parameters.chromaticAberrationBlueShift
+        self.toneCurve = parameters.toneCurve
+        self.hslAdjustments = parameters.hslAdjustments
         self.enabledMask = parameters.enabledMask
     }
 
@@ -304,6 +325,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         chromaticAberrationIntensity: Float = 0,
         chromaticAberrationRedShift: Float = 0.5,
         chromaticAberrationBlueShift: Float = -0.5,
+        toneCurve: ToneCurveData = .identity,
+        hslAdjustments: HSLAdjustments = .identity,
         enabledMask: ParameterMask = .all
     ) {
         self.sourceTemperature = sourceTemperature
@@ -359,6 +382,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationIntensity = chromaticAberrationIntensity
         self.chromaticAberrationRedShift = chromaticAberrationRedShift
         self.chromaticAberrationBlueShift = chromaticAberrationBlueShift
+        self.toneCurve = toneCurve
+        self.hslAdjustments = hslAdjustments
         self.enabledMask = enabledMask
     }
 
@@ -448,6 +473,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
                 .chromaticAberrationRedShift, chromaticAberrationRedShift, neutral: 0.5),
             chromaticAberrationBlueShift: keep(
                 .chromaticAberrationBlueShift, chromaticAberrationBlueShift, neutral: -0.5),
+            toneCurve: keep(.toneCurve, toneCurve, neutral: .identity),
+            hslAdjustments: keep(.hslAdjustments, hslAdjustments, neutral: .identity),
             enabledMask: .all
         )
     }
@@ -551,6 +578,13 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         chromaticAberrationBlueShift =
             try c.decodeIfPresent(Float.self, forKey: .chromaticAberrationBlueShift)
             ?? d.chromaticAberrationBlueShift
+        // Forward-compatible: old JSON blobs (pre-tone-curve / pre-HSL)
+        // decode as identity, so a persisted edit from an older build
+        // still loads without surprises.
+        toneCurve =
+            try c.decodeIfPresent(ToneCurveData.self, forKey: .toneCurve) ?? d.toneCurve
+        hslAdjustments =
+            try c.decodeIfPresent(HSLAdjustments.self, forKey: .hslAdjustments) ?? d.hslAdjustments
         enabledMask =
             try c.decodeIfPresent(ParameterMask.self, forKey: .enabledMask) ?? d.enabledMask
     }

@@ -42,6 +42,9 @@ import SwiftUI
 /// labeled controls, a SwiftUI `Toggle` with a custom glyph, or a
 /// compact dot indicator that hugs the corner of another button. Stay
 /// in `tokens.*` so the variant participates in theme swaps.
+
+#if DEBUG_STYLE_TEMPLATE
+
 struct UserCustomFastPreviewToggleStyle: FastPreviewToggleStyle {
 
     @Environment(\.designTokens) private var tokens
@@ -105,3 +108,5 @@ private struct _UserCustomFastPreviewTogglePreviewHost: View {
     }
     .preferredColorScheme(.dark)
 }
+
+#endif

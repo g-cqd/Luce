@@ -34,14 +34,14 @@ struct RAWBaselineTests {
         // Toggle off (the default): build settings has temp/tint nil — the
         // decoder uses its own neutrals.
         viewModel.document.parameters.rawTemperatureEnabled = false
-        let off = viewModel.buildRAWSettings()
+        let off = viewModel.session.buildRAWSettings()
         #expect(off.temperature == nil)
         #expect(off.tint == nil)
 
         // Flip on. The values sent to CIRAWFilter MUST equal the decoder's
         // own neutrals — that's what makes the toggle visually neutral.
-        viewModel.updateRAWTemperatureEnabled(true)
-        let on = viewModel.buildRAWSettings()
+        viewModel.adjustments.updateRAWTemperatureEnabled(true)
+        let on = viewModel.session.buildRAWSettings()
         #expect(on.temperature == 5500)
         #expect(on.tint == 12)
 
@@ -64,7 +64,7 @@ struct RAWBaselineTests {
         let payload = makePayload(neutralTemperature: nil, neutralTint: nil, metadata: metadata)
         viewModel.document = ImageDocument(payload: payload)
 
-        viewModel.updateRAWTemperatureEnabled(true)
+        viewModel.adjustments.updateRAWTemperatureEnabled(true)
 
         #expect(viewModel.document.parameters.rawTemperature == 5100)
         #expect(viewModel.document.parameters.rawTint == 0)

@@ -288,4 +288,36 @@ final class AdjustmentPresenter {
     func isToggleInteractive(for keyPath: KeyPath<EditSnapshot, Float>) -> Bool {
         session.document.photoEdit.snapshot[keyPath: keyPath] != baseline[keyPath: keyPath]
     }
+
+    // MARK: - Tone curve / Color Mix bindings
+
+    /// Two-way binding into a single tone-curve channel
+    /// (composite / R / G / B). The future curve-editor section binds
+    /// to this and commits the new `outputs` array; the setter triggers
+    /// a snapshot enqueue + history commit just like a slider edit.
+    func toneCurveBinding(
+        for keyPath: WritableKeyPath<ToneCurveData, ToneCurveChannel>
+    ) -> Binding<ToneCurveChannel> {
+        Binding(
+            get: { self.session.document.parameters.toneCurve[keyPath: keyPath] },
+            set: { newValue in
+                self.session.document.parameters.toneCurve[keyPath: keyPath] = newValue
+                self.session.enqueueCurrentSnapshot()
+                self.commitCurrentSnapshotToHistory()
+            }
+        )
+    }
+
+    /// Two-way binding into a single HSL band's adjustment. The future
+    /// Color Mix section binds to this per band.
+    func hslBinding(for band: HSLBand) -> Binding<HSLAdjustment> {
+        Binding(
+            get: { self.session.document.parameters.hslAdjustments[band] },
+            set: { newValue in
+                self.session.document.parameters.hslAdjustments[band] = newValue
+                self.session.enqueueCurrentSnapshot()
+                self.commitCurrentSnapshotToHistory()
+            }
+        )
+    }
 }
