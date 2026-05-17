@@ -5,14 +5,14 @@ import Testing
 
 @testable import Luce
 
-/// Numerical tests for the pipeline math changes in `AdjustmentsEffect` and
+/// Numerical tests for the pipeline math changes in `AdjustmentsEffect` and.
+///
 /// `TemperatureEffect`. These render 1×1 synthetic CIImages through the pure
 /// `transform(_:snapshot:width:height:)` entry points and read back floating-
 /// point pixel values via a linear-sRGB `CIContext`, so curve-shape assertions
 /// aren't confused by sRGB OETF.
 @Suite("Adjustments & Temperature Pipeline Math")
 struct AdjustmentsPipelineTests {
-
     // MARK: - Shared render helpers
 
     /// Linear sRGB color space — used for both input synthesis and readback so
@@ -44,16 +44,17 @@ struct AdjustmentsPipelineTests {
             .cropped(to: CGRect(origin: .zero, size: CGSize(width: 1, height: 1)))
     }
 
-    /// Renders `image`'s first pixel into linear-light RGBA float channels.
+    /// Renders the first pixel of `image` into linear-light RGBA float channels.
     private static func readLinearPixel(_ image: CIImage) -> (
         r: Float, g: Float, b: Float, a: Float
     ) {
         var pixel: [Float] = [0, 0, 0, 0]
         let bounds = CGRect(origin: .zero, size: CGSize(width: 1, height: 1))
         pixel.withUnsafeMutableBytes { buf in
+            guard let base = buf.baseAddress else { return }
             context.render(
                 image,
-                toBitmap: buf.baseAddress!,
+                toBitmap: base,
                 rowBytes: 16,
                 bounds: bounds,
                 format: .RGBAf,

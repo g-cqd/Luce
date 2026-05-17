@@ -20,12 +20,12 @@ extension SideDrawerContainerStyle where Self == DefaultSideDrawerContainerStyle
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _SideDrawerContainerStyleHost<S: SideDrawerContainerStyle>: View {
-
     let style: S
     let configuration: SideDrawerContainerStyleConfiguration
 
@@ -34,12 +34,12 @@ private struct _SideDrawerContainerStyleHost<S: SideDrawerContainerStyle>: View 
     }
 }
 
-/// Type-erased `SideDrawerContainerStyle` that preserves DynamicProperty installation
+/// Type-erased `SideDrawerContainerStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnySideDrawerContainerStyle: SideDrawerContainerStyle {
-
     private let _body: @MainActor (SideDrawerContainerStyleConfiguration) -> AnyView
 
     init<S: SideDrawerContainerStyle>(_ style: S) {

@@ -10,19 +10,23 @@ import Foundation
 /// editor (preset library, share-extension preview, future viewer) can
 /// build a synthetic instance directly without touching the builder.
 struct EditorActionModels {
-
     // MARK: - Layout flags
 
-    /// `true` on compact horizontal size class. Forwarded to the
+    /// `true` on compact horizontal size class.
+    ///
+    /// Forwarded to the
     /// `ActionBar` shell, used internally to switch the leading-group
     /// inter-spacing, and surfaced inside `*Actions` models so each
     /// group knows its own variant.
     let isCompact: Bool
-    /// `true` when horizontal size class is `.regular` **or** `nil`
+    /// `true` when horizontal size class is `.regular` **or** `nil`.
+    ///
     /// (matching the long-standing fallback). Gates the
     /// `WindowControlsGroup` (Inspector + Fullscreen).
     let isRegular: Bool
-    /// `true` when a document is loaded. Drives both visibility of the
+    /// `true` when a document is loaded.
+    ///
+    /// Drives both visibility of the
     /// trailing groups and the bar style's chrome decisions.
     let hasImage: Bool
 

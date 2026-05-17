@@ -15,7 +15,6 @@ import SwiftUI
 /// The 20pt bottom pad isn't in the current token scale (16 = `l`,
 /// 24 = `xl`); left literal to match the Phase-0 pixel baseline.
 struct DefaultAdjustmentPanelStyle: AdjustmentPanelStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

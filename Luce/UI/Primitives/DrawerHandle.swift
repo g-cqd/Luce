@@ -30,7 +30,6 @@ import SwiftUI
 /// `accessibilityAdjustableAction` that advances / recedes detents for
 /// VoiceOver users.
 struct DrawerHandle: View {
-
     /// Orientation determines whether the visible capsule sits
     /// horizontally (for a bottom drawer) or vertically (for a side
     /// drawer).
@@ -44,7 +43,9 @@ struct DrawerHandle: View {
     /// side yields a 40pt thumbable target, comfortably inside the HIG
     /// recommendation.
     var hitAreaExtent: CGFloat
-    /// Fill opacity used by the default style. Matches
+    /// Fill opacity used by the default style.
+    ///
+    /// Matches
     /// `tokens.opacity.chipMuted` today; kept on the initializer so a
     /// dark-on-dark drawer surface can nudge visibility up without
     /// authoring a whole custom style.

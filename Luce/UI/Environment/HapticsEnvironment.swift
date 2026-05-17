@@ -23,7 +23,8 @@ protocol Haptics: Sendable {
     func prepare()
 }
 
-/// Production implementation — forwards to the existing `HapticEngine`
+/// Production implementation — forwards to the existing `HapticEngine`.
+///
 /// when the user-facing `AppSettings.hapticsEnabled` toggle is on. When
 /// the user has muted haptics, every call no-ops so the editor stays
 /// silent.
@@ -37,7 +38,6 @@ protocol Haptics: Sendable {
 /// goes through Dependence so previews and tests resolve to the same
 /// ephemeral `AppSettings` the rest of the editor sees.
 struct SystemHaptics: Haptics {
-
     private var isEnabled: Bool {
         @Dependency(\.appSettings) var settings
         return settings.hapticsEnabled

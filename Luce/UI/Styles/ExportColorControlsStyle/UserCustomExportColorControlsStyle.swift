@@ -43,65 +43,64 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomExportColorControlsStyle: ExportColorControlsStyle {
+    struct UserCustomExportColorControlsStyle: ExportColorControlsStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        Section("Color") {
-            if configuration.supportsColorSpaceSelection {
-                Picker("Color Space", selection: configuration.colorSpace) {
-                    ForEach(configuration.colorSpaces) { space in
-                        Text(space.displayName).tag(space)
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            Section("Color") {
+                if configuration.supportsColorSpaceSelection {
+                    Picker("Color Space", selection: configuration.colorSpace) {
+                        ForEach(configuration.colorSpaces) { space in
+                            Text(space.displayName).tag(space)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                Toggle("Embed Color Profile", isOn: configuration.embedColorProfile)
-                    .tint(tokens.colors.accent)
-            } else {
-                HStack(spacing: tokens.spacing.s) {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(tokens.colors.textSecondary)
-                    Text("Uses original RAW color data")
-                        .font(.footnote)
-                        .foregroundStyle(tokens.colors.textSecondary)
+                    .pickerStyle(.segmented)
+                    Toggle("Embed Color Profile", isOn: configuration.embedColorProfile)
+                        .tint(tokens.colors.accent)
+                } else {
+                    HStack(spacing: tokens.spacing.s) {
+                        Image(systemName: "info.circle")
+                            .foregroundStyle(tokens.colors.textSecondary)
+                        Text("Uses original RAW color data")
+                            .font(.footnote)
+                            .foregroundStyle(tokens.colors.textSecondary)
+                    }
                 }
             }
         }
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-private struct _UserCustomExportColorPreviewHost: View {
-    @State var colorSpace: ExportColorSpace = .sRGB
-    @State var embed: Bool = true
-    let supportsColorSpaceSelection: Bool
-    var body: some View {
-        Form {
-            UserCustomExportColorControlsStyle().makeBody(
-                configuration: ExportColorControlsStyleConfiguration(
-                    colorSpace: $colorSpace,
-                    embedColorProfile: $embed,
-                    colorSpaces: ExportColorSpace.allCases,
-                    supportsColorSpaceSelection: supportsColorSpaceSelection
-                ))
+    private struct _UserCustomExportColorPreviewHost: View {
+        @State var colorSpace: ExportColorSpace = .sRGB
+        @State var embed: Bool = true
+        let supportsColorSpaceSelection: Bool
+        var body: some View {
+            Form {
+                UserCustomExportColorControlsStyle().makeBody(
+                    configuration: ExportColorControlsStyleConfiguration(
+                        colorSpace: $colorSpace,
+                        embedColorProfile: $embed,
+                        colorSpaces: ExportColorSpace.allCases,
+                        supportsColorSpaceSelection: supportsColorSpaceSelection
+                    ))
+            }
         }
     }
-}
 
-#Preview("UserCustom · picker") {
-    _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
-}
+    #Preview("UserCustom · picker") {
+        _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
+    }
 
-#Preview("UserCustom · RAW fallback") {
-    _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: false)
-}
+    #Preview("UserCustom · RAW fallback") {
+        _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: false)
+    }
 
-#Preview("UserCustom · dark") {
-    _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
-        .preferredColorScheme(.dark)
-}
+    #Preview("UserCustom · dark") {
+        _UserCustomExportColorPreviewHost(supportsColorSpaceSelection: true)
+            .preferredColorScheme(.dark)
+    }
 
 #endif

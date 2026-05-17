@@ -4,7 +4,6 @@ import SwiftUI
 /// roundness / feather / highlight priority) and Chromatic
 /// Aberration group (intensity + conditional red / blue shift).
 struct OpticsSection: View {
-
     let adjustments: AdjustmentPresenter
 
     private var baseline: EditSnapshot { adjustments.baseline }

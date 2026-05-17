@@ -15,16 +15,19 @@ import Foundation
 /// `EditorPresenter`.
 @MainActor
 final class UndoController {
-
     // MARK: - Observable / UI-facing state
 
-    /// True while an `undo()` / `redo()` call is in flight. The UI
+    /// True while an `undo()` / `redo()` call is in flight.
+    ///
+    /// The UI
     /// disables toolbar buttons on this flag so rapid taps cannot
     /// re-enter the `UndoManager` callback path and underflow its
     /// internal group stack.
     private(set) var isApplyingUndoRedo: Bool = false
 
-    /// True while an undo/redo apply is running. Suppresses the
+    /// True while an undo/redo apply is running.
+    ///
+    /// Suppresses the
     /// self-triggered `commit(current:onCommit:)` that would otherwise
     /// push an extra history entry as the pipeline re-renders.
     private(set) var isApplyingHistory: Bool = false
@@ -41,6 +44,7 @@ final class UndoController {
     private weak var undoManager: UndoManager?
 
     /// Called with the snapshot to reinstate on `undo()` / `redo()`.
+    ///
     /// Set lazily after init because the closure typically captures
     /// the owning `EditorPresenter` weakly.
     private var applyHandler: (@MainActor (EditSnapshot) -> Void)?
@@ -49,14 +53,16 @@ final class UndoController {
 
     // MARK: - Wiring
 
-    /// Installs the closure used to reinstate a snapshot when the user
+    /// Installs the closure used to reinstate a snapshot when the user.
+    ///
     /// undoes or redoes. Safe to set multiple times; the most recent
     /// handler wins.
     func setApplyHandler(_ handler: @escaping @MainActor (EditSnapshot) -> Void) {
         self.applyHandler = handler
     }
 
-    /// Binds a platform `UndoManager` so the app-level undo / redo
+    /// Binds a platform `UndoManager` so the app-level undo / redo.
+    ///
     /// menu items route through the same history stack. Pass `nil`
     /// to fall back to the in-memory stack.
     func setUndoManager(_ undoManager: UndoManager?) {
@@ -68,13 +74,16 @@ final class UndoController {
     var canUndo: Bool { undoManager?.canUndo ?? history.canUndo }
     var canRedo: Bool { undoManager?.canRedo ?? history.canRedo }
 
-    /// The current HEAD snapshot in the in-memory stack. Exposed so
+    /// The current HEAD snapshot in the in-memory stack.
+    ///
+    /// Exposed so
     /// tests can assert the stack moves as expected.
     var currentSnapshot: EditSnapshot { history.current }
 
     // MARK: - Commit
 
     /// Immediately commit `current` to history if it differs from HEAD.
+    ///
     /// On a successful push, `onCommit` fires with the previous and
     /// current snapshots (the caller typically updates edited badges
     /// and schedules persistence here).
@@ -98,7 +107,9 @@ final class UndoController {
         return true
     }
 
-    /// Schedules a commit after `delayMilliseconds`. A subsequent call
+    /// Schedules a commit after `delayMilliseconds`.
+    ///
+    /// A subsequent call
     /// cancels and replaces the pending task. Dropped silently while
     /// `isApplyingHistory` is true so re-renders don't re-enter.
     func scheduleCommit(
@@ -125,7 +136,9 @@ final class UndoController {
 
     // MARK: - Undo / Redo
 
-    /// Step backwards in history. No-op if `!canUndo` or if an undo is
+    /// Step backwards in history.
+    ///
+    /// No-op if `!canUndo` or if an undo is
     /// already in flight.
     func undo() {
         guard !isApplyingUndoRedo else { return }
@@ -143,7 +156,9 @@ final class UndoController {
         applyUnderHistoryGuard(snapshot)
     }
 
-    /// Step forwards in history. No-op if `!canRedo` or if a redo is
+    /// Step forwards in history.
+    ///
+    /// No-op if `!canRedo` or if a redo is
     /// already in flight.
     func redo() {
         guard !isApplyingUndoRedo else { return }
@@ -163,7 +178,9 @@ final class UndoController {
 
     // MARK: - Maintenance
 
-    /// Resets the history stack. Use `clear(to:)` to seed with a
+    /// Resets the history stack.
+    ///
+    /// Use `clear(to:)` to seed with a
     /// specific baseline snapshot (e.g. after loading a new photo).
     func clear() {
         history.clear()
@@ -175,7 +192,8 @@ final class UndoController {
         pendingKeyPath = nil
     }
 
-    /// Removes every `UndoManager` action registered through this
+    /// Removes every `UndoManager` action registered through this.
+    ///
     /// controller. Called by the editor when switching photos.
     func removeAllUndoActions() {
         undoManager?.removeAllActions(withTarget: self)

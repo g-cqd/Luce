@@ -5,7 +5,6 @@ import Testing
 
 @Suite("DrawerMath Tests")
 struct DrawerMathTests {
-
     // MARK: - rubberBand
 
     @Test func rubberBandIsZeroAtZero() {

@@ -9,7 +9,6 @@ import SwiftUI
 /// picker shape (inline list, segmented, radio cards), footer copy,
 /// icons — is delegated to `PresetSaveModeSelectorStyle`.
 struct PresetSaveModeSelector: View {
-
     @Binding var mode: PresetMode
 
     @Environment(\.presetSaveModeSelectorStyle) private var style

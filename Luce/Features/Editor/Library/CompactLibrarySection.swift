@@ -8,7 +8,6 @@ import SwiftUI
 /// the pipeline-side work of switching photos still lives on
 /// `EditorPresenter.selectAsset`.
 struct CompactLibrarySection: View {
-
     @Bindable var presenter: EditorPresenter
     @State private var libraryPresenter: LibraryPresenter
 

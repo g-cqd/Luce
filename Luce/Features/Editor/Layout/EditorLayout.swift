@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Composable shell that routes between the editor's five non-fullscreen
-/// layout shapes:
+/// Composable shell that routes between the editor's non-fullscreen layout shapes.
+///
+/// The supported layout branches:
 ///
 /// 1. **macOS** (any size class): canvas + top-overlay action bar +
 ///    trailing `.inspector(...)` panel.
@@ -27,18 +28,20 @@ struct EditorLayout<
     Panel: View,
     LibrarySection: View
 >: View {
-
     /// `true` when `hSizeClass == .compact && vSizeClass == .regular`.
     let isCompactPortrait: Bool
     /// `true` when `hSizeClass == .compact && vSizeClass == .compact`.
     let isCompactLandscape: Bool
-    /// `true` when a document is loaded. Gates drawer-vs-overlay choice
+    /// `true` when a document is loaded.
+    ///
+    /// Gates drawer-vs-overlay choice
     /// and the inspector pane on regular-class layouts.
     let hasImage: Bool
     /// Drives the compact drawer's library-section visibility and
     /// detent forcing.
     let libraryOpen: Bool
-    /// Two-way binding to the trailing inspector pane visibility on
+    /// Two-way binding to the trailing inspector pane visibility on.
+    ///
     /// regular-class layouts. Wrapped here in a `Binding<Bool>` because
     /// `.inspector(isPresented:)` requires a binding (not a keypath into
     /// `@Bindable var router`).
@@ -87,7 +90,8 @@ struct EditorLayout<
 
     // MARK: - Layouts
 
-    /// Canvas + top-overlay action bar + trailing `.inspector(...)`
+    /// Canvas + top-overlay action bar + trailing `.inspector(...)`.
+    ///
     /// panel. Used on macOS and on iOS regular size class. The
     /// inspector is gated on `hasImage` — there's nothing to inspect on
     /// an empty editor.
@@ -107,7 +111,9 @@ struct EditorLayout<
             }
     }
 
-    /// Canvas + bottom-pinned overlay action bar. Used on iOS compact
+    /// Canvas + bottom-pinned overlay action bar.
+    ///
+    /// Used on iOS compact
     /// portrait when no document is loaded. `ignoresSafeArea(.container,
     /// edges: .bottom)` lets the canvas extend behind the home-indicator
     /// region so the overlay floats just above it.
@@ -123,7 +129,9 @@ struct EditorLayout<
             .ignoresSafeArea(.container, edges: .bottom)
     }
 
-    /// Canvas + bottom-trailing overlay action bar. Used on iOS compact
+    /// Canvas + bottom-trailing overlay action bar.
+    ///
+    /// Used on iOS compact
     /// landscape when no document is loaded — keeps the bar out of the
     /// thumb-reach centre.
     private var bottomTrailingOverlayLayout: some View {

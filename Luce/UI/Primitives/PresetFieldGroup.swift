@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// Descriptor for a single row inside a `PresetFieldGroup`. Callers
+/// Descriptor for a single row inside a `PresetFieldGroup`.
+///
+/// Callers
 /// build an array of these once (as a static catalog) and hand them
 /// to the primitive; the primitive derives per-row bindings against
 /// its mask storage.
 struct PresetFieldGroupEntry: Identifiable, Sendable, Equatable {
-    /// Mask bits this row toggles in lockstep. Compound entries
+    /// Mask bits this row toggles in lockstep.
+    ///
+    /// Compound entries
     /// (for example White Balance = `rawTemperatureEnabled` ∪
     /// `rawTemperature` ∪ `rawTint`) carry all relevant bits so
     /// flipping the toggle updates them atomically.
@@ -19,13 +23,13 @@ struct PresetFieldGroupEntry: Identifiable, Sendable, Equatable {
 }
 
 /// DisclosureGroup of include/exclude toggles for a preset save sheet.
+///
 /// The shell owns the `Binding<EditSnapshot.ParameterMask>`; it
 /// derives per-entry bindings, an "Include all" binding, and the
 /// summary string ("All" / "None" / "N of M"), then hands a
 /// `Configuration` to the environment's
 /// `PresetFieldGroupStyle` for rendering.
 struct PresetFieldGroup: View {
-
     let title: String
     @Binding var mask: EditSnapshot.ParameterMask
     let entries: [PresetFieldGroupEntry]

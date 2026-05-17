@@ -53,55 +53,54 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomSideDrawerContainerStyle: SideDrawerContainerStyle {
+    struct UserCustomSideDrawerContainerStyle: SideDrawerContainerStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            let sideShape = UnevenRoundedRectangle(
+                topLeadingRadius: tokens.radius.l,
+                bottomLeadingRadius: tokens.radius.l,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 0,
+                style: .continuous
+            )
 
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        let sideShape = UnevenRoundedRectangle(
-            topLeadingRadius: tokens.radius.l,
-            bottomLeadingRadius: tokens.radius.l,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: 0,
-            style: .continuous
-        )
-
-        HStack(spacing: 0) {
-            configuration.canvas
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Color.clear
-                .frame(width: configuration.visibleWidth)
-        }
-        .overlay(alignment: .trailing) {
             HStack(spacing: 0) {
-                configuration.dragHandle
+                configuration.canvas
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                VStack(spacing: 0) {
-                    configuration.actionBar
-                    Divider()
-                        .overlay(tokens.colors.textSecondary.opacity(tokens.opacity.chipMuted))
-                    configuration.librarySection
-                        .padding(.horizontal, tokens.spacing.s)
-                        .padding(.top, tokens.spacing.xxs)
-                    configuration.panel
-                        .padding(.bottom, max(configuration.safeBottomInset, tokens.spacing.l))
-                        .clipShape(Rectangle())
-                        .frame(maxHeight: .infinity)
-                }
+                Color.clear
+                    .frame(width: configuration.visibleWidth)
             }
-            .frame(width: configuration.layoutWidth)
-            .frame(maxHeight: .infinity)
-            .background(tokens.colors.surfaceElevated, in: sideShape)
-            .clipShape(sideShape)
-            .padding(.vertical, tokens.spacing.s)
-            .padding(.trailing, tokens.spacing.s)
-            .offset(x: configuration.hiddenAmount)
+            .overlay(alignment: .trailing) {
+                HStack(spacing: 0) {
+                    configuration.dragHandle
+
+                    VStack(spacing: 0) {
+                        configuration.actionBar
+                        Divider()
+                            .overlay(tokens.colors.textSecondary.opacity(tokens.opacity.chipMuted))
+                        configuration.librarySection
+                            .padding(.horizontal, tokens.spacing.s)
+                            .padding(.top, tokens.spacing.xxs)
+                        configuration.panel
+                            .padding(.bottom, max(configuration.safeBottomInset, tokens.spacing.l))
+                            .clipShape(Rectangle())
+                            .frame(maxHeight: .infinity)
+                    }
+                }
+                .frame(width: configuration.layoutWidth)
+                .frame(maxHeight: .infinity)
+                .background(tokens.colors.surfaceElevated, in: sideShape)
+                .clipShape(sideShape)
+                .padding(.vertical, tokens.spacing.s)
+                .padding(.trailing, tokens.spacing.s)
+                .offset(x: configuration.hiddenAmount)
+            }
+            .ignoresSafeArea(.container, edges: .trailing)
         }
-        .ignoresSafeArea(.container, edges: .trailing)
     }
-}
 
 // No preview: container styles host their content from `EditorScreen` and have
 // no useful standalone preview. See `Luce/Features/Editor/EditorScreen.swift`.

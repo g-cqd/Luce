@@ -18,7 +18,6 @@ import SwiftUI
 /// but we also `.allowsHitTesting(false)` so the control is plainly
 /// non-interactive for assistive technologies.
 struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {
@@ -62,10 +61,11 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
         }
     }
 
-    /// Press-feedback `ButtonStyle`. Nested so unrelated call sites
+    /// Press-feedback `ButtonStyle`.
+    ///
+    /// Nested so unrelated call sites
     /// can't reuse it.
     private struct PressStyle: ButtonStyle {
-
         let state: SliderEnableToggleStyleConfiguration.State
         let tokens: DesignTokens
 

@@ -13,7 +13,9 @@ struct InspectorScreen: View {
     let presenter: EditorPresenter
 
     @Environment(\.horizontalSizeClass) private var hSizeClass
-    /// Points the host drawer is translated below the visible region. When
+    /// Points the host drawer is translated below the visible region.
+    ///
+    /// When
     /// the compact panel sits inside a `BottomDrawerContainer` at a detent
     /// other than the highest, the scroll viewport extends below the
     /// on-screen drawer; reserving this as bottom content margin lets the
@@ -33,6 +35,7 @@ struct InspectorScreen: View {
     }
 
     /// Compact (bottom/side drawer): no metadata — accessible via Photo Info button.
+    ///
     /// The library is hosted as a separate shelf in `EditorView` for compact layouts,
     /// so it doesn't appear in this scroll content.
     private var compactLayout: some View {

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A small, accent-tinted pill used to surface terse state — "Modified",
+/// A small, accent-tinted pill used to surface terse state — "Modified",.
+///
 /// "Exporting…", "New", "HEIF HDR". The chip is purely informational; it
 /// is not interactive.
 ///
@@ -14,7 +15,6 @@ import SwiftUI
 /// `DefaultStatusChipStyle`. To author a new look, supply a custom
 /// `StatusChipStyle` and apply it with `.statusChipStyle(...)`.
 struct StatusChip: View {
-
     let text: String
     var systemImage: String?
 

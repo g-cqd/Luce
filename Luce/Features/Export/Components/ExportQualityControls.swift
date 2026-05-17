@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// `Form` section hosting quality and bit-depth controls. Flattens
+/// `Form` section hosting quality and bit-depth controls.
+///
+/// Flattens
 /// capability flags plus independent `quality`/`bitDepth` bindings
 /// into the style configuration so styles never reach into
 /// `ExportSettings` or `ExportFormat`.
 struct ExportQualityControls: View {
-
     @Binding var settings: ExportSettings
     let bitDepthOptions: [Int]
 

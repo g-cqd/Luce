@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 
 @Suite("ExportSettings Tests")
 struct ExportSettingsTests {
-
     // MARK: - Default Values
 
     @Test func defaultSettings() {

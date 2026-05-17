@@ -5,7 +5,6 @@ import Testing
 
 @Suite("EditorPresenter Baseline Tests")
 struct EditorPresenterBaselineTests {
-
     @MainActor
     @Test func resetReturnsParametersToPerPhotoBaseline() {
         let viewModel = EditorPresenter()

@@ -7,7 +7,6 @@ import SwiftUI
 /// on `hasRAW`. Visibility of the entire group is the caller's
 /// responsibility (typically guarded on `hasImage`).
 struct ViewModeGroup: View {
-
     let actions: ViewModeActions
 
     var body: some View {

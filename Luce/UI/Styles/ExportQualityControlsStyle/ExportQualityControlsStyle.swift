@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Paints the "Quality" section of the Export form. Shell supplies
+/// Paints the "Quality" section of the Export form.
+///
+/// Shell supplies
 /// independent bindings for quality and bit-depth plus capability
 /// flags; style owns section chrome, slider + picker layout, and
 /// conditional row composition.

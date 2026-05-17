@@ -5,7 +5,6 @@ import Testing
 
 @Suite("ProcessingCoordinator Tests")
 struct ProcessingCoordinatorTests {
-
     private var testImage: CIImage {
         CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))
             .cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))

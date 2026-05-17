@@ -24,8 +24,9 @@ import Testing
 /// strong evidence the device-side OOM is fixed.
 @Suite("MemoryDiagnostics")
 struct MemoryDiagnosticsTests {
-
-    /// User-provided ProRAW sample. Override via `PROMETHEUS_TEST_DNG` env
+    /// User-provided ProRAW sample.
+    ///
+    /// Override via `PROMETHEUS_TEST_DNG` env
     /// var to point at a different file when iterating.
     private static let defaultDNGPath = "/Users/gc/Downloads/IMG_2515.DNG"
 

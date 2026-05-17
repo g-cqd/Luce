@@ -43,64 +43,63 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomBottomDrawerStyle: BottomDrawerStyle {
+    struct UserCustomBottomDrawerStyle: BottomDrawerStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        VStack(spacing: 0) {
-            configuration.dragHandle
-            configuration.content
-        }
-        .background(tokens.colors.surfaceElevated)
-        .clipShape(
-            UnevenRoundedRectangle(
-                topLeadingRadius: tokens.radius.l,
-                bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0,
-                topTrailingRadius: tokens.radius.l,
-                style: .continuous
-            )
-        )
-        .shadow(color: .black.opacity(0.12), radius: 12, y: -2)
-    }
-}
-
-// MARK: - Previews
-
-private struct _UserCustomBottomDrawerPreviewHost: View {
-    var body: some View {
-        UserCustomBottomDrawerStyle().makeBody(
-            configuration: BottomDrawerStyleConfiguration(
-                dragHandle: AnyView(
-                    DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.35).frame(
-                        height: 44)
-                ),
-                content: AnyView(
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Drawer content row 1")
-                        Text("Drawer content row 2")
-                        Text("Drawer content row 3")
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            VStack(spacing: 0) {
+                configuration.dragHandle
+                configuration.content
+            }
+            .background(tokens.colors.surfaceElevated)
+            .clipShape(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: tokens.radius.l,
+                    bottomLeadingRadius: 0,
+                    bottomTrailingRadius: 0,
+                    topTrailingRadius: tokens.radius.l,
+                    style: .continuous
                 )
-            ))
+            )
+            .shadow(color: .black.opacity(0.12), radius: 12, y: -2)
+        }
     }
-}
 
-#Preview("UserCustom · light") {
-    PreviewSurface(.plain) {
-        _UserCustomBottomDrawerPreviewHost()
-    }
-}
+    // MARK: - Previews
 
-#Preview("UserCustom · dark") {
-    PreviewSurface(.plain) {
-        _UserCustomBottomDrawerPreviewHost()
+    private struct _UserCustomBottomDrawerPreviewHost: View {
+        var body: some View {
+            UserCustomBottomDrawerStyle().makeBody(
+                configuration: BottomDrawerStyleConfiguration(
+                    dragHandle: AnyView(
+                        DrawerHandle(orientation: .horizontal, hitAreaExtent: 44, opacity: 0.35).frame(
+                            height: 44)
+                    ),
+                    content: AnyView(
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Drawer content row 1")
+                            Text("Drawer content row 2")
+                            Text("Drawer content row 3")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    )
+                ))
+        }
     }
-    .preferredColorScheme(.dark)
-}
+
+    #Preview("UserCustom · light") {
+        PreviewSurface(.plain) {
+            _UserCustomBottomDrawerPreviewHost()
+        }
+    }
+
+    #Preview("UserCustom · dark") {
+        PreviewSurface(.plain) {
+            _UserCustomBottomDrawerPreviewHost()
+        }
+        .preferredColorScheme(.dark)
+    }
 
 #endif

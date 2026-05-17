@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Baseline `PresetSaveModeSelector` visual — an inline `Picker` with
+/// Baseline `PresetSaveModeSelector` visual — an inline `Picker` with.
+///
 /// an explanatory footer per mode. Rendered inside a `Form.Section` so
 /// footer copy sits naturally beneath the picker, matching iOS native
 /// settings conventions.
@@ -8,7 +9,6 @@ import SwiftUI
 /// Designers overriding this style can swap the picker shape (e.g. two
 /// large radio cards) or reword the footer without touching the shell.
 struct DefaultPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
-
     func makeBody(configuration: Configuration) -> some View {
         Section {
             Picker(

@@ -16,8 +16,8 @@ import Foundation
 /// fixed so the per-channel struct stays Codable / Equatable / value-
 /// comparable without bespoke serialization.
 nonisolated struct ToneCurveChannel: Sendable, Equatable, Codable {
-
-    /// Output values at fixed input positions
+    /// Output values at fixed input positions.
+    ///
     /// `[0.0, 0.25, 0.50, 0.75, 1.00]`. Identity is the same array as
     /// the inputs, so identity = `[0, 0.25, 0.5, 0.75, 1.0]`.
     var outputs: [Float]
@@ -45,17 +45,21 @@ nonisolated struct ToneCurveChannel: Sendable, Equatable, Codable {
     }
 }
 
-/// Per-RGB + composite tone curve. The four channels are evaluated
+/// Per-RGB + composite tone curve.
+///
+/// The four channels are evaluated
 /// independently when fed into the pipeline; identity channels are
 /// skipped at composite time so the pipeline pays nothing when the user
 /// hasn't touched the curve.
 nonisolated struct ToneCurveData: Sendable, Equatable, Codable {
-
     /// Applied to all channels equally — the "RGB" curve in editor UIs.
+    ///
     /// Composed *before* the per-channel curves.
     var composite: ToneCurveChannel
 
-    /// Per-channel curves. Often used to colour-grade highlights /
+    /// Per-channel curves.
+    ///
+    /// Often used to colour-grade highlights /
     /// shadows by lifting / dragging individual channels.
     var red: ToneCurveChannel
     var green: ToneCurveChannel

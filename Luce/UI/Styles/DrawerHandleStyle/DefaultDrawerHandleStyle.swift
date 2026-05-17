@@ -13,7 +13,6 @@ import SwiftUI
 /// Opacity comes from the configuration so a single call site can
 /// nudge visibility without authoring a whole custom style.
 struct DefaultDrawerHandleStyle: DrawerHandleStyle {
-
     @Environment(\.designTokens) private var tokens
 
     /// Capsule long-axis length at default Dynamic Type.

@@ -11,7 +11,6 @@ import SwiftUI
 /// filled-on-active affordance verbatim; designers can swap to a labeled
 /// pill, a bordered toggle, or any other shape without touching call sites.
 struct FastPreviewToggle: View {
-
     let isActive: Bool
     let action: () -> Void
 

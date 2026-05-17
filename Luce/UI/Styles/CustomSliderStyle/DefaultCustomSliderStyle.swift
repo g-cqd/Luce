@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Baseline `CustomSliderStyle`. Renders a Capsule track + filled
+/// Baseline `CustomSliderStyle`.
+///
+/// Renders a Capsule track + filled
 /// progress + circular thumb, with optional tick marks at snap targets.
 ///
 /// The default is intentionally close to UIKit's `UISlider` /
@@ -10,7 +12,6 @@ import SwiftUI
 /// pre-computed `thumbOffset`, so the same painting logic flips with
 /// the configuration.
 struct DefaultCustomSliderStyle: CustomSliderStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {
@@ -97,7 +98,9 @@ struct DefaultCustomSliderStyle: CustomSliderStyle {
 
     // MARK: - Axis helpers
 
-    /// Renders the thumb. When dragging on iOS 26+, uses
+    /// Renders the thumb.
+    ///
+    /// When dragging on iOS 26+, uses
     /// `.glassEffect()` per HIG's slider-thumb-transient-Liquid-Glass
     /// exception. Falls back to the white-fill thumb otherwise so
     /// existing snapshot tests continue to match pixels at rest.

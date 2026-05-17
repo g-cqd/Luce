@@ -27,7 +27,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a theme to this view's subtree. Equivalent to
+    /// Apply a theme to this view's subtree.
+    ///
+    /// Equivalent to
     /// `.environment(\.theme, theme)` but named consistently with the
     /// style-family modifiers that follow in Phase 1+.
     func theme(_ theme: AppTheme) -> some View {

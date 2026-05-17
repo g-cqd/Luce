@@ -4,7 +4,6 @@ import Testing
 
 @Suite("EditParameters Tests")
 struct EditParametersTests {
-
     // MARK: - Default Values
 
     @Test func defaultValues() {

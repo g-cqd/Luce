@@ -12,7 +12,6 @@ import Testing
 /// assert the presenter passed a consistent snapshot to the service.
 @Suite("ExportPresenter")
 struct ExportPresenterTests {
-
     // MARK: - onTapExport
 
     @MainActor

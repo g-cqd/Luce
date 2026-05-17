@@ -3,12 +3,13 @@ import Testing
 
 @testable import Luce
 
-/// Tests for `PresetsPresenter`. Uses `FakePresetService` so nothing touches
+/// Tests for `PresetsPresenter`.
+///
+/// Uses `FakePresetService` so nothing touches
 /// disk; the presenter is exercised through its intent surface
 /// (`onAppear`, `onSavePreset`, `onApplyPreset`, `onDeletePreset`).
 @Suite("PresetsPresenter")
 struct PresetsPresenterTests {
-
     // MARK: - onAppear
 
     @MainActor

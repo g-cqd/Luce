@@ -41,7 +41,6 @@ enum ImageExporterError: Error, CustomStringConvertible {
 /// (Extended Linear Display P3). The exporter converts to the
 /// target color space before encoding.
 final class ImageExporter {
-
     // MARK: - Shared CIContext
 
     /// A CIContext configured with the working color space for rendering exports.
@@ -63,6 +62,7 @@ final class ImageExporter {
     ///   - settings: Export configuration (format, quality, color space, etc.).
     ///   - metadata: Optional source metadata for preservation.
     /// - Returns: Encoded image data in the requested format.
+    /// - Throws: An error if encoding or decoding fails.
     nonisolated static func export(
         image: CIImage,
         settings: ExportSettings,
@@ -135,6 +135,7 @@ final class ImageExporter {
     }
 
     /// Export AVIF using CIContext's HEIF10 representation (10-bit AV1).
+    ///
     /// CGImageDestination does not support the AV1 codec, so this is the
     /// only path for AVIF. Metadata is not injected — AVIF support is best-effort.
     nonisolated private static func exportAVIF(
@@ -213,6 +214,7 @@ final class ImageExporter {
     ///   - format: The export format (determines file extension).
     ///   - fileName: The base file name without extension.
     /// - Returns: The URL of the written temporary file.
+    /// - Throws: An error if encoding or decoding fails.
     nonisolated static func writeToTemporaryFile(
         data: Data,
         format: ExportFormat,

@@ -5,7 +5,6 @@ import Testing
 
 @Suite("ToneCurveData")
 struct ToneCurveDataTests {
-
     @Test("Identity channel reports isIdentity == true")
     func channelIdentityFlag() {
         #expect(ToneCurveChannel.identity.isIdentity)

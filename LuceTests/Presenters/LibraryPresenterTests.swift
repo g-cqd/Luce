@@ -3,7 +3,9 @@ import Testing
 
 @testable import Luce
 
-/// Tests for `LibraryPresenter`. The presenter delegates the actual
+/// Tests for `LibraryPresenter`.
+///
+/// The presenter delegates the actual
 /// data-loading to an injected `onSelect` handler, so the tests can
 /// observe the intent surface (`onSelectAsset`, re-entry guard,
 /// `onAlertDismiss`) without touching PhotoKit.
@@ -13,7 +15,6 @@ import Testing
 /// from a test process. That path is covered by manual QA.
 @Suite("LibraryPresenter")
 struct LibraryPresenterTests {
-
     // MARK: - onSelectAsset
 
     @MainActor

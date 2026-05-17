@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Paints the portrait-compact bottom drawer container — the canvas +
+/// Paints the portrait-compact bottom drawer container — the canvas +.
+///
 /// drawer composition that hosts the editor's action bar and adjustment
 /// panel. The shell owns drag physics, detent math, library-open behavior,
 /// and the `.offset(y:)` translation that keeps the slider subtree out of

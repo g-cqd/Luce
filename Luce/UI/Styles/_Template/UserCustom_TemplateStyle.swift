@@ -1,7 +1,9 @@
 #if DEBUG_STYLE_TEMPLATE
     import SwiftUI
 
-    /// Designer-authored variant slot. The Phase-5 goal is to let a non-engineer
+    /// Designer-authored variant slot.
+    ///
+    /// The Phase-5 goal is to let a non-engineer
     /// drop a new file like this alongside the default and flip the environment
     /// style to it — no presenter or shell edit required.
     ///

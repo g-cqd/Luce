@@ -13,7 +13,6 @@ import SwiftUI
 /// dialog locally so the dialog stays attached to the Menu that opens
 /// it.
 struct OverflowMenuGroup: View {
-
     let actions: OverflowMenuActions
 
     @Environment(\.haptics) private var haptics
@@ -63,10 +62,12 @@ struct OverflowMenuGroup: View {
 
             Divider()
 
-            Toggle(isOn: Binding(
-                get: { actions.showHistogram },
-                set: { _ in actions.onToggleHistogram() }
-            )) {
+            Toggle(
+                isOn: Binding(
+                    get: { actions.showHistogram },
+                    set: { _ in actions.onToggleHistogram() }
+                )
+            ) {
                 Label("Histogram", systemImage: "chart.bar.xaxis")
             }
 

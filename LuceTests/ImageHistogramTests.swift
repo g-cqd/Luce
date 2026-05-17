@@ -7,7 +7,6 @@ import Testing
 
 @Suite("ImageHistogram / HistogramComputer")
 struct ImageHistogramTests {
-
     @Test("Empty histogram is zero-filled with peak 1")
     func emptyHistogramShape() {
         let hist = ImageHistogram.empty
@@ -75,14 +74,21 @@ struct ImageHistogramTests {
     /// Renders a solid-colour CGImage at the requested size.
     private func makeSolidImage(red: CGFloat, green: CGFloat, blue: CGFloat, side: Int) -> CGImage {
         let cs = CGColorSpaceCreateDeviceRGB()
-        let ctx = CGContext(
-            data: nil, width: side, height: side,
-            bitsPerComponent: 8, bytesPerRow: 0,
-            space: cs,
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue).rawValue
-        )!
+        guard
+            let ctx = CGContext(
+                data: nil, width: side, height: side,
+                bitsPerComponent: 8, bytesPerRow: 0,
+                space: cs,
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue).rawValue
+            )
+        else {
+            preconditionFailure("CGContext init must succeed for solid-color test fixture")
+        }
         ctx.setFillColor(CGColor(red: red, green: green, blue: blue, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
-        return ctx.makeImage()!
+        guard let image = ctx.makeImage() else {
+            preconditionFailure("CGContext.makeImage must succeed for solid-color test fixture")
+        }
+        return image
     }
 }

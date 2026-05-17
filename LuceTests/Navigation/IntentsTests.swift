@@ -26,7 +26,6 @@ import Testing
 @MainActor
 @Suite("OpenLuceIntents")
 struct OpenLuceIntentsTests {
-
     // MARK: - OpenEditorIntent
 
     @Test("OpenEditorIntent resets navigation state")

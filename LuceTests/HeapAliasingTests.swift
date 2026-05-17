@@ -8,7 +8,6 @@ import Testing
 
 @Suite("Heap-backed intermediate allocation")
 struct HeapAliasingTests {
-
     // MARK: - MetalContext.makeHeap
 
     @Test

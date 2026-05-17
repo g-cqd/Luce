@@ -10,7 +10,6 @@ import SwiftUI
 /// On regular size class, the toggle is replaced by two side-by-side
 /// buttons (Photo Info, Presets). Photo Info owns the ⌘⇧I shortcut.
 struct ContentDiscoveryGroup: View {
-
     let actions: ContentDiscoveryActions
 
     var body: some View {

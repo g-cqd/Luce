@@ -17,7 +17,6 @@ import SwiftUI
 /// into `opacity.fieldIdle` / `opacity.fieldFocused` is a future
 /// design-pass job. Left literal to match the Phase-0 pixel baseline.
 struct DefaultFormattedNumberFieldStyle: FormattedNumberFieldStyle {
-
     @Environment(\.designTokens) private var tokens
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast

@@ -32,12 +32,12 @@ import Metal
 /// whenever the underlying source CIImage is replaced) so a stale
 /// texture from a previous photo / RAW redecode can never surface.
 actor HQPreviewRenderer {
-
     // MARK: - Types
 
     /// A request to render a high-quality viewport tile.
     struct Request: Sendable, Equatable {
-        /// Crop rect in the source image's extent coordinates (bottom-left
+        /// Crop rect in the source image's extent coordinates (bottom-left.
+        ///
         /// origin, matching CIImage convention). Must lie inside
         /// `source.extent`.
         let sourceRect: CGRect
@@ -45,7 +45,8 @@ actor HQPreviewRenderer {
         let pixelSize: CGSize
         /// Edit parameters to apply.
         let snapshot: EditSnapshot
-        /// Monotonically-increasing token bumped by the owning session
+        /// Monotonically-increasing token bumped by the owning session.
+        ///
         /// whenever the source CIImage is materially replaced (photo
         /// install, RAW redecode). Used as the source-texture cache key.
         let sourceGeneration: UInt64
@@ -55,7 +56,8 @@ actor HQPreviewRenderer {
         /// P3 working color space.
         let isHDR: Bool
 
-        /// Display headroom to clamp HDR output into via
+        /// Display headroom to clamp HDR output into via.
+        ///
         /// `CIFilter.toneMapHeadroom()` immediately before
         /// `createCGImage`. Sourced from `UIScreen.currentEDRHeadroom`
         /// at request time. `1.0` (SDR) means no tone map is applied.
@@ -92,7 +94,9 @@ actor HQPreviewRenderer {
     private let ciContext: CIContext
     private var generation: Int = 0
 
-    /// 1-entry cache for the demosaic'd source texture. Keyed by
+    /// 1-entry cache for the demosaic'd source texture.
+    ///
+    /// Keyed by
     /// `(sourceGeneration, sourceRect)`. Replaced whenever a render
     /// asks for a different rect or a fresh generation.
     private struct CachedSource {
@@ -117,7 +121,7 @@ actor HQPreviewRenderer {
     private static func makeRenderContext() -> CIContext {
         CIContext(options: [
             .workingColorSpace: MetalContext.workingColorSpace,
-            .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB(),
             // HQ renders run one-shot per viewport commit; caching
             // intermediates across requests buys nothing and costs memory.
             .cacheIntermediates: false,
@@ -126,7 +130,9 @@ actor HQPreviewRenderer {
 
     // MARK: - Rendering
 
-    /// Renders the requested viewport at full quality. Returns `nil` if the
+    /// Renders the requested viewport at full quality.
+    ///
+    /// Returns `nil` if the
     /// request was superseded by a newer one before the render completed.
     ///
     /// Callers should treat `nil` as "keep the current overlay, my request
@@ -194,9 +200,11 @@ actor HQPreviewRenderer {
         // headroom survives into SwiftUI when the canvas opts in via
         // `Image.allowedDynamicRange(.high)`, otherwise the SDR
         // Display P3 baseline that clamps to white at 1.0.
-        let outputColorSpace = request.isHDR
-            ? CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
-            : CGColorSpace(name: CGColorSpace.displayP3)!
+        let outputColorSpace: CGColorSpace =
+            (request.isHDR
+                ? CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+                : CGColorSpace(name: CGColorSpace.displayP3))
+            ?? CGColorSpaceCreateDeviceRGB()
         guard
             let cgImage = ciContext.createCGImage(
                 displayMapped,
@@ -219,7 +227,9 @@ actor HQPreviewRenderer {
         )
     }
 
-    /// Invalidates all in-flight requests. Useful when the source image
+    /// Invalidates all in-flight requests.
+    ///
+    /// Useful when the source image
     /// changes (new photo, RAW re-decode, etc.) so a late-arriving result
     /// from the old source doesn't surface as an overlay on the new photo.
     ///
@@ -232,7 +242,8 @@ actor HQPreviewRenderer {
         generation &+= 1
     }
 
-    /// Test hook: peek at the cached texture descriptor without
+    /// Test hook: peek at the cached texture descriptor without.
+    ///
     /// triggering a render. Returns `nil` if no source texture is
     /// currently cached.
     func peekCachedSource() -> (generation: UInt64, sourceRect: CGRect)? {

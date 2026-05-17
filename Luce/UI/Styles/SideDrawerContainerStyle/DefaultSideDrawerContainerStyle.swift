@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `SideDrawerContainer.body`
+/// Phase-2 baseline — reproduces the pre-refactor `SideDrawerContainer.body`.
+///
 /// composition verbatim: an outer `HStack` of canvas + fraction spacer; the
 /// drawer sits in `.overlay(alignment: .trailing)` at fixed `layoutWidth`
 /// and is translated via `.offset(x:)` so its `.glassEffect(in:)` shape
@@ -15,7 +16,6 @@ import SwiftUI
 /// `(.horizontal, 8) + (.top, 6)`) stay inline — promoting them is a
 /// Tier-1 cleanup, not a Phase-2 concern.
 struct DefaultSideDrawerContainerStyle: SideDrawerContainerStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

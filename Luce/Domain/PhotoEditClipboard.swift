@@ -1,7 +1,8 @@
 import Foundation
 import Synchronization
 
-/// Witness for the in-memory edit clipboard that backs Copy / Paste in the
+/// Witness for the in-memory edit clipboard that backs Copy / Paste in the.
+///
 /// editor. Replaces the former `EditorPresenter.copiedEditTransfer` private
 /// `static var`.
 ///
@@ -20,7 +21,8 @@ nonisolated struct PhotoEditClipboard: Sendable {
 }
 
 nonisolated extension PhotoEditClipboard {
-    /// Production wiring: a process-shared `Mutex` backing store so every
+    /// Production wiring: a process-shared `Mutex` backing store so every.
+    ///
     /// `EditorPresenter` reads the same clipboard. Behavior matches the
     /// former `static var copiedEditTransfer` exactly.
     static let live: PhotoEditClipboard = .mutexBacked()

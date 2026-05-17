@@ -67,6 +67,7 @@ final class EditorPresenter {
     var editedPhotoIDs: Set<String> { session.editedPhotoIDs }
     var pipeline: ImagePipeline { session.pipeline }
     /// Live four-channel histogram of the latest processed frame.
+    ///
     /// Decorative read-through; the canvas chrome's overlay binds to it
     /// when the user enables the histogram toggle.
     var histogram: ImageHistogram { session.histogram }
@@ -75,16 +76,19 @@ final class EditorPresenter {
         set { appSettings.showHistogram = newValue }
     }
 
-    /// High-quality overlay for the currently-zoomed viewport. `nil` at
+    /// High-quality overlay for the currently-zoomed viewport.
+    ///
+    /// `nil` at
     /// fit-view, while a zoom/pan gesture is in flight, or until the
     /// first HQ render completes. Computed read-through to
     /// `HQViewportController.overlay`; both presenter and controller are
     /// `@Observable` so SwiftUI's tracker observes both.
     var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
 
-    /// `true` when the active document is rendered with HDR headroom:
-    /// the source has gain-map / extended-range data, the user hasn't
-    /// opted out, the display reports usable EDR headroom, and the
+    /// `true` when the active document is rendered with HDR headroom.
+    ///
+    /// True when the source has gain-map / extended-range data, the user
+    /// hasn't opted out, the display reports usable EDR headroom, and the
     /// per-photo HDR toggle is on. Used by the canvas to flip
     /// `Image.allowedDynamicRange(.high)` and by the HQ renderer to
     /// pick the extended-range output color space.
@@ -95,7 +99,9 @@ final class EditorPresenter {
             && !EDRDisplay.lacksHeadroom
     }
 
-    /// True while an undo or redo is in flight. Used by the UI to
+    /// True while an undo or redo is in flight.
+    ///
+    /// Used by the UI to
     /// disable toolbar buttons during settlement so a burst of rapid
     /// taps can't re-enter the UndoManager callback.
     var isApplyingUndoRedo: Bool { undoController.isApplyingUndoRedo }
@@ -265,7 +271,8 @@ final class EditorPresenter {
 
     // MARK: - Fast Preview toggle
 
-    /// Swaps the displayed preview between the camera-supplied embedded
+    /// Swaps the displayed preview between the camera-supplied embedded.
+    ///
     /// JPEG thumbnail and a `CIRAWFilter` decode of the real RAW sensor
     /// data. Only meaningful for RAW documents; no-op otherwise.
     func toggleFastPreview() {
@@ -364,7 +371,8 @@ final class EditorPresenter {
 
     // MARK: - Lifecycle / photo switch
 
-    /// Synchronously commits any pending in-flight edit to history and
+    /// Synchronously commits any pending in-flight edit to history and.
+    ///
     /// persists it before we move on to a different photo. The
     /// debounced history commit / persistence chain (~400ms total)
     /// would otherwise lose edits made within that window.
@@ -384,7 +392,8 @@ final class EditorPresenter {
 
     // MARK: - HQ Viewport
 
-    /// The canvas reports its visible area here when a zoom/pan
+    /// The canvas reports its visible area here when a zoom/pan.
+    ///
     /// gesture settles. Builds the snapshot (honoring the global HDR
     /// toggle) and hands it to `HQViewportController`, which owns the
     /// renderer, the render-task lifecycle, and the stale-result drop.
@@ -466,7 +475,8 @@ final class EditorPresenter {
 
     // MARK: - Export naming
 
-    /// Filename stem (no extension) used when building an export
+    /// Filename stem (no extension) used when building an export.
+    ///
     /// `ExportRequest`. Derived from the source identifier (file URL last
     /// component, camera model fallback, "Luce" as last resort) plus a
     /// sortable timestamp.

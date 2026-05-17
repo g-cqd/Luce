@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Tabbed adjustment controls used inside both the bottom drawer and
+/// Tabbed adjustment controls used inside both the bottom drawer and.
+///
 /// side panel. Bindings are produced by `AdjustmentPresenter` which
 /// owns the routing into `EditorSession` and `UndoController` — this
 /// view is therefore unaware of the pipeline / undo machinery.
@@ -12,7 +13,6 @@ import SwiftUI
 /// tab bar above the selected section (and the section's inner
 /// padding) is delegated to the ambient `AdjustmentPanelStyle`.
 struct AdjustmentPanel: View {
-
     let adjustments: AdjustmentPresenter
 
     @State private var selectedCategory: AdjustmentCategory = .light

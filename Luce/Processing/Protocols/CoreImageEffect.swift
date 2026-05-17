@@ -14,7 +14,6 @@ import CoreImage
 /// can reference image dimensions (e.g. for aspect-ratio-dependent filters)
 /// without capturing the noncopyable `EffectContext` in a closure.
 nonisolated protocol CoreImageEffect: Sendable {
-
     /// Human-readable name for logging and debugging.
     var name: String { get }
 

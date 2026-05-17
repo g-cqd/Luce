@@ -24,7 +24,6 @@ import CoreImage.CIFilterBuiltins
 /// the UI lands.
 ///
 nonisolated struct ToneCurveEffect: CoreImageEffect {
-
     let name = "ToneCurve"
 
     nonisolated func isActive(for snapshot: EditSnapshot) -> Bool {
@@ -55,7 +54,8 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
         return result
     }
 
-    /// `CIToneCurve` takes five `CIVector(x:y:)` anchor points and
+    /// `CIToneCurve` takes five `CIVector(x:y:)` anchor points and.
+    ///
     /// interpolates between them with a smooth spline. We feed the
     /// channel's existing 5 (input, output) pairs directly — no
     /// polynomial fit needed for the CI path. The polynomial step
@@ -94,7 +94,8 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
 
     // MARK: - Polynomial LUT (kept for future Metal LUT path)
 
-    /// Samples a 256-entry lookup table from the 5 control points by
+    /// Samples a 256-entry lookup table from the 5 control points by.
+    ///
     /// fitting a 4th-degree polynomial (Vandermonde method, as in
     /// Apple's *Applying tone curve adjustments to images* sample).
     /// Currently unused by the CI path; reserved for a future Metal
@@ -113,7 +114,9 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
         return out
     }
 
-    /// Vandermonde-method polynomial fit. The 5×5 Vandermonde matrix
+    /// Vandermonde-method polynomial fit.
+    ///
+    /// The 5×5 Vandermonde matrix
     /// is inverted analytically by `vDSP_solve` (lapack under the hood)
     /// — equivalent to the technique called out in Apple's sample.
     nonisolated private static func vandermondeCoefficients(
@@ -164,8 +167,8 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
     }
 }
 
-private extension Float {
-    nonisolated func clamped(to r: ClosedRange<Float>) -> Float {
+extension Float {
+    fileprivate nonisolated func clamped(to r: ClosedRange<Float>) -> Float {
         min(max(self, r.lowerBound), r.upperBound)
     }
 }

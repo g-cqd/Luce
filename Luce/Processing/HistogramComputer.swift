@@ -33,7 +33,9 @@ nonisolated struct ImageHistogram: Sendable, Equatable {
     }
 }
 
-/// Computes per-channel histograms via `vImage`. Apple sample:
+/// Computes per-channel histograms via `vImage`.
+///
+/// Apple sample:
 /// *Specifying histograms with vImage*.
 ///
 /// The computer downscales the input to `maxDimension` first because:
@@ -46,12 +48,15 @@ nonisolated struct ImageHistogram: Sendable, Equatable {
 /// to the input; callers run it from a background `Task` to keep the
 /// main actor free during scrubs.
 nonisolated enum HistogramComputer {
-
-    /// Maximum side length the histogram is computed on. Histogram
+    /// Maximum side length the histogram is computed on.
+    ///
+    /// Histogram
     /// shape is scale-invariant, so this is a pure speed knob.
     static let maxDimension: Int = 512
 
-    /// Returns a four-channel histogram for `image`. Returns
+    /// Returns a four-channel histogram for `image`.
+    ///
+    /// Returns
     /// `ImageHistogram.empty` on any failure rather than throwing —
     /// the overlay is decorative and shouldn't crash the editor.
     static func compute(_ image: CGImage) -> ImageHistogram {
@@ -59,7 +64,8 @@ nonisolated enum HistogramComputer {
         return computeRGBA(downscaled) ?? .empty
     }
 
-    /// Down-sample to keep the histogram computation O(few×10⁵) pixels
+    /// Down-sample to keep the histogram computation O(few×10⁵) pixels.
+    ///
     /// instead of O(few×10⁷) for high-res sources. Linear interpolation
     /// is sufficient because we discard the spatial information anyway.
     private static func downscale(_ image: CGImage, maxDimension: Int) -> CGImage? {
@@ -96,18 +102,19 @@ nonisolated enum HistogramComputer {
     /// CGImage's native layout — `Histogram8888.0/.1/.2` map to R/G/B
     /// directly.
     private static func computeRGBA(_ image: CGImage) -> ImageHistogram? {
-        var format = vImage_CGImageFormat(
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            colorSpace: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        )
-        guard format != nil else { return nil }
+        guard
+            var format = vImage_CGImageFormat(
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                colorSpace: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+            )
+        else { return nil }
 
         guard
             let buffer = try? vImage.PixelBuffer(
                 cgImage: image,
-                cgImageFormat: &format!,
+                cgImageFormat: &format,
                 pixelFormat: vImage.Interleaved8x4.self
             )
         else { return nil }

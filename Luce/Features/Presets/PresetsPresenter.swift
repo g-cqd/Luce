@@ -17,38 +17,49 @@ import Observation
 @MainActor
 @Observable
 final class PresetsPresenter {
-
-    /// Source of the transfer that `onSavePreset` should persist. Runs on
+    /// Source of the transfer that `onSavePreset` should persist.
+    ///
+    /// Runs on
     /// the main actor, returns `nil` when there is no current document to
     /// snapshot (e.g. empty editor).
     typealias TransferProvider = @MainActor () -> PhotoEditTransfer?
 
     /// Source of the current document's baseline snapshot at save time.
+    ///
     /// Only consulted when `saveMode == .diff`. Returning `nil` degrades
     /// a diff save into an absolute save — the same preset will still
     /// apply correctly, just without the delta-rebasing benefit.
     typealias BaselineProvider = @MainActor () -> EditSnapshot?
 
-    /// Callback invoked after the user taps a saved preset. Receives the
+    /// Callback invoked after the user taps a saved preset.
+    ///
+    /// Receives the
     /// full preset (mode, includedMask, baselineSnapshot) so the caller
     /// can apply it correctly. The screen is typically dismissed from
     /// this callback by the host.
     typealias ApplyHandler = @MainActor (PhotoEditPreset) -> Void
 
-    /// Loaded presets. Empty until the first `onAppear`.
+    /// Loaded presets.
+    ///
+    /// Empty until the first `onAppear`.
     private(set) var presets: [PhotoEditPreset] = []
 
-    /// Text content of the "save new preset" field. Two-way bound.
+    /// Text content of the "save new preset" field.
+    ///
+    /// Two-way bound.
     var draftName: String = ""
 
     /// Non-nil when an error alert should be shown.
     var alertMessage: String?
 
-    /// Save-mode selection for the preset currently being saved. Reset
+    /// Save-mode selection for the preset currently being saved.
+    ///
+    /// Reset
     /// to `.absolute` after each successful save.
     var saveMode: PresetMode = .absolute
 
-    /// Which parameters the user has chosen to include in the preset
+    /// Which parameters the user has chosen to include in the preset.
+    ///
     /// they're about to save. Reset to `.all` after each successful save.
     var includedMask: EditSnapshot.ParameterMask = .all
 
@@ -57,7 +68,8 @@ final class PresetsPresenter {
     private let baselineProvider: BaselineProvider
     private let onApply: ApplyHandler
 
-    /// `service` is optional so production call sites (the sheet host)
+    /// `service` is optional so production call sites (the sheet host).
+    ///
     /// can rely on the ambient `\.presetService` dependency. Tests still
     /// pass a fake explicitly to keep their assertions self-contained
     /// without a `withDependencies` block.
@@ -85,7 +97,9 @@ final class PresetsPresenter {
         presets = await service.all()
     }
 
-    /// User confirmed "Save Preset" from the options screen. Trims the
+    /// User confirmed "Save Preset" from the options screen.
+    ///
+    /// Trims the
     /// draft, snapshots the current edit via `transferProvider`, captures
     /// the source baseline when diff mode is selected, persists, and
     /// refreshes the list. No-op if the trimmed name is empty or no
@@ -118,7 +132,9 @@ final class PresetsPresenter {
         }
     }
 
-    /// User tapped a preset row. Forwards the full preset to the caller
+    /// User tapped a preset row.
+    ///
+    /// Forwards the full preset to the caller
     /// via `onApply`. Does not dismiss — the caller decides.
     func onApplyPreset(_ preset: PhotoEditPreset) {
         onApply(preset)
@@ -142,6 +158,7 @@ final class PresetsPresenter {
     // MARK: - Derived
 
     /// True when the draft name has content after whitespace trimming.
+    ///
     /// The UI uses this to gate the save button.
     var canSave: Bool {
         !draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

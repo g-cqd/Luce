@@ -30,7 +30,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a `SliderEnableToggleStyle` to every `SliderEnableToggle`
+    /// Apply a `SliderEnableToggleStyle` to every `SliderEnableToggle`.
+    ///
     /// in this subtree. Usage mirrors
     /// `.buttonStyle(.borderedProminent)`.
     func sliderEnableToggleStyle(_ style: some SliderEnableToggleStyle) -> some View {
@@ -46,13 +47,13 @@ extension SliderEnableToggleStyle where Self == DefaultSliderEnableToggleStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Stored as a `let` (not a property
 /// wrapper) because `DynamicProperty` installation recurses into any
 /// field whose type conforms to `DynamicProperty`, and
 /// `SliderEnableToggleStyle` inherits that conformance.
 private struct _SliderEnableToggleStyleHost<S: SliderEnableToggleStyle>: View {
-
     let style: S
     let configuration: SliderEnableToggleStyleConfiguration
 
@@ -61,12 +62,12 @@ private struct _SliderEnableToggleStyleHost<S: SliderEnableToggleStyle>: View {
     }
 }
 
-/// Type-erased `SliderEnableToggleStyle` that preserves
+/// Type-erased `SliderEnableToggleStyle` that preserves.
+///
 /// DynamicProperty installation for the underlying style. Construct
 /// by wrapping any concrete style; the environment and modifier both
 /// do this automatically.
 struct AnySliderEnableToggleStyle: SliderEnableToggleStyle {
-
     private let _body: @MainActor (SliderEnableToggleStyleConfiguration) -> AnyView
 
     init<S: SliderEnableToggleStyle>(_ style: S) {

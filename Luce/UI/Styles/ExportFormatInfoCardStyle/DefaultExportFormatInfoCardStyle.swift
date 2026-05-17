@@ -6,7 +6,6 @@ import SwiftUI
 /// four `LabeledContent` rows (Compression · Max Resolution · Alpha ·
 /// Quality).
 struct DefaultExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

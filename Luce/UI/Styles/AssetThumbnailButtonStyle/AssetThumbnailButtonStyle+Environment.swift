@@ -21,12 +21,12 @@ extension AssetThumbnailButtonStyle where Self == DefaultAssetThumbnailButtonSty
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _AssetThumbnailButtonStyleHost<S: AssetThumbnailButtonStyle>: View {
-
     let style: S
     let configuration: AssetThumbnailButtonStyleConfiguration
 
@@ -35,12 +35,12 @@ private struct _AssetThumbnailButtonStyleHost<S: AssetThumbnailButtonStyle>: Vie
     }
 }
 
-/// Type-erased `AssetThumbnailButtonStyle` that preserves DynamicProperty installation
+/// Type-erased `AssetThumbnailButtonStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
-
     private let _body: @MainActor (AssetThumbnailButtonStyleConfiguration) -> AnyView
 
     init<S: AssetThumbnailButtonStyle>(_ style: S) {

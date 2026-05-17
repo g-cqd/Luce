@@ -12,7 +12,9 @@ struct CapabilityRowStyleConfiguration {
     let title: String
     /// Secondary explanation line.
     let detail: String
-    /// `true` when the capability is present on this asset. Styles
+    /// `true` when the capability is present on this asset.
+    ///
+    /// Styles
     /// surface this with a colored glyph + label pair (default:
     /// `checkmark.circle.fill` + "Available" vs `xmark.circle` +
     /// "Unavailable").

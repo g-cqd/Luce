@@ -8,10 +8,10 @@ import Synchronization
 /// a value type conforming to `Sendable` and `Equatable`, it can be safely passed
 /// across concurrency boundaries and compared to detect no-ops.
 nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
-
     // MARK: - Parameter Mask (F4 — per-slider enable/bypass)
 
-    /// Bitmask indicating which modifiable parameters are currently
+    /// Bitmask indicating which modifiable parameters are currently.
+    ///
     /// "active" (bit set) vs. "bypassed" (bit clear). Effects substitute
     /// the neutral value for any bit that is clear, so a bypassed slider
     /// renders identically to the same slider at its baseline while
@@ -22,7 +22,6 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     /// as they did before this type existed.
     struct ParameterMask: OptionSet, Sendable, Equatable, Codable {
         let rawValue: UInt64
-        init(rawValue: UInt64) { self.rawValue = rawValue }
 
         // RAW develop sliders (CIRAWFilter pre-demosaic)
         static let rawExposure = ParameterMask(rawValue: 1 << 0)
@@ -99,7 +98,9 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         static let toneCurve = ParameterMask(rawValue: 1 << 51)
         static let hslAdjustments = ParameterMask(rawValue: 1 << 52)
 
-        /// All parameter bits set — the default for new snapshots. Using
+        /// All parameter bits set — the default for new snapshots.
+        ///
+        /// Using
         /// `~0` rather than an explicit union so newly-introduced bits
         /// are automatically enabled without touching this constant.
         static let all = ParameterMask(rawValue: ~UInt64(0))
@@ -152,7 +153,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     let halation: Float
     let clarity: Float
     let texture: Float
-    /// `var` (not `let`) so callers can override on a local copy before
+    /// `var` (not `let`) so callers can override on a local copy before.
+    ///
     /// enqueuing — currently used by the global "Disable HDR rendering"
     /// app setting in `EditorPresenter.enqueueCurrentSnapshot()`. Snapshots
     /// are still passed by value, so consumers see an immutable copy.
@@ -185,18 +187,22 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
 
     // MARK: - Tone curve & Color Mix
 
-    /// Composite + per-channel tone curve. Identity = a linear 0→1 ramp
+    /// Composite + per-channel tone curve.
+    ///
+    /// Identity = a linear 0→1 ramp
     /// per channel; `ToneCurveEffect.isActive` short-circuits when
     /// `toneCurve.isIdentity` so the pipeline pays nothing until the
     /// user actually touches the curve.
     let toneCurve: ToneCurveData
 
     /// Per-band HSL adjustments (8 bands × {hue, saturation, luminance}).
+    ///
     /// Identity = every band at zero; `HSLEffect.isActive` short-circuits
     /// on `hslAdjustments.isIdentity`.
     let hslAdjustments: HSLAdjustments
 
-    /// Which `HSLEffect` rendering strategy this snapshot dispatches
+    /// Which `HSLEffect` rendering strategy this snapshot dispatches.
+    ///
     /// through. Captured from `AppSettings.hslImplementation` at
     /// enqueue time so the pipeline stays deterministic across the
     /// life of a single render. Changes take effect on the next
@@ -205,7 +211,9 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
 
     // MARK: - Enable Mask
 
-    /// Which parameters are currently active. Bits not in this mask are
+    /// Which parameters are currently active.
+    ///
+    /// Bits not in this mask are
     /// treated as bypassed by effects — they render as if the slider were
     /// at its baseline/neutral value even though the stored slider value
     /// is preserved.
@@ -403,7 +411,8 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
 
     // MARK: - Enable-Mask Application
 
-    /// Returns a snapshot where every parameter whose bit is **clear** in
+    /// Returns a snapshot where every parameter whose bit is **clear** in.
+    ///
     /// `enabledMask` has been replaced by its neutral value — the value
     /// that makes the corresponding effect a no-op. Effects remain
     /// mask-agnostic: they consume the masked snapshot as if nothing had

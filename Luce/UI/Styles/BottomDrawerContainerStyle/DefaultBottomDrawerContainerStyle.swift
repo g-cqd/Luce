@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `BottomDrawerContainer.body`
+/// Phase-2 baseline — reproduces the pre-refactor `BottomDrawerContainer.body`.
+///
 /// composition verbatim: an outer `VStack` of canvas + spacer; drawer lives
 /// in an `.overlay(alignment: .bottom)` translated via `.offset(y:)` so its
 /// ~15-slider subtree never relayouts during drag. Black backdrop on both
@@ -16,7 +17,6 @@ import SwiftUI
 /// — promoting them into `DesignTokens` is a Tier-1 cleanup, not a Phase-2
 /// concern.
 struct DefaultBottomDrawerContainerStyle: BottomDrawerContainerStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {
@@ -54,7 +54,9 @@ struct DefaultBottomDrawerContainerStyle: BottomDrawerContainerStyle {
         .ignoresSafeArea(.container, edges: .bottom)
     }
 
-    /// Drawer's visible body. Laid out once at the maximum drawer height
+    /// Drawer's visible body.
+    ///
+    /// Laid out once at the maximum drawer height
     /// and translated via the parent's `.offset(y:)`, so drag events don't
     /// re-invoke layout on the slider subtree.
     @ViewBuilder

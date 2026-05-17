@@ -15,15 +15,19 @@ struct FormattedNumberFieldStyleConfiguration {
     let accessibilityLabel: String
     /// Maximum fractional digits displayed.
     let fractionDigits: Int
-    /// Rendered width the shell requested, in points. Default style
+    /// Rendered width the shell requested, in points.
+    ///
+    /// Default style
     /// applies this via `.frame(width:)`; a custom style may ignore
     /// it in favor of intrinsic sizing.
     let width: CGFloat
-    /// Live focus state, published from the shell's `@FocusState` via a
+    /// Live focus state, published from the shell's `@FocusState` via a.
+    ///
     /// `Binding<Bool>`-like read. Default style uses this to toggle
     /// the pill fill opacity between `0.05` (idle) and `0.1` (focused).
     let isFocused: Bool
-    /// The `TextField`, pre-composed by the shell with the draft-aware
+    /// The `TextField`, pre-composed by the shell with the draft-aware.
+    ///
     /// binding, number format, `.plain` textFieldStyle, keyboard type,
     /// `.focused(...)` wiring, and submit / unfocus handlers. Style
     /// implementations apply presentational modifiers (font, color,

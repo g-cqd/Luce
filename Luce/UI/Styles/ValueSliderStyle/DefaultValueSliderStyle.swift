@@ -13,7 +13,6 @@ import SwiftUI
 /// Title font (`.subheadline`) stays literal — typographic scale is
 /// governed by dynamic type, not a design-token dimension.
 struct DefaultValueSliderStyle: ValueSliderStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

@@ -4,7 +4,6 @@ import Testing
 
 @Suite("EditSnapshot Tests")
 struct EditSnapshotTests {
-
     @Test func identitySnapshotMatchesDefaults() {
         let snapshot = EditSnapshot.identity
         #expect(snapshot.sourceTemperature == 6500)

@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Full RAW-development surface. Exposed only when the document's
+/// Full RAW-development surface.
+///
+/// Exposed only when the document's
 /// capabilities advertise RAW support; individual controls are further
 /// gated by per-capability flags (`supportsProRAWProcessing`,
 /// `supportsRawContrast`, `supportsMoireReduction`,
@@ -10,7 +12,6 @@ import SwiftUI
 /// `adjustments.setRawAdjustmentEditing` so scrub redecodes stay draft
 /// and release commits a non-draft.
 struct RAWSection: View {
-
     let adjustments: AdjustmentPresenter
 
     private var baseline: EditSnapshot { adjustments.baseline }

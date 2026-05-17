@@ -1,10 +1,11 @@
 import Foundation
 
 /// Reusable `PhotoAsset` / metadata fixtures for previews and tests.
+///
 /// Populated alongside Phase 3 (`PhotoCarousel`, `PhotoMetadataList` previews).
 enum AssetFixtures {
-
     /// Fully populated asset — rich EXIF, RAW + HDR capabilities enabled.
+    ///
     /// Use this to exercise every row in `PhotoMetadataList`.
     static let richRAW: PhotoAsset = {
         var meta = ImageMetadata()
@@ -32,7 +33,9 @@ enum AssetFixtures {
         )
     }()
 
-    /// Minimal asset — no EXIF, no RAW, no HDR. Exercises the "Unknown" /
+    /// Minimal asset — no EXIF, no RAW, no HDR.
+    ///
+    /// Exercises the "Unknown" /
     /// "Unavailable" rendering path.
     static let minimalJPEG: PhotoAsset = PhotoAsset(
         persistentID: "fixture-minimal-jpeg",

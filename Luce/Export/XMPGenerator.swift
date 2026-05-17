@@ -152,6 +152,7 @@ enum XMPGenerator {
     ///   - snapshot: The current edit state
     ///   - rawFileName: Original filename (e.g., "IMG_1234.DNG")
     /// - Returns: A complete XMP packet as a UTF-8 string
+    /// - Throws: An error if encoding or decoding fails.
     nonisolated static func generate(from snapshot: EditSnapshot, rawFileName: String) throws
         -> String
     {

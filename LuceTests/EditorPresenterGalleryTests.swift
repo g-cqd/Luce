@@ -95,10 +95,16 @@ struct EditorPresenterGalleryTests {
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
 
         let context = CIContext()
-        return context.pngRepresentation(
-            of: ciImage,
-            format: .RGBA8,
-            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-        )!
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        guard
+            let data = context.pngRepresentation(
+                of: ciImage,
+                format: .RGBA8,
+                colorSpace: space
+            )
+        else {
+            preconditionFailure("CIContext.pngRepresentation must succeed for solid-color test fixtures")
+        }
+        return data
     }
 }

@@ -43,49 +43,48 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomStatusChipStyle: StatusChipStyle {
+    struct UserCustomStatusChipStyle: StatusChipStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here. Reference the semantic inputs
-        // on `configuration` (text, systemImage) and pull scale values
-        // from `tokens` — never inline literals.
-        HStack(spacing: tokens.spacing.xs) {
-            if let systemImage = configuration.systemImage {
-                Image(systemName: systemImage)
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here. Reference the semantic inputs
+            // on `configuration` (text, systemImage) and pull scale values
+            // from `tokens` — never inline literals.
+            HStack(spacing: tokens.spacing.xs) {
+                if let systemImage = configuration.systemImage {
+                    Image(systemName: systemImage)
+                }
+                Text(configuration.text)
             }
-            Text(configuration.text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.tint)
         }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.tint)
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-private struct _UserCustomStatusChipPreviewHost: View {
-    var body: some View {
-        VStack(spacing: 16) {
-            StatusChip("Modified", systemImage: "pencil").tint(.orange)
-            StatusChip("New").tint(.purple)
-            StatusChip("Error", systemImage: "exclamationmark.triangle").tint(.red)
+    private struct _UserCustomStatusChipPreviewHost: View {
+        var body: some View {
+            VStack(spacing: 16) {
+                StatusChip("Modified", systemImage: "pencil").tint(.orange)
+                StatusChip("New").tint(.purple)
+                StatusChip("Error", systemImage: "exclamationmark.triangle").tint(.red)
+            }
+            .statusChipStyle(UserCustomStatusChipStyle())
         }
-        .statusChipStyle(UserCustomStatusChipStyle())
     }
-}
 
-#Preview("UserCustom · light") {
-    PreviewSurface(.plain) {
-        _UserCustomStatusChipPreviewHost()
+    #Preview("UserCustom · light") {
+        PreviewSurface(.plain) {
+            _UserCustomStatusChipPreviewHost()
+        }
     }
-}
 
-#Preview("UserCustom · dark") {
-    PreviewSurface(.plain) {
-        _UserCustomStatusChipPreviewHost()
+    #Preview("UserCustom · dark") {
+        PreviewSurface(.plain) {
+            _UserCustomStatusChipPreviewHost()
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

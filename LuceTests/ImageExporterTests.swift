@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 
 @Suite("ImageExporter Tests")
 struct ImageExporterTests {
-
     // MARK: - Test Fixtures
 
     /// A simple 4x4 solid-color test image in the working color space.

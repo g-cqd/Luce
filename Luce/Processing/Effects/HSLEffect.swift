@@ -25,7 +25,6 @@ import CoreImage.CIFilterBuiltins
 /// the implementation never invalidates user data — only the
 /// rendering strategy changes.
 nonisolated struct HSLEffect: CoreImageEffect {
-
     let name = "HSL"
 
     nonisolated func isActive(for snapshot: EditSnapshot) -> Bool {
@@ -52,7 +51,8 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
     // MARK: - ColorCube (recommended default)
 
-    /// Builds a 16³ RGBA LUT from the 8 bands and feeds
+    /// Builds a 16³ RGBA LUT from the 8 bands and feeds.
+    ///
     /// `CIFilter.colorCubeWithColorSpace()`. Single CI pass; sub-
     /// millisecond at slider rate after the ~32 K-op LUT bake.
     ///
@@ -75,7 +75,9 @@ nonisolated struct HSLEffect: CoreImageEffect {
         return filter.outputImage ?? image
     }
 
-    /// 16 = 4096 cells × 16 bytes (RGBA float32) = 64 KB. Larger cubes
+    /// 16 = 4096 cells × 16 bytes (RGBA float32) = 64 KB.
+    ///
+    /// Larger cubes
     /// trade memory for smoother gradients; 16 is the sweet spot in
     /// Apple's `CIColorCubeWithColorSpace` sample.
     private static let cubeDimension = 16
@@ -108,7 +110,9 @@ nonisolated struct HSLEffect: CoreImageEffect {
         }
     }
 
-    /// Applies the band-weighted (Δh, Δs, Δl) shifts. Each pixel's hue
+    /// Applies the band-weighted (Δh, Δs, Δl) shifts.
+    ///
+    /// Each pixel's hue
     /// places it between two of the 8 bands; the two bands' deltas are
     /// linearly interpolated and applied.
     nonisolated private static func shiftHSL(
@@ -124,11 +128,10 @@ nonisolated struct HSLEffect: CoreImageEffect {
         let centers = bands.map(\.centerHue)
         var lowerIdx = 0
         for i in 0..<centers.count {
-            if centers[i] <= h {
-                lowerIdx = i
-            } else {
+            guard centers[i] <= h else {
                 break
             }
+            lowerIdx = i
         }
         // Wrap: if hue is below the first band's center or above the
         // last's, the bracket wraps around the wheel (e.g. red at 0°
@@ -259,7 +262,9 @@ nonisolated struct HSLEffect: CoreImageEffect {
         return kernel.apply(extent: image.extent, arguments: args) ?? image
     }
 
-    /// CIKL source for the per-pixel HSL kernel. Compiled once
+    /// CIKL source for the per-pixel HSL kernel.
+    ///
+    /// Compiled once
     /// per process via the `hslColorKernel` static.
     ///
     /// Layout:
@@ -349,7 +354,9 @@ nonisolated struct HSLEffect: CoreImageEffect {
         }
         """
 
-    /// Lazily-compiled `CIColorKernel`. Returns `nil` if Core Image
+    /// Lazily-compiled `CIColorKernel`.
+    ///
+    /// Returns `nil` if Core Image
     /// fails to compile the source (logged once via the dispatcher's
     /// fallback path).
     nonisolated(unsafe) private static let hslColorKernel: CIColorKernel? =
@@ -357,7 +364,8 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
     // MARK: - RGB ↔ HSL helpers
 
-    /// RGB (in [0, 1] linear or sRGB-gamma) → HSL where h ∈ [0, 360),
+    /// RGB (in [0, 1] linear or sRGB-gamma) → HSL where h ∈ [0, 360),.
+    ///
     /// s ∈ [0, 1], l ∈ [0, 1]. Standard formula — input gamut is
     /// preserved (operates per-component).
     nonisolated private static func rgbToHSL(_ rgb: SIMD3<Float>) -> SIMD3<Float> {

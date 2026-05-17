@@ -15,7 +15,9 @@
     }
 
     extension View {
-        /// Apply a `_TemplateStyle` to this subtree. Usage mirrors
+        /// Apply a `_TemplateStyle` to this subtree.
+        ///
+        /// Usage mirrors
         /// `.buttonStyle(.borderedProminent)`.
         func templateStyle(_ style: some _TemplateStyle) -> some View {
             environment(\.templateStyle, AnyTemplateStyle(style))
@@ -23,19 +25,21 @@
     }
 
     extension _TemplateStyle where Self == Default_TemplateStyle {
-        /// The default system-styled variant. Equivalent to not applying any
+        /// The default system-styled variant.
+        ///
+        /// Equivalent to not applying any
         /// `.templateStyle` modifier.
         static var automatic: Default_TemplateStyle { Default_TemplateStyle() }
     }
 
     // MARK: - Type erasure with DynamicProperty installation
 
-    /// Generic host that keeps the style's concrete type visible to
+    /// Generic host that keeps the style's concrete type visible to.
+    ///
     /// SwiftUI's graph installer. Because `S` is concrete here (not
     /// `any`), SwiftUI reflects through this view and installs every
     /// `@Environment` / `@State` wrapper declared on the style.
     private struct _TemplateStyleHost<S: _TemplateStyle>: View {
-
         let style: S
         let configuration: _TemplateStyleConfiguration
 
@@ -44,12 +48,12 @@
         }
     }
 
-    /// Type-erased `_TemplateStyle` that preserves DynamicProperty installation
+    /// Type-erased `_TemplateStyle` that preserves DynamicProperty installation.
+    ///
     /// for the underlying style. The environment and modifier both wrap
     /// concrete styles in this automatically; call sites never construct
     /// it directly.
     struct AnyTemplateStyle: _TemplateStyle {
-
         private let _body: @MainActor (_TemplateStyleConfiguration) -> AnyView
 
         init<S: _TemplateStyle>(_ style: S) {

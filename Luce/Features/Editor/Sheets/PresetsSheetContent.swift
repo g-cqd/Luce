@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Hosts the `PresetsPresenter` for the lifetime of a single sheet
+/// Hosts the `PresetsPresenter` for the lifetime of a single sheet.
+///
 /// presentation. The presenter wraps a `PresetService` (live disk-backed
 /// store) and forwards applied presets back into the editor presenter via
 /// `applyPreset`. Save snapshots the current `photoEdit` at the moment
 /// of tap.
 struct PresetsSheetContent: View {
-
     @Bindable var presenter: EditorPresenter
     @State private var presetsPresenter: PresetsPresenter
     /// Threaded from `Modal.presets(focus:)` so a deep link can land on a

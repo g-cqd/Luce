@@ -21,7 +21,6 @@ import CoreImage
 /// sub-effect's `transform` is a pure function of its input image and the
 /// snapshot.
 nonisolated struct CompositeCoreImageEffect: ImageEffect {
-
     typealias Parameters = Void
 
     let name: String

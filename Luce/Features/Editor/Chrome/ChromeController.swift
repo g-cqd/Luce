@@ -20,28 +20,35 @@ import SwiftUI
 @MainActor
 @Observable
 final class ChromeController {
-
     /// Whether the fullscreen chrome (exit button, etc.) is currently visible.
+    ///
     /// The view reads this to drive its overlay and wraps writes in
     /// `withAnimation` when Reduce Motion is off.
     var isVisible: Bool = true
 
-    /// The pending hide task, if one is scheduled. Kept out of the observation
+    /// The pending hide task, if one is scheduled.
+    ///
+    /// Kept out of the observation
     /// graph so cancelling / replacing it doesn't invalidate any views.
     @ObservationIgnored
     private var hideTask: Task<Void, Never>?
 
     /// The monotonically-increasing generation stamp for the active hide task.
+    ///
     /// A task whose generation no longer matches the controller's current
     /// generation is stale and must bail out on wake.
     @ObservationIgnored
     private var generation: UInt = 0
 
-    /// How long to wait before auto-hiding. Matches the original inline
+    /// How long to wait before auto-hiding.
+    ///
+    /// Matches the original inline
     /// implementation in `EditorView.scheduleChromeHide`.
     private static let hideDelay: Duration = .seconds(2.2)
 
-    /// Flip visibility. When flipping to visible and Reduce Motion is off,
+    /// Flip visibility.
+    ///
+    /// When flipping to visible and Reduce Motion is off,
     /// the caller should also animate the change; after the flip the hide
     /// timer is re-armed (or skipped under Reduce Motion).
     ///
@@ -55,7 +62,9 @@ final class ChromeController {
         }
     }
 
-    /// Schedule a hide after the 2.2s delay. Bails immediately under Reduce
+    /// Schedule a hide after the 2.2s delay.
+    ///
+    /// Bails immediately under Reduce
     /// Motion so the chrome never disappears on its own.
     func scheduleHide(reduceMotion: Bool) {
         cancel()
@@ -74,14 +83,18 @@ final class ChromeController {
         }
     }
 
-    /// Cancel any pending hide. Does not change `isVisible`.
+    /// Cancel any pending hide.
+    ///
+    /// Does not change `isVisible`.
     func cancel() {
         hideTask?.cancel()
         hideTask = nil
         generation &+= 1
     }
 
-    /// Cancel any pending hide and force chrome back to visible. Used when
+    /// Cancel any pending hide and force chrome back to visible.
+    ///
+    /// Used when
     /// exiting fullscreen so the next entry starts from a clean state.
     func reset() {
         cancel()

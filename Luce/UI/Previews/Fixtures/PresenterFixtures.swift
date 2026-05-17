@@ -14,7 +14,6 @@ enum PresenterFixtures {}
 
 @MainActor
 extension PresenterFixtures {
-
     /// Typical export state — JPEG at default quality, no RAW source, no
     /// in-flight work.
     static func exportPresenter(
@@ -39,7 +38,8 @@ extension PresenterFixtures {
         )
     }
 
-    /// Export presenter whose `onTapExport` will produce an alert (service
+    /// Export presenter whose `onTapExport` will produce an alert (service.
+    ///
     /// throws). Useful for previewing the alert state.
     static func exportPresenterFailing(
         error: any Error = ExportServiceError.missingImage
@@ -52,7 +52,6 @@ extension PresenterFixtures {
 
 @MainActor
 extension PresenterFixtures {
-
     /// In-memory preset presenter. `transferProvider` returns a default
     /// transfer so "Save Preset" is always exercisable in previews;
     /// `onApply` is a no-op.
@@ -71,8 +70,8 @@ extension PresenterFixtures {
 
 @MainActor
 extension PresenterFixtures {
-
-    /// Adjustment presenter backed by a fresh EditorSession + UndoController —
+    /// Adjustment presenter backed by a fresh EditorSession + UndoController —.
+    ///
     /// identity document, no RAW data. Previews of individual sections should
     /// write starting values onto `presenter.document.parameters` directly
     /// before passing into a section.
@@ -88,7 +87,6 @@ extension PresenterFixtures {
 
 @MainActor
 extension PresenterFixtures {
-
     /// Library presenter bound to a fresh `PhotoLibraryProvider` for previews.
     /// `onSelect` is a no-op — previews don't exercise the load pipeline.
     ///

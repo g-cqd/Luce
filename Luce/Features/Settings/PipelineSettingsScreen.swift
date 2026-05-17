@@ -20,7 +20,6 @@ import SwiftUI
 /// pick up the new implementation. A more aggressive re-enqueue path
 /// (auto-firing on AppSettings change) is a follow-up.
 struct PipelineSettingsScreen: View {
-
     @Dependency(\.appSettings) private var appSettings: AppSettings
     @Environment(\.dismiss) private var dismiss
 

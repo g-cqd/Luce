@@ -1,6 +1,8 @@
 import Foundation
 
-/// Live implementation of `PresetServicing`. Forwards every call to a
+/// Live implementation of `PresetServicing`.
+///
+/// Forwards every call to a
 /// `PhotoEditPresetStore` actor, which owns JSON persistence under
 /// `Application Support/Luce/Presets.json`.
 ///
@@ -8,7 +10,6 @@ import Foundation
 /// on a protocol rather than on the `PhotoEditPresetStore` actor directly,
 /// which keeps previews + tests off disk.
 final class PresetService: PresetServicing {
-
     private let store: PhotoEditPresetStore
 
     init(store: PhotoEditPresetStore = PhotoEditPresetStore()) {

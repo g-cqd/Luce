@@ -12,7 +12,9 @@ struct CapabilityList: View {
     }
 }
 
-/// Single capability entry. All visual chrome (glyph, typography,
+/// Single capability entry.
+///
+/// All visual chrome (glyph, typography,
 /// availability affordance, arrangement) is delegated to the ambient
 /// `CapabilityRowStyle`.
 ///

@@ -4,7 +4,6 @@ import Foundation
 
 /// Provides UI-friendly descriptions of what each export format supports.
 struct FormatCapabilities: Sendable {
-
     let format: ExportFormat
 
     /// Human-readable description of quality/compression behavior.

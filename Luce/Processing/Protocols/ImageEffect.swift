@@ -41,7 +41,9 @@ nonisolated final class HeapTextureAllocator: Sendable {
         self.descriptor = descriptor
     }
 
-    /// Allocates a fresh intermediate texture. Tries the heap first, then
+    /// Allocates a fresh intermediate texture.
+    ///
+    /// Tries the heap first, then
     /// falls back to a direct device allocation if the heap is full or
     /// missing. Both paths track the texture so `releaseAll(except:)` can
     /// alias it later.
@@ -58,7 +60,8 @@ nonisolated final class HeapTextureAllocator: Sendable {
         return fallback
     }
 
-    /// Marks every tracked texture aliasable except the one identified by
+    /// Marks every tracked texture aliasable except the one identified by.
+    ///
     /// `keep` (the live "current" texture for the next effect). Called by
     /// the pipeline between effect boundaries.
     ///
@@ -99,11 +102,14 @@ nonisolated struct EffectContext: ~Copyable {
     /// Diagonal of the image in pixels, used for resolution-independent radius scaling.
     nonisolated let imageDiagonal: Float
 
-    /// Pool that backs `makeTemp()`. Routed through a heap when the
+    /// Pool that backs `makeTemp()`.
+    ///
+    /// Routed through a heap when the
     /// pipeline could provision one for the current process() call.
     nonisolated let allocator: HeapTextureAllocator
 
     /// Creates a temporary texture for intermediate shader passes.
+    ///
     /// Uses `.private` storage — GPU-only, no CPU readback.
     nonisolated func makeTemp() throws -> MTLTexture {
         try allocator.makeTemp()
@@ -127,7 +133,6 @@ nonisolated struct EffectContext: ~Copyable {
 /// - `Sendable`: Effects are shared across concurrency boundaries
 /// - `Parameters` must be `BitwiseCopyable` for safe Metal `setBytes` binding
 nonisolated protocol ImageEffect: Sendable {
-
     /// The Metal shader parameter struct type for this effect.
     associatedtype Parameters: BitwiseCopyable & Sendable
 
@@ -145,8 +150,10 @@ nonisolated protocol ImageEffect: Sendable {
     ///
     /// - Parameters:
     ///   - input: The current image texture (read-only for this pass).
+    ///   - snapshot: The current edit snapshot used to produce shader parameters.
     ///   - context: Shared context with Metal device, command buffer, and allocator.
     /// - Returns: The output texture containing the result of this effect.
+    /// - Throws: An error if encoding or pipeline state lookup fails.
     nonisolated func apply(
         input: MTLTexture,
         snapshot: EditSnapshot,
@@ -220,8 +227,7 @@ nonisolated protocol MultiPassEffect: ImageEffect {}
 nonisolated struct AnyImageEffect: Sendable {
     let name: String
     private let _isActive: @Sendable (EditSnapshot) -> Bool
-    private let _apply:
-        @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
+    private let _apply: @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
 
     init<E: ImageEffect>(_ effect: E) {
         self.name = effect.name

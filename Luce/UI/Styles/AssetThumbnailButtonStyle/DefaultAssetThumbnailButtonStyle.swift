@@ -1,7 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Phase-3 baseline — reproduces the pre-refactor `AssetThumbnailButton.body`
+/// Phase-3 baseline — reproduces the pre-refactor `AssetThumbnailButton.body`.
+///
 /// verbatim: a plain `Button` whose label is the thumbnail clipped to a
 /// rounded rect (radius `tokens.radius.s`), topTrailing pencil glyph when
 /// edited, and a 2pt accent stroke on the same shape when active. The
@@ -14,7 +15,6 @@ import UIKit
 /// matching entry exists. Promoting the remaining literals is a Tier-1
 /// cleanup.
 struct DefaultAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

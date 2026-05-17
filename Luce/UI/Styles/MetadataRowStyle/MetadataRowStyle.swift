@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Paints a single label/value row inside the inspector's metadata
+/// Paints a single label/value row inside the inspector's metadata.
+///
 /// stack. Shell resolves formatting; style decides typography and
 /// arrangement.
 @MainActor @preconcurrency

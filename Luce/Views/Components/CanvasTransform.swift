@@ -6,7 +6,6 @@ import CoreGraphics
 /// without a SwiftUI harness, and reused across drag, pinch, button-zoom,
 /// and reset paths to guarantee a single canonical clamp behaviour.
 enum CanvasTransform {
-
     /// Aspect-fit a content size inside a viewport.
     ///
     /// Returns `.zero` if either input has a non-positive dimension. Result is
@@ -21,7 +20,8 @@ enum CanvasTransform {
         return CGSize(width: content.width * scale, height: content.height * scale)
     }
 
-    /// Maximum allowed pan offset (per axis) for a given scaled content inside
+    /// Maximum allowed pan offset (per axis) for a given scaled content inside.
+    ///
     /// a viewport. Returned values are non-negative; the legal pan range on
     /// each axis is `[-max, +max]`.
     ///

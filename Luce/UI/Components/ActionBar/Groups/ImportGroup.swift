@@ -9,7 +9,6 @@ import SwiftUI
 /// when the visible button is the menu wrapper (which can't carry the
 /// shortcut on its parent button).
 struct ImportGroup: View {
-
     let actions: ImportActions
 
     var body: some View {

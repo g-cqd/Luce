@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultPresetSaveModeSelectorStyle`. Locks the
+/// Pixel baseline for `DefaultPresetSaveModeSelectorStyle`.
+///
+/// Locks the
 /// inline-picker + per-mode footer treatment across both `PresetMode`
 /// values and both color schemes. Drift here means either the picker
 /// label/footer copy changed (update references) or the Form section
@@ -17,7 +19,6 @@ import UIKit
 @MainActor
 @Suite("PresetSaveModeSelector default style")
 struct PresetSaveModeSelectorSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

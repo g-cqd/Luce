@@ -5,7 +5,6 @@ import SwiftUI
 /// top and the caller's content below, separated by `tokens.spacing.m`
 /// (12pt).
 struct DefaultMetadataSectionStyle: MetadataSectionStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

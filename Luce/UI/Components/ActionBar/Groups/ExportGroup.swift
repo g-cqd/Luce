@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Primary "Export" button with its accent tint and ⌘⇧E shortcut.
 struct ExportGroup: View {
-
     let actions: ExportActions
 
     var body: some View {

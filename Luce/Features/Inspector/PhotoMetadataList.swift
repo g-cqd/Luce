@@ -72,7 +72,9 @@ struct PhotoMetadataList: View {
     }
 }
 
-/// Titled section grouping for inspector metadata. All visual chrome
+/// Titled section grouping for inspector metadata.
+///
+/// All visual chrome
 /// (header typography, inter-row spacing, backdrop) is delegated to the
 /// ambient `MetadataSectionStyle`.
 struct MetadataSection<Content: View>: View {

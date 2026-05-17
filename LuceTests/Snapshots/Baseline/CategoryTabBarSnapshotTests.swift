@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultCategoryTabBarStyle`. Locks the pill
+/// Pixel baseline for `DefaultCategoryTabBarStyle`.
+///
+/// Locks the pill
 /// chrome across a representative 3-category strip (Light selected,
 /// Color + Effects unselected) in both color schemes.
 ///
@@ -17,7 +19,6 @@ import UIKit
 @MainActor
 @Suite("CategoryTabBar default style")
 struct CategoryTabBarSnapshotTests {
-
     private struct Fixture: View {
         @State var selection: AdjustmentCategory = .light
         var body: some View {

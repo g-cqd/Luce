@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A compact, read-only metadata row: a muted key on the leading edge and a
+/// A compact, read-only metadata row: a muted key on the leading edge and a.
+///
 /// monospaced-digit value on the trailing edge. Built on `LabeledRow` so the
 /// alignment / wrapping behavior matches the rest of the inspector layout.
 ///
@@ -15,7 +16,6 @@ import SwiftUI
 /// Passing `nil` for `value` renders an em-dash placeholder (`—`) so rows
 /// stay visually aligned even when metadata is unavailable.
 struct KeyValueRow: View {
-
     let key: LocalizedStringKey
     let value: String?
     var valueFont: Font

@@ -5,7 +5,6 @@ import Testing
 
 @Suite("HSLAdjustments")
 struct HSLAdjustmentsTests {
-
     @Test("Identity HSLAdjustment reports isIdentity")
     func adjustmentIdentityFlag() {
         #expect(HSLAdjustment.identity.isIdentity)

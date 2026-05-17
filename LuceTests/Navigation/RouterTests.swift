@@ -3,14 +3,15 @@ import Testing
 
 @testable import Luce
 
-/// Exercises the `Router` state machine. Every public mutator has at least
+/// Exercises the `Router` state machine.
+///
+/// Every public mutator has at least
 /// one assertion; invariants are the expected sheet identity and the
 /// "at-most-one-modal" rule. No UI is spun up — the router is a plain
 /// observable object and can be instantiated directly on the main actor.
 @MainActor
 @Suite("Router")
 struct RouterTests {
-
     // MARK: - Initial state
 
     @Test("Fresh router has empty path, no sheet, visible chrome")

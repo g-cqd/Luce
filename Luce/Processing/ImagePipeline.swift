@@ -35,6 +35,7 @@ struct AdjustmentParams: BitwiseCopyable, Sendable {
 }
 
 /// Must match `TemperatureParams` in Temperature.metal exactly.
+///
 /// Contains the precomputed combined P3→adapted P3 matrix.
 /// Metal `float3x3` layout: 3 columns, each padded to 16 bytes = 48 bytes total.
 /// Swift `simd_float3x3` has the same layout.
@@ -59,6 +60,7 @@ struct LocalContrastParams: BitwiseCopyable, Sendable {
 }
 
 /// Must match `HDREffectParams` in HDREffect.metal exactly.
+// swift-format-ignore: AlwaysUseLowerCamelCase
 struct HDREffectParams: BitwiseCopyable, Sendable {
     var intensity: Float
     var detailBoost: Float
@@ -110,8 +112,8 @@ struct ChromaticAberrationParams: BitwiseCopyable, Sendable {
 /// protocol-oriented design. New effects can be added by conforming to
 /// `ImageEffect` and appending to the effects list.
 final class ImagePipeline: Sendable {
-
-    /// `internal let` — exposed so collaborators that already hold the
+    /// `internal let` — exposed so collaborators that already hold the.
+    ///
     /// pipeline (e.g. `HQViewportController`) can reuse this resolved
     /// `MetalContext` instead of going back through
     /// `@Dependency(\.metalContext)` for the same singleton. Reads are
@@ -120,7 +122,8 @@ final class ImagePipeline: Sendable {
     let metal: MetalContext
     private let effects: ContiguousArray<AnyImageEffect>
 
-    /// `nonisolated` so the dependency machinery can construct the
+    /// `nonisolated` so the dependency machinery can construct the.
+    ///
     /// pipeline from `liveValue` (a nonisolated context) and so
     /// `ExportService.init` — itself nonisolated through the
     /// `ExportServicing` protocol — can compose one without hopping
@@ -199,7 +202,9 @@ final class ImagePipeline: Sendable {
         return try await processMasked(inputTexture: inputTexture, snapshot: snapshot)
     }
 
-    /// Process a pre-uploaded texture. Skips `ciContext.render` entirely —
+    /// Process a pre-uploaded texture.
+    ///
+    /// Skips `ciContext.render` entirely —
     /// callers that already hold the demosaic'd / decoded MTLTexture (HQ
     /// preview, slider scrub) avoid re-uploading the same source on every
     /// snapshot tick.
@@ -213,7 +218,8 @@ final class ImagePipeline: Sendable {
         try await processMasked(inputTexture: inputTexture, snapshot: rawSnapshot.masked())
     }
 
-    /// Heap capacity sized to the worst-case live-set across the effect
+    /// Heap capacity sized to the worst-case live-set across the effect.
+    ///
     /// chain. `LocalContrastEffect` peaks at six concurrent temps inside
     /// a single `apply`; +1 covers the input texture surviving the same
     /// scope, +1 leaves room for transient overlap when an effect's
@@ -271,7 +277,9 @@ final class ImagePipeline: Sendable {
 
     // MARK: - Process (Legacy API)
 
-    /// Process using `EditParameters` directly. Creates a snapshot internally.
+    /// Process using `EditParameters` directly.
+    ///
+    /// Creates a snapshot internally.
     ///
     /// Retained for backward compatibility with existing tests.
     func process(image: CIImage, parameters: EditParameters) async throws -> CIImage {

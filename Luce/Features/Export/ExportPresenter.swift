@@ -21,8 +21,8 @@ import Observation
 @MainActor
 @Observable
 final class ExportPresenter {
-
     /// Synchronous source of export inputs at the moment of invocation.
+    ///
     /// The closure runs on the main actor (the presenter is `@MainActor`),
     /// receives the presenter's **current** settings (so the caller does not
     /// need to hold a back-reference to the presenter), and returns an
@@ -30,18 +30,24 @@ final class ExportPresenter {
     /// document.
     typealias RequestProvider = @MainActor (ExportSettings) -> ExportRequest?
 
-    /// Export format / quality / color settings. Two-way bound to the UI.
+    /// Export format / quality / color settings.
+    ///
+    /// Two-way bound to the UI.
     var settings: ExportSettings
 
     /// A live CGImage preview of the processed current edit (fed in by the
     /// caller from the editor's `processedImage`). `nil` while rendering.
     var previewImage: CGImage?
 
-    /// True while an export is in flight. Gates the toolbar to prevent
+    /// True while an export is in flight.
+    ///
+    /// Gates the toolbar to prevent
     /// double-invocation.
     private(set) var isExporting: Bool = false
 
-    /// URLs returned from the last successful share. The screen watches this
+    /// URLs returned from the last successful share.
+    ///
+    /// The screen watches this
     /// to present the system share sheet.
     var shareURLs: [URL] = []
 
@@ -55,7 +61,8 @@ final class ExportPresenter {
     private let requestProvider: RequestProvider
     private let persistSettings: @Sendable (ExportSettings) -> Void
 
-    /// `service` is optional so production call sites (the sheet host)
+    /// `service` is optional so production call sites (the sheet host).
+    ///
     /// can rely on the ambient `\.exportService` dependency. Tests still
     /// pass a fake explicitly to keep their assertions self-contained
     /// without a `withDependencies` block.
@@ -104,7 +111,9 @@ final class ExportPresenter {
         }
     }
 
-    /// User changed the format. Constrains dependent settings so the state
+    /// User changed the format.
+    ///
+    /// Constrains dependent settings so the state
     /// stays valid (bit-depth / color space drop to a format-supported
     /// option, quality resets to 1 for lossless formats, etc.).
     func onFormatChange(to format: ExportFormat) {
@@ -126,7 +135,8 @@ final class ExportPresenter {
         }
     }
 
-    /// User dismissed the share sheet (whether completed or cancelled) or
+    /// User dismissed the share sheet (whether completed or cancelled) or.
+    ///
     /// the alert. Clears transient state so the next invocation starts
     /// clean.
     func onShareSheetDismiss() {
@@ -156,7 +166,6 @@ final class ExportPresenter {
 /// Compact capability snapshot consumed by `ExportPresenter` so it never
 /// has to read from `ImageDocument` directly.
 struct ExportCapabilities: Sendable, Equatable {
-
     /// True when the source supports RAW-aware formats (DNG + sidecar).
     let hasRAWSource: Bool
 

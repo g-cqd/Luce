@@ -68,19 +68,24 @@ final class ImageDocument {
     let parameters = EditParameters()
 
     /// RAW development settings (CIRAWFilter-level adjustments).
+    ///
     /// Only meaningful when `rawData != nil`.
     var rawSettings = RAWDevelopSettings()
 
     /// Retained raw data for RAW images, enabling re-decode on settings change.
     private(set) var rawData: Data?
 
-    /// CIRAWFilter's neutral white balance at load time. Used to seed the
+    /// CIRAWFilter's neutral white balance at load time.
+    ///
+    /// Used to seed the
     /// custom WB controls so flipping the toggle on doesn't shift the image.
     /// Nil for non-RAW images.
     private(set) var rawNeutralTemperature: Float?
     private(set) var rawNeutralTint: Float?
 
-    /// Per-photo neutral baseline. Reset operations resolve against this
+    /// Per-photo neutral baseline.
+    ///
+    /// Reset operations resolve against this
     /// snapshot rather than `EditSnapshot.identity`, so "reset" returns to
     /// the photo's load-time appearance rather than app-global defaults.
     private(set) var baselineSnapshot: EditSnapshot = .identity
@@ -88,7 +93,8 @@ final class ImageDocument {
     /// Whether this document has raw data available for RAW-level adjustments.
     var hasRAWData: Bool { rawData != nil }
 
-    /// `true` while the preview is the camera-supplied embedded JPEG thumbnail,
+    /// `true` while the preview is the camera-supplied embedded JPEG thumbnail,.
+    ///
     /// `false` once the preview has been replaced with a `CIRAWFilter` decode.
     /// Drives the Fast Preview toolbar toggle; only meaningful for RAW files.
     private(set) var isShowingEmbeddedPreview: Bool = false
@@ -99,10 +105,14 @@ final class ImageDocument {
 
     // MARK: - Initialization
 
-    /// Creates an empty document. Use `load(from:)` or `load(data:)` to populate.
+    /// Creates an empty document.
+    ///
+    /// Use `load(from:)` or `load(data:)` to populate.
     init() {}
 
-    /// Creates a document from raw image data. Useful for testing.
+    /// Creates a document from raw image data.
+    ///
+    /// Useful for testing.
     init(data: Data) {
         guard let payload = Self.makeLoadPayload(from: data) else { return }
         apply(payload)
@@ -366,7 +376,9 @@ final class ImageDocument {
         baselineSnapshot = EditSnapshot(from: parameters)
     }
 
-    /// Re-captures the baseline from the current parameters. Use after any
+    /// Re-captures the baseline from the current parameters.
+    ///
+    /// Use after any
     /// flow that intentionally redefines the neutral starting state (e.g. a
     /// future RAW reload that changes the decoder's neutral WB).
     func captureBaseline() {
@@ -374,6 +386,7 @@ final class ImageDocument {
     }
 
     /// Re-decodes a RAW image with updated ProRAW settings.
+    ///
     /// CIRAWFilter applies EXIF orientation internally — no manual orientation needed.
     func reloadRAW(proRAWEnabled: Bool) {
         guard let data = rawData,
@@ -391,6 +404,7 @@ final class ImageDocument {
     }
 
     /// Re-decodes a RAW image with the current `rawSettings`.
+    ///
     /// Use `draft: true` during slider dragging for faster preview.
     func redecodeRAW(draft: Bool = false) {
         guard let data = rawData,
@@ -414,7 +428,8 @@ final class ImageDocument {
         isShowingEmbeddedPreview = false
     }
 
-    /// Re-extracts the camera-supplied embedded JPEG thumbnail from `rawData`
+    /// Re-extracts the camera-supplied embedded JPEG thumbnail from `rawData`.
+    ///
     /// and installs it as the current preview. Used by the Fast Preview
     /// toolbar toggle to revert from a `CIRAWFilter` decode back to the
     /// embedded thumbnail. No-op for non-RAW documents or if the source
@@ -429,7 +444,8 @@ final class ImageDocument {
         isShowingEmbeddedPreview = true
     }
 
-    /// Builds a `CIImage` from the embedded JPEG thumbnail in RAW data, sized
+    /// Builds a `CIImage` from the embedded JPEG thumbnail in RAW data, sized.
+    ///
     /// to `maxPreviewDimension`. Mirrors the thumbnail path in
     /// `makeLoadPayload` so the toggle produces a byte-identical preview to
     /// the one shown at initial load.
@@ -512,6 +528,7 @@ final class ImageDocument {
     // MARK: - Orientation
 
     /// Reads the EXIF orientation from image data using CGImageSource.
+    ///
     /// This is the authoritative source — CIImage.properties and CIRAWFilter
     /// do not reliably report or apply orientation for all formats.
     nonisolated private static func readOrientation(from source: CGImageSource)

@@ -4,7 +4,8 @@ extension EnvironmentValues {
     @Entry var bottomDrawerContainerStyle: AnyBottomDrawerContainerStyle =
         AnyBottomDrawerContainerStyle(DefaultBottomDrawerContainerStyle())
 
-    /// Points by which the drawer overlay is translated below the visible
+    /// Points by which the drawer overlay is translated below the visible.
+    ///
     /// region (`layoutHeight − visibleHeight`). Scrollable panel content
     /// inside the drawer should reserve this as a bottom content margin so
     /// the last item can still scroll up into the on-screen portion of the
@@ -31,12 +32,12 @@ extension BottomDrawerContainerStyle where Self == DefaultBottomDrawerContainerS
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _BottomDrawerContainerStyleHost<S: BottomDrawerContainerStyle>: View {
-
     let style: S
     let configuration: BottomDrawerContainerStyleConfiguration
 
@@ -45,12 +46,12 @@ private struct _BottomDrawerContainerStyleHost<S: BottomDrawerContainerStyle>: V
     }
 }
 
-/// Type-erased `BottomDrawerContainerStyle` that preserves DynamicProperty installation
+/// Type-erased `BottomDrawerContainerStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyBottomDrawerContainerStyle: BottomDrawerContainerStyle {
-
     private let _body: @MainActor (BottomDrawerContainerStyleConfiguration) -> AnyView
 
     init<S: BottomDrawerContainerStyle>(_ style: S) {

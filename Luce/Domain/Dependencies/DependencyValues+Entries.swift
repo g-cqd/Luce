@@ -20,10 +20,11 @@ import Foundation
 /// `static let liveValue = …` form: each entry is evaluated at most
 /// once per process per context.
 extension DependencyValues {
-
     // MARK: - MetalContext
 
-    /// Process-shared `MetalContext`. Lazily constructed once on first
+    /// Process-shared `MetalContext`.
+    ///
+    /// Lazily constructed once on first
     /// read and reused for the lifetime of the app — the same lifetime
     /// guarantee the old `MetalContext.shared` singleton provided.
     /// Crashes at first read if Metal is unavailable; the app cannot
@@ -31,8 +32,9 @@ extension DependencyValues {
     /// the live value: Metal has no meaningful fake.
     @DependencyEntry
     nonisolated var metalContext: MetalContext = {
-        do { return try MetalContext() }
-        catch { fatalError("MetalContext: GPU initialization failed. Metal is required.") }
+        do { return try MetalContext() } catch {
+            fatalError("MetalContext: GPU initialization failed. Metal is required.")
+        }
     }()
 
     // MARK: - AppSettings
@@ -76,7 +78,8 @@ extension DependencyValues {
 
     // MARK: - ExportServicing
 
-    /// Read via `@Dependency(\.exportService)` from `ExportPresenter`
+    /// Read via `@Dependency(\.exportService)` from `ExportPresenter`.
+    ///
     /// and `ExportSheetContent`. Existential-shaped value so test
     /// fakes (`FakeExportService`, `UnimplementedExportService`)
     /// substitute the live `ExportService` without subclassing.

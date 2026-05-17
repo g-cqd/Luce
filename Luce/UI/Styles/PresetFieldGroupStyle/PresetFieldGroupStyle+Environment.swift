@@ -12,7 +12,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a `PresetFieldGroupStyle` to every `PresetFieldGroup` in
+    /// Apply a `PresetFieldGroupStyle` to every `PresetFieldGroup` in.
+    ///
     /// this subtree. Usage mirrors `.buttonStyle(.borderedProminent)`.
     func presetFieldGroupStyle(_ style: some PresetFieldGroupStyle) -> some View {
         environment(\.presetFieldGroupStyle, AnyPresetFieldGroupStyle(style))
@@ -27,12 +28,12 @@ extension PresetFieldGroupStyle where Self == DefaultPresetFieldGroupStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _PresetFieldGroupStyleHost<S: PresetFieldGroupStyle>: View {
-
     let style: S
     let configuration: PresetFieldGroupStyleConfiguration
 
@@ -41,12 +42,12 @@ private struct _PresetFieldGroupStyleHost<S: PresetFieldGroupStyle>: View {
     }
 }
 
-/// Type-erased `PresetFieldGroupStyle` that preserves DynamicProperty installation
+/// Type-erased `PresetFieldGroupStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyPresetFieldGroupStyle: PresetFieldGroupStyle {
-
     private let _body: @MainActor (PresetFieldGroupStyleConfiguration) -> AnyView
 
     init<S: PresetFieldGroupStyle>(_ style: S) {

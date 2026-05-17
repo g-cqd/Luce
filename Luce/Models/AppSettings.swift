@@ -22,13 +22,15 @@ enum PreviewColorSpace: String, CaseIterable, Identifiable, Sendable {
 
     var cgColorSpace: CGColorSpace {
         switch self {
-            case .displayP3: CGColorSpace(name: CGColorSpace.displayP3)!
-            case .sRGB: CGColorSpace(name: CGColorSpace.sRGB)!
+            case .displayP3: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
+            case .sRGB: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         }
     }
 }
 
-/// User-facing app preferences. Persisted via `UserDefaults` so settings
+/// User-facing app preferences.
+///
+/// Persisted via `UserDefaults` so settings
 /// survive app launches.
 ///
 /// Currently exposed:
@@ -49,7 +51,6 @@ enum PreviewColorSpace: String, CaseIterable, Identifiable, Sendable {
 /// in a `@MainActor @Observable` view-model rather than re-attach
 /// observation here. See `Docs/ADR-001-DependencyInjection.md`.
 nonisolated final class AppSettings: Sendable {
-
     private struct State: Sendable {
         var previewColorSpace: PreviewColorSpace
         var disableHDRRendering: Bool
@@ -103,7 +104,9 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
-    /// Master switch for tactile feedback. When `false`, the `SystemHaptics`
+    /// Master switch for tactile feedback.
+    ///
+    /// When `false`, the `SystemHaptics`
     /// implementation no-ops every call so the editor stays silent — useful
     /// in libraries, classrooms, and for users who find the per-frame
     /// slider ticks distracting. Default `true`, matching HIG's "feedback
@@ -124,6 +127,7 @@ nonisolated final class AppSettings: Sendable {
     }
 
     /// Whether the canvas chrome shows the live RGB histogram overlay.
+    ///
     /// Off by default — most users don't want a histogram on by default;
     /// power users toggle it via the canvas chrome.
     var showHistogram: Bool {
@@ -140,7 +144,9 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
-    /// Which HSL rendering strategy `HSLEffect` dispatches to. Changing
+    /// Which HSL rendering strategy `HSLEffect` dispatches to.
+    ///
+    /// Changing
     /// this requires re-enqueuing the current snapshot for the new
     /// implementation to take effect — `EditorPresenter` observes and
     /// re-enqueues via the Pipeline Settings sheet's `onChange`.

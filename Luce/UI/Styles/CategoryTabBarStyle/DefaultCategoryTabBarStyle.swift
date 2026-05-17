@@ -17,7 +17,6 @@ import SwiftUI
 /// `chipMuted=0.4`). Left literal to match the Phase-0 pixel baseline;
 /// normalizing is a future design-pass job.
 struct DefaultCategoryTabBarStyle: CategoryTabBarStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

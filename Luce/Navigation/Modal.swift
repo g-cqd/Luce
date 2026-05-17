@@ -1,6 +1,7 @@
 import Foundation
 
-/// A modal destination presented on top of the navigation stack — sheet or
+/// A modal destination presented on top of the navigation stack — sheet or.
+///
 /// full-screen cover. Exists as a single enum so the router can express
 /// "at most one modal visible" as a single `Modal?` field bound to
 /// `.sheet(item:)`, replacing the fleet of ad-hoc `@State` booleans that
@@ -21,7 +22,6 @@ import Foundation
 /// - `Sendable` — so App Intents running off the main actor can build a
 ///   `Modal` value before hopping to `@MainActor` to apply it.
 enum Modal: Hashable, Codable, Sendable, Identifiable {
-
     /// Export the current document. No focus — the editor provides the
     /// image + settings from its presenter.
     case export
@@ -53,7 +53,9 @@ enum Modal: Hashable, Codable, Sendable, Identifiable {
     // regular layout. Its open/closed + focus state lives on `Router` as
     // `isCompactLibraryOpen` + `compactLibraryFocus`, not here.
 
-    /// `.sheet(item:)` uses this to decide when to re-present vs. update.
+    /// `.sheet(item:)` uses this to decide when to re-present vs.
+    ///
+    /// update.
     /// Returning `self` means two structurally equal values are the same
     /// sheet identity — which matches user intent (re-issuing the same
     /// deep link shouldn't flicker the sheet).

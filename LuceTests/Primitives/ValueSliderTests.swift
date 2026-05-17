@@ -9,7 +9,6 @@ import Testing
 /// static methods so it can be exercised without SwiftUI.
 @Suite("ValueSlider math")
 struct ValueSliderTests {
-
     // MARK: - snapped(_:step:)
 
     @Test func snappedWithoutStepIsIdentity() {

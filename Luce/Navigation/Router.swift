@@ -30,8 +30,9 @@ import SwiftUI
 @MainActor
 @Observable
 final class Router {
-
-    /// Stack path for the root `NavigationStack`. Empty = editor root.
+    /// Stack path for the root `NavigationStack`.
+    ///
+    /// Empty = editor root.
     var path = NavigationPath()
 
     /// Currently presented sheet, if any.
@@ -41,7 +42,9 @@ final class Router {
     var isFullscreen: Bool = false
     var isInspectorVisible: Bool = true
 
-    /// Compact-layout photo library drawer. Not a modal — it renders as
+    /// Compact-layout photo library drawer.
+    ///
+    /// Not a modal — it renders as
     /// `BottomDrawerContainer` / `SideDrawerContainer`, so it can't live in
     /// `Modal`. Kept here so URLs / intents can still toggle it
     /// (`luce://editor/library?assetID=…`).
@@ -130,7 +133,8 @@ final class Router {
 
     // MARK: - Global
 
-    /// Returns the router to its initial state: empty stack, no sheet, chrome
+    /// Returns the router to its initial state: empty stack, no sheet, chrome.
+    ///
     /// visible, inspector visible. Used by `OpenEditorIntent` and by the
     /// `luce://editor` deep link.
     func reset() {

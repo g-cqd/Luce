@@ -8,7 +8,6 @@ import Testing
 
 @Suite("HQPreviewRenderer source-texture cache")
 struct HQPreviewRendererCacheTests {
-
     // MARK: - Helpers
 
     /// Builds a 64×64 solid CIImage clamped to a known extent so

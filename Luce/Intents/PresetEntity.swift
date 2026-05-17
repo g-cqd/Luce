@@ -15,12 +15,15 @@ import Foundation
 /// `URLRepresentableEntity` (Phase 6, once the universal-link domain is
 /// wired) can interpolate it directly into `https://luce.app/editor/presets/<id>`.
 struct PresetEntity: AppEntity {
-
-    /// Mirror of `PhotoEditPreset.id`. Stable across launches because the
+    /// Mirror of `PhotoEditPreset.id`.
+    ///
+    /// Stable across launches because the
     /// store persists the same UUID string per preset.
     let id: String
 
-    /// Cached display name. Not read back into the preset on apply — the
+    /// Cached display name.
+    ///
+    /// Not read back into the preset on apply — the
     /// store remains the source of truth.
     let name: String
 

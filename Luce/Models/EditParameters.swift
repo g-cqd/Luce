@@ -24,7 +24,6 @@ enum GrainNoiseMode: Int, CaseIterable, Identifiable, Sendable, Codable {
 @MainActor
 @Observable
 final class EditParameters {
-
     // MARK: - ProRAW
 
     private(set) var isProRAW: Bool = false
@@ -507,19 +506,25 @@ final class EditParameters {
 
     // MARK: - Tone curve & Color Mix
 
-    /// Composite + per-channel tone curve. Identity = linear 0→1 per
+    /// Composite + per-channel tone curve.
+    ///
+    /// Identity = linear 0→1 per
     /// channel; the future Tone Curve section binds to this directly.
     /// The pipeline gate (`ToneCurveEffect.isActive`) short-circuits on
     /// identity, so leaving this at the default costs nothing.
     var toneCurve: ToneCurveData = .identity
 
-    /// Per-band HSL adjustments. Identity = every band at zero; the
+    /// Per-band HSL adjustments.
+    ///
+    /// Identity = every band at zero; the
     /// future Color Mix section binds to this.
     var hslAdjustments: HSLAdjustments = .identity
 
     // MARK: - Enable Mask (F4 — per-slider bypass)
 
-    /// Which slider parameters are currently active. Bits not in this
+    /// Which slider parameters are currently active.
+    ///
+    /// Bits not in this
     /// mask are bypassed at effect time (the effect substitutes the
     /// neutral value) while the stored slider value is preserved.
     /// Default: all bits set — behaves exactly as before this was added.
@@ -716,6 +721,7 @@ final class EditParameters {
     // MARK: - Change-Guarded Setter
 
     /// Only fires a mutation notification if the clamped value differs from the current storage.
+    ///
     /// This prevents redundant pipeline runs when the slider is at min/max bounds.
     private func setIfChanged(
         _ keyPath: KeyPath<EditParameters, Float>,

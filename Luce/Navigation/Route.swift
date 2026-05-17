@@ -1,6 +1,7 @@
 import Foundation
 
-/// Destinations reachable by **pushing onto the root navigation stack**
+/// Destinations reachable by **pushing onto the root navigation stack**.
+///
 /// (not modal sheets — those live in ``Modal``). Every case must stay
 /// `Codable & Hashable & Sendable` so instances can round-trip through
 /// `NavigationPath.CodableRepresentation` for scene restoration.

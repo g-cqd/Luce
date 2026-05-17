@@ -7,7 +7,6 @@ import SwiftUI
 /// authors only the layout, the disclosure chrome, the summary badge,
 /// and the "Include all" row treatment.
 struct PresetFieldGroupStyleConfiguration {
-
     /// A single toggle row in the group's disclosure body.
     struct Entry: Identifiable, Equatable {
         /// Stable identity — typically the raw value of the mask bits
@@ -30,7 +29,8 @@ struct PresetFieldGroupStyleConfiguration {
     /// Section title — for instance `"Light"`, `"RAW"`, `"Effects"`.
     let title: String
 
-    /// Precomputed summary badge — typically `"All"`, `"None"`, or
+    /// Precomputed summary badge — typically `"All"`, `"None"`, or.
+    ///
     /// `"3 of 7"`. Styles are free to restyle or drop it.
     let summary: String
 

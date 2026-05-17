@@ -13,18 +13,25 @@ import UIKit
 /// the async fetch is in flight; the shell never falls back to a
 /// built-in placeholder internally.
 struct AssetThumbnailButtonStyleConfiguration {
-    /// The resolved thumbnail image, or `nil` while the async fetch is
+    /// The resolved thumbnail image, or `nil` while the async fetch is.
+    ///
     /// still in flight. Styles decide what to show in both states.
     let thumbnail: UIImage?
-    /// Edge length (points) the shell is fetching at. The style sizes
+    /// Edge length (points) the shell is fetching at.
+    ///
+    /// The style sizes
     /// the thumbnail content using this so the rendered pixels match the
     /// fetched pixels without resampling.
     let thumbnailEdge: CGFloat
-    /// `true` when this asset is the currently edited document. Styles
+    /// `true` when this asset is the currently edited document.
+    ///
+    /// Styles
     /// surface this with a tinted selection ring on the same shape as
     /// the thumbnail clip.
     let isActive: Bool
-    /// `true` when this asset has local edits. Styles surface this with
+    /// `true` when this asset has local edits.
+    ///
+    /// Styles surface this with
     /// a small overlay glyph (default: `pencil.circle.fill` at
     /// `topTrailing`).
     let isEdited: Bool

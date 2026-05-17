@@ -7,11 +7,12 @@ import SwiftUI
 /// choose the visual treatment (picker shape, radio rows, segmented
 /// pills) and the explanatory copy per mode.
 struct PresetSaveModeSelectorStyleConfiguration {
-
     /// Currently-selected preset save mode.
     let mode: PresetMode
 
-    /// Invoked when the user picks a different mode. Styles forward
+    /// Invoked when the user picks a different mode.
+    ///
+    /// Styles forward
     /// directly from whichever control they render.
     let setMode: (PresetMode) -> Void
 }

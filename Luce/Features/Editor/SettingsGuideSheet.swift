@@ -2,7 +2,9 @@ import SwiftUI
 
 // MARK: - Level
 
-/// Explanation depth for the in-app settings knowledge base. The user picks
+/// Explanation depth for the in-app settings knowledge base.
+///
+/// The user picks
 /// one through a segmented control at the top of the sheet; every entry
 /// body and glossary term is authored in four parallel variants so the
 /// language matches the user's background.
@@ -36,13 +38,14 @@ enum GuideLevel: String, CaseIterable, Identifiable, Codable, Sendable {
 
 // MARK: - Sheet
 
-/// In-app knowledge base. Describes every setting in the editor and a short
+/// In-app knowledge base.
+///
+/// Describes every setting in the editor and a short
 /// glossary of technical terms the longer descriptions use. Content is
 /// authored statically here and mirrors the current pipeline in
 /// `RAWProcessor` / `ImagePipeline` — keep entries in sync when behaviour
 /// changes.
 struct SettingsGuideSheet: View {
-
     @Environment(\.dismiss) private var dismiss
     @AppStorage("settingsGuideLevel") private var levelRaw: String = GuideLevel.photo.rawValue
 
@@ -57,7 +60,9 @@ struct SettingsGuideSheet: View {
         self.initialLevel = initialLevel
     }
 
-    /// Resolved level driving every guide row's text variant. Internal
+    /// Resolved level driving every guide row's text variant.
+    ///
+    /// Internal
     /// (not `private`) because section bodies live in extension files
     /// under `SettingsGuide/` and read this directly.
     var level: GuideLevel {

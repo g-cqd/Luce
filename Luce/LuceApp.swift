@@ -12,8 +12,9 @@ import SwiftUI
 
 @main
 struct LuceApp: App {
-
-    /// Single `Router` instance for the whole app. Installed into the
+    /// Single `Router` instance for the whole app.
+    ///
+    /// Installed into the
     /// environment so every view reads it via `@Environment(Router.self)`,
     /// and registered with `AppDependencyManager` so App Intents reach the
     /// same instance via `@Dependency var router: Router`.

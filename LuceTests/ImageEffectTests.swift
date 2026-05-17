@@ -5,7 +5,6 @@ import Testing
 
 @Suite("ImageEffect Protocol Tests")
 struct ImageEffectTests {
-
     // MARK: - Adjustments
 
     @Test func adjustmentsInactiveAtIdentityAndActiveWhenNeeded() {

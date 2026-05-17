@@ -16,7 +16,6 @@ import Testing
 @Suite("AdjustmentPresenter")
 @MainActor
 struct AdjustmentPresenterTests {
-
     // MARK: - Rendered float binding
 
     @Test func renderedFloatWriteReachesDocument() {

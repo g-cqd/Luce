@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Paints the Fast Preview toolbar toggle. The shell pre-composes no view
+/// Paints the Fast Preview toolbar toggle.
+///
+/// The shell pre-composes no view
 /// content — the toggle is simple enough that styles build the entire
 /// affordance (typically a `Button` with a nested `ButtonStyle` for press
 /// feedback).

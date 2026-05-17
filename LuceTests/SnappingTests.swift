@@ -4,7 +4,6 @@ import Testing
 
 @Suite("SnapStrategy")
 struct SnapStrategyTests {
-
     // MARK: - .none
 
     @Test func noneReturnsValueClampedToRange() {

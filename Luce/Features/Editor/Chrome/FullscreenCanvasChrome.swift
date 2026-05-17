@@ -20,7 +20,6 @@ import SwiftUI
 /// delegated to the ambient `FullscreenCanvasChromeStyle`. The shell only
 /// composes the canvas with its behavior and forwards the visibility state.
 struct FullscreenCanvasChrome: View {
-
     let image: CGImage?
     let isProcessing: Bool
     let hqOverlay: ImageCanvas.HQOverlay?

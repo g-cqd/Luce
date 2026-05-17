@@ -35,10 +35,11 @@ struct ImageDocumentLoadPayloadTests {
             .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
 
         let context = CIContext()
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         return context.pngRepresentation(
             of: ciImage,
             format: .RGBA8,
-            colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
+            colorSpace: space
         )
     }
 }

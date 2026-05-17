@@ -24,7 +24,6 @@
             return controller
         }
 
-        func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context)
-        {}
+        func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
     }
 #endif

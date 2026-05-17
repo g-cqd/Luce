@@ -19,7 +19,6 @@ import Foundation
 @MainActor
 @Observable
 final class HQViewportController {
-
     // MARK: - Observable state
 
     /// The currently-published HQ overlay. `nil` at fit-view, while a
@@ -31,7 +30,9 @@ final class HQViewportController {
     private let renderer: HQPreviewRenderer
     private var renderTask: Task<Void, Never>?
 
-    /// Returns the current live edit snapshot. Used as a stale-drop
+    /// Returns the current live edit snapshot.
+    ///
+    /// Used as a stale-drop
     /// oracle at result time. Set via `setCurrentSnapshotProvider(_:)`
     /// after init so the closure can weakly capture the owning VM.
     private var currentSnapshotProvider: (@MainActor () -> EditSnapshot)?
@@ -53,7 +54,9 @@ final class HQViewportController {
 
     // MARK: - Wiring
 
-    /// Installs the live-snapshot oracle. Results whose snapshot does
+    /// Installs the live-snapshot oracle.
+    ///
+    /// Results whose snapshot does
     /// not match the provider's current value at completion are dropped.
     func setCurrentSnapshotProvider(_ provider: @escaping @MainActor () -> EditSnapshot) {
         self.currentSnapshotProvider = provider
@@ -61,7 +64,9 @@ final class HQViewportController {
 
     // MARK: - Intents
 
-    /// Entry point from the canvas. Handles the fit-view sentinel,
+    /// Entry point from the canvas.
+    ///
+    /// Handles the fit-view sentinel,
     /// degenerate pixel sizes, and an empty source image by clearing
     /// the overlay. Otherwise maps the normalized rect into source
     /// extent coordinates and kicks off a latest-wins render.
@@ -142,7 +147,9 @@ final class HQViewportController {
     }
 
     #if DEBUG
-        /// Test-only hook. Seeds `overlay` with a sentinel value so unit
+        /// Test-only hook.
+        ///
+        /// Seeds `overlay` with a sentinel value so unit
         /// tests can assert that the short-circuit paths clear a prior
         /// overlay, rather than merely leaving nil unchanged from init.
         func setOverlayForTesting(_ overlay: ImageCanvas.HQOverlay?) {

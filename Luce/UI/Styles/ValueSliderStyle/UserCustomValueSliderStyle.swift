@@ -49,78 +49,78 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomValueSliderStyle: ValueSliderStyle {
+    struct UserCustomValueSliderStyle: ValueSliderStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.s) {
+                    configuration.titleLabel
+                        .font(.footnote.weight(configuration.isModified ? .semibold : .regular))
+                        .foregroundStyle(
+                            configuration.isModified
+                                ? tokens.colors.accent
+                                : tokens.colors.textPrimary
+                        )
 
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.s) {
-                configuration.titleLabel
-                    .font(.footnote.weight(configuration.isModified ? .semibold : .regular))
-                    .foregroundStyle(
+                    Spacer(minLength: tokens.spacing.xs)
+
+                    configuration.field
+                }
+
+                configuration.slider
+                    .tint(
                         configuration.isModified
                             ? tokens.colors.accent
-                            : tokens.colors.textPrimary
+                            : tokens.colors.textSecondary
                     )
-
-                Spacer(minLength: tokens.spacing.xs)
-
-                configuration.field
             }
+        }
+    }
 
-            configuration.slider
-                .tint(
-                    configuration.isModified
-                        ? tokens.colors.accent
-                        : tokens.colors.textSecondary
+    // MARK: - Previews
+
+    /// Hosts a real `ValueSlider` with state so the slider, field, and.
+    ///
+    /// double-tap-to-reset gesture all live-update inside the Xcode preview.
+    /// Two instances are rendered side-by-side: one at baseline (`isModified
+    /// == false`) and one offset (`isModified == true`) so both branches of
+    /// the style's chrome are visible at a glance.
+    private struct _UserCustomValueSliderPreviewHost: View {
+        @State private var atBaseline: Double = 0.0
+        @State private var modified: Double = 0.4
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 24) {
+                ValueSlider(
+                    title: "Temperature (baseline)",
+                    value: $atBaseline,
+                    range: -1.0...1.0,
+                    baseline: 0.0
                 )
+                ValueSlider(
+                    title: "Temperature (modified)",
+                    value: $modified,
+                    range: -1.0...1.0,
+                    baseline: 0.0
+                )
+            }
+            .valueSliderStyle(UserCustomValueSliderStyle())
         }
     }
-}
 
-// MARK: - Previews
-
-/// Hosts a real `ValueSlider` with state so the slider, field, and
-/// double-tap-to-reset gesture all live-update inside the Xcode preview.
-/// Two instances are rendered side-by-side: one at baseline (`isModified
-/// == false`) and one offset (`isModified == true`) so both branches of
-/// the style's chrome are visible at a glance.
-private struct _UserCustomValueSliderPreviewHost: View {
-    @State private var atBaseline: Double = 0.0
-    @State private var modified: Double = 0.4
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            ValueSlider(
-                title: "Temperature (baseline)",
-                value: $atBaseline,
-                range: -1.0...1.0,
-                baseline: 0.0
-            )
-            ValueSlider(
-                title: "Temperature (modified)",
-                value: $modified,
-                range: -1.0...1.0,
-                baseline: 0.0
-            )
+    #Preview("UserCustom · light") {
+        PreviewSurface(.plain) {
+            _UserCustomValueSliderPreviewHost()
         }
-        .valueSliderStyle(UserCustomValueSliderStyle())
     }
-}
 
-#Preview("UserCustom · light") {
-    PreviewSurface(.plain) {
-        _UserCustomValueSliderPreviewHost()
+    #Preview("UserCustom · dark") {
+        PreviewSurface(.plain) {
+            _UserCustomValueSliderPreviewHost()
+        }
+        .preferredColorScheme(.dark)
     }
-}
-
-#Preview("UserCustom · dark") {
-    PreviewSurface(.plain) {
-        _UserCustomValueSliderPreviewHost()
-    }
-    .preferredColorScheme(.dark)
-}
 
 #endif

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor
+/// Phase-3 baseline — reproduces the pre-refactor.
+///
 /// `ExportPreviewSurface.body` verbatim: a resizable preview image
 /// clipped to `tokens.radius.s` (10pt) with a 220pt max height, or a
 /// tinted rounded-rect placeholder at 160pt with a centered
@@ -8,7 +9,6 @@ import SwiftUI
 /// via `listRowInsets(tokens.spacing.s)` + `listRowBackground(.clear)`
 /// so the preview sits flush without the usual cell chrome.
 struct DefaultExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

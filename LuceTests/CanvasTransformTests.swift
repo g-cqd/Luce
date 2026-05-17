@@ -5,7 +5,6 @@ import Testing
 
 @Suite("CanvasTransform Tests")
 struct CanvasTransformTests {
-
     // MARK: - fittedSize
 
     @Test func fittedSizeReturnsZeroForZeroInputs() {

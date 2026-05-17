@@ -12,7 +12,6 @@ import Photos
 @MainActor
 @Observable
 final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
-
     // MARK: - Public State
 
     private(set) var assets: PHFetchResult<PHAsset> = .init()
@@ -68,7 +67,9 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
     // MARK: - Thumbnail Loading
 
     #if canImport(UIKit)
-        /// Loads a thumbnail for the given asset. Returns `nil` on failure.
+        /// Loads a thumbnail for the given asset.
+        ///
+        /// Returns `nil` on failure.
         nonisolated func thumbnail(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
             await withCheckedContinuation { continuation in
                 let options = PHImageRequestOptions()

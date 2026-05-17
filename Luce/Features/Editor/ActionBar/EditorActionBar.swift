@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Primary editor action bar. Adapts between compact (single Import menu,
+/// Primary editor action bar.
+///
+/// Adapts between compact (single Import menu,
 /// promoted Fullscreen button) and regular (separate Photo Library / Open
 /// File buttons, Inspector + window-level Fullscreen controls).
 ///
@@ -9,7 +11,6 @@ import SwiftUI
 /// `ActionBar { leading; trailing }`; each group encapsulates its own
 /// compact-vs-regular variation.
 struct EditorActionBar: View {
-
     let models: EditorActionModels
 
     var body: some View {

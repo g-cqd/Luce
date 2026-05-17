@@ -13,7 +13,6 @@ import Testing
 /// integration.
 @Suite("HQViewportController")
 struct HQViewportControllerTests {
-
     // MARK: - Fit view
 
     @MainActor
@@ -113,7 +112,9 @@ struct HQViewportControllerTests {
         let seed = CIImage(color: .red).cropped(
             to: CGRect(x: 0, y: 0, width: 4, height: 4)
         )
-        let cg = ctx.createCGImage(seed, from: seed.extent)!
+        guard let cg = ctx.createCGImage(seed, from: seed.extent) else {
+            preconditionFailure("CIContext.createCGImage must succeed for a 4x4 solid-color seed")
+        }
         return ImageCanvas.HQOverlay(
             image: cg,
             normalizedRect: CGRect(x: 0, y: 0, width: 0.5, height: 0.5)

@@ -45,68 +45,67 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomFastPreviewToggleStyle: FastPreviewToggleStyle {
+    struct UserCustomFastPreviewToggleStyle: FastPreviewToggleStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        Button(action: configuration.action) {
-            HStack(spacing: tokens.spacing.xs) {
-                Image(systemName: "sparkles")
-                Text(configuration.isActive ? "Fast" : "RAW")
-                    .font(.footnote.weight(.semibold))
-            }
-            .padding(.horizontal, tokens.spacing.sm)
-            .padding(.vertical, tokens.spacing.xxs)
-            .background(
-                Capsule().fill(
-                    configuration.isActive
-                        ? tokens.colors.accent.opacity(tokens.opacity.chipFill)
-                        : Color.clear
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            Button(action: configuration.action) {
+                HStack(spacing: tokens.spacing.xs) {
+                    Image(systemName: "sparkles")
+                    Text(configuration.isActive ? "Fast" : "RAW")
+                        .font(.footnote.weight(.semibold))
+                }
+                .padding(.horizontal, tokens.spacing.sm)
+                .padding(.vertical, tokens.spacing.xxs)
+                .background(
+                    Capsule().fill(
+                        configuration.isActive
+                            ? tokens.colors.accent.opacity(tokens.opacity.chipFill)
+                            : Color.clear
+                    )
                 )
-            )
-            .foregroundStyle(
-                configuration.isActive
-                    ? AnyShapeStyle(tokens.colors.accent)
-                    : AnyShapeStyle(tokens.colors.textSecondary)
-            )
+                .foregroundStyle(
+                    configuration.isActive
+                        ? AnyShapeStyle(tokens.colors.accent)
+                        : AnyShapeStyle(tokens.colors.textSecondary)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Fast Preview")
+            .accessibilityValue(configuration.isActive ? "On" : "Off")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Fast Preview")
-        .accessibilityValue(configuration.isActive ? "On" : "Off")
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-private struct _UserCustomFastPreviewTogglePreviewHost: View {
-    var body: some View {
-        HStack(spacing: 16) {
-            UserCustomFastPreviewToggleStyle().makeBody(
-                configuration: FastPreviewToggleStyleConfiguration(
-                    isActive: true, action: {}
-                ))
-            UserCustomFastPreviewToggleStyle().makeBody(
-                configuration: FastPreviewToggleStyleConfiguration(
-                    isActive: false, action: {}
-                ))
+    private struct _UserCustomFastPreviewTogglePreviewHost: View {
+        var body: some View {
+            HStack(spacing: 16) {
+                UserCustomFastPreviewToggleStyle().makeBody(
+                    configuration: FastPreviewToggleStyleConfiguration(
+                        isActive: true, action: {}
+                    ))
+                UserCustomFastPreviewToggleStyle().makeBody(
+                    configuration: FastPreviewToggleStyleConfiguration(
+                        isActive: false, action: {}
+                    ))
+            }
+            .tint(.orange)
         }
-        .tint(.orange)
     }
-}
 
-#Preview("UserCustom · light") {
-    PreviewSurface {
-        _UserCustomFastPreviewTogglePreviewHost()
+    #Preview("UserCustom · light") {
+        PreviewSurface {
+            _UserCustomFastPreviewTogglePreviewHost()
+        }
     }
-}
 
-#Preview("UserCustom · dark") {
-    PreviewSurface {
-        _UserCustomFastPreviewTogglePreviewHost()
+    #Preview("UserCustom · dark") {
+        PreviewSurface {
+            _UserCustomFastPreviewTogglePreviewHost()
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

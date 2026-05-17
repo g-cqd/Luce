@@ -29,7 +29,6 @@ import SwiftUI
 ///   accessibility, reset paths) stays shell-owned and cannot be dropped by
 ///   a custom style.
 struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryFloatingPoint {
-
     let title: String
     @Binding var value: Value
     let range: ClosedRange<Value>
@@ -37,16 +36,22 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     var step: Value? = nil
     /// `printf`-style format used for the accessibility value string.
     var format: String = "%.2f"
-    /// Fractional digits for the inline text field. Does not affect slider
+    /// Fractional digits for the inline text field.
+    ///
+    /// Does not affect slider
     /// snapping — use `step` for that.
     var fractionDigits: Int = 2
     var onEditingChanged: ((Bool) -> Void)? = nil
-    /// Optional per-parameter bypass binding (F4). When supplied, a
+    /// Optional per-parameter bypass binding (F4).
+    ///
+    /// When supplied, a
     /// `SliderEnableToggle` is composed into the configuration; when
     /// `nil`, the enable slot is `nil` and styles render pre-F4 layouts
     /// unchanged.
     var enabled: Binding<Bool>? = nil
-    /// Drives the toggle's latent-vs-interactive state. Typically the
+    /// Drives the toggle's latent-vs-interactive state.
+    ///
+    /// Typically the
     /// caller passes `true` iff `value != baseline` — latent when the
     /// slider is at rest, interactive after the user has moved it.
     var isToggleInteractive: Bool = false
@@ -76,7 +81,8 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         return Double(step)
     }
 
-    /// Bridge between the generic `Value` binding and the `Double`-typed
+    /// Bridge between the generic `Value` binding and the `Double`-typed.
+    ///
     /// `Slider`. Clamps, snaps to `step`, and emits a haptic tick when drag
     /// crosses `baseline`.
     ///
@@ -173,6 +179,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     // MARK: - Pre-composed style slots
 
     /// Title `Text` with the double-tap-to-reset gesture pre-attached.
+    ///
     /// The gesture is a no-op when the row is unmodified; when modified,
     /// it snaps the binding to `baseline` and fires a haptic tick.
     @ViewBuilder
@@ -196,7 +203,8 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         )
     }
 
-    /// Native `Slider` with the `Double` binding and editing handler
+    /// Native `Slider` with the `Double` binding and editing handler.
+    ///
     /// pre-wired. No visual chrome — the style applies `.tint(...)`.
     @ViewBuilder
     private var composedSlider: some View {
@@ -227,7 +235,8 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         value = Value(clamped)
     }
 
-    /// Snaps the binding to `baseline` *and* clears any pending bypass so a
+    /// Snaps the binding to `baseline` *and* clears any pending bypass so a.
+    ///
     /// subsequent drag resumes normal (non-bypassed) behavior. Used by the
     /// two reset entry points — the double-tap title gesture and the
     /// context-menu "Reset to Default" item — so either path wipes both
@@ -256,23 +265,22 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     }
 
     /// Thin forwarder to `ValueSliderMath.crossedBaseline`.
-    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool
-    {
+    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool {
         ValueSliderMath.crossedBaseline(from: previous, to: current, baseline: baseline)
     }
 }
 
 // MARK: - Non-generic math namespace
 
-/// Pure, non-generic helpers used by `ValueSlider`'s isolated closures.
+/// Pure, non-generic helpers used by the isolated closures of `ValueSlider`.
 ///
 /// Extracted out of the generic `ValueSlider<Value>` type so that call sites
 /// inside `@MainActor`-isolated SwiftUI closures (Binding setters, view
 /// modifiers) don't transitively capture `Value.Type` — which is not
 /// `Sendable` under Swift 6 strict concurrency.
 enum ValueSliderMath {
-
     /// Snaps `value` to the nearest multiple of `step` anchored at 0.
+    ///
     /// When `step` is nil or non-positive, returns `value` unchanged.
     static func snapped(_ value: Double, step: Double?) -> Double {
         guard let step, step > 0 else { return value }
@@ -282,8 +290,7 @@ enum ValueSliderMath {
 
     /// Returns `true` when a drag from `previous` to `current` crossed
     /// `baseline` in either direction (inclusive on the arrival side).
-    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool
-    {
+    static func crossedBaseline(from previous: Double, to current: Double, baseline: Double) -> Bool {
         (previous < baseline && current >= baseline) || (previous > baseline && current <= baseline)
     }
 }

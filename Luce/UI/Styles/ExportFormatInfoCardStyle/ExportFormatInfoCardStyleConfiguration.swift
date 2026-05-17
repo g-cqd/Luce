@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// Pre-resolved strings describing the currently-selected export format's
+/// Pre-resolved strings describing the currently-selected export format's.
+///
 /// capabilities. The shell flattens `FormatCapabilities` into these plain
 /// `String` fields so styles never reach into the export model.
 struct ExportFormatInfoCardStyleConfiguration {
-
     /// One-line narrative summary of the active settings
     /// (e.g. "HEIC · 85% quality · sRGB").
     let settingsSummary: String

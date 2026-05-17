@@ -4,7 +4,6 @@ import Testing
 
 @Suite("FormatCapabilities Tests")
 struct FormatCapabilitiesTests {
-
     // MARK: - Factory
 
     @Test func capabilitiesFactoryReturnsCorrectFormat() {

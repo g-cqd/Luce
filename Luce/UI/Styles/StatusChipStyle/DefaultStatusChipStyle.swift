@@ -18,7 +18,6 @@ import SwiftUI
 /// typography. Normalizing it belongs in a later design pass, not this
 /// refactor.
 struct DefaultStatusChipStyle: StatusChipStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

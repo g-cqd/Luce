@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A form-row primitive: a left-aligned label paired with a right-aligned
+/// A form-row primitive: a left-aligned label paired with a right-aligned.
+///
 /// trailing view. Both sides are fully `@ViewBuilder`-generic so the caller
 /// composes arbitrary content — plain `Text`, icons + text, or interactive
 /// controls.
@@ -21,7 +22,6 @@ import SwiftUI
 /// * `alignment` controls vertical alignment (defaults to `.firstTextBaseline`
 ///   so wrapped labels align with the first line of the trailing value).
 struct LabeledRow<Label: View, Trailing: View>: View {
-
     var alignment: VerticalAlignment
     var spacing: CGFloat
     @ViewBuilder var label: () -> Label
@@ -53,7 +53,6 @@ struct LabeledRow<Label: View, Trailing: View>: View {
 // MARK: - String convenience
 
 extension LabeledRow where Label == Text {
-
     /// Shorthand for the common case where the leading side is a plain
     /// localized-key `Text`. `text` is inferred from `String.LocalizationValue`
     /// so callers can pass a literal and automatic localization applies.

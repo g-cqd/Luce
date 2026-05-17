@@ -10,7 +10,6 @@ import SwiftUI
 /// touching the shell — the shell guarantees the bindings stay valid
 /// and the summary string stays synchronized with the bitmask.
 struct DefaultPresetFieldGroupStyle: PresetFieldGroupStyle {
-
     func makeBody(configuration: Configuration) -> some View {
         DisclosureGroup {
             Toggle("Include all", isOn: configuration.includeAll)

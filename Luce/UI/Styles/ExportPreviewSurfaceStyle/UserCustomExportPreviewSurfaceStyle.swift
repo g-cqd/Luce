@@ -43,66 +43,65 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
+    struct UserCustomExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        Section {
-            Group {
-                if let preview = configuration.previewImage {
-                    Image(decorative: preview, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxHeight: 260)
-                        .clipShape(
-                            RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous)
-                        )
-                        .shadow(
-                            color: .black.opacity(tokens.opacity.chipFill), radius: tokens.radius.xs
-                        )
-                        .accessibilityLabel("Export preview")
-                } else {
-                    RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous)
-                        .fill(tokens.colors.surfaceElevated)
-                        .frame(height: 200)
-                        .overlay { ProgressView() }
-                        .accessibilityLabel("Preparing export preview")
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            Section {
+                Group {
+                    if let preview = configuration.previewImage {
+                        Image(decorative: preview, scale: 1)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(maxHeight: 260)
+                            .clipShape(
+                                RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous)
+                            )
+                            .shadow(
+                                color: .black.opacity(tokens.opacity.chipFill), radius: tokens.radius.xs
+                            )
+                            .accessibilityLabel("Export preview")
+                    } else {
+                        RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous)
+                            .fill(tokens.colors.surfaceElevated)
+                            .frame(height: 200)
+                            .overlay { ProgressView() }
+                            .accessibilityLabel("Preparing export preview")
+                    }
                 }
-            }
-            .listRowInsets(
-                EdgeInsets(
-                    top: tokens.spacing.m,
-                    leading: tokens.spacing.m,
-                    bottom: tokens.spacing.m,
-                    trailing: tokens.spacing.m
+                .listRowInsets(
+                    EdgeInsets(
+                        top: tokens.spacing.m,
+                        leading: tokens.spacing.m,
+                        bottom: tokens.spacing.m,
+                        trailing: tokens.spacing.m
+                    )
                 )
-            )
-            .listRowBackground(Color.clear)
+                .listRowBackground(Color.clear)
+            }
         }
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-#Preview("UserCustom · placeholder") {
-    Form {
-        UserCustomExportPreviewSurfaceStyle().makeBody(
-            configuration: ExportPreviewSurfaceStyleConfiguration(
-                previewImage: nil
-            ))
+    #Preview("UserCustom · placeholder") {
+        Form {
+            UserCustomExportPreviewSurfaceStyle().makeBody(
+                configuration: ExportPreviewSurfaceStyleConfiguration(
+                    previewImage: nil
+                ))
+        }
     }
-}
 
-#Preview("UserCustom · placeholder · dark") {
-    Form {
-        UserCustomExportPreviewSurfaceStyle().makeBody(
-            configuration: ExportPreviewSurfaceStyleConfiguration(
-                previewImage: nil
-            ))
+    #Preview("UserCustom · placeholder · dark") {
+        Form {
+            UserCustomExportPreviewSurfaceStyle().makeBody(
+                configuration: ExportPreviewSurfaceStyleConfiguration(
+                    previewImage: nil
+                ))
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

@@ -38,7 +38,6 @@ import SwiftUI
 /// commit, mirroring the bridge used by `ValueSlider`.
 struct CustomSlider<V: BinaryFloatingPoint>: View
 where V.Stride: BinaryFloatingPoint, V: Sendable {
-
     @Binding private var value: V
     private let bounds: ClosedRange<V>
     private let snap: SnapStrategy<V>
@@ -55,7 +54,9 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
 
     // MARK: - Initialisers (native `Slider`-shaped)
 
-    /// Free-drag slider over `bounds`. Mirrors
+    /// Free-drag slider over `bounds`.
+    ///
+    /// Mirrors
     /// `Slider(value:in:onEditingChanged:)`.
     init(
         value: Binding<V>,
@@ -69,7 +70,9 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
         self.onEditingChanged = onEditingChanged
     }
 
-    /// Stepped slider over `bounds`. Mirrors
+    /// Stepped slider over `bounds`.
+    ///
+    /// Mirrors
     /// `Slider(value:in:step:onEditingChanged:)`. The step value is
     /// bridged to a ``SnapStrategy/frequency(step:anchor:)`` anchored at
     /// the lower bound, matching native behaviour.
@@ -89,6 +92,7 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
     // MARK: - Initialiser (extended)
 
     /// Slider with an explicit ``SnapStrategy`` and configurable axis.
+    ///
     /// The simplest form (``SnapStrategy/none`` + `.horizontal`) is
     /// equivalent to the native-shaped init.
     init(
@@ -177,7 +181,7 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
         let progress: Double = {
             switch axis {
                 case .horizontal: rawFraction
-                case .vertical:   1 - rawFraction
+                case .vertical: 1 - rawFraction
             }
         }()
         let clampedProgress = min(max(progress, 0), 1)
@@ -201,7 +205,8 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
             case .frequency(let step, _):
                 increment = step
             case .fixed(let positions):
-                let sorted = positions
+                let sorted =
+                    positions
                     .filter { $0 >= bounds.lowerBound && $0 <= bounds.upperBound }
                     .sorted()
                 guard !sorted.isEmpty else {
@@ -248,7 +253,8 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
 
     // MARK: - Pure math (exposed for tests)
 
-    /// 0…1 progress fraction from `bounds.lowerBound` to
+    /// 0…1 progress fraction from `bounds.lowerBound` to.
+    ///
     /// `bounds.upperBound`. Independent of axis direction.
     static func progress(
         for value: V, in bounds: ClosedRange<V>
@@ -259,7 +265,9 @@ where V.Stride: BinaryFloatingPoint, V: Sendable {
         return min(max(Double(raw), 0), 1)
     }
 
-    /// Axis-relative offset for a given progress fraction. `0` is the
+    /// Axis-relative offset for a given progress fraction.
+    ///
+    /// `0` is the
     /// leading (horizontal) or top (vertical) edge; `length` is the
     /// trailing (horizontal) or bottom (vertical) edge. For vertical the
     /// fraction is inverted so progress increases upward.

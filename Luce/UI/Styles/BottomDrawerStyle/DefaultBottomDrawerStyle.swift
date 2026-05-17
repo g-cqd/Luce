@@ -18,7 +18,6 @@ import SwiftUI
 /// room between handle and content. An outer `tokens.spacing.*` gap
 /// would double-pad.
 struct DefaultBottomDrawerStyle: BottomDrawerStyle {
-
     func makeBody(configuration: Configuration) -> some View {
         VStack(spacing: 0) {
             configuration.dragHandle

@@ -13,7 +13,6 @@ import Foundation
 /// `\.presetService` (the in-app code path) so all readers see the same
 /// on-disk preset store.
 struct PresetEntityQuery: EntityQuery, EntityStringQuery {
-
     /// Resolved per-call (not stored as a property) so the query value
     /// itself stays trivially `Sendable` and the dependency can be swapped
     /// for tests by re-registering against the manager.
@@ -44,7 +43,8 @@ struct PresetEntityQuery: EntityQuery, EntityStringQuery {
         guard !trimmed.isEmpty else {
             return all.map(PresetEntity.init)
         }
-        return all
+        return
+            all
             .filter { preset in
                 preset.name.range(of: trimmed, options: .caseInsensitive) != nil
             }

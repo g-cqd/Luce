@@ -53,113 +53,112 @@ import UIKit
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
+    struct UserCustomAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        Button(action: configuration.action) {
-            thumbnailContent(for: configuration)
-                .frame(width: configuration.thumbnailEdge, height: configuration.thumbnailEdge)
-                .clipShape(Circle())
-                .overlay(alignment: .bottomTrailing) {
-                    if configuration.isEdited {
-                        Image(systemName: "pencil.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(.white, tokens.colors.accent)
-                            .padding(tokens.spacing.hairline)
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            Button(action: configuration.action) {
+                thumbnailContent(for: configuration)
+                    .frame(width: configuration.thumbnailEdge, height: configuration.thumbnailEdge)
+                    .clipShape(Circle())
+                    .overlay(alignment: .bottomTrailing) {
+                        if configuration.isEdited {
+                            Image(systemName: "pencil.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(.white, tokens.colors.accent)
+                                .padding(tokens.spacing.hairline)
+                        }
                     }
-                }
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            configuration.isActive ? tokens.colors.accent : Color.clear,
-                            lineWidth: tokens.stroke.selection * 2
-                        )
-                )
+                    .overlay(
+                        Circle()
+                            .strokeBorder(
+                                configuration.isActive ? tokens.colors.accent : Color.clear,
+                                lineWidth: tokens.stroke.selection * 2
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
-    }
 
-    @ViewBuilder
-    private func thumbnailContent(for configuration: Configuration) -> some View {
-        if let thumbnail = configuration.thumbnail {
-            Image(uiImage: thumbnail)
-                .resizable()
-                .scaledToFill()
-        } else {
-            Circle()
-                .fill(tokens.colors.surfaceElevated)
-                .overlay {
-                    Image(systemName: "photo")
-                        .foregroundStyle(tokens.colors.textSecondary)
-                }
-        }
-    }
-}
-
-// MARK: - Previews
-
-private func _userCustomAssetThumbnailPreviewImage(color: UIColor) -> UIImage {
-    let size = CGSize(width: 96, height: 96)
-    let renderer = UIGraphicsImageRenderer(size: size)
-    return renderer.image { ctx in
-        color.setFill()
-        ctx.fill(CGRect(origin: .zero, size: size))
-    }
-}
-
-private struct _UserCustomAssetThumbnailButtonPreviewHost: View {
-    var body: some View {
-        HStack(spacing: 12) {
-            UserCustomAssetThumbnailButtonStyle().makeBody(
-                configuration: AssetThumbnailButtonStyleConfiguration(
-                    thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemTeal),
-                    thumbnailEdge: 64,
-                    isActive: false,
-                    isEdited: false,
-                    action: {}
-                ))
-            UserCustomAssetThumbnailButtonStyle().makeBody(
-                configuration: AssetThumbnailButtonStyleConfiguration(
-                    thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemOrange),
-                    thumbnailEdge: 64,
-                    isActive: true,
-                    isEdited: false,
-                    action: {}
-                ))
-            UserCustomAssetThumbnailButtonStyle().makeBody(
-                configuration: AssetThumbnailButtonStyleConfiguration(
-                    thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemPurple),
-                    thumbnailEdge: 64,
-                    isActive: false,
-                    isEdited: true,
-                    action: {}
-                ))
-            UserCustomAssetThumbnailButtonStyle().makeBody(
-                configuration: AssetThumbnailButtonStyleConfiguration(
-                    thumbnail: nil,
-                    thumbnailEdge: 64,
-                    isActive: false,
-                    isEdited: false,
-                    action: {}
-                ))
+        @ViewBuilder
+        private func thumbnailContent(for configuration: Configuration) -> some View {
+            if let thumbnail = configuration.thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Circle()
+                    .fill(tokens.colors.surfaceElevated)
+                    .overlay {
+                        Image(systemName: "photo")
+                            .foregroundStyle(tokens.colors.textSecondary)
+                    }
+            }
         }
     }
-}
 
-#Preview("UserCustom · light") {
-    PreviewSurface(.plain) {
-        _UserCustomAssetThumbnailButtonPreviewHost()
-    }
-}
+    // MARK: - Previews
 
-#Preview("UserCustom · dark") {
-    PreviewSurface(.plain) {
-        _UserCustomAssetThumbnailButtonPreviewHost()
+    private func _userCustomAssetThumbnailPreviewImage(color: UIColor) -> UIImage {
+        let size = CGSize(width: 96, height: 96)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            color.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
     }
-    .preferredColorScheme(.dark)
-}
+
+    private struct _UserCustomAssetThumbnailButtonPreviewHost: View {
+        var body: some View {
+            HStack(spacing: 12) {
+                UserCustomAssetThumbnailButtonStyle().makeBody(
+                    configuration: AssetThumbnailButtonStyleConfiguration(
+                        thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemTeal),
+                        thumbnailEdge: 64,
+                        isActive: false,
+                        isEdited: false,
+                        action: {}
+                    ))
+                UserCustomAssetThumbnailButtonStyle().makeBody(
+                    configuration: AssetThumbnailButtonStyleConfiguration(
+                        thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemOrange),
+                        thumbnailEdge: 64,
+                        isActive: true,
+                        isEdited: false,
+                        action: {}
+                    ))
+                UserCustomAssetThumbnailButtonStyle().makeBody(
+                    configuration: AssetThumbnailButtonStyleConfiguration(
+                        thumbnail: _userCustomAssetThumbnailPreviewImage(color: .systemPurple),
+                        thumbnailEdge: 64,
+                        isActive: false,
+                        isEdited: true,
+                        action: {}
+                    ))
+                UserCustomAssetThumbnailButtonStyle().makeBody(
+                    configuration: AssetThumbnailButtonStyleConfiguration(
+                        thumbnail: nil,
+                        thumbnailEdge: 64,
+                        isActive: false,
+                        isEdited: false,
+                        action: {}
+                    ))
+            }
+        }
+    }
+
+    #Preview("UserCustom · light") {
+        PreviewSurface(.plain) {
+            _UserCustomAssetThumbnailButtonPreviewHost()
+        }
+    }
+
+    #Preview("UserCustom · dark") {
+        PreviewSurface(.plain) {
+            _UserCustomAssetThumbnailButtonPreviewHost()
+        }
+        .preferredColorScheme(.dark)
+    }
 
 #endif

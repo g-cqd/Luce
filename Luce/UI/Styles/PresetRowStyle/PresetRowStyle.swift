@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Paints a single row in the Presets list. Shell provides the preset
+/// Paints a single row in the Presets list.
+///
+/// Shell provides the preset
 /// name + tap action; style decides typography, subtitle copy, and any
 /// trailing chrome.
 @MainActor @preconcurrency

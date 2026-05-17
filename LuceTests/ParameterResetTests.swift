@@ -11,7 +11,6 @@ import Testing
 /// matches the per-photo baseline.
 @Suite("Parameter Reset Tests")
 struct ParameterResetTests {
-
     @MainActor
     @Test func resetRestoresPhotoBaselineTemperature() {
         let viewModel = EditorPresenter()

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Shared container for an editor adjustment section (Color, Light,
+/// Shared container for an editor adjustment section (Color, Light,.
+///
 /// Optics, Effects, Film, RAW). Delegates chrome to the ambient
 /// `AdjustmentSectionStyle`.
 ///
@@ -19,7 +20,6 @@ import SwiftUI
 /// }
 /// ```
 struct AdjustmentSection<Content: View>: View {
-
     @ViewBuilder let content: () -> Content
 
     @Environment(\.adjustmentSectionStyle) private var style

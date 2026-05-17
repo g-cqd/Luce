@@ -21,7 +21,6 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class EditorImportCoordinator {
-
     /// Whether the PhotosPicker sheet is currently presented.
     var showPhotoPicker: Bool = false
 
@@ -92,7 +91,6 @@ private final class TaskHolder {
 ///   the main actor.
 /// - `.onDisappear` cancels the in-flight photo-load task.
 struct EditorImportSourcesModifier: ViewModifier {
-
     @Bindable var coordinator: EditorImportCoordinator
     let onLoadPhotoItem: (PhotosPickerItem) async -> Void
     let onLoadURL: (URL) -> Void
@@ -167,6 +165,7 @@ struct EditorImportSourcesModifier: ViewModifier {
     ]
 
     /// XMP sidecars are plain XML files (Camera Raw / Lightroom-style).
+    ///
     /// Accepting `.xml` is the broad match; UTI-tagged `.xmp` would be
     /// preferable but `UTType("com.adobe.xmp")` is not registered in the
     /// app's `LSItemContentTypes`. Plain `.xml` catches both XMP and
@@ -189,6 +188,8 @@ extension View {
     ///     picker's dismiss animation completes cleanly.
     ///   - onLoadURL: Synchronous loader invoked on the main actor with a URL
     ///     from the file importer or a drag-and-drop source.
+    ///   - onLoadXMPSidecar: Loader invoked when a `.xmp` sidecar file is selected.
+    /// - Returns: A view with the modifier applied.
     func editorImportSources(
         coordinator: EditorImportCoordinator,
         onLoadPhotoItem: @escaping (PhotosPickerItem) async -> Void,

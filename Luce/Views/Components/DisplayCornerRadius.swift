@@ -6,7 +6,6 @@ import SwiftUI
     /// Provides the device display corner radius using AemiSDR's scene-selection
     /// pattern with a runtime-constructed KVC key for the private property.
     enum DisplayCornerRadius {
-
         @MainActor
         static var current: CGFloat {
             let screen = UIScreen.activeScreen
@@ -19,6 +18,7 @@ import SwiftUI
         // MARK: - Private API (obfuscated key)
 
         /// Reads the physical display corner radius via KVC.
+        ///
         /// The key is split to avoid static-string detection in the binary
         /// (same rationale as g-cqd/InternedStrings, lighter weight).
         @MainActor

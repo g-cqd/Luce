@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// Horizontal pill strip that selects the active adjustment category.
+///
 /// Tap triggers a light haptic impact. Selection state is owned by
 /// the caller; visual chrome is delegated to the ambient
 /// `CategoryTabBarStyle`.
 struct CategoryTabBar: View {
-
     let categories: [AdjustmentCategory]
     @Binding var selection: AdjustmentCategory
 

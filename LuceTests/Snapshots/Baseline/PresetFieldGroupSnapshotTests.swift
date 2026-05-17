@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultPresetFieldGroupStyle`. Locks the
+/// Pixel baseline for `DefaultPresetFieldGroupStyle`.
+///
+/// Locks the
 /// DisclosureGroup label row — title, chevron, right-aligned summary
 /// badge — across the three selection states driven by the shell's
 /// summary derivation ("None", "N of M", "All"). Body rendering of the
@@ -18,7 +20,6 @@ import UIKit
 @MainActor
 @Suite("PresetFieldGroup default style")
 struct PresetFieldGroupSnapshotTests {
-
     private static let entries: [PresetFieldGroupEntry] = [
         .init(bits: .exposure, title: "Exposure", indent: 0),
         .init(bits: .contrast, title: "Contrast", indent: 0),

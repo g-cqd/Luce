@@ -6,7 +6,6 @@ import SwiftUI
 /// hands the style two independent bindings plus the available
 /// bit-depth options. Styles never reach into `ExportSettings`.
 struct ExportQualityControlsStyleConfiguration {
-
     /// Binding to the 0…1 quality factor (only meaningful when
     /// `supportsQuality == true`).
     let quality: Binding<Float>
@@ -15,7 +14,9 @@ struct ExportQualityControlsStyleConfiguration {
     /// when `supportsBitDepth == true`).
     let bitDepth: Binding<Int>
 
-    /// Bit-depth values to offer in the picker. May be empty when the
+    /// Bit-depth values to offer in the picker.
+    ///
+    /// May be empty when the
     /// current format doesn't support bit-depth selection.
     let bitDepthOptions: [Int]
 

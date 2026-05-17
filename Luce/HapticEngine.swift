@@ -10,7 +10,6 @@
 /// Generators are created once and reused per Apple's guidance:
 /// create early, call `prepare()` before triggering, reuse across events.
 enum HapticEngine {
-
     #if canImport(UIKit)
         private static let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
         private static let lightImpactGen = UIImpactFeedbackGenerator(style: .light)
@@ -54,6 +53,7 @@ enum HapticEngine {
     }
 
     /// Pre-warms the Taptic Engine for lower-latency feedback.
+    ///
     /// Call during view setup or before a gesture sequence begins.
     static func prepare() {
         #if canImport(UIKit)

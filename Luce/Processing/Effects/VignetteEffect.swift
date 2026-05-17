@@ -35,7 +35,9 @@ nonisolated struct VignetteEffect: ImageEffect, CoreImageEffect {
         }
     }
 
-    /// Pure CIImage transform. Shared by `apply` and `CompositeCoreImageEffect`.
+    /// Pure CIImage transform.
+    ///
+    /// Shared by `apply` and `CompositeCoreImageEffect`.
     func transform(
         _ image: CIImage,
         snapshot: EditSnapshot,

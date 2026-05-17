@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Modal presentation of `PhotoMetadataList` for compact size classes where
+/// Modal presentation of `PhotoMetadataList` for compact size classes where.
+///
 /// the inspector sidebar is not available. Surfaced by the Photo Info
 /// toolbar button.
 struct PhotoMetadataSheet: View {

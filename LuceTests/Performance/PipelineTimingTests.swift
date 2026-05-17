@@ -39,10 +39,11 @@ import Testing
 /// ```
 @Suite("PipelineTiming")
 struct PipelineTimingTests {
-
     // MARK: - Configuration
 
-    /// Number of warmup iterations (results discarded). Allows the first
+    /// Number of warmup iterations (results discarded).
+    ///
+    /// Allows the first
     /// run's allocator/cache costs to settle out of the measurement.
     private static let warmupIterations = 3
 
@@ -50,6 +51,7 @@ struct PipelineTimingTests {
     private static let timedIterations = 20
 
     /// Synthetic image dimensions when no DNG is provided.
+    ///
     /// 4K-equivalent — close to ProRAW preview footprint.
     private static let syntheticWidth = 4096
     private static let syntheticHeight = 3072
@@ -250,7 +252,8 @@ struct PipelineTimingTests {
 
     // MARK: - Inputs
 
-    /// Constructs a deterministic 4K test image with realistic frequency
+    /// Constructs a deterministic 4K test image with realistic frequency.
+    ///
     /// content: gradient + multi-frequency noise. Avoids the degenerate
     /// uniform-color case where blurs and bilateral filters short-circuit.
     private static func makeSyntheticImage(width: Int, height: Int) -> CIImage {
@@ -263,7 +266,9 @@ struct PipelineTimingTests {
 
         // Layer a horizontal gradient to give blurs/vignette something
         // non-trivial to chew on.
-        let gradient = CIFilter(name: "CILinearGradient")!
+        guard let gradient = CIFilter(name: "CILinearGradient") else {
+            return noise
+        }
         gradient.setValue(CIVector(x: 0, y: 0), forKey: "inputPoint0")
         gradient.setValue(
             CIVector(x: CGFloat(width), y: CGFloat(height)),
@@ -281,7 +286,8 @@ struct PipelineTimingTests {
         return gradientImage
     }
 
-    /// Returns a configured `EditParameters` with every Metal effect
+    /// Returns a configured `EditParameters` with every Metal effect.
+    ///
     /// active and meaningful (non-neutral) values. Mirrors the
     /// "all effects active" path covered by `ImagePipelineTests`.
     private static func makeAllEffectsActive() -> EditParameters {

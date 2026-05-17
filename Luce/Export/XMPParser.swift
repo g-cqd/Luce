@@ -3,7 +3,6 @@ import ImageIO
 
 /// Parses XMP sidecar files back into an EditSnapshot using Image I/O metadata APIs.
 enum XMPParser {
-
     /// Parse an XMP sidecar file into an EditSnapshot.
     static func parse(data: Data) throws -> EditSnapshot {
         guard let metadata = CGImageMetadataCreateFromXMPData(data as CFData) else {

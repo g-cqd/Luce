@@ -8,7 +8,6 @@ import UIKit
 /// vertically so the strip is only as tall as a thumbnail plus a small
 /// amount of breathing room from the parent drawer.
 struct DefaultPhotoCarouselStyle: PhotoCarouselStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

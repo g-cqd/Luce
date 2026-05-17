@@ -8,7 +8,6 @@ import SwiftUI
 /// applies its own chrome (`.glassEffect`, `labelStyle`, `font`) — wiring
 /// it through the editor-action-bar style would double-stack the chrome.
 struct CompactActionBar: View {
-
     let models: EditorActionModels
 
     var body: some View {

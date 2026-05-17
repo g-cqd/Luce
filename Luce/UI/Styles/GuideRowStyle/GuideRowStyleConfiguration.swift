@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Discriminant telling the style which flavour of row is rendering.
+///
 /// The default style can fork on this to hide fields that don't apply
 /// to glossary terms (`range` / `note` are always `nil` for
 /// `.glossary`).
@@ -12,12 +13,12 @@ enum GuideRowKind: Sendable, Equatable {
     case glossary
 }
 
-/// Inputs supplied by the `GuideEntry` / `GlossaryRow` shells to the
+/// Inputs supplied by the `GuideEntry` / `GlossaryRow` shells to the.
+///
 /// shared `GuideRowStyle`. The shell is responsible for resolving the
 /// active `GuideLevel` against its `LeveledText` and handing the style
 /// plain `String`s — styles never see the level enum.
 struct GuideRowStyleConfiguration {
-
     /// Whether this row represents a settings-guide entry or a
     /// glossary term.
     let kind: GuideRowKind

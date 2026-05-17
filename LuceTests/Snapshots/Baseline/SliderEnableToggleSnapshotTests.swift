@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultSliderEnableToggleStyle`. Locks the three
+/// Pixel baseline for `DefaultSliderEnableToggleStyle`.
+///
+/// Locks the three
 /// visual states — `.latent`, `.active`, `.bypassed` — across light and
 /// dark color schemes. Drift here means either the glyph / opacity
 /// table in the default style changed (update references) or an
@@ -17,7 +19,6 @@ import UIKit
 @MainActor
 @Suite("SliderEnableToggle default style")
 struct SliderEnableToggleSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

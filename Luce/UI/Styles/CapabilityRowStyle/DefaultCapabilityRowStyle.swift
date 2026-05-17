@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor `CapabilityRow.body`
+/// Phase-3 baseline — reproduces the pre-refactor `CapabilityRow.body`.
+///
 /// verbatim: `VStack(spacing: tokens.spacing.xs)` with an HStack header
 /// (glyph + subheadline title + "Available / Unavailable" caption) and
 /// a secondary detail caption below. Available state uses
 /// `tokens.colors.success` on a filled check glyph; unavailable uses the
 /// muted secondary color on an outline xmark.
 struct DefaultCapabilityRowStyle: CapabilityRowStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

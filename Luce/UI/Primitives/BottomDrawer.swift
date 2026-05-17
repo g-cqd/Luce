@@ -42,7 +42,6 @@ import SwiftUI
 /// physics (rubber-band, settle target, haptic snap) and geometry
 /// inference stay shell-owned so no custom style can compromise them.
 struct BottomDrawer<Content: View>: View {
-
     @Binding var detent: CGFloat
     let detents: [CGFloat]
     var rubberBandLimit: CGFloat = 0.04
@@ -58,7 +57,8 @@ struct BottomDrawer<Content: View>: View {
     /// The fraction at the moment the drag started, used by the settle logic
     /// to apply directional bias and to compute velocity reliably.
     @State private var dragStartFraction: CGFloat?
-    /// Previous frame's fraction during an active drag — used to detect
+    /// Previous frame's fraction during an active drag — used to detect.
+    ///
     /// detent crossings for the mid-drag haptic tick. Reset to `nil` on
     /// drag end so the next drag starts clean.
     @State private var lastDragFraction: CGFloat?
@@ -142,7 +142,7 @@ struct BottomDrawer<Content: View>: View {
         // right cue.
         let atExtremum: Bool = {
             guard let lo = detents.first, let hi = detents.last,
-                  dragStartFraction == nil
+                dragStartFraction == nil
             else { return false }
             let tol: CGFloat = 0.001
             return abs(detent - lo) < tol || abs(detent - hi) < tol
@@ -173,7 +173,7 @@ struct BottomDrawer<Content: View>: View {
                 // advances in lockstep with `detent` below — so the next
                 // frame the comparison sees a fresh segment.
                 if let last = lastDragFraction,
-                   DrawerMath.didCrossDetent(from: last, to: next, detents: detents)
+                    DrawerMath.didCrossDetent(from: last, to: next, detents: detents)
                 {
                     haptics.tick()
                 }

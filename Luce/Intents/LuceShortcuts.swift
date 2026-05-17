@@ -1,6 +1,7 @@
 import AppIntents
 
-/// Surfaces the four open-intents in the Shortcuts app, Spotlight, and
+/// Surfaces the four open-intents in the Shortcuts app, Spotlight, and.
+///
 /// Siri voice-command index. The system reads this provider at install
 /// and after every app update, so adding a new intent only requires
 /// listing it here — no Info.plist edits, no manual donation.
@@ -10,9 +11,7 @@ import AppIntents
 /// validator rejects phrases that lack it. Short-form phrases come first
 /// (best Siri match), localised long forms follow.
 struct LuceShortcuts: AppShortcutsProvider {
-
     static var appShortcuts: [AppShortcut] {
-
         AppShortcut(
             intent: OpenEditorIntent(),
             phrases: [

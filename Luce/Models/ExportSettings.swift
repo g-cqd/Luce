@@ -116,7 +116,8 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         self == .dngSidecar
     }
 
-    /// Whether this format can embed an ISO 21496-1 HDR gain map via
+    /// Whether this format can embed an ISO 21496-1 HDR gain map via.
+    ///
     /// Core Image's `CIImageRepresentationOption.hdrImage`. Only HEIF
     /// today (HEIF 10-bit is the canonical Photos-app HDR container).
     nonisolated var supportsHDRGainMap: Bool {
@@ -177,7 +178,8 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// `true` when this is an HDR color space and the exporter should
+    /// `true` when this is an HDR color space and the exporter should.
+    ///
     /// prefer 10-bit output (HEIF/AVIF only). Callers gate the
     /// availability of the picker entry on `format.maxBitDepth >= 10`.
     nonisolated var isHDR: Bool {
@@ -189,11 +191,12 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
 
 /// Configuration for exporting an edited image.
 struct ExportSettings: Sendable, Equatable {
-
     /// The output file format.
     var format: ExportFormat = .jpeg
 
-    /// Compression quality for lossy formats. Range: [0, 1], where 1.0 is maximum quality.
+    /// Compression quality for lossy formats.
+    ///
+    /// Range: [0, 1], where 1.0 is maximum quality.
     var quality: Float = 1.0 {
         didSet { quality = min(max(quality, 0), 1) }
     }
@@ -209,7 +212,8 @@ struct ExportSettings: Sendable, Equatable {
     /// Whether to preserve EXIF, IPTC, and other metadata.
     var preserveMetadata: Bool = true
 
-    /// Whether to embed an ISO 21496-1 HDR gain map when the format
+    /// Whether to embed an ISO 21496-1 HDR gain map when the format.
+    ///
     /// supports it (HEIF only). Default `true`: HDR-capable photos
     /// round-trip through the editor as HDR HEIF; SDR-only photos
     /// degrade to a near-identity gain map that costs ~tens of KB.
@@ -242,7 +246,9 @@ struct ExportSettings: Sendable, Equatable {
         defaults.set(colorSpace.rawValue, forKey: Self.colorSpaceKey)
     }
 
-    /// Restore settings from UserDefaults. No-op if no saved settings exist.
+    /// Restore settings from UserDefaults.
+    ///
+    /// No-op if no saved settings exist.
     mutating func restoreFromDefaults() {
         let defaults = UserDefaults.standard
         if let formatRaw = defaults.string(forKey: Self.formatKey),

@@ -5,10 +5,6 @@ import UniformTypeIdentifiers
 nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable, Transferable {
     var edit: PhotoEdit
 
-    init(edit: PhotoEdit) {
-        self.edit = edit
-    }
-
     @MainActor
     func filtered(for capabilities: PhotoCapabilities) -> PhotoEdit {
         let parameters = EditParameters()
@@ -76,18 +72,23 @@ nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable, 
     var name: String
     var transfer: PhotoEditTransfer
 
-    /// How this preset applies to target photos. Defaults to `.absolute`
+    /// How this preset applies to target photos.
+    ///
+    /// Defaults to `.absolute`
     /// for backwards compatibility with presets saved before this field
     /// existed.
     var mode: PresetMode = .absolute
 
-    /// The source photo's baseline snapshot at the moment this preset
+    /// The source photo's baseline snapshot at the moment this preset.
+    ///
     /// was saved. Populated only when `mode == .diff`; nil otherwise.
     /// Decoding a legacy preset produces `nil`, and diff apply falls
     /// back to absolute behavior if this is missing.
     var baselineSnapshot: EditSnapshot?
 
-    /// Which parameters are included in this preset. Nil means "every
+    /// Which parameters are included in this preset.
+    ///
+    /// Nil means "every
     /// field" (legacy behavior). When set, apply skips any field whose
     /// bit is clear — the target's value for that field is preserved.
     var includedMask: EditSnapshot.ParameterMask?

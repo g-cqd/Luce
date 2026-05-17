@@ -11,21 +11,27 @@ import SwiftUI
 /// Tapping a preset calls `onApplyPreset` (which the host typically pairs
 /// with `dismiss()`).
 struct PresetsScreen: View {
-
     @Bindable var presenter: PresetsPresenter
-    /// When true, the save-options sheet covers this screen. Bound to
+    /// When true, the save-options sheet covers this screen.
+    ///
+    /// Bound to
     /// the Save button in `saveSection`.
     @State private var showingSaveOptions = false
-    /// Preset queued for destructive confirmation. Non-nil while the
+    /// Preset queued for destructive confirmation.
+    ///
+    /// Non-nil while the
     /// confirmation dialog is presented; cleared on confirm or cancel.
-    /// Mirrors `OverflowMenuGroup`'s reset-edits confirmation pattern so
+    /// Mirrors `OverflowMenuGroup`'s reset-edits confirmation pattern so.
     /// both destructive flows in the app behave the same way.
     @State private var pendingDelete: PhotoEditPreset?
     /// Whether the RAW section is shown in the save-options sheet.
+    ///
     /// Hosts that know the target document's RAW capability set this
     /// via `init(presenter:showRAWSection:)`.
     private let showRAWSection: Bool
-    /// Optional preset id to scroll into view on first appear. Threaded
+    /// Optional preset id to scroll into view on first appear.
+    ///
+    /// Threaded
     /// from `Modal.presets(focus:)` so a `luce://editor/presets/<id>`
     /// deep link lands the user on the requested row.
     private let initialFocus: PhotoEditPreset.ID?
@@ -99,14 +105,15 @@ struct PresetsScreen: View {
         }
     }
 
-    /// Scrolls the list to ``initialFocus`` if that id is currently in
+    /// Scrolls the list to ``initialFocus`` if that id is currently in.
+    ///
     /// `presenter.presets`. Called once the preset list materialises from
     /// disk (the `onAppear` `task` populates it asynchronously); a missing
     /// id is treated as a silent no-op rather than an error so a stale
     /// deep link doesn't surprise the user.
     private func scrollToInitialFocus(using proxy: ScrollViewProxy) {
         guard let focus = initialFocus,
-              presenter.presets.contains(where: { $0.id == focus })
+            presenter.presets.contains(where: { $0.id == focus })
         else { return }
         withAnimation(.easeOut(duration: 0.2)) {
             proxy.scrollTo(focus, anchor: .center)
@@ -152,12 +159,13 @@ struct PresetsScreen: View {
 
 // MARK: - Row
 
-/// A single tappable preset row. Extracted so it can be previewed and
+/// A single tappable preset row.
+///
+/// Extracted so it can be previewed and
 /// re-used independently of the list. All visual chrome (typography,
 /// subtitle, trailing affordance) is delegated to the ambient
 /// `PresetRowStyle`.
 struct PresetRow: View {
-
     let preset: PhotoEditPreset
     let onTap: () -> Void
 

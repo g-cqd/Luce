@@ -24,7 +24,9 @@ nonisolated struct HSLAdjustment: Sendable, Equatable, Codable {
     }
 }
 
-/// The eight color bands the editor exposes. The wheel positions match
+/// The eight color bands the editor exposes.
+///
+/// The wheel positions match
 /// what mainstream editors converge on (Lightroom, Capture One,
 /// Darkroom) — eight bins of 45° each on the color wheel, anchored at
 /// the primaries and secondaries.
@@ -54,7 +56,9 @@ nonisolated enum HSLBand: String, CaseIterable, Sendable, Codable {
     }
 }
 
-/// Per-band HSL adjustments. The pipeline iterates the bands in band
+/// Per-band HSL adjustments.
+///
+/// The pipeline iterates the bands in band
 /// order, applying each non-identity adjustment as a rotation of the
 /// L\*a\*b\* (a*, b*) vector restricted to that band's hue window.
 ///
@@ -62,7 +66,6 @@ nonisolated enum HSLBand: String, CaseIterable, Sendable, Codable {
 /// — the same rotation-matrix approach, generalised across the eight
 /// bands.
 nonisolated struct HSLAdjustments: Sendable, Equatable, Codable {
-
     var byBand: [HSLBand: HSLAdjustment]
 
     nonisolated static let identity = HSLAdjustments(

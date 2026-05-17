@@ -8,7 +8,6 @@ import SwiftUI
 /// |-------------------------------------------|-------------------------|-------|
 /// | `VStack(alignment: .leading, spacing: 10)`| `tokens.spacing.sm`     | 10    |
 struct DefaultAdjustmentSectionStyle: AdjustmentSectionStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

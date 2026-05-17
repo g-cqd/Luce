@@ -7,7 +7,6 @@ import SwiftUI
 /// hear the next action ("Hide Inspector" while open). The compact
 /// promoted Fullscreen button lives in `CompactFullscreenGroup`.
 struct WindowControlsGroup: View {
-
     let actions: WindowControlsActions
 
     var body: some View {

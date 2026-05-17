@@ -2,7 +2,6 @@ import SwiftUI
 
 /// Color adjustments: temperature, tint, saturation, vibrance.
 struct ColorSection: View {
-
     let adjustments: AdjustmentPresenter
 
     private var baseline: EditSnapshot { adjustments.baseline }

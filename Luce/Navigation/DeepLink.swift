@@ -33,11 +33,14 @@ import os.log
 /// get logged at `.info` level. The caller is expected to silently drop
 /// the event.
 enum DeepLink {
-
-    /// Accepted URL schemes. Custom scheme for dev, https for Universal Links.
+    /// Accepted URL schemes.
+    ///
+    /// Custom scheme for dev, https for Universal Links.
     static let schemes: Set<String> = ["luce", "https"]
 
-    /// Accepted hosts. For `luce://` we ignore host (treat the first path
+    /// Accepted hosts.
+    ///
+    /// For `luce://` we ignore host (treat the first path
     /// component as the root); for `https://` the host must match.
     static let universalLinkHost = "luce.app"
 
@@ -134,7 +137,9 @@ enum DeepLink {
 
     // MARK: - Inverse (for tests, share sheets, diagnostics)
 
-    /// Build a URL that round-trips back through `resolve(_:)`. Used for
+    /// Build a URL that round-trips back through `resolve(_:)`.
+    ///
+    /// Used for
     /// round-trip tests and for any future share/copy-link affordance.
     /// Always emits the custom scheme; swap to `https://luce.app` in
     /// Phase 6 once the domain is wired.
@@ -146,9 +151,13 @@ enum DeepLink {
         components.scheme = scheme
         components.host = "editor"
 
+        // Components above always produce a valid URL; this constant covers
+        // the unreachable nil branch with a non-trapping fallback.
+        let fallback = URL(string: "\(scheme)://editor") ?? URL(fileURLWithPath: "/")
+
         switch modal {
             case nil:
-                return components.url ?? URL(string: "\(scheme)://editor")!
+                return components.url ?? fallback
 
             case .export:
                 components.path = "/export"
@@ -175,7 +184,7 @@ enum DeepLink {
             case .pipelineSettings:
                 components.path = "/pipeline-settings"
         }
-        return components.url ?? URL(string: "\(scheme)://editor")!
+        return components.url ?? fallback
     }
 
     // MARK: - Helpers

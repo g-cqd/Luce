@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// `Form` section hosting color-space selection and profile embedding.
+///
 /// Flattens the capability flag plus independent `colorSpace` /
 /// `embedColorProfile` bindings into the style configuration so styles
 /// never reach into `ExportSettings` or `ExportFormat`.
 struct ExportColorControls: View {
-
     @Binding var settings: ExportSettings
     let colorSpaces: [ExportColorSpace]
 

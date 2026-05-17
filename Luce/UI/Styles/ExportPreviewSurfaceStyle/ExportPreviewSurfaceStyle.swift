@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Paints the live export-preview section of the Export form. Shell
+/// Paints the live export-preview section of the Export form.
+///
+/// Shell
 /// passes the current `CGImage?`; style owns the frame, corner rounding,
 /// placeholder, and the `Form`-embedding chrome
 /// (`listRowInsets` / `listRowBackground`).

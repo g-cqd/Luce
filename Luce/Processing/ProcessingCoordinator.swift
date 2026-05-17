@@ -21,14 +21,17 @@ import Synchronization
 /// - **No blocking**: GPU work uses `addCompletedHandler` instead of `waitUntilCompleted`.
 /// - **Cancellation**: Dropping the coordinator cancels all in-flight work.
 final class ProcessingCoordinator: Sendable {
-
     // MARK: - Streams
 
-    /// Send edit snapshots here from the UI. Latest-wins buffering.
+    /// Send edit snapshots here from the UI.
+    ///
+    /// Latest-wins buffering.
     let editContinuation: AsyncStream<EditSnapshot>.Continuation
     private let editStream: AsyncStream<EditSnapshot>
 
-    /// Consume rendered frames here for display. Latest-wins buffering.
+    /// Consume rendered frames here for display.
+    ///
+    /// Latest-wins buffering.
     let renderStream: AsyncStream<CIImage>
     private let renderContinuation: AsyncStream<CIImage>.Continuation
 
@@ -57,19 +60,21 @@ final class ProcessingCoordinator: Sendable {
         }
 
         // Edit stream — buffers only the newest snapshot, dropping stale ones
-        var editCont: AsyncStream<EditSnapshot>.Continuation!
-        self.editStream = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { editCont = $0 }
-        self.editContinuation = editCont
+        (self.editStream, self.editContinuation) = AsyncStream.makeStream(
+            of: EditSnapshot.self,
+            bufferingPolicy: .bufferingNewest(1))
 
         // Render stream — buffers only the newest frame
-        var renderCont: AsyncStream<CIImage>.Continuation!
-        self.renderStream = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { renderCont = $0 }
-        self.renderContinuation = renderCont
+        (self.renderStream, self.renderContinuation) = AsyncStream.makeStream(
+            of: CIImage.self,
+            bufferingPolicy: .bufferingNewest(1))
     }
 
     // MARK: - Processing Loop
 
-    /// Starts the processing loop. Call once; runs until the coordinator is deallocated.
+    /// Starts the processing loop.
+    ///
+    /// Call once; runs until the coordinator is deallocated.
     ///
     /// Consumes snapshots from the edit stream, runs the effect pipeline,
     /// and yields results to the render stream. Automatically deduplicates
@@ -122,7 +127,9 @@ final class ProcessingCoordinator: Sendable {
         }
     }
 
-    /// Enqueue a snapshot for processing. Non-blocking, always returns immediately.
+    /// Enqueue a snapshot for processing.
+    ///
+    /// Non-blocking, always returns immediately.
     func enqueue(_ snapshot: EditSnapshot) {
         editContinuation.yield(snapshot)
     }

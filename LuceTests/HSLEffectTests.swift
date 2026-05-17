@@ -6,8 +6,9 @@ import Testing
 
 @Suite("HSLEffect")
 struct HSLEffectTests {
-
-    /// Synthetic 1×1 mid-grey CIImage — neutral input. Easy fixture
+    /// Synthetic 1×1 mid-grey CIImage — neutral input.
+    ///
+    /// Easy fixture
     /// because any per-band shift that mutates a neutral grey is a
     /// sign of incorrect masking; identity should round-trip unchanged.
     private func makeMidGreyImage() -> CIImage {

@@ -9,10 +9,13 @@ import SwiftUI
 /// needed.
 struct BeforeAfterToggleStyleConfiguration {
     /// `true` while the canvas is displaying the unedited baseline.
+    ///
     /// `false` once the user's edits are being shown. Drives the
     /// active-fill treatment in `DefaultBeforeAfterToggleStyle`.
     let isShowingBefore: Bool
-    /// Invoked on tap. The shell wires this to a closure that flips
+    /// Invoked on tap.
+    ///
+    /// The shell wires this to a closure that flips
     /// `EditorSession.viewMode` between `.edited` and `.showingBefore`.
     let action: () -> Void
 }

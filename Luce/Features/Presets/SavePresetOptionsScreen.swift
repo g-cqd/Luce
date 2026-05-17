@@ -20,7 +20,6 @@ import SwiftUI
 /// `PresetFieldGroupStyle`; this screen owns only the presenter-bound
 /// state and the overall Form / toolbar chrome.
 struct SavePresetOptionsScreen: View {
-
     @Bindable var presenter: PresetsPresenter
     let showRAWSection: Bool
     let onDismiss: () -> Void
@@ -66,6 +65,7 @@ struct SavePresetOptionsScreen: View {
 // MARK: - Field catalog
 
 /// Static description of the adjustment groups surfaced in the save UI.
+///
 /// Mirrors the editor's section structure (`RAWSection`, `LightSection`,
 /// `ColorSection`, `EffectsSection`, `OpticsSection`, `FilmSection`) so
 /// the save sheet feels like a checkboxed mirror of the left rail.
@@ -74,7 +74,6 @@ struct SavePresetOptionsScreen: View {
 /// A subgroup (Halation, HDR, Vignette, Chromatic Aberration) is a
 /// leading toggle + one or more child entries with `indent == 1`.
 enum FieldCatalog {
-
     struct Group: Identifiable, Sendable {
         let id: String
         let title: String

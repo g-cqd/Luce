@@ -24,8 +24,8 @@ enum FakeServices {}
 // MARK: - Export
 
 extension FakeServices {
-
     /// Fail-on-call sentinel used as `testValue` for `\.exportService`.
+    ///
     /// Mirrors the `PhotoImportClient.unimplemented` pattern: any test
     /// that resolves the dependency without a `withDependencies` override
     /// fails loudly instead of silently driving the live exporter.
@@ -53,7 +53,6 @@ extension FakeServices {
     /// - `onShare`: invoked once `share` computes its synthetic URLs, so
     ///   tests can assert the request that reached the service.
     final class FakeExportService: ExportServicing, @unchecked Sendable {
-
         var error: (any Error)?
         var onShare: (@Sendable (ExportRequest) -> Void)?
 
@@ -92,7 +91,6 @@ extension FakeServices {
 // MARK: - Presets
 
 extension FakeServices {
-
     /// Fail-on-call sentinel used as `testValue` for `\.presetService`.
     /// Same rationale as `UnimplementedExportService` — surfaces unmocked
     /// dependency reads as test failures.
@@ -125,7 +123,6 @@ extension FakeServices {
     /// from any context without locks. Tests typically interact through
     /// the presenter on the main actor, which naturally serializes calls.
     actor FakePresetService: PresetServicing {
-
         private var storage: [PhotoEditPreset.ID: PhotoEditPreset] = [:]
         private var error: (any Error)?
 
@@ -163,7 +160,8 @@ extension FakeServices {
 
 // MARK: - Photo Import
 
-/// Deterministic, off-disk `ImageDocument.LoadPayload` for previews and
+/// Deterministic, off-disk `ImageDocument.LoadPayload` for previews and.
+///
 /// tests. Built from a 1×1 solid-color `CIImage` so it never touches the
 /// photo library, the file system, or Metal.
 ///
@@ -201,8 +199,9 @@ nonisolated enum PreviewPayload {
 /// `@Sendable` closures (witnesses) that must be reachable from any
 /// actor under the project's MainActor-default isolation.
 nonisolated extension PhotoImportClient {
-
-    /// Side-effect-free witness for SwiftUI `#Preview`. Every load
+    /// Side-effect-free witness for SwiftUI `#Preview`.
+    ///
+    /// Every load
     /// closure returns `PreviewPayload.sample` so previews render the
     /// same neutral 1×1 image without touching disk, the photo library,
     /// or Metal.
@@ -241,7 +240,8 @@ nonisolated extension PhotoImportClient {
         }
     )
 
-    /// Test convenience: a stubbed witness that returns the supplied
+    /// Test convenience: a stubbed witness that returns the supplied.
+    ///
     /// payload from every load closure. Use when a test only cares
     /// *that* the presenter consulted `photoImport`, not which arm.
     static func stubbed(_ payload: ImageDocument.LoadPayload?) -> PhotoImportClient {

@@ -7,7 +7,6 @@ import UniformTypeIdentifiers
 
 @Suite("RAWProcessor Tests")
 struct RAWProcessorTests {
-
     // MARK: - RAW Type Classification
 
     @Test func recognizesKnownRawTypeIdentifier() {

@@ -9,7 +9,6 @@ import SwiftUI
 /// `presenter.processedImage` by a small `onChange` bridge — the presenter
 /// itself has no dependency on `EditorPresenter`.
 struct ExportSheetContent: View {
-
     @Bindable var presenter: EditorPresenter
     @State private var exportPresenter: ExportPresenter
 

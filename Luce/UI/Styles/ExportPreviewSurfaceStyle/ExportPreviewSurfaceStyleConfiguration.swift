@@ -9,7 +9,8 @@ import SwiftUI
 /// `listRowInsets` / `listRowBackground` chrome that embeds the
 /// preview inside a `Form`.
 struct ExportPreviewSurfaceStyleConfiguration {
-    /// The current preview image, or `nil` while the first frame is
+    /// The current preview image, or `nil` while the first frame is.
+    ///
     /// still in flight. Styles decide what to show in each state.
     let previewImage: CGImage?
 }

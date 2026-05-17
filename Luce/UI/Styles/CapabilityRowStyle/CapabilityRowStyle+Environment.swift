@@ -20,12 +20,12 @@ extension CapabilityRowStyle where Self == DefaultCapabilityRowStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _CapabilityRowStyleHost<S: CapabilityRowStyle>: View {
-
     let style: S
     let configuration: CapabilityRowStyleConfiguration
 
@@ -34,12 +34,12 @@ private struct _CapabilityRowStyleHost<S: CapabilityRowStyle>: View {
     }
 }
 
-/// Type-erased `CapabilityRowStyle` that preserves DynamicProperty installation
+/// Type-erased `CapabilityRowStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyCapabilityRowStyle: CapabilityRowStyle {
-
     private let _body: @MainActor (CapabilityRowStyleConfiguration) -> AnyView
 
     init<S: CapabilityRowStyle>(_ style: S) {

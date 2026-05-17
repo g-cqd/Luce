@@ -5,7 +5,6 @@ import SwiftUI
 /// Gated on `ExportFormat.supportsMetadataPreservation` — if the current
 /// format doesn't support metadata preservation the section body is empty.
 struct ExportMetadataControls: View {
-
     @Binding var settings: ExportSettings
 
     var body: some View {

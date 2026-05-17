@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultDrawerHandleStyle`. Locks the capsule
+/// Pixel baseline for `DefaultDrawerHandleStyle`.
+///
+/// Locks the capsule
 /// dimensions, the 6pt perpendicular pad, the hit-area expansion, and
 /// the `.primary.opacity(0.4)` treatment for both orientations in both
 /// color schemes.
@@ -17,7 +19,6 @@ import UIKit
 @MainActor
 @Suite("DrawerHandle default style")
 struct DrawerHandleSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

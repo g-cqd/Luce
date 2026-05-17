@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultValueSliderStyle`. Locks the row layout
+/// Pixel baseline for `DefaultValueSliderStyle`.
+///
+/// Locks the row layout
 /// (title + inline field on top line, slider below), the 6pt vertical
 /// gap, 8pt title/field gap, `.subheadline` title font, and the
 /// `.accentColor` slider tint — across baseline vs. modified values in
@@ -16,7 +18,6 @@ import UIKit
 @MainActor
 @Suite("ValueSlider default style")
 struct ValueSliderSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

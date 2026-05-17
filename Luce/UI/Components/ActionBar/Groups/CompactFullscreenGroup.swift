@@ -8,7 +8,6 @@ import SwiftUI
 /// the trailing strip beside Export. This atom carries the same
 /// ⌘⌃F shortcut as the regular variant.
 struct CompactFullscreenGroup: View {
-
     let onToggleFullscreen: () -> Void
 
     var body: some View {

@@ -3,7 +3,6 @@ import SwiftUI
 /// Film grain: overall intensity + (when active) noise mode picker
 /// and size / roughness / color-amount / luminance-bias sliders.
 struct FilmSection: View {
-
     let adjustments: AdjustmentPresenter
 
     private var baseline: EditSnapshot { adjustments.baseline }

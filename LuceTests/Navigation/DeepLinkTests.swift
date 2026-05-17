@@ -12,7 +12,6 @@ import Testing
 @MainActor
 @Suite("DeepLink")
 struct DeepLinkTests {
-
     // MARK: - Happy-path grammar
 
     struct HappyCase: Sendable, CustomStringConvertible {

@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultStatusChipStyle`. Any future refactor that
+/// Pixel baseline for `DefaultStatusChipStyle`.
+///
+/// Any future refactor that
 /// tries to "clean up" the 3pt vertical padding, the `0.4` tracking, or
 /// the uppercase transform must either (a) update these references
 /// deliberately or (b) walk back the change — silent drift fails here.
@@ -18,7 +20,6 @@ import UIKit
 @MainActor
 @Suite("StatusChip default style")
 struct StatusChipSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

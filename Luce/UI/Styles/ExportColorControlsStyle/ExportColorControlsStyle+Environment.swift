@@ -20,12 +20,12 @@ extension ExportColorControlsStyle where Self == DefaultExportColorControlsStyle
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _ExportColorControlsStyleHost<S: ExportColorControlsStyle>: View {
-
     let style: S
     let configuration: ExportColorControlsStyleConfiguration
 
@@ -34,12 +34,12 @@ private struct _ExportColorControlsStyleHost<S: ExportColorControlsStyle>: View 
     }
 }
 
-/// Type-erased `ExportColorControlsStyle` that preserves DynamicProperty installation
+/// Type-erased `ExportColorControlsStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyExportColorControlsStyle: ExportColorControlsStyle {
-
     private let _body: @MainActor (ExportColorControlsStyleConfiguration) -> AnyView
 
     init<S: ExportColorControlsStyle>(_ style: S) {

@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Typed input bag for `PhotoMetadataSection`. A standalone struct so a
+/// Typed input bag for `PhotoMetadataSection`.
+///
+/// A standalone struct so a
 /// future host (share-extension preview, library detail view) can build
 /// one without an `EditorPresenter` in scope. Today the only field is
 /// the asset, but the wrapper exists so the shape can grow (e.g. a

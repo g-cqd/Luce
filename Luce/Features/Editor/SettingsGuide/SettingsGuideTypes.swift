@@ -21,7 +21,9 @@ struct LeveledText {
 
 // MARK: - Guide entry row
 
-/// A single settings-guide row. Shell resolves the level-selected
+/// A single settings-guide row.
+///
+/// Shell resolves the level-selected
 /// description and optional note against the current `GuideLevel` and
 /// delegates all chrome to the ambient `GuideRowStyle`.
 struct GuideEntry: View {

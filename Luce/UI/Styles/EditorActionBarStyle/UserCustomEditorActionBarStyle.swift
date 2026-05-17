@@ -46,83 +46,82 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomEditorActionBarStyle: EditorActionBarStyle {
+    struct UserCustomEditorActionBarStyle: EditorActionBarStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        HStack(spacing: tokens.spacing.m) {
-            configuration.leading
-            Spacer()
-            configuration.trailing
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            HStack(spacing: tokens.spacing.m) {
+                configuration.leading
+                Spacer()
+                configuration.trailing
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .font(.body)
+            .padding(.horizontal, tokens.spacing.l)
+            .padding(.vertical, tokens.spacing.s)
+            .background(tokens.colors.surfaceElevated)
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
-        .font(.body)
-        .padding(.horizontal, tokens.spacing.l)
-        .padding(.vertical, tokens.spacing.s)
-        .background(tokens.colors.surfaceElevated)
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-private struct _UserCustomEditorActionBarPreviewHost: View {
-    let isCompact: Bool
-    var body: some View {
-        UserCustomEditorActionBarStyle().makeBody(
-            configuration: EditorActionBarStyleConfiguration(
-                isCompact: isCompact,
-                hasImage: true,
-                leading: AnyView(
-                    HStack {
-                        Button {
-                        } label: {
-                            Image(systemName: "photo.badge.plus")
+    private struct _UserCustomEditorActionBarPreviewHost: View {
+        let isCompact: Bool
+        var body: some View {
+            UserCustomEditorActionBarStyle().makeBody(
+                configuration: EditorActionBarStyleConfiguration(
+                    isCompact: isCompact,
+                    hasImage: true,
+                    leading: AnyView(
+                        HStack {
+                            Button {
+                            } label: {
+                                Image(systemName: "photo.badge.plus")
+                            }
+                            Button {
+                            } label: {
+                                Image(systemName: "arrow.uturn.backward")
+                            }
+                            Button {
+                            } label: {
+                                Image(systemName: "arrow.uturn.forward")
+                            }
                         }
-                        Button {
-                        } label: {
-                            Image(systemName: "arrow.uturn.backward")
+                    ),
+                    trailing: AnyView(
+                        HStack {
+                            Button {
+                            } label: {
+                                Image(systemName: "sparkles")
+                            }
+                            Button {
+                            } label: {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                            Button {
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }
                         }
-                        Button {
-                        } label: {
-                            Image(systemName: "arrow.uturn.forward")
-                        }
-                    }
-                ),
-                trailing: AnyView(
-                    HStack {
-                        Button {
-                        } label: {
-                            Image(systemName: "sparkles")
-                        }
-                        Button {
-                        } label: {
-                            Image(systemName: "square.and.arrow.up")
-                        }
-                        Button {
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                    }
-                )
-            ))
+                    )
+                ))
+        }
     }
-}
 
-#Preview("UserCustom · compact") {
-    PreviewSurface(.plain, padding: 0) {
-        _UserCustomEditorActionBarPreviewHost(isCompact: true)
+    #Preview("UserCustom · compact") {
+        PreviewSurface(.plain, padding: 0) {
+            _UserCustomEditorActionBarPreviewHost(isCompact: true)
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
-#Preview("UserCustom · regular") {
-    PreviewSurface(.plain, padding: 0) {
-        _UserCustomEditorActionBarPreviewHost(isCompact: false)
+    #Preview("UserCustom · regular") {
+        PreviewSurface(.plain, padding: 0) {
+            _UserCustomEditorActionBarPreviewHost(isCompact: false)
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

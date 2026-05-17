@@ -22,8 +22,8 @@ import CoreImage.CIFilterBuiltins
 /// is still cached at the canvas — staleness is bounded by the next
 /// edit-triggered re-render.
 nonisolated enum SystemToneMap {
-
-    /// Returns `image` unchanged when `targetHeadroom <= 1.0` (SDR
+    /// Returns `image` unchanged when `targetHeadroom <= 1.0` (SDR.
+    ///
     /// path — no headroom to clamp into). Otherwise applies
     /// `CIToneMapHeadroom` with `sourceHeadroom = 0` so Core Image
     /// infers the source range from the image's metadata.

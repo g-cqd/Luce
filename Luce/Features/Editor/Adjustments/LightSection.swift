@@ -3,7 +3,6 @@ import SwiftUI
 /// Light adjustments: exposure, contrast, brightness, highlights,
 /// shadows, whites, blacks.
 struct LightSection: View {
-
     let adjustments: AdjustmentPresenter
 
     private var baseline: EditSnapshot { adjustments.baseline }

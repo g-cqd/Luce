@@ -27,7 +27,9 @@ nonisolated struct PhotoImportClient: Sendable {
 }
 
 nonisolated extension PhotoImportClient {
-    /// Production implementation. Bodies copied verbatim from the former
+    /// Production implementation.
+    ///
+    /// Bodies copied verbatim from the former
     /// `PhotoImportService` static methods — no behavior change.
     static let live = PhotoImportClient(
         loadPayloadFromPicker: { item in
@@ -62,7 +64,9 @@ nonisolated extension PhotoImportClient {
         }
     )
 
-    /// Shared decode helper used by every `live` closure. Kept private so
+    /// Shared decode helper used by every `live` closure.
+    ///
+    /// Kept private so
     /// callers go through the witness — there is no static back-door.
     private static func decodeData(
         _ data: Data,

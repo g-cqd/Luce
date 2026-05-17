@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Paints the "Color" section of the Export form. Shell supplies
+/// Paints the "Color" section of the Export form.
+///
+/// Shell supplies
 /// independent bindings plus a capability flag; style owns the
 /// section chrome, picker shape, toggle layout, and the fallback-row
 /// content for formats without color-space selection.

@@ -12,7 +12,6 @@ import Testing
 /// `UndoManager` is covered indirectly by `EditorPresenterHistoryTests`.
 @Suite("UndoController")
 struct UndoControllerTests {
-
     // MARK: - commit
 
     @MainActor

@@ -6,7 +6,6 @@ import SwiftUI
 /// the safe-area edge, crossfading on visibility changes over
 /// `tokens.duration.medium` (0.20s), with a full-bleed black backdrop.
 struct DefaultFullscreenCanvasChromeStyle: FullscreenCanvasChromeStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

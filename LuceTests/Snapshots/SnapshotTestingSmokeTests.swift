@@ -1,7 +1,8 @@
 import SnapshotTesting
 import Testing
 
-/// Proves `pointfreeco/swift-snapshot-testing` is wired into the test
+/// Proves `pointfreeco/swift-snapshot-testing` is wired into the test.
+///
 /// target. Real matrix coverage lands in Phase 1 alongside the first
 /// component refactor (`StatusChip`); this test only guards against a
 /// silent SPM regression that would leave the dep un-linked.

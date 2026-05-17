@@ -20,7 +20,9 @@ import SwiftUI
 /// Appearance of the drag handle itself is governed by the ambient
 /// `DrawerHandleStyle`; the bottom-drawer style does not re-decorate it.
 struct BottomDrawerStyleConfiguration {
-    /// `DrawerHandle` with the drag gesture pre-attached. A style must
+    /// `DrawerHandle` with the drag gesture pre-attached.
+    ///
+    /// A style must
     /// include this slot in its output — dropping it removes the only
     /// way to resize the drawer.
     let dragHandle: AnyView

@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Owns the adjustment-binding surface consumed by `AdjustmentPanel`.
+///
 /// Wraps `EditorSession` (pipeline writes + RAW redecode) and
 /// `UndoController` (history commit debounce) so the panel never
 /// touches either directly.
@@ -25,7 +26,6 @@ import SwiftUI
 @MainActor
 @Observable
 final class AdjustmentPresenter {
-
     // MARK: - Dependencies
 
     private let session: EditorSession
@@ -33,7 +33,9 @@ final class AdjustmentPresenter {
 
     // MARK: - Read-through (for view conditionals / binding getters)
 
-    /// The live document. Exposed so the panel can gate sections on
+    /// The live document.
+    ///
+    /// Exposed so the panel can gate sections on
     /// `document.capabilities` and read `document.parameters` in
     /// conditional content (e.g. `if halationEnabled { … }`).
     var document: ImageDocument { session.document }
@@ -53,7 +55,9 @@ final class AdjustmentPresenter {
 
     // MARK: - Intent surface
 
-    /// Apply a rendered (non-RAW) `Float` parameter change. Schedules a
+    /// Apply a rendered (non-RAW) `Float` parameter change.
+    ///
+    /// Schedules a
     /// 33 ms snapshot enqueue and a 100 ms history-commit debounce.
     /// Switching to a different keypath flushes the pending commit so
     /// the prior slider's final value isn't coalesced with the new one.
@@ -71,7 +75,9 @@ final class AdjustmentPresenter {
         scheduleHistoryCommit()
     }
 
-    /// Apply a rendered `Bool` parameter change. Toggles commit
+    /// Apply a rendered `Bool` parameter change.
+    ///
+    /// Toggles commit
     /// immediately — there's no scrubbing to coalesce.
     func updateRenderedParameter(
         _ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>,
@@ -84,7 +90,9 @@ final class AdjustmentPresenter {
         commitCurrentSnapshotToHistory()
     }
 
-    /// Apply a RAW `Float` parameter change. Routes through
+    /// Apply a RAW `Float` parameter change.
+    ///
+    /// Routes through
     /// `scheduleCurrentRAWRedecode` which either re-decodes the RAW
     /// (draft while scrubbing, non-draft on release) or falls through
     /// to the standard enqueue path for non-RAW documents.
@@ -104,7 +112,9 @@ final class AdjustmentPresenter {
         scheduleCurrentRAWRedecode()
     }
 
-    /// Toggles the custom-white-balance RAW surface. When enabling,
+    /// Toggles the custom-white-balance RAW surface.
+    ///
+    /// When enabling,
     /// seeds temperature/tint from the decoder's neutral reference so
     /// the UI starts from a visually-neutral state.
     func updateRAWTemperatureEnabled(_ isEnabled: Bool) {
@@ -119,7 +129,9 @@ final class AdjustmentPresenter {
         scheduleCurrentRAWRedecode()
     }
 
-    /// Toggles ProRAW processing. Forces a full RAW reload and
+    /// Toggles ProRAW processing.
+    ///
+    /// Forces a full RAW reload and
     /// immediately commits the snapshot — ProRAW toggling is an
     /// unambiguous user intent, not a scrub.
     func updateProRAWEnabled(_ isEnabled: Bool) {
@@ -139,6 +151,7 @@ final class AdjustmentPresenter {
     }
 
     /// Slider begin/end callback for rendered-parameter adjustments.
+    ///
     /// Flips the session's `isScrubbing` flag — no additional side
     /// effects (the rendered-param path already coalesces through
     /// `scheduleSnapshotEnqueue`). Wired to every rendered
@@ -148,6 +161,7 @@ final class AdjustmentPresenter {
     }
 
     /// Direct snapshot enqueue, bypassing the typed intent methods.
+    ///
     /// Used by the `rendered(_:)` generic binding which writes values
     /// whose side effects don't include history commit (e.g. enum
     /// picker selections that the user can always reverse by picking
@@ -158,7 +172,9 @@ final class AdjustmentPresenter {
 
     // MARK: - History commit (also used by reset / transfer paths)
 
-    /// Force a history commit for the current snapshot. Safe to call
+    /// Force a history commit for the current snapshot.
+    ///
+    /// Safe to call
     /// repeatedly — `UndoController.commit(current:onCommit:)` dedupes
     /// against the HEAD snapshot.
     func commitCurrentSnapshotToHistory() {
@@ -197,7 +213,8 @@ final class AdjustmentPresenter {
         )
     }
 
-    /// Generic rendered-parameter binding for non-Float / non-Bool
+    /// Generic rendered-parameter binding for non-Float / non-Bool.
+    ///
     /// controls (e.g. `GrainNoiseMode` picker). Writes the value and
     /// enqueues a snapshot; history commit is left to the caller —
     /// enum-picker selections are rare and coarse enough that a
@@ -257,7 +274,9 @@ final class AdjustmentPresenter {
 
     // MARK: - Enable-mask (F4.2)
 
-    /// Binding for a single parameter's bypass bit. The toggle reflects
+    /// Binding for a single parameter's bypass bit.
+    ///
+    /// The toggle reflects
     /// whether the parameter is active (`true`) or bypassed (`false`).
     /// Writing either side of the binding flips the bit in
     /// `EditParameters.enabledMask`, re-enqueues the current snapshot
@@ -291,7 +310,8 @@ final class AdjustmentPresenter {
 
     // MARK: - Tone curve / Color Mix bindings
 
-    /// Two-way binding into a single tone-curve channel
+    /// Two-way binding into a single tone-curve channel.
+    ///
     /// (composite / R / G / B). The future curve-editor section binds
     /// to this and commits the new `outputs` array; the setter triggers
     /// a snapshot enqueue + history commit just like a slider edit.
@@ -308,7 +328,9 @@ final class AdjustmentPresenter {
         )
     }
 
-    /// Two-way binding into a single HSL band's adjustment. The future
+    /// Two-way binding into a single HSL band's adjustment.
+    ///
+    /// The future
     /// Color Mix section binds to this per band.
     func hslBinding(for band: HSLBand) -> Binding<HSLAdjustment> {
         Binding(

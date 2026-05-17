@@ -18,22 +18,28 @@ import Photos
 @MainActor
 @Observable
 final class LibraryPresenter {
-
-    /// Handles the heavy lifting once the user picks an asset — typically
+    /// Handles the heavy lifting once the user picks an asset — typically.
+    ///
     /// a call through to `EditorPresenter.selectAsset(_:)`. Async so the
     /// presenter can observe completion (`isLoadingAsset` flips back).
     typealias SelectHandler = @MainActor (PHAsset) async -> Void
 
-    /// The underlying library data source. Retained so views can read
+    /// The underlying library data source.
+    ///
+    /// Retained so views can read
     /// `presenter.library.assets` / thumbnails directly — the carousel
     /// UI is unchanged by this refactor.
     let library: PhotoLibraryProvider
 
-    /// True while the injected `onSelect` handler is running. Gates the
+    /// True while the injected `onSelect` handler is running.
+    ///
+    /// Gates the
     /// carousel from firing a second load before the first finishes.
     private(set) var isLoadingAsset: Bool = false
 
-    /// Non-nil when an alert should be shown. Set by `onSelectAsset` when
+    /// Non-nil when an alert should be shown.
+    ///
+    /// Set by `onSelectAsset` when
     /// the handler throws (reserved — the current EditorPresenter path
     /// does not throw, but keeps the surface ready for Phase 2f).
     var alertMessage: String?
@@ -50,13 +56,16 @@ final class LibraryPresenter {
 
     // MARK: - Intents
 
-    /// View appeared for the first time — request photo-library access if
+    /// View appeared for the first time — request photo-library access if.
+    ///
     /// the user has not already granted it. Safe to call repeatedly.
     func onAppear() async {
         await library.requestAccessIfNeeded()
     }
 
-    /// User tapped a thumbnail. Re-entrant taps while a load is in flight
+    /// User tapped a thumbnail.
+    ///
+    /// Re-entrant taps while a load is in flight
     /// are ignored so the carousel cannot stack competing selections.
     func onSelectAsset(_ asset: PHAsset) async {
         guard !isLoadingAsset else { return }

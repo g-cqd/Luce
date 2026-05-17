@@ -6,7 +6,6 @@ import SwiftUI
 /// format and hands the style independent bindings for color space
 /// and profile embedding. Styles never reach into `ExportSettings`.
 struct ExportColorControlsStyleConfiguration {
-
     /// Binding to the selected color space (only meaningful when
     /// `supportsColorSpaceSelection == true`).
     let colorSpace: Binding<ExportColorSpace>

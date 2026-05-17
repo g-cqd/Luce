@@ -21,6 +21,7 @@ nonisolated struct AdjustmentsEffect: ImageEffect, CoreImageEffect {
     // MARK: - Perceptual calibration
 
     /// Slider `±1` → `±0.15` EV-ish additive brightness in `CIColorControls`.
+    ///
     /// Without this gain, mid-slider values already blow out highlights.
     static let brightnessGain: Float = 0.15
 
@@ -29,11 +30,13 @@ nonisolated struct AdjustmentsEffect: ImageEffect, CoreImageEffect {
     static let contrastGain: Float = 0.35
 
     /// Slider `±1` → `±0.20` shift of the highlight input endpoint (`point4.x`).
+    ///
     /// Positive whites pull the white input left (brighten toward clipping);
     /// negative whites push it right (compress highlights).
     static let whitesInputShift: Float = 0.20
 
     /// Slider `±1` → `±0.20` shift of the shadow input endpoint (`point0.x`).
+    ///
     /// Positive blacks lift the toe; negative blacks crush shadows.
     static let blacksInputShift: Float = 0.20
 
@@ -90,7 +93,9 @@ nonisolated struct AdjustmentsEffect: ImageEffect, CoreImageEffect {
         }
     }
 
-    /// Pure CIImage transform. Shared by `apply` and `CompositeCoreImageEffect`.
+    /// Pure CIImage transform.
+    ///
+    /// Shared by `apply` and `CompositeCoreImageEffect`.
     func transform(
         _ image: CIImage,
         snapshot: EditSnapshot,

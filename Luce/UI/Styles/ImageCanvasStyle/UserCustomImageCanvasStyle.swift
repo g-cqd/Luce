@@ -56,91 +56,90 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomImageCanvasStyle: ImageCanvasStyle {
+    struct UserCustomImageCanvasStyle: ImageCanvasStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            ZStack {
+                tokens.colors.surface
 
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        ZStack {
-            tokens.colors.surface
+                if let image = configuration.image {
+                    let baseFrame = configuration.baseFrame
+                    let dynamicRange: Image.DynamicRange = configuration.isHDR ? .high : .standard
 
-            if let image = configuration.image {
-                let baseFrame = configuration.baseFrame
-                let dynamicRange: Image.DynamicRange = configuration.isHDR ? .high : .standard
-
-                ZStack(alignment: .topLeading) {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .allowedDynamicRange(dynamicRange)
-                        .frame(width: baseFrame.width, height: baseFrame.height)
-
-                    if let hqImage = configuration.hqImage {
-                        let rect = configuration.hqNormalizedRect
-                        Image(decorative: hqImage, scale: 1)
+                    ZStack(alignment: .topLeading) {
+                        Image(decorative: image, scale: 1)
                             .resizable()
                             .allowedDynamicRange(dynamicRange)
-                            .frame(
-                                width: baseFrame.width * rect.width,
-                                height: baseFrame.height * rect.height
-                            )
-                            .offset(
-                                x: baseFrame.width * rect.minX,
-                                y: baseFrame.height * rect.minY
-                            )
-                            .transition(
-                                .opacity.animation(.easeInOut(duration: tokens.duration.slow)))
+                            .frame(width: baseFrame.width, height: baseFrame.height)
+
+                        if let hqImage = configuration.hqImage {
+                            let rect = configuration.hqNormalizedRect
+                            Image(decorative: hqImage, scale: 1)
+                                .resizable()
+                                .allowedDynamicRange(dynamicRange)
+                                .frame(
+                                    width: baseFrame.width * rect.width,
+                                    height: baseFrame.height * rect.height
+                                )
+                                .offset(
+                                    x: baseFrame.width * rect.minX,
+                                    y: baseFrame.height * rect.minY
+                                )
+                                .transition(
+                                    .opacity.animation(.easeInOut(duration: tokens.duration.slow)))
+                        }
                     }
-                }
-                .frame(width: baseFrame.width, height: baseFrame.height)
-                .scaleEffect(configuration.effectiveZoom)
-                .offset(configuration.displayedOffset)
-            } else {
-                ContentUnavailableView {
-                    Label("No Image", systemImage: "photo.artframe")
-                } description: {
-                    Text("Load a photo to begin editing")
-                        .foregroundStyle(tokens.colors.textSecondary)
-                } actions: {
-                    if let onOpenPhotoPicker = configuration.onOpenPhotoPicker {
-                        Button("Open Photo Library") { onOpenPhotoPicker() }
-                            .buttonStyle(.borderedProminent)
-                            .tint(tokens.colors.accent)
+                    .frame(width: baseFrame.width, height: baseFrame.height)
+                    .scaleEffect(configuration.effectiveZoom)
+                    .offset(configuration.displayedOffset)
+                } else {
+                    ContentUnavailableView {
+                        Label("No Image", systemImage: "photo.artframe")
+                    } description: {
+                        Text("Load a photo to begin editing")
+                            .foregroundStyle(tokens.colors.textSecondary)
+                    } actions: {
+                        if let onOpenPhotoPicker = configuration.onOpenPhotoPicker {
+                            Button("Open Photo Library") { onOpenPhotoPicker() }
+                                .buttonStyle(.borderedProminent)
+                                .tint(tokens.colors.accent)
+                        }
                     }
                 }
             }
         }
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-#Preview("UserCustom · empty") {
-    UserCustomImageCanvasStyle().makeBody(
-        configuration: ImageCanvasStyleConfiguration(
-            image: nil,
-            hqImage: nil,
-            hqNormalizedRect: .zero,
-            baseFrame: .zero,
-            effectiveZoom: 1,
-            displayedOffset: .zero,
-            onOpenPhotoPicker: {},
-            isHDR: false
-        ))
-}
+    #Preview("UserCustom · empty") {
+        UserCustomImageCanvasStyle().makeBody(
+            configuration: ImageCanvasStyleConfiguration(
+                image: nil,
+                hqImage: nil,
+                hqNormalizedRect: .zero,
+                baseFrame: .zero,
+                effectiveZoom: 1,
+                displayedOffset: .zero,
+                onOpenPhotoPicker: {},
+                isHDR: false
+            ))
+    }
 
-#Preview("UserCustom · empty, no picker") {
-    UserCustomImageCanvasStyle().makeBody(
-        configuration: ImageCanvasStyleConfiguration(
-            image: nil,
-            hqImage: nil,
-            hqNormalizedRect: .zero,
-            baseFrame: .zero,
-            effectiveZoom: 1,
-            displayedOffset: .zero,
-            onOpenPhotoPicker: nil,
-            isHDR: false
-        ))
-}
+    #Preview("UserCustom · empty, no picker") {
+        UserCustomImageCanvasStyle().makeBody(
+            configuration: ImageCanvasStyleConfiguration(
+                image: nil,
+                hqImage: nil,
+                hqNormalizedRect: .zero,
+                baseFrame: .zero,
+                effectiveZoom: 1,
+                displayedOffset: .zero,
+                onOpenPhotoPicker: nil,
+                isHDR: false
+            ))
+    }
 
 #endif

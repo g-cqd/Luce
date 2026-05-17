@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Paints the "Format" section of the Export form. Shell supplies the
+/// Paints the "Format" section of the Export form.
+///
+/// Shell supplies the
 /// selection binding, the available formats, and the reconcile hook;
 /// style owns section chrome, the picker shape (menu / segmented /
 /// grid), and typography.

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `FastPreviewToggle` body
+/// Phase-2 baseline — reproduces the pre-refactor `FastPreviewToggle` body.
+///
 /// verbatim. Renders an icon-only `sparkles` button with a 28×28 tap
 /// target, 6/4pt insets (`tokens.spacing.xxs` / `.xs`), and a tinted
 /// rounded-rect fill when active. Press feedback (darker fill +
@@ -12,7 +13,6 @@ import SwiftUI
 /// as in-file constants — promoting them into `DesignTokens` is a Tier-1
 /// cleanup, not a Phase-2 concern.
 struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {
@@ -31,11 +31,11 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
                 : "Tap to switch back to the camera's embedded preview")
     }
 
-    /// Press-feedback `ButtonStyle` lifted verbatim from the pre-refactor
+    /// Press-feedback `ButtonStyle` lifted verbatim from the pre-refactor.
+    ///
     /// private `FastPreviewToggleStyle`. Kept nested so it cannot be
     /// accessed or reused by unrelated call sites.
     private struct PressStyle: ButtonStyle {
-
         let isActive: Bool
         let tokens: DesignTokens
 

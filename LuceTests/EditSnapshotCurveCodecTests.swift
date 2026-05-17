@@ -3,7 +3,8 @@ import Testing
 
 @testable import Luce
 
-/// Back-compatibility: snapshots persisted before `toneCurve` and
+/// Back-compatibility: snapshots persisted before `toneCurve` and.
+///
 /// `hslAdjustments` were added must still decode cleanly, with both
 /// new fields falling back to identity. This is the whole point of
 /// `decodeIfPresent` in `EditSnapshot.init(from:)` — verify it here so
@@ -11,19 +12,19 @@ import Testing
 /// `decode(...)` (forcing the field) trips the suite.
 @Suite("EditSnapshot · curve + HSL forward-compatible decoding")
 struct EditSnapshotCurveCodecTests {
-
-    /// Minimal JSON shaped like a pre-curve snapshot: a couple of
+    /// Minimal JSON shaped like a pre-curve snapshot: a couple of.
+    ///
     /// scalar fields, no `toneCurve` or `hslAdjustments` keys. The
     /// decoder must fill those with identity.
     @Test("Snapshot without curve/HSL keys decodes to identity for both")
     func decodeLegacySnapshotDefaultsToIdentity() throws {
         let legacyJSON = #"""
-        {
-            "sourceTemperature": 5500,
-            "exposure": 0.42,
-            "saturation": -0.1
-        }
-        """#
+            {
+                "sourceTemperature": 5500,
+                "exposure": 0.42,
+                "saturation": -0.1
+            }
+            """#
         let data = Data(legacyJSON.utf8)
         let decoded = try JSONDecoder().decode(EditSnapshot.self, from: data)
 

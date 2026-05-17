@@ -17,7 +17,6 @@ import Testing
 @Suite("ExportPresenter Flow Tests")
 @MainActor
 struct ExportSheetFlowTests {
-
     @Test("onTapExport surfaces an alert when the request provider returns nil")
     func exportSurfacesAlertOnEmptyRequest() async {
         let presenter = ExportPresenter(

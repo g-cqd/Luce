@@ -11,7 +11,9 @@ struct FastPreviewToggleStyleConfiguration {
     /// thumbnail ("fast preview"). `false` once a real `CIRAWFilter`
     /// decode has replaced it.
     let isActive: Bool
-    /// Invoked on tap. The shell wires this to
+    /// Invoked on tap.
+    ///
+    /// The shell wires this to
     /// `EditorPresenter.toggleFastPreview()`.
     let action: () -> Void
 }

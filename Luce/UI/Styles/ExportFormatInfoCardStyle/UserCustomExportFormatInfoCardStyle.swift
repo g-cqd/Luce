@@ -43,76 +43,75 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
+    struct UserCustomExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            Section("Format Information") {
+                VStack(alignment: .leading, spacing: tokens.spacing.s) {
+                    Text(configuration.settingsSummary)
+                        .font(.footnote)
+                        .foregroundStyle(tokens.colors.textSecondary)
 
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        Section("Format Information") {
-            VStack(alignment: .leading, spacing: tokens.spacing.s) {
-                Text(configuration.settingsSummary)
-                    .font(.footnote)
-                    .foregroundStyle(tokens.colors.textSecondary)
-
-                HStack(spacing: tokens.spacing.s) {
-                    chip(label: "Compression", value: configuration.compression)
-                    chip(label: "Alpha", value: configuration.alpha)
-                }
-                HStack(spacing: tokens.spacing.s) {
-                    chip(label: "Max Resolution", value: configuration.maxResolution)
-                    chip(label: "Quality", value: configuration.quality)
+                    HStack(spacing: tokens.spacing.s) {
+                        chip(label: "Compression", value: configuration.compression)
+                        chip(label: "Alpha", value: configuration.alpha)
+                    }
+                    HStack(spacing: tokens.spacing.s) {
+                        chip(label: "Max Resolution", value: configuration.maxResolution)
+                        chip(label: "Quality", value: configuration.quality)
+                    }
                 }
             }
         }
-    }
 
-    private func chip(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.xxs) {
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(tokens.colors.textSecondary)
-            Text(value)
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(tokens.colors.textPrimary)
+        private func chip(label: String, value: String) -> some View {
+            VStack(alignment: .leading, spacing: tokens.spacing.xxs) {
+                Text(label)
+                    .font(.caption2)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                Text(value)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(tokens.colors.textPrimary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, tokens.spacing.xs)
+            .padding(.horizontal, tokens.spacing.s)
+            .background(
+                RoundedRectangle(cornerRadius: tokens.radius.s, style: .continuous)
+                    .fill(tokens.colors.textSecondary.opacity(tokens.opacity.chipFill))
+            )
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, tokens.spacing.xs)
-        .padding(.horizontal, tokens.spacing.s)
-        .background(
-            RoundedRectangle(cornerRadius: tokens.radius.s, style: .continuous)
-                .fill(tokens.colors.textSecondary.opacity(tokens.opacity.chipFill))
-        )
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-#Preview("UserCustom · light") {
-    Form {
-        UserCustomExportFormatInfoCardStyle().makeBody(
-            configuration: ExportFormatInfoCardStyleConfiguration(
-                settingsSummary: "HEIC · 85% quality · sRGB",
-                compression: "Lossy",
-                maxResolution: "Source size",
-                alpha: "Not supported",
-                quality: "0% – 100% adjustable"
-            ))
+    #Preview("UserCustom · light") {
+        Form {
+            UserCustomExportFormatInfoCardStyle().makeBody(
+                configuration: ExportFormatInfoCardStyleConfiguration(
+                    settingsSummary: "HEIC · 85% quality · sRGB",
+                    compression: "Lossy",
+                    maxResolution: "Source size",
+                    alpha: "Not supported",
+                    quality: "0% – 100% adjustable"
+                ))
+        }
     }
-}
 
-#Preview("UserCustom · dark") {
-    Form {
-        UserCustomExportFormatInfoCardStyle().makeBody(
-            configuration: ExportFormatInfoCardStyleConfiguration(
-                settingsSummary: "DNG · 14-bit · Original color",
-                compression: "Lossless",
-                maxResolution: "Source size",
-                alpha: "Preserved",
-                quality: "Fixed"
-            ))
+    #Preview("UserCustom · dark") {
+        Form {
+            UserCustomExportFormatInfoCardStyle().makeBody(
+                configuration: ExportFormatInfoCardStyleConfiguration(
+                    settingsSummary: "DNG · 14-bit · Original color",
+                    compression: "Lossless",
+                    maxResolution: "Source size",
+                    alpha: "Preserved",
+                    quality: "Fixed"
+                ))
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

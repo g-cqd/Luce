@@ -7,7 +7,6 @@ import SwiftUI
 /// 0.18 s ease-out opacity transition, or a `ContentUnavailableView`
 /// prompting the user to open the photo library.
 struct DefaultImageCanvasStyle: ImageCanvasStyle {
-
     func makeBody(configuration: Configuration) -> some View {
         ZStack {
             Color.black

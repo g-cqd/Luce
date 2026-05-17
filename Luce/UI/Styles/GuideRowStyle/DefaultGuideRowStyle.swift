@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor `GuideEntry.body`
+/// Phase-3 baseline — reproduces the pre-refactor `GuideEntry.body`.
+///
 /// and `GlossaryRow.body` verbatim: headline title, subheadline body
 /// in secondary foreground, optional caption range chip in tertiary
 /// foreground, optional italic footnote note in secondary foreground.
 /// The two flavours share this body; `.glossary` simply ignores
 /// `range` and `note` (the shell guarantees they're `nil`).
 struct DefaultGuideRowStyle: GuideRowStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

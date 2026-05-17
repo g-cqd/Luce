@@ -7,7 +7,6 @@ import SwiftUI
 /// renders unconditionally — visibility (e.g. only when `hasImage`)
 /// is the caller's responsibility.
 struct HistoryGroup: View {
-
     let actions: HistoryActions
 
     var body: some View {

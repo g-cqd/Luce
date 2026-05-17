@@ -2,6 +2,7 @@ import Photos
 import SwiftUI
 
 /// A single thumbnail button in the carousel.
+///
 /// Loads its thumbnail asynchronously via `PHCachingImageManager` and
 /// delegates all visual chrome (corner rounding, selection ring,
 /// edited-indicator, placeholder) to the ambient

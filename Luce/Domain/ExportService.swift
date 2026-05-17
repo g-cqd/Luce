@@ -2,14 +2,15 @@ import CoreImage
 import Dependence
 import Foundation
 
-/// Live implementation of `ExportServicing`. Owns an `ImagePipeline` and
+/// Live implementation of `ExportServicing`.
+///
+/// Owns an `ImagePipeline` and
 /// delegates encoding / file-writing to `ImageExporter`.
 ///
 /// Faithfully mirrors the current `EditorPresenter.shareImage` / `exportImage`
 /// flow so the strangler-fig migration can switch call sites without any
 /// behavior change. See `EditorPresenter.swift` (Views/) for the original.
 final class ExportService: ExportServicing {
-
     private let pipeline: ImagePipeline
 
     init(pipeline: ImagePipeline? = nil) {
@@ -25,7 +26,7 @@ final class ExportService: ExportServicing {
     }
 
     nonisolated func export(_ request: sending ExportRequest) async throws -> Data {
-        guard request.image != nil else {
+        guard let sourceImage = request.image else {
             throw ExportServiceError.missingImage
         }
 
@@ -35,9 +36,8 @@ final class ExportService: ExportServicing {
         // `Sendable`.
         let pipeline = self.pipeline
         return try await Task.detached(priority: .userInitiated) {
-            // `image` is non-nil per the guard above.
             let processed = try await pipeline.process(
-                image: request.image!,
+                image: sourceImage,
                 snapshot: request.snapshot
             )
             return try ImageExporter.export(

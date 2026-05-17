@@ -9,18 +9,20 @@ import Foundation
 /// Changes to these settings trigger a CIRAWFilter re-decode (~50-200ms) rather than
 /// a real-time Metal shader pass. Draft mode is used during slider drag for responsiveness.
 nonisolated struct RAWDevelopSettings: Sendable, Equatable, Codable {
-
     // MARK: - Exposure & Tone
 
     /// Exposure bias in EV, additive on top of the DNG BaselineExposure tag.
+    ///
     /// CIRAWFilter operates in scene-linear space, enabling true highlight recovery.
     var exposure: Float = 0
 
     /// Global tone curve amount (0 = linear response, 1 = full S-curve).
+    ///
     /// Controls Apple's semantic tone mapping for ProRAW.
     var boostAmount: Float = 1.0
 
     /// Shadow boost within the tone curve (0...2, default 1).
+    ///
     /// Only effective when boostAmount > 0.
     var boostShadowAmount: Float = 1.0
 
@@ -28,12 +30,15 @@ nonisolated struct RAWDevelopSettings: Sendable, Equatable, Codable {
     var shadowBias: Float = 0
 
     /// Extended dynamic range output (0 = SDR, 1 = default EDR, 2 = max EDR).
+    ///
     /// Enables HDR rendering from RAW sensor data on EDR displays.
     var edrAmount: Float = 0
 
     // MARK: - White Balance
 
-    /// White balance color temperature in Kelvin. `nil` = use as-shot from EXIF.
+    /// White balance color temperature in Kelvin.
+    ///
+    /// `nil` = use as-shot from EXIF.
     /// Applied before demosaicing — eliminates color maze artifacts in extreme WB shifts.
     var temperature: Float? = nil
 
@@ -42,7 +47,9 @@ nonisolated struct RAWDevelopSettings: Sendable, Equatable, Codable {
 
     // MARK: - Noise Reduction
 
-    /// Luminance noise reduction strength (0...1). Uses the DNG NoiseProfile
+    /// Luminance noise reduction strength (0...1).
+    ///
+    /// Uses the DNG NoiseProfile
     /// for per-ISO calibrated denoising — far superior to blind post-process NR.
     var noiseReduction: Float = 0.5
 
@@ -51,13 +58,17 @@ nonisolated struct RAWDevelopSettings: Sendable, Equatable, Codable {
 
     // MARK: - Sharpening & Detail
 
-    /// Output sharpening (0...1). Applied with awareness of demosaicing artifacts.
+    /// Output sharpening (0...1).
+    ///
+    /// Applied with awareness of demosaicing artifacts.
     var sharpness: Float = 0.5
 
     /// Micro-contrast detail amount (-1...1).
     var detail: Float = 0
 
-    /// RAW-level local edge contrast (0...1). Different from post-process clarity —
+    /// RAW-level local edge contrast (0...1).
+    ///
+    /// Different from post-process clarity —
     /// operates during demosaicing with access to per-channel sensor data.
     var rawContrast: Float? = nil
 
@@ -70,13 +81,16 @@ nonisolated struct RAWDevelopSettings: Sendable, Equatable, Codable {
     // MARK: - Correction & Recovery
 
     /// Lens profile correction (distortion, vignette, lateral CA).
+    ///
     /// `nil` = use filter default. Only effective when `isLensCorrectionSupported`.
     var lensCorrectionEnabled: Bool? = nil
 
     /// Moire artifact reduction for Bayer patterns (0...1).
     var moireReduction: Float = 0
 
-    /// Gamut mapping — prevents out-of-gamut clipping. Default true.
+    /// Gamut mapping — prevents out-of-gamut clipping.
+    ///
+    /// Default true.
     /// Disable for wide-gamut workflows targeting P3/Rec.2020.
     var gamutMappingEnabled: Bool = true
 

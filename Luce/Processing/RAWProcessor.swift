@@ -9,7 +9,6 @@ import UniformTypeIdentifiers
 /// suitable for rendering into the working color space (Extended Linear Display P3)
 /// via MetalContext's CIContext.
 final class RAWProcessor {
-
     // MARK: - RAW Loading
 
     /// Load a RAW/ProRAW image from data, returning a CIImage configured for

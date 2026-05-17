@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Paints the landscape-compact side drawer container — the canvas +
+/// Paints the landscape-compact side drawer container — the canvas +.
+///
 /// drawer composition that hosts the editor's action bar and adjustment
 /// panel along the trailing edge. The shell owns drag physics, detent
 /// math, library-open behavior, and the `.offset(x:)` translation that

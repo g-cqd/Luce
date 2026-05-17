@@ -20,7 +20,6 @@ import Foundation
 @MainActor
 @Observable
 final class EditorSession {
-
     // MARK: - Observable state
 
     var document = ImageDocument()
@@ -29,7 +28,9 @@ final class EditorSession {
     var activePhotoID: String?
     private(set) var editedPhotoIDs: Set<String> = []
 
-    /// Live four-channel histogram of `processedImage`. Recomputed on a
+    /// Live four-channel histogram of `processedImage`.
+    ///
+    /// Recomputed on a
     /// background task each time the canvas paints a new frame, with
     /// throttling baked into `recomputeHistogram` so a fast slider
     /// scrub doesn't queue dozens of computations.
@@ -41,27 +42,32 @@ final class EditorSession {
     private var histogramTask: Task<Void, Never>?
     private var pendingHistogramSource: CGImage?
 
-    /// Which image the canvas should display. Flipping to `.showingBefore`
+    /// Which image the canvas should display.
+    ///
+    /// Flipping to `.showingBefore`
     /// does not touch the edit state — the user's adjustments are preserved.
     /// `EditorScreen` reads this to hand `processedImage` or
     /// `baselineProcessedImage` to `ImageCanvas`.
     var viewMode: EditorViewMode = .edited
 
-    /// One-shot render of the current document against
+    /// One-shot render of the current document against.
+    ///
     /// `document.baselineSnapshot` — the photo as it looked at load time.
     /// Populated shortly after `install(payload:)` completes; cleared when
     /// the document is swapped out. Nil while the render is in flight or
     /// before any photo is loaded.
     private(set) var baselineProcessedImage: CGImage?
 
-    /// True while the user is actively dragging any slider — either a
+    /// True while the user is actively dragging any slider — either a.
+    ///
     /// rendered-parameter slider or a RAW-parameter slider. Drives
     /// downstream scrub-aware behavior (F2.4 reduced-resolution preview
     /// tier, F2.6 HQ viewport defer). Flipped by
     /// `setRenderedAdjustmentEditing(_:)` and `setRawAdjustmentEditing(_:)`.
     private(set) var isScrubbing: Bool = false
 
-    /// Bumped every time the source CIImage feeding the pipeline is
+    /// Bumped every time the source CIImage feeding the pipeline is.
+    ///
     /// (re)materialized — photo install, RAW redecode, history-snapshot
     /// apply that triggers a redecode, or `clearActivePhoto`. Consumed
     /// by `HQPreviewRenderer` as the cache key for the demosaic'd
@@ -73,7 +79,8 @@ final class EditorSession {
 
     let pipeline: ImagePipeline
 
-    /// `MetalContext` resolved once in `init` and reused for every
+    /// `MetalContext` resolved once in `init` and reused for every.
+    ///
     /// pipeline restart. Replaces the per-restart `@Dependency(\.metalContext)`
     /// read that re-traversed the resolution chain on each photo swap /
     /// RAW redecode commit. The context is a process-wide singleton — once
@@ -96,6 +103,7 @@ final class EditorSession {
     // MARK: - Dependencies
 
     /// Persisted user preferences (preview color space, HDR override).
+    ///
     /// Replaces the former `AppSettings.shared` singleton. Read on the
     /// MainActor at the call sites in `startProcessingPipeline`,
     /// `enqueueCurrentSnapshot`, and `scheduleBaselineRender` so values
@@ -114,23 +122,27 @@ final class EditorSession {
 
     // MARK: - Callbacks
 
-    /// Fired whenever the processing pipeline is (re)enqueued with a
+    /// Fired whenever the processing pipeline is (re)enqueued with a.
+    ///
     /// fresh snapshot. Orchestrators use this to drop a stale HQ
     /// overlay (the overlay was rendered against an older snapshot).
     var onPipelineInvalidate: (@MainActor () -> Void)?
 
-    /// Fired after `install(payload:)` finishes seeding the document
+    /// Fired after `install(payload:)` finishes seeding the document.
+    ///
     /// and starting the pipeline. The orchestrator uses the snapshot
     /// to seed the undo baseline.
     var onDocumentInstalled: (@MainActor (EditSnapshot) -> Void)?
 
     // MARK: - Shared render context
 
-    /// Shared CIContext for CGImage rendering. Thread-safe.
+    /// Shared CIContext for CGImage rendering.
+    ///
+    /// Thread-safe.
     private static let renderContext: CIContext = {
         CIContext(options: [
             .workingColorSpace: MetalContext.workingColorSpace,
-            .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3)!,
+            .outputColorSpace: CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB(),
             .cacheIntermediates: false,
         ])
     }()
@@ -195,11 +207,9 @@ final class EditorSession {
         // `processedImage`. If conversion lags behind GPU output, newer
         // CIImages replace older ones in the intermediate buffer so the
         // converter always picks up the freshest frame next iteration.
-        var conversionCont: AsyncStream<CIImage>.Continuation!
-        let conversionStream = AsyncStream<CIImage>(bufferingPolicy: .bufferingNewest(1)) {
-            conversionCont = $0
-        }
-        let conversionContinuation = conversionCont!
+        let (conversionStream, conversionContinuation) = AsyncStream.makeStream(
+            of: CIImage.self,
+            bufferingPolicy: .bufferingNewest(1))
 
         renderLoopTask = Task {
             for await processedCIImage in newCoordinator.renderStream {
@@ -242,7 +252,9 @@ final class EditorSession {
         enqueueCurrentSnapshot()
     }
 
-    /// Schedules a histogram recomputation on a background task. If a
+    /// Schedules a histogram recomputation on a background task.
+    ///
+    /// If a
     /// recompute is already in flight, the latest `source` overwrites
     /// the pending one — the previous computation finishes and the
     /// next iteration immediately picks up the freshest frame. This
@@ -274,7 +286,8 @@ final class EditorSession {
         histogramTask = nil
     }
 
-    /// Tears the running pipeline down but leaves the document in
+    /// Tears the running pipeline down but leaves the document in.
+    ///
     /// place. Used when swapping photos so the old coordinator can't
     /// race with the new document.
     func stopProcessingPipeline() {
@@ -289,7 +302,8 @@ final class EditorSession {
         rawDecodeTask?.cancel()
     }
 
-    /// `true` when the current render is producing HDR pixels: the
+    /// `true` when the current render is producing HDR pixels: the.
+    ///
     /// source carries extended-range data, the user hasn't opted out,
     /// the active scene has EDR headroom, and the per-photo HDR
     /// toggle is on. Mirrors `EditorPresenter.isCanvasHDR` — both
@@ -303,17 +317,22 @@ final class EditorSession {
             && !EDRDisplay.lacksHeadroom
     }
 
-    /// Output color space for the `CIContext.createCGImage` conversion
+    /// Output color space for the `CIContext.createCGImage` conversion.
+    ///
     /// path. Extended-linear Display P3 when HDR is live (so headroom
     /// survives into SwiftUI), otherwise the user-chosen preview color
     /// space (Display P3 or sRGB) which clamps to SDR.
     private func previewOutputColorSpace() -> CGColorSpace {
-        isCanvasHDR
-            ? CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
-            : appSettings.previewColorSpace.cgColorSpace
+        if isCanvasHDR {
+            return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
+                ?? appSettings.previewColorSpace.cgColorSpace
+        }
+        return appSettings.previewColorSpace.cgColorSpace
     }
 
-    /// Enqueues the current document snapshot for processing. Invalidates
+    /// Enqueues the current document snapshot for processing.
+    ///
+    /// Invalidates
     /// any HQ overlay via `onPipelineInvalidate` (the overlay's source
     /// snapshot has now been superseded).
     ///
@@ -338,7 +357,9 @@ final class EditorSession {
         coordinator.enqueue(snapshot)
     }
 
-    /// Enqueue the current snapshot for processing. Formerly a 33ms
+    /// Enqueue the current snapshot for processing.
+    ///
+    /// Formerly a 33ms
     /// debounce; now a thin pass-through to `enqueueCurrentSnapshot` —
     /// `ProcessingCoordinator.editStream` uses `.bufferingNewest(1)`,
     /// so rapid slider frames coalesce at the stream boundary without
@@ -354,7 +375,8 @@ final class EditorSession {
 
     // MARK: - Before/after baseline
 
-    /// Renders the current document against `document.baselineSnapshot`
+    /// Renders the current document against `document.baselineSnapshot`.
+    ///
     /// once and caches the result in `baselineProcessedImage`. Used by
     /// `EditorViewMode.showingBefore` so the canvas can swap to the
     /// unedited image with zero pipeline work during the toggle.
@@ -405,7 +427,8 @@ final class EditorSession {
 
     // MARK: - Document lifecycle
 
-    /// Installs a freshly-loaded payload: flushes any pending commit
+    /// Installs a freshly-loaded payload: flushes any pending commit.
+    ///
     /// for the outgoing photo, tears the pipeline down, swaps the
     /// document in, restores the persisted edit, and restarts the
     /// pipeline. Emits `onDocumentInstalled` with the final snapshot.
@@ -427,7 +450,8 @@ final class EditorSession {
         onDocumentInstalled?(document.photoEdit.snapshot)
     }
 
-    /// Drops the active photo: cancels the running pipeline, clears the
+    /// Drops the active photo: cancels the running pipeline, clears the.
+    ///
     /// document, nils `processedImage`. Leaves edit badges intact.
     func clearActivePhoto() {
         activePhotoID = nil
@@ -463,7 +487,9 @@ final class EditorSession {
         enqueueCurrentSnapshot()
     }
 
-    /// Applies a history snapshot (undo / redo) to the document. The
+    /// Applies a history snapshot (undo / redo) to the document.
+    ///
+    /// The
     /// owning orchestrator should have set the undo-history guard
     /// before calling so the resulting re-render doesn't push a new
     /// history entry.
@@ -505,6 +531,7 @@ final class EditorSession {
     }
 
     /// Scrub-lifecycle hook for rendered-parameter sliders (non-RAW path).
+    ///
     /// Unlike `setRawAdjustmentEditing(_:)` this carries no redecode side
     /// effect — rendered params flow through `scheduleSnapshotEnqueue()`
     /// already — it only tracks the `isScrubbing` flag so downstream
@@ -514,7 +541,9 @@ final class EditorSession {
         isScrubbing = isEditing
     }
 
-    /// Routes the rendered-parameter / RAW-parameter path. If this is a
+    /// Routes the rendered-parameter / RAW-parameter path.
+    ///
+    /// If this is a
     /// RAW document the RAW settings are rebuilt and a debounced
     /// re-decode is scheduled; otherwise falls through to the normal
     /// pipeline enqueue.
@@ -538,7 +567,9 @@ final class EditorSession {
         )
     }
 
-    /// Debounced RAW re-decode. Waits `delayMilliseconds` for rapid
+    /// Debounced RAW re-decode.
+    ///
+    /// Waits `delayMilliseconds` for rapid
     /// slider changes to settle, then re-decodes with the requested
     /// quality and restarts the pipeline. When a non-draft decode
     /// lands, fires `onNonDraftCommitted` so the orchestrator can
@@ -639,14 +670,18 @@ final class EditorSession {
         }
     }
 
-    /// Cancels any pending persistence task. Used during photo-switch
+    /// Cancels any pending persistence task.
+    ///
+    /// Used during photo-switch
     /// to let the orchestrator force-commit without a debounce delay.
     func cancelPendingPersistence() {
         persistenceTask?.cancel()
         persistenceTask = nil
     }
 
-    /// Waits for any in-flight persistence write to complete. Called
+    /// Waits for any in-flight persistence write to complete.
+    ///
+    /// Called
     /// before swapping the document so the outgoing photo's edit is
     /// flushed to disk first.
     func awaitPendingPersistence() async {
@@ -655,6 +690,7 @@ final class EditorSession {
     }
 
     /// Flushes any pending edit persistence for the current document.
+    ///
     /// Cancels the debounce, invokes `commitAndPersist` so the caller
     /// can push a final history entry through its undo controller,
     /// and awaits any freshly-scheduled persistence task.

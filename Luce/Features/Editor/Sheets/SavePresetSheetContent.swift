@@ -14,7 +14,6 @@ import SwiftUI
 /// collapsed into a single screen so the user only sees one sheet for
 /// this entry point.
 struct SavePresetSheetContent: View {
-
     @Bindable var presenter: EditorPresenter
     @State private var presetsPresenter: PresetsPresenter
     @Environment(\.dismiss) private var dismiss

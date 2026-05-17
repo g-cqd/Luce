@@ -12,7 +12,6 @@ import SwiftUI
 /// matches the editor's black canvas; pass `.form` when previewing list / form
 /// rows that expect a system-grouped background.
 struct PreviewSurface<Content: View>: View {
-
     enum Style {
         /// Editor canvas (black).
         case canvas

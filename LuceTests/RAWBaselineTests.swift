@@ -5,7 +5,6 @@ import Testing
 
 @Suite("RAW Baseline Tests")
 struct RAWBaselineTests {
-
     @MainActor
     @Test func loadPayloadSeedsRAWNeutralsIntoParameters() {
         let document = ImageDocument(

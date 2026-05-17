@@ -1,6 +1,8 @@
 import Foundation
 
-/// Selectable rendering strategy for `HSLEffect`. Exposed via the
+/// Selectable rendering strategy for `HSLEffect`.
+///
+/// Exposed via the
 /// Pipeline Settings sheet so users can A/B perf vs determinism vs
 /// quality on real images.
 ///

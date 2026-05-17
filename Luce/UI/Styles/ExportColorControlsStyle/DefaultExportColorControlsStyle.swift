@@ -6,7 +6,6 @@ import SwiftUI
 /// toggle, or collapses to a single explanatory `LabeledContent` row
 /// for RAW-preserving formats.
 struct DefaultExportColorControlsStyle: ExportColorControlsStyle {
-
     func makeBody(configuration: Configuration) -> some View {
         Section("Color") {
             if configuration.supportsColorSpaceSelection {

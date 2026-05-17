@@ -6,7 +6,6 @@ import Foundation
 /// significant changes (debounced — not every slider tick). Navigate with
 /// undo/redo. Codable for persistence across sessions.
 nonisolated struct EditHistory: Codable, Sendable {
-
     private var snapshots: [EditSnapshot]
     private(set) var currentIndex: Int = 0
 
@@ -28,6 +27,7 @@ nonisolated struct EditHistory: Codable, Sendable {
     }
 
     /// Push a new snapshot onto the history stack.
+    ///
     /// Discards any redo entries beyond the current position.
     mutating func push(_ snapshot: EditSnapshot) {
         // Don't push if identical to current
@@ -49,14 +49,18 @@ nonisolated struct EditHistory: Codable, Sendable {
         }
     }
 
-    /// Step back one entry. Returns the restored snapshot, or nil if at the beginning.
+    /// Step back one entry.
+    ///
+    /// Returns the restored snapshot, or nil if at the beginning.
     mutating func undo() -> EditSnapshot? {
         guard canUndo else { return nil }
         currentIndex -= 1
         return snapshots[currentIndex]
     }
 
-    /// Step forward one entry. Returns the restored snapshot, or nil if at the end.
+    /// Step forward one entry.
+    ///
+    /// Returns the restored snapshot, or nil if at the end.
     mutating func redo() -> EditSnapshot? {
         guard canRedo else { return nil }
         currentIndex += 1

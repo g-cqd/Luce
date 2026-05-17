@@ -1,7 +1,9 @@
 #if DEBUG_STYLE_TEMPLATE
     import SwiftUI
 
-    /// Baseline `_TemplateStyle`. Draws the component with today's pixels
+    /// Baseline `_TemplateStyle`.
+    ///
+    /// Draws the component with today's pixels
     /// exactly — no normalization, no design pass. The point of Phase 0 is to
     /// establish the shell/style seam without changing the surface the user
     /// sees; design changes land in separate, reviewable commits.

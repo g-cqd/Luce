@@ -3,8 +3,9 @@ import SwiftUI
 // MARK: - Synthetic model factories
 
 extension EditorActionModels {
-
-    /// Build a synthetic `EditorActionModels` for previews. Every
+    /// Build a synthetic `EditorActionModels` for previews.
+    ///
+    /// Every
     /// callback is a no-op; per-flag knobs are exposed as parameters so
     /// each `#Preview` only declares what it varies.
     fileprivate static func preview(

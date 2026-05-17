@@ -16,7 +16,6 @@ import SwiftUI
 /// composited on top of the base image using the same display transform
 /// so it tracks pan/zoom naturally until a fresh overlay arrives.
 struct ImageCanvas: View {
-
     /// A rendered high-quality overlay for the current viewport.
     struct HQOverlay: Equatable {
         /// The rendered crop, already at target pixel size.
@@ -29,7 +28,8 @@ struct ImageCanvas: View {
     let image: CGImage?
     let isProcessing: Bool
     var hqOverlay: HQOverlay? = nil
-    /// `true` when the rendered images carry extended-range (HDR) pixel
+    /// `true` when the rendered images carry extended-range (HDR) pixel.
+    ///
     /// data and the display can show it. Forwarded to the canvas style
     /// configuration so the style attaches `.allowedDynamicRange(.high)`.
     var isHDR: Bool = false
@@ -40,11 +40,14 @@ struct ImageCanvas: View {
     /// rect and the target pixel size the overlay should be rendered at.
     var onViewportSettled: ((_ normalizedRect: CGRect, _ pixelSize: CGSize) -> Void)? = nil
     /// Called when the user's hold-to-preview-before gesture transitions.
+    ///
     /// Fires `true` when the long-press threshold is crossed, `false` when
     /// the finger lifts or the gesture is cancelled. Host views typically
     /// flip an `EditorViewMode` (edited ↔ showingBefore).
     var onPreviewBefore: ((Bool) -> Void)? = nil
-    /// VoiceOver equivalent for the long-press peek. A named accessibility
+    /// VoiceOver equivalent for the long-press peek.
+    ///
+    /// A named accessibility
     /// action is surfaced on the canvas that host views wire to the same
     /// before/after toggle the toolbar button uses — users with press-and-
     /// hold inaccessible get parity through the rotor.
@@ -92,7 +95,8 @@ struct ImageCanvas: View {
         return CanvasTransform.clampOffset(proposed, scaledContent: scaled, viewport: viewport)
     }
 
-    /// Frame (in viewport coords) that the base image is drawn into —
+    /// Frame (in viewport coords) that the base image is drawn into —.
+    ///
     /// before `scaleEffect` and `offset` are applied. Used to position the
     /// HQ overlay at the same content-space rect.
     private func baseContentFrame(viewport: CGSize, image: CGImage) -> CGRect {
@@ -192,7 +196,9 @@ struct ImageCanvas: View {
 
     // MARK: - Gestures
 
-    /// Long-press + hold reveals the unedited baseline. Tolerates small
+    /// Long-press + hold reveals the unedited baseline.
+    ///
+    /// Tolerates small
     /// finger movement while held (`maximumDistance: 20`) so the user
     /// doesn't lose the preview from natural hand tremor. Releasing or
     /// drifting beyond the tolerance ends the gesture — `@GestureState`

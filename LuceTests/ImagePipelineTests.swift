@@ -5,7 +5,6 @@ import Testing
 
 @Suite("ImagePipeline Tests")
 struct ImagePipelineTests {
-
     // MARK: - Helpers
 
     /// Creates a small synthetic test CIImage (2x2, mid-gray with color).

@@ -9,7 +9,8 @@ import SwiftUI
 /// optional card / separator treatment). It does not know about
 /// individual rows.
 struct AdjustmentSectionStyleConfiguration {
-    /// Caller-supplied section body — typically a sequence of
+    /// Caller-supplied section body — typically a sequence of.
+    ///
     /// `ValueSlider` / `Toggle` / conditional children. Already
     /// resolved; the style arranges it.
     let content: AnyView

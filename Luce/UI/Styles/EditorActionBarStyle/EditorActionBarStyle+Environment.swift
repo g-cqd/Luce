@@ -20,12 +20,12 @@ extension EditorActionBarStyle where Self == DefaultEditorActionBarStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _EditorActionBarStyleHost<S: EditorActionBarStyle>: View {
-
     let style: S
     let configuration: EditorActionBarStyleConfiguration
 
@@ -34,12 +34,12 @@ private struct _EditorActionBarStyleHost<S: EditorActionBarStyle>: View {
     }
 }
 
-/// Type-erased `EditorActionBarStyle` that preserves DynamicProperty installation
+/// Type-erased `EditorActionBarStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyEditorActionBarStyle: EditorActionBarStyle {
-
     private let _body: @MainActor (EditorActionBarStyleConfiguration) -> AnyView
 
     init<S: EditorActionBarStyle>(_ style: S) {

@@ -27,8 +27,8 @@ import SwiftUI
 }
 
 extension EditorActionModels {
-
     /// Synthetic compact-only model for `CompactActionBar` previews.
+    ///
     /// Pinned to `isCompact = true`, `isRegular = false` since the
     /// compact bar is never rendered on regular layouts.
     fileprivate static func compactPreview(

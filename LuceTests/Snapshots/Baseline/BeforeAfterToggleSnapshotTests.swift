@@ -19,7 +19,6 @@ import UIKit
 @MainActor
 @Suite("BeforeAfterToggle default style")
 struct BeforeAfterToggleSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

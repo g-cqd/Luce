@@ -12,7 +12,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a `PresetSaveModeSelectorStyle` to every
+    /// Apply a `PresetSaveModeSelectorStyle` to every.
+    ///
     /// `PresetSaveModeSelector` in this subtree. Usage mirrors
     /// `.buttonStyle(.borderedProminent)`.
     func presetSaveModeSelectorStyle(_ style: some PresetSaveModeSelectorStyle) -> some View {
@@ -28,12 +29,12 @@ extension PresetSaveModeSelectorStyle where Self == DefaultPresetSaveModeSelecto
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to
+/// Generic host that keeps the style's concrete type visible to.
+///
 /// SwiftUI's graph installer. Because `S` is concrete here (not
 /// `any`), SwiftUI reflects through this view and installs every
 /// `@Environment` / `@State` wrapper declared on the style.
 private struct _PresetSaveModeSelectorStyleHost<S: PresetSaveModeSelectorStyle>: View {
-
     let style: S
     let configuration: PresetSaveModeSelectorStyleConfiguration
 
@@ -42,12 +43,12 @@ private struct _PresetSaveModeSelectorStyleHost<S: PresetSaveModeSelectorStyle>:
     }
 }
 
-/// Type-erased `PresetSaveModeSelectorStyle` that preserves DynamicProperty installation
+/// Type-erased `PresetSaveModeSelectorStyle` that preserves DynamicProperty installation.
+///
 /// for the underlying style. The environment and modifier both wrap
 /// concrete styles in this automatically; call sites never construct
 /// it directly.
 struct AnyPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
-
     private let _body: @MainActor (PresetSaveModeSelectorStyleConfiguration) -> AnyView
 
     init<S: PresetSaveModeSelectorStyle>(_ style: S) {

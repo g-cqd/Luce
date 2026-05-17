@@ -4,7 +4,6 @@ import SwiftUI
 /// (toggle + intensity, conditional on `sourceHasHDRData`), and
 /// Black & White.
 struct EffectsSection: View {
-
     let adjustments: AdjustmentPresenter
 
     private var baseline: EditSnapshot { adjustments.baseline }

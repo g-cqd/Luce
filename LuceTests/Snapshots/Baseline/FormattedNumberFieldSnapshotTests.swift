@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultFormattedNumberFieldStyle`. Locks the
+/// Pixel baseline for `DefaultFormattedNumberFieldStyle`.
+///
+/// Locks the
 /// pill chrome — 6pt horizontal pad, 3pt vertical pad, 5pt corner
 /// radius, `.primary.opacity(0.05)` idle fill, `.caption` monospaced
 /// digits, trailing alignment — across value shapes and both color
@@ -17,7 +19,6 @@ import UIKit
 @MainActor
 @Suite("FormattedNumberField default style")
 struct FormattedNumberFieldSnapshotTests {
-
     private func host<Content: View>(
         scheme: UIUserInterfaceStyle,
         @ViewBuilder _ content: () -> Content

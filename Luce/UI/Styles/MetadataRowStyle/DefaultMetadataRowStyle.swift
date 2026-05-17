@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor `MetadataRow.body`
+/// Phase-3 baseline — reproduces the pre-refactor `MetadataRow.body`.
+///
 /// verbatim: subheadline label + subheadline-monospacedDigit value,
 /// `.firstTextBaseline`-aligned `HStack` with a `Spacer(minLength: 0)`
 /// so long values wrap cleanly to the trailing edge. Label uses the
 /// muted secondary color; value inherits the primary text color.
 struct DefaultMetadataRowStyle: MetadataRowStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {

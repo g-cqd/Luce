@@ -8,7 +8,8 @@ import SwiftUI
 /// `.id(...)` / `.transition(...)` wiring, and the cross-fade animation
 /// all stay shell-owned.
 struct AdjustmentPanelStyleConfiguration {
-    /// Pre-composed `CategoryTabBar` bound to the shell's selection
+    /// Pre-composed `CategoryTabBar` bound to the shell's selection.
+    ///
     /// `@State`. Style typically places it at the top.
     let tabBar: AnyView
     /// Currently selected section view (`LightSection`, `ColorSection`,

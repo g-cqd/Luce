@@ -11,7 +11,6 @@ import Foundation
 /// closures — the builder is intentionally kept ignorant of the screen's
 /// `@Environment` inputs.
 enum EditorActionModelBuilder {
-
     @MainActor
     static func build(
         presenter: EditorPresenter,

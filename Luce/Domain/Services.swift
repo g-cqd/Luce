@@ -27,7 +27,6 @@ import Foundation
 /// `Sendable`. The wrapper makes that implicit assumption explicit at the
 /// exactly one place it matters.
 nonisolated struct ExportRequest: @unchecked Sendable {
-
     /// Working-color-space image to process. `nil` when the caller requests
     /// a DNG-with-XMP sidecar — in that case `rawData` must be non-nil.
     let image: CIImage?
@@ -38,7 +37,8 @@ nonisolated struct ExportRequest: @unchecked Sendable {
     /// Frozen edit state to bake into the output.
     let snapshot: EditSnapshot
 
-    /// Source EXIF / XMP metadata to preserve when `settings.preserveMetadata`
+    /// Source EXIF / XMP metadata to preserve when `settings.preserveMetadata`.
+    ///
     /// is true. Unused by DNG + sidecar (the DNG preserves its own metadata
     /// in the RAW container).
     let metadata: CGImageMetadata?
@@ -48,25 +48,11 @@ nonisolated struct ExportRequest: @unchecked Sendable {
 
     /// Base file name (no extension) used for the share-sheet URL(s).
     let baseName: String
-
-    init(
-        image: CIImage?,
-        rawData: Data?,
-        snapshot: EditSnapshot,
-        metadata: CGImageMetadata?,
-        settings: ExportSettings,
-        baseName: String
-    ) {
-        self.image = image
-        self.rawData = rawData
-        self.snapshot = snapshot
-        self.metadata = metadata
-        self.settings = settings
-        self.baseName = baseName
-    }
 }
 
-/// Errors surfaced by `ExportServicing` conformers. Concrete implementations
+/// Errors surfaced by `ExportServicing` conformers.
+///
+/// Concrete implementations
 /// may still throw lower-level errors (`ImageExporterError`,
 /// `ImagePipelineError`) — this type exists so presenters can distinguish
 /// "bad input" from downstream failures without inspecting types.
@@ -92,7 +78,6 @@ enum ExportServiceError: Error, LocalizedError {
 /// be inferred as MainActor-bound, which collides with the dependency
 /// machinery's nonisolated resolution path.
 nonisolated protocol ExportServicing: Sendable {
-
     /// Encode the request as a single `Data` blob in the requested format.
     ///
     /// `sending` transfers ownership of the request across the actor
@@ -118,7 +103,6 @@ nonisolated protocol ExportServicing: Sendable {
 /// `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` would otherwise force
 /// conformers (and the dependency key's `liveValue`) onto the MainActor.
 nonisolated protocol PresetServicing: Sendable {
-
     /// All presets sorted by the same order the store guarantees
     /// (case-insensitive by name).
     func all() async -> [PhotoEditPreset]

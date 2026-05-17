@@ -5,7 +5,9 @@ import UIKit
 
 @testable import Luce
 
-/// Pixel baseline for `DefaultAdjustmentSectionStyle`. Locks the 10pt
+/// Pixel baseline for `DefaultAdjustmentSectionStyle`.
+///
+/// Locks the 10pt
 /// vertical row spacing and leading alignment shared by every editor
 /// adjustment section (ColorSection, LightSection, OpticsSection,
 /// EffectsSection, FilmSection, RAWSection).
@@ -18,7 +20,6 @@ import UIKit
 @MainActor
 @Suite("AdjustmentSection default style")
 struct AdjustmentSectionSnapshotTests {
-
     private struct Fixture: View {
         @State var value1: Double = 0.25
         @State var value2: Double = -0.5

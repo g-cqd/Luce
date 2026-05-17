@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - Bottom Drawer (Portrait Compact)
 
 /// Edge-to-edge bottom panel with no glass container.
+///
 /// At the minimum detent it collapses to a compact action bar.
 /// The image receives subtle bottom corner rounding and a gap from the panel.
 ///
@@ -27,7 +28,6 @@ import SwiftUI
 struct BottomDrawerContainer<
     ActionBar: View, CompactBar: View, LibrarySection: View, Panel: View, Canvas: View
 >: View {
-
     let libraryOpen: Bool
     @ViewBuilder let actionBar: () -> ActionBar
     @ViewBuilder let compactBar: () -> CompactBar
@@ -44,23 +44,30 @@ struct BottomDrawerContainer<
     @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
     @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 28
 
-    /// Currently displayed fraction of the geometry height. Mutated live
+    /// Currently displayed fraction of the geometry height.
+    ///
+    /// Mutated live
     /// during drag and animated on release.
     @State private var fraction: CGFloat = 0.28
     /// The fraction at the moment the drag started, used by the settle logic
     /// to apply directional bias.
     @State private var dragStartFraction: CGFloat?
-    /// Previous-frame fraction during an active drag — drives the
+    /// Previous-frame fraction during an active drag — drives the.
+    ///
     /// mid-drag detent-crossing haptic tick. Cleared on drag end.
     @State private var lastDragFraction: CGFloat?
-    /// The last settled detent. Drives the compact-bar swap so it doesn't
+    /// The last settled detent.
+    ///
+    /// Drives the compact-bar swap so it doesn't
     /// flicker mid-drag near the minimum.
     @State private var settledDetent: CGFloat = 0.28
     /// Settled detent at the moment the library started to open, so that
     /// closing the library can restore the drawer to where it was rather
     /// than stranding it at the forced library-open minimum.
     @State private var preLibraryDetent: CGFloat?
-    /// Container height cached from `onGeometryChange`. Updated only when
+    /// Container height cached from `onGeometryChange`.
+    ///
+    /// Updated only when
     /// the actual geometry changes (rotation, size class flip), never on
     /// drag-induced body re-evaluation — that is the whole point of using
     /// `onGeometryChange` over `GeometryReader` here.
@@ -152,7 +159,7 @@ struct BottomDrawerContainer<
     /// "indicate when a gesture isn't available" cue.
     private var handleIsAtExtremum: Bool {
         guard let lo = Self.detents.first, let hi = Self.detents.last,
-              dragStartFraction == nil
+            dragStartFraction == nil
         else { return false }
         let tol: CGFloat = 0.001
         return abs(fraction - lo) < tol || abs(fraction - hi) < tol
@@ -185,7 +192,7 @@ struct BottomDrawerContainer<
                     // once per crossing because `lastDragFraction`
                     // advances in lockstep with the assignment below.
                     if let last = lastDragFraction,
-                       DrawerMath.didCrossDetent(from: last, to: next, detents: Self.detents)
+                        DrawerMath.didCrossDetent(from: last, to: next, detents: Self.detents)
                     {
                         haptics.tick()
                     }

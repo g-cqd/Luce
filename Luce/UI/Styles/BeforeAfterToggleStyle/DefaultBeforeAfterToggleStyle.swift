@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Baseline `BeforeAfterToggle` visual — an icon-only pill matching the
+/// Baseline `BeforeAfterToggle` visual — an icon-only pill matching the.
+///
 /// `FastPreviewToggle` 28×28 tap target, tokenized insets, and tinted
 /// rounded-rect fill when active. The nested `ButtonStyle` surfaces the
 /// `isPressed` bit so press feedback (darker fill + 0.7 alpha label)
@@ -16,7 +17,6 @@ import SwiftUI
 /// alpha) match `DefaultFastPreviewToggleStyle` verbatim so the two
 /// toolbar toggles read as a set.
 struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
-
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {
@@ -40,10 +40,11 @@ struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
                 : "Double-tap to preview the unedited photo")
     }
 
-    /// Press-feedback `ButtonStyle`. Kept nested so unrelated call sites
+    /// Press-feedback `ButtonStyle`.
+    ///
+    /// Kept nested so unrelated call sites
     /// can't reuse it.
     private struct PressStyle: ButtonStyle {
-
         let isActive: Bool
         let tokens: DesignTokens
 

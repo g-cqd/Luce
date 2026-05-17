@@ -42,7 +42,6 @@ import Foundation
 /// reuse the math without taking a dependency on the slider primitive.
 enum SnapStrategy<Value: BinaryFloatingPoint>: Sendable, Equatable
 where Value: Sendable {
-
     /// No snapping — values pass through unchanged. ``snapped(_:in:)``
     /// still clamps the result to the supplied range, matching the
     /// behaviour of the snapping cases.
@@ -68,7 +67,9 @@ where Value: Sendable {
 
     // MARK: - Snapping
 
-    /// Snap `value` to the nearest snap target on this strategy. The
+    /// Snap `value` to the nearest snap target on this strategy.
+    ///
+    /// The
     /// result is always inside `range`. When the strategy is ``none``
     /// or has no usable targets, returns `value` clamped to `range`.
     func snapped(_ value: Value, in range: ClosedRange<Value>) -> Value {
@@ -79,7 +80,8 @@ where Value: Sendable {
         return target
     }
 
-    /// Like ``snapped(_:in:)`` but only snaps when the input is within
+    /// Like ``snapped(_:in:)`` but only snaps when the input is within.
+    ///
     /// `tolerance` (in value-space) of a snap target. Outside that band
     /// the input is returned (clamped). Use this for "magnetic" sliders
     /// where the thumb glides freely until it gets near a snap point.
@@ -94,7 +96,7 @@ where Value: Sendable {
     ) -> Value {
         let clamped = SnapStrategy.clamp(value, to: range)
         guard tolerance >= 0,
-              let target = nearestTarget(to: clamped, in: range)
+            let target = nearestTarget(to: clamped, in: range)
         else {
             return clamped
         }
@@ -102,6 +104,7 @@ where Value: Sendable {
     }
 
     /// All snap targets that lie inside `range`, sorted ascending.
+    ///
     /// Empty when the strategy is ``none`` or has no usable targets.
     ///
     /// Useful for rendering tick marks on top of a track. For
@@ -135,7 +138,8 @@ where Value: Sendable {
                 return out
 
             case .fixed(let positions):
-                return positions
+                return
+                    positions
                     .filter { $0 >= range.lowerBound && $0 <= range.upperBound }
                     .sorted()
         }
@@ -151,7 +155,8 @@ where Value: Sendable {
         return value
     }
 
-    /// Nearest snap target to `value` inside `range`, or `nil` when the
+    /// Nearest snap target to `value` inside `range`, or `nil` when the.
+    ///
     /// strategy yields no targets. Out-of-range frequency multiples are
     /// clamped to the bound; out-of-range fixed positions are filtered.
     private func nearestTarget(
@@ -167,7 +172,8 @@ where Value: Sendable {
                 return SnapStrategy.clamp(snapped, to: range)
 
             case .fixed(let positions):
-                let valid = positions
+                let valid =
+                    positions
                     .filter { $0 >= range.lowerBound && $0 <= range.upperBound }
                 guard !valid.isEmpty else { return nil }
                 return valid.min(by: { abs($0 - value) < abs($1 - value) })

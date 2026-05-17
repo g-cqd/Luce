@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// Top-level editor shell. Owns chrome, fullscreen state, import
+/// Top-level editor shell.
+///
+/// Owns chrome, fullscreen state, import
 /// coordinator, sheet presentation, the undo manager hookup, and error
 /// alerts. Layout branching lives in `EditorLayout`; action wiring lives
 /// in `EditorActionModelBuilder`. The screen itself just composes the
 /// pieces and decides what each layout slot contains.
 struct EditorScreen: View {
-
     @Bindable var presenter: EditorPresenter
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var hSizeClass
@@ -107,7 +108,9 @@ struct EditorScreen: View {
 
     // MARK: - Action models
 
-    /// Single source of truth for the action models. Recomputed per
+    /// Single source of truth for the action models.
+    ///
+    /// Recomputed per
     /// render — the cost is just seven small struct allocations and a
     /// handful of trailing closures, and recomputing avoids drift
     /// between the regular bar and the compact bar.
@@ -159,7 +162,8 @@ struct EditorScreen: View {
         }
     }
 
-    /// `.inspector(isPresented:)` wants a `Binding<Bool>`, not a keypath
+    /// `.inspector(isPresented:)` wants a `Binding<Bool>`, not a keypath.
+    ///
     /// into `@Bindable var router`. Route it through a computed binding
     /// that reads from / writes to `router.isInspectorVisible`. The
     /// router is `@Observable` so SwiftUI's tracker still picks up
@@ -173,7 +177,8 @@ struct EditorScreen: View {
 
     // MARK: - Compact library shelf
 
-    /// Inline carousel rendered inside the drawer body, just above the
+    /// Inline carousel rendered inside the drawer body, just above the.
+    ///
     /// action bar. No glass — the drawer itself is on a black surface
     /// so the carousel reads as part of it. The Library toolbar button
     /// doubles as the close affordance via a symbol-replace morph, so

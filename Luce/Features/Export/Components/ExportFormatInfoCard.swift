@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// `Form` section rendering the currently-selected format's capability
+/// `Form` section rendering the currently-selected format's capability.
+///
 /// summary. Pure function of `FormatCapabilities`; flattens the model
 /// into plain-string configuration fields and delegates all chrome to
 /// the ambient `ExportFormatInfoCardStyle`.
 struct ExportFormatInfoCard: View {
-
     let capabilities: FormatCapabilities
 
     @Environment(\.exportFormatInfoCardStyle) private var style

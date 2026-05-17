@@ -50,119 +50,118 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomCustomSliderStyle: CustomSliderStyle {
+    struct UserCustomCustomSliderStyle: CustomSliderStyle {
+        @Environment(\.designTokens) private var tokens
 
-    @Environment(\.designTokens) private var tokens
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here.
+            let trackThickness: CGFloat = 8
+            let thumbDiameter: CGFloat = configuration.isDragging ? 28 : 24
 
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here.
-        let trackThickness: CGFloat = 8
-        let thumbDiameter: CGFloat = configuration.isDragging ? 28 : 24
+            return ZStack {
+                // Inset track
+                Capsule()
+                    .fill(tokens.colors.textSecondary.opacity(0.18))
+                    .frame(
+                        width: configuration.axis == .horizontal
+                            ? configuration.length : trackThickness,
+                        height: configuration.axis == .horizontal
+                            ? trackThickness : configuration.length
+                    )
 
-        return ZStack {
-            // Inset track
-            Capsule()
-                .fill(tokens.colors.textSecondary.opacity(0.18))
-                .frame(
-                    width: configuration.axis == .horizontal
-                        ? configuration.length : trackThickness,
-                    height: configuration.axis == .horizontal
-                        ? trackThickness : configuration.length
-                )
+                // Tick marks
+                ForEach(Array(configuration.snapOffsets.enumerated()), id: \.offset) { _, offset in
+                    Circle()
+                        .fill(tokens.colors.textPrimary.opacity(0.5))
+                        .frame(width: 4, height: 4)
+                        .offset(
+                            x: configuration.axis == .horizontal
+                                ? offset - configuration.length / 2 : 0,
+                            y: configuration.axis == .vertical
+                                ? offset - configuration.length / 2 : 0
+                        )
+                }
 
-            // Tick marks
-            ForEach(Array(configuration.snapOffsets.enumerated()), id: \.offset) { _, offset in
+                // Thumb with accent ring
                 Circle()
-                    .fill(tokens.colors.textPrimary.opacity(0.5))
-                    .frame(width: 4, height: 4)
+                    .fill(tokens.colors.accent)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(.white.opacity(0.85), lineWidth: 2)
+                    )
+                    .shadow(
+                        color: tokens.colors.accent.opacity(configuration.isDragging ? 0.6 : 0.3),
+                        radius: configuration.isDragging ? 10 : 4
+                    )
+                    .frame(width: thumbDiameter, height: thumbDiameter)
                     .offset(
                         x: configuration.axis == .horizontal
-                            ? offset - configuration.length / 2 : 0,
+                            ? configuration.thumbOffset - configuration.length / 2 : 0,
                         y: configuration.axis == .vertical
-                            ? offset - configuration.length / 2 : 0
+                            ? configuration.thumbOffset - configuration.length / 2 : 0
                     )
+                    .animation(.snappy(duration: 0.15), value: configuration.isDragging)
             }
-
-            // Thumb with accent ring
-            Circle()
-                .fill(tokens.colors.accent)
-                .overlay(
-                    Circle()
-                        .strokeBorder(.white.opacity(0.85), lineWidth: 2)
-                )
-                .shadow(
-                    color: tokens.colors.accent.opacity(configuration.isDragging ? 0.6 : 0.3),
-                    radius: configuration.isDragging ? 10 : 4
-                )
-                .frame(width: thumbDiameter, height: thumbDiameter)
-                .offset(
-                    x: configuration.axis == .horizontal
-                        ? configuration.thumbOffset - configuration.length / 2 : 0,
-                    y: configuration.axis == .vertical
-                        ? configuration.thumbOffset - configuration.length / 2 : 0
-                )
-                .animation(.snappy(duration: 0.15), value: configuration.isDragging)
+            .frame(
+                width: configuration.axis == .horizontal ? configuration.length : nil,
+                height: configuration.axis == .vertical ? configuration.length : nil
+            )
         }
-        .frame(
-            width: configuration.axis == .horizontal ? configuration.length : nil,
-            height: configuration.axis == .vertical ? configuration.length : nil
-        )
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-private struct _UserCustomCustomSliderPreviewHost: View {
-    @State private var free: Double = 0.3
-    @State private var stepped: Double = 0.5
-    @State private var preset: Double = 0.5
+    private struct _UserCustomCustomSliderPreviewHost: View {
+        @State private var free: Double = 0.3
+        @State private var stepped: Double = 0.5
+        @State private var preset: Double = 0.5
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Free drag — \(String(format: "%.2f", free))")
-                    .font(.footnote)
-                CustomSlider(value: $free, in: 0...1)
+        var body: some View {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Free drag — \(String(format: "%.2f", free))")
+                        .font(.footnote)
+                    CustomSlider(value: $free, in: 0...1)
+                        .frame(height: 44)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Frequency snap (step 0.1) — \(String(format: "%.2f", stepped))")
+                        .font(.footnote)
+                    CustomSlider(
+                        value: $stepped,
+                        in: 0...1,
+                        snap: .frequency(step: 0.1)
+                    )
                     .frame(height: 44)
-            }
+                }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Frequency snap (step 0.1) — \(String(format: "%.2f", stepped))")
-                    .font(.footnote)
-                CustomSlider(
-                    value: $stepped,
-                    in: 0...1,
-                    snap: .frequency(step: 0.1)
-                )
-                .frame(height: 44)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Preset stops — \(String(format: "%.2f", preset))")
+                        .font(.footnote)
+                    CustomSlider(
+                        value: $preset,
+                        in: 0...1,
+                        snap: .fixed(positions: [0, 0.25, 0.5, 0.75, 1.0])
+                    )
+                    .frame(height: 44)
+                }
             }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Preset stops — \(String(format: "%.2f", preset))")
-                    .font(.footnote)
-                CustomSlider(
-                    value: $preset,
-                    in: 0...1,
-                    snap: .fixed(positions: [0, 0.25, 0.5, 0.75, 1.0])
-                )
-                .frame(height: 44)
-            }
+            .customSliderStyle(UserCustomCustomSliderStyle())
         }
-        .customSliderStyle(UserCustomCustomSliderStyle())
     }
-}
 
-#Preview("UserCustom · light") {
-    PreviewSurface(.plain) {
-        _UserCustomCustomSliderPreviewHost()
+    #Preview("UserCustom · light") {
+        PreviewSurface(.plain) {
+            _UserCustomCustomSliderPreviewHost()
+        }
     }
-}
 
-#Preview("UserCustom · dark") {
-    PreviewSurface(.plain) {
-        _UserCustomCustomSliderPreviewHost()
+    #Preview("UserCustom · dark") {
+        PreviewSurface(.plain) {
+            _UserCustomCustomSliderPreviewHost()
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

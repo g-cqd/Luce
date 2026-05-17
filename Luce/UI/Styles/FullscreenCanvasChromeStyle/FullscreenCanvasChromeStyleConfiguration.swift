@@ -18,7 +18,9 @@ struct FullscreenCanvasChromeStyleConfiguration {
     let canvas: AnyView
     /// `true` when chrome overlays (e.g. the exit button) should render.
     let isChromeVisible: Bool
-    /// `true` while Reduce Motion is on. Styles should skip animated
+    /// `true` while Reduce Motion is on.
+    ///
+    /// Styles should skip animated
     /// transitions when set.
     let reduceMotion: Bool
     /// Invoked when the user taps the exit-fullscreen affordance.

@@ -13,7 +13,6 @@ import SwiftUI
 /// @Environment(\.designTokens) private var tokens
 /// ```
 struct DesignTokens: Sendable, Equatable {
-
     var spacing: Spacing
     var radius: Radius
     var duration: Duration
@@ -55,7 +54,9 @@ struct DesignTokens: Sendable, Equatable {
     struct Radius: Sendable, Equatable {
         /// 5 — inline text-field background.
         var xs: CGFloat
-        /// 5 — inline text-field and numeric-field pill. Explicit alias for
+        /// 5 — inline text-field and numeric-field pill.
+        ///
+        /// Explicit alias for
         /// `xs` so style authors can refer to the semantic use ("field") rather
         /// than the t-shirt-sized scale position.
         var field: CGFloat
@@ -98,7 +99,9 @@ struct DesignTokens: Sendable, Equatable {
         static let `default` = Opacity(chipFill: 0.15, chipMuted: 0.4)
     }
 
-    /// Semantic color palette. Defaults resolve to SwiftUI system colors so
+    /// Semantic color palette.
+    ///
+    /// Defaults resolve to SwiftUI system colors so
     /// the Phase-0 baseline stays pixel-identical; a theme swap (Phase 5+)
     /// can replace these with brand hues without touching style call sites.
     struct ColorTokens: Sendable, Equatable {

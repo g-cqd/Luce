@@ -10,7 +10,6 @@ import SwiftUI
 /// Apple sample reference: *Specifying histograms with vImage*. The
 /// `HistogramComputer` produces the bin counts; this view only paints.
 struct HistogramView: View {
-
     let histogram: ImageHistogram
 
     var body: some View {

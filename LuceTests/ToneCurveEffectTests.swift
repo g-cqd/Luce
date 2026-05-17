@@ -6,7 +6,6 @@ import Testing
 
 @Suite("ToneCurveEffect")
 struct ToneCurveEffectTests {
-
     @Test("Effect is inactive for an identity snapshot")
     func inactiveAtIdentity() {
         let effect = ToneCurveEffect()

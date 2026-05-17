@@ -21,7 +21,6 @@ import Testing
 ///      package stays as an explicit dependency.
 @Suite("EditorPresenter — PhotoImport DI")
 struct EditorPresenterPhotoImportTests {
-
     @MainActor
     @Test func loadImageFromDataUsesInjectedPhotoImportClient() async {
         let received = LockIsolated<Data?>(nil)

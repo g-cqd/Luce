@@ -39,48 +39,47 @@ import SwiftUI
 
 #if DEBUG_STYLE_TEMPLATE
 
-struct UserCustomPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
-
-    func makeBody(configuration: Configuration) -> some View {
-        // USER: craft your design here. The shell guarantees
-        // `configuration.setMode(_:)` is the only write path.
-        Picker(
-            "Save as",
-            selection: Binding(
-                get: { configuration.mode },
-                set: { configuration.setMode($0) }
-            )
-        ) {
-            Text("Absolute").tag(PresetMode.absolute)
-            Text("Diff").tag(PresetMode.diff)
+    struct UserCustomPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            // USER: craft your design here. The shell guarantees
+            // `configuration.setMode(_:)` is the only write path.
+            Picker(
+                "Save as",
+                selection: Binding(
+                    get: { configuration.mode },
+                    set: { configuration.setMode($0) }
+                )
+            ) {
+                Text("Absolute").tag(PresetMode.absolute)
+                Text("Diff").tag(PresetMode.diff)
+            }
+            .pickerStyle(.segmented)
         }
-        .pickerStyle(.segmented)
     }
-}
 
-// MARK: - Previews
+    // MARK: - Previews
 
-#Preview("UserCustom · absolute") {
-    Form {
-        UserCustomPresetSaveModeSelectorStyle().makeBody(
-            configuration: PresetSaveModeSelectorStyleConfiguration(
-                mode: .absolute,
-                setMode: { _ in }
+    #Preview("UserCustom · absolute") {
+        Form {
+            UserCustomPresetSaveModeSelectorStyle().makeBody(
+                configuration: PresetSaveModeSelectorStyleConfiguration(
+                    mode: .absolute,
+                    setMode: { _ in }
+                )
             )
-        )
+        }
     }
-}
 
-#Preview("UserCustom · diff") {
-    Form {
-        UserCustomPresetSaveModeSelectorStyle().makeBody(
-            configuration: PresetSaveModeSelectorStyleConfiguration(
-                mode: .diff,
-                setMode: { _ in }
+    #Preview("UserCustom · diff") {
+        Form {
+            UserCustomPresetSaveModeSelectorStyle().makeBody(
+                configuration: PresetSaveModeSelectorStyleConfiguration(
+                    mode: .diff,
+                    setMode: { _ in }
+                )
             )
-        )
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
 
 #endif

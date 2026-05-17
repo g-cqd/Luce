@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Paints a single row of the in-app `SettingsGuideSheet` — either a
+/// Paints a single row of the in-app `SettingsGuideSheet` — either a.
+///
 /// setting entry or a glossary term. Shell resolves level-selected
 /// copy; style owns typography, spacing, and the optional
 /// range-chip / italic-note chrome.

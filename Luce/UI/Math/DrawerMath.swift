@@ -6,8 +6,8 @@ import SwiftUI
 /// Kept in one place so the bottom and side drawers — and the library-open
 /// auto-expand transition — feel consistent.
 enum DrawerAnimation {
-
-    /// Velocity-aware release spring carrying over the gesture's final
+    /// Velocity-aware release spring carrying over the gesture's final.
+    ///
     /// velocity so the drawer doesn't visibly "stop then settle" at the
     /// moment the finger lifts. Mild underdamping (ζ ≈ 0.78) gives a
     /// touch of life without bouncing past the detent; stiffness is tuned
@@ -37,7 +37,6 @@ enum DrawerAnimation {
 /// a SwiftUI harness, and reused across both drawer implementations to
 /// guarantee a single canonical settle behaviour.
 enum DrawerMath {
-
     /// Diminishing overshoot capped at `limit`.
     ///
     /// `f(0) = 0`, monotonically increasing, asymptotically bounded by `limit`.
@@ -108,6 +107,7 @@ enum DrawerMath {
     /// `projectionInterval` is preserved as a legacy parameter name for
     /// callers that still pass it; when non-nil, the value is converted to
     /// an equivalent `decelerationRate` so behavior remains continuous.
+    /// - Returns: A view with the modifier applied.
     static func settleTarget(
         position: CGFloat,
         velocity: CGFloat,

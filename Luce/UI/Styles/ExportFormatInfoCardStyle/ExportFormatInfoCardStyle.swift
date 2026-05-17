@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Paints the informational "Format Information" section of the Export
+/// Paints the informational "Format Information" section of the Export.
+///
 /// form. Shell supplies pre-resolved capability strings; style owns the
 /// section header, row layout, typography, and any chrome (grid / list /
 /// inline variants).

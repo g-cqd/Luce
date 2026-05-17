@@ -56,7 +56,6 @@ enum MetalContextError: Error, CustomStringConvertible {
 /// and helpers for texture creation and compute dispatch. All textures
 /// use `rgba16Float` (linear, wide-gamut, Extended Linear Display P3).
 final class MetalContext: Sendable {
-
     // MARK: - Properties
 
     let device: MTLDevice
@@ -67,8 +66,8 @@ final class MetalContext: Sendable {
     nonisolated static let workingPixelFormat: MTLPixelFormat = .rgba16Float
 
     /// Extended Linear Display P3 — the working color space for all processing.
-    nonisolated static let workingColorSpace: CGColorSpace = CGColorSpace(
-        name: CGColorSpace.extendedLinearDisplayP3)!
+    nonisolated static let workingColorSpace: CGColorSpace =
+        CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3) ?? CGColorSpaceCreateDeviceRGB()
 
     /// CIContext backed by the same Metal device for CIImage <-> MTLTexture conversion.
     private let ciContext: CIContext
@@ -78,7 +77,8 @@ final class MetalContext: Sendable {
 
     // MARK: - Initialization
 
-    /// `internal` (was `private`) so tests can construct an isolated
+    /// `internal` (was `private`) so tests can construct an isolated.
+    ///
     /// instance and the `DependencyKey` `liveValue` factory can build the
     /// production singleton. The constructor throws on Metal init failure;
     /// `liveValue` converts the throw into the long-standing `fatalError`
@@ -124,8 +124,10 @@ final class MetalContext: Sendable {
         registerMemoryWarningObserver()
     }
 
-    /// Drops the `CIContext`'s internal caches. Safe to call from any
-    /// thread — `CIContext.clearCaches()` is documented thread-safe.
+    /// Drops the internal `CIContext` caches.
+    ///
+    /// Safe to call from any thread — `CIContext.clearCaches()` is
+    /// documented thread-safe.
     nonisolated func clearCaches() {
         ciContext.clearCaches()
     }
@@ -222,7 +224,8 @@ final class MetalContext: Sendable {
 
     // MARK: - Heap-Backed Intermediates
 
-    /// Provisions a private-storage heap sized to hold `capacity` working-format
+    /// Provisions a private-storage heap sized to hold `capacity` working-format.
+    ///
     /// textures of the given dimensions. Returns `nil` if the device cannot
     /// satisfy the request (low memory, oversized capacity); callers must fall
     /// back to direct `makeTexture` allocation in that case.

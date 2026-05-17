@@ -17,7 +17,6 @@ import SwiftUI
 /// share-sheet URLs become non-empty, the view presents a
 /// `UIActivityViewController`; when `alertMessage` is non-nil, an alert.
 struct ExportScreen: View {
-
     @Bindable var presenter: ExportPresenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.haptics) private var haptics
