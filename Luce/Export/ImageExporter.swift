@@ -83,6 +83,20 @@ final class ImageExporter {
             )
         }
 
+        // HDR HEIF with gain map: route through CIContext.heif10Representation
+        // with `CIImageRepresentationOption.hdrImage` so Core Image derives a
+        // spec-compliant ISO 21496-1 gain map from the SDR base + HDR variant.
+        // SDR-only sources still round-trip cleanly — the gain map is near
+        // identity, costing tens of KB. Metadata pass-through is not yet
+        // wired through this path; CIContext owns the destination internals.
+        if settings.format == .heif, settings.embedHDRGainMap {
+            return try exportHDRHEIF(
+                image: image,
+                colorSpace: targetColorSpace,
+                quality: settings.quality
+            )
+        }
+
         guard settings.format.isDirectImageDestinationSupported else {
             throw ImageExporterError.unsupportedFormat(settings.format)
         }
@@ -140,6 +154,36 @@ final class ImageExporter {
             options: options
         )
         return data
+    }
+
+    /// Export HDR HEIF with a Core Image-derived ISO 21496-1 gain map.
+    ///
+    /// The input is the scene-referred extended-range CIImage (the
+    /// pipeline output). We tone-map it to SDR (targetHeadroom = 1.0)
+    /// for the file's primary base image and hand the unmodified HDR
+    /// variant to Core Image via `CIImageRepresentationOption.hdrImage`
+    /// — CI computes a spec-compliant gain map from the difference.
+    ///
+    /// `kCIImageRepresentationHDRImage` is iOS 18+; the project's
+    /// iOS 26.2 deployment target makes the static property accessible
+    /// unconditionally.
+    nonisolated private static func exportHDRHEIF(
+        image: CIImage,
+        colorSpace: CGColorSpace,
+        quality: Float
+    ) throws -> Data {
+        let sdrBase = SystemToneMap.applying(image, targetHeadroom: 1.0)
+        let options: [CIImageRepresentationOption: Any] = [
+            CIImageRepresentationOption.hdrImage: image,
+            CIImageRepresentationOption(
+                rawValue: kCGImageDestinationLossyCompressionQuality as String):
+                quality,
+        ]
+        return try ciContext.heif10Representation(
+            of: sdrBase,
+            colorSpace: colorSpace,
+            options: options
+        )
     }
 
     // MARK: - Temporary Files

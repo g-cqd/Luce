@@ -116,6 +116,13 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         self == .dngSidecar
     }
 
+    /// Whether this format can embed an ISO 21496-1 HDR gain map via
+    /// Core Image's `CIImageRepresentationOption.hdrImage`. Only HEIF
+    /// today (HEIF 10-bit is the canonical Photos-app HDR container).
+    nonisolated var supportsHDRGainMap: Bool {
+        self == .heif
+    }
+
     /// Formats actually available on this system (excludes AVIF if encoder missing).
     nonisolated static var availableFormats: [ExportFormat] {
         availableFormats(hasRAWSource: true)
@@ -202,6 +209,14 @@ struct ExportSettings: Sendable, Equatable {
     /// Whether to preserve EXIF, IPTC, and other metadata.
     var preserveMetadata: Bool = true
 
+    /// Whether to embed an ISO 21496-1 HDR gain map when the format
+    /// supports it (HEIF only). Default `true`: HDR-capable photos
+    /// round-trip through the editor as HDR HEIF; SDR-only photos
+    /// degrade to a near-identity gain map that costs ~tens of KB.
+    /// Routes through `CIContext.heif10Representation(of:options:)`
+    /// with `CIImageRepresentationOption.hdrImage` (iOS 18+).
+    var embedHDRGainMap: Bool = true
+
     /// The target color space for export.
     var colorSpace: ExportColorSpace = .sRGB
 
@@ -212,6 +227,7 @@ struct ExportSettings: Sendable, Equatable {
     private static let bitDepthKey = "ExportSettings.bitDepth"
     private static let embedProfileKey = "ExportSettings.embedColorProfile"
     private static let preserveMetadataKey = "ExportSettings.preserveMetadata"
+    private static let embedHDRGainMapKey = "ExportSettings.embedHDRGainMap"
     private static let colorSpaceKey = "ExportSettings.colorSpace"
 
     /// Save current settings to UserDefaults for next session.
@@ -222,6 +238,7 @@ struct ExportSettings: Sendable, Equatable {
         defaults.set(bitDepth, forKey: Self.bitDepthKey)
         defaults.set(embedColorProfile, forKey: Self.embedProfileKey)
         defaults.set(preserveMetadata, forKey: Self.preserveMetadataKey)
+        defaults.set(embedHDRGainMap, forKey: Self.embedHDRGainMapKey)
         defaults.set(colorSpace.rawValue, forKey: Self.colorSpaceKey)
     }
 
@@ -244,6 +261,9 @@ struct ExportSettings: Sendable, Equatable {
         }
         if defaults.object(forKey: Self.preserveMetadataKey) != nil {
             preserveMetadata = defaults.bool(forKey: Self.preserveMetadataKey)
+        }
+        if defaults.object(forKey: Self.embedHDRGainMapKey) != nil {
+            embedHDRGainMap = defaults.bool(forKey: Self.embedHDRGainMapKey)
         }
         if let csRaw = defaults.string(forKey: Self.colorSpaceKey),
             let savedCS = ExportColorSpace(rawValue: csRaw)
