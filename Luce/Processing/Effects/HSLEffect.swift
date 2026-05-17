@@ -165,43 +165,195 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
     // MARK: - LabRotation (alternate, transparent math)
 
-    /// **TODO** — proper per-band masked L\*a\*b\* rotation. Current
-    /// build runs a single CIColorMatrix-based global saturation
-    /// approximation derived from the average of all band saturation
-    /// values so the dispatch is visibly distinct from the cube path
-    /// (a flat ±sat shift, no per-hue masking).
+    /// Chains stock Core Image filters to approximate per-band HSL.
     ///
-    /// This is intentionally a placeholder. Replace with the per-wedge
-    /// rotation matrix chain described in Apple's *Adjusting the hue
-    /// of an image* (Accelerate) sample — ~8 chained CIColorMatrix
-    /// filters with hue-window masks.
+    /// **Documented constraint**: stock CIFilters cannot mask
+    /// per-pixel by hue — `CIColorMatrix` is linear (no `atan2`),
+    /// `CIColorPolynomial` is per-channel (no cross-channel mixing),
+    /// `CIHueAdjust` rotates globally. So this path applies *global*
+    /// hue/sat/luma shifts derived from a weighted sum of the 8
+    /// bands' deltas — sacrificing the per-band locality of the cube
+    /// path in exchange for transparent stock-filter math.
+    ///
+    /// Apple's *Adjusting the hue of an image* Accelerate sample uses
+    /// L\*a\*b\* rotation; the same idea applies here, but
+    /// `CIHueAdjust` already does an equivalent YCbCr-plane rotation
+    /// behind the scenes, so the pipeline is `CIHueAdjust →
+    /// CIColorControls`.
     nonisolated private static func applyLabRotation(
         _ image: CIImage,
         adjustments: HSLAdjustments
     ) -> CIImage {
-        let avgSat =
-            HSLBand.allCases.reduce(Float(0)) { $0 + adjustments[$1].saturation }
-            / Float(HSLBand.allCases.count)
-        let filter = CIFilter.colorControls()
-        filter.inputImage = image
-        filter.saturation = 1 + avgSat
-        return filter.outputImage ?? image
+        var sumHue: Float = 0
+        var sumSat: Float = 0
+        var sumLum: Float = 0
+        for band in HSLBand.allCases {
+            let a = adjustments[band]
+            sumHue += a.hue
+            sumSat += a.saturation
+            sumLum += a.luminance
+        }
+        let n = Float(HSLBand.allCases.count)
+        let avgHue = sumHue / n  // [-1, 1]
+        let avgSat = sumSat / n
+        let avgLum = sumLum / n
+
+        // Map unit-coded deltas to the same scales the cube path uses
+        // (±30° hue, ±100% sat, ±25% brightness).
+        var current = image
+        if abs(avgHue) > 1e-4 {
+            let hue = CIFilter.hueAdjust()
+            hue.inputImage = current
+            hue.angle = avgHue * Float.pi / 6  // 30° in radians
+            current = hue.outputImage ?? current
+        }
+        if abs(avgSat) > 1e-4 || abs(avgLum) > 1e-4 {
+            let colour = CIFilter.colorControls()
+            colour.inputImage = current
+            colour.saturation = 1 + avgSat
+            colour.brightness = avgLum * 0.25
+            colour.contrast = 1
+            current = colour.outputImage ?? current
+        }
+        return current
     }
 
-    // MARK: - MetalKernel (alternate, hand-tuned shader)
+    // MARK: - MetalKernel (alternate, hand-tuned Core Image kernel)
 
-    /// **TODO** — Metal `CIColorKernel` running per-pixel HSL math.
-    /// Current build falls back to the color-cube path so the
-    /// dispatcher is functional. A real implementation would ship a
-    /// `.metal` shader file and a `CIColorKernel(source:)` wrapper —
-    /// see `ChromaticAberrationEffect` / `GrainEffect` for the
-    /// loading boilerplate.
+    /// Runtime-compiled `CIColorKernel` evaluating per-pixel HSL with
+    /// Gaussian band weights — the same math the cube path bakes into
+    /// a 16³ LUT, but evaluated directly per pixel (no quantization).
+    ///
+    /// The kernel is authored in CIKL via `CIColorKernel(source:)`.
+    /// Core Image compiles it to Metal under the hood (iOS 11+) so
+    /// the dispatch is still GPU-resident — the "MetalKernel" name
+    /// reflects the runtime, not the source language. CIKL is
+    /// pragmatic here because Metal-authored CIKernels require a
+    /// `.ci.metal` file with the `-fcikernel` per-file compiler flag,
+    /// which would mean editing the Xcode project.
+    ///
+    /// The 8 bands' (hue, sat, luma) deltas are packed into 6 `vec4`
+    /// arguments — Core Image kernels don't support arrays.
     nonisolated private static func applyMetalKernel(
         _ image: CIImage,
         adjustments: HSLAdjustments
     ) -> CIImage {
-        applyColorCube(image, adjustments: adjustments)
+        guard let kernel = hslColorKernel else {
+            return applyColorCube(image, adjustments: adjustments)
+        }
+        let bands = HSLBand.allCases
+        func vec(_ indices: Range<Int>, _ keyPath: KeyPath<HSLAdjustment, Float>) -> CIVector {
+            CIVector(
+                x: CGFloat(adjustments[bands[indices.lowerBound]][keyPath: keyPath]),
+                y: CGFloat(adjustments[bands[indices.lowerBound + 1]][keyPath: keyPath]),
+                z: CGFloat(adjustments[bands[indices.lowerBound + 2]][keyPath: keyPath]),
+                w: CGFloat(adjustments[bands[indices.lowerBound + 3]][keyPath: keyPath])
+            )
+        }
+        let args: [Any] = [
+            image,
+            vec(0..<4, \.hue), vec(4..<8, \.hue),
+            vec(0..<4, \.saturation), vec(4..<8, \.saturation),
+            vec(0..<4, \.luminance), vec(4..<8, \.luminance),
+        ]
+        return kernel.apply(extent: image.extent, arguments: args) ?? image
     }
+
+    /// CIKL source for the per-pixel HSL kernel. Compiled once
+    /// per process via the `hslColorKernel` static.
+    ///
+    /// Layout:
+    ///   - `src`               : input sample
+    ///   - `hue03`, `hue47`    : per-band hue deltas (8 bands packed into two vec4s)
+    ///   - `sat03`, `sat47`    : per-band saturation deltas
+    ///   - `lum03`, `lum47`    : per-band luminance deltas
+    ///
+    /// Band centers are hardcoded (red 0°, orange 30°, yellow 60°,
+    /// green 135°, aqua 195°, blue 240°, purple 285°, magenta 330°)
+    /// to match `HSLBand.centerHue`. Each pixel's contribution to
+    /// each band is a Gaussian window around the band's center.
+    private static let kernelSource = """
+        kernel vec4 hslShift(
+            __sample src,
+            vec4 hue03, vec4 hue47,
+            vec4 sat03, vec4 sat47,
+            vec4 lum03, vec4 lum47)
+        {
+            float r = src.r;
+            float g = src.g;
+            float b = src.b;
+            float maxC = max(r, max(g, b));
+            float minC = min(r, min(g, b));
+            float l = (maxC + minC) * 0.5;
+            float delta = maxC - minC;
+            float h = 0.0;
+            float s = 0.0;
+            if (delta > 0.0001) {
+                s = (l < 0.5) ? delta / (maxC + minC)
+                              : delta / (2.0 - maxC - minC);
+                if (maxC == r) {
+                    h = (g - b) / delta + (g < b ? 6.0 : 0.0);
+                } else if (maxC == g) {
+                    h = (b - r) / delta + 2.0;
+                } else {
+                    h = (r - g) / delta + 4.0;
+                }
+                h *= 60.0;
+            }
+
+            vec4 centers03 = vec4(0.0, 30.0, 60.0, 135.0);
+            vec4 centers47 = vec4(195.0, 240.0, 285.0, 330.0);
+            float sigma = 30.0;
+
+            // Hue-wrap each band's distance so a pixel near 350° still
+            // weights toward the red band at 0°/360°.
+            vec4 d03 = abs(vec4(h) - centers03);
+            vec4 d47 = abs(vec4(h) - centers47);
+            d03 = min(d03, vec4(360.0) - d03);
+            d47 = min(d47, vec4(360.0) - d47);
+
+            vec4 w03 = exp(-(d03 * d03) / (sigma * sigma));
+            vec4 w47 = exp(-(d47 * d47) / (sigma * sigma));
+            float total = dot(w03, vec4(1.0)) + dot(w47, vec4(1.0));
+            total = max(total, 0.001);
+            w03 /= total;
+            w47 /= total;
+
+            float dh = dot(w03, hue03) + dot(w47, hue47);
+            float ds = dot(w03, sat03) + dot(w47, sat47);
+            float dl = dot(w03, lum03) + dot(w47, lum47);
+
+            h = mod(h + dh * 30.0, 360.0);
+            if (h < 0.0) h += 360.0;
+            s = clamp(s * (1.0 + ds), 0.0, 1.0);
+            l = clamp(l + dl * 0.25, 0.0, 1.0);
+
+            // HSL -> RGB
+            float q = (l < 0.5) ? l * (1.0 + s) : l + s - l * s;
+            float p = 2.0 * l - q;
+            float hN = h / 360.0;
+            vec3 tv = vec3(hN + 1.0/3.0, hN, hN - 1.0/3.0);
+            // wrap to [0,1)
+            tv = tv - floor(tv);
+            vec3 outRGB;
+            for (int i = 0; i < 3; i++) {
+                float t = tv[i];
+                float v;
+                if (t < 1.0/6.0)      v = p + (q - p) * 6.0 * t;
+                else if (t < 0.5)     v = q;
+                else if (t < 2.0/3.0) v = p + (q - p) * (2.0/3.0 - t) * 6.0;
+                else                  v = p;
+                outRGB[i] = v;
+            }
+            return vec4(outRGB, src.a);
+        }
+        """
+
+    /// Lazily-compiled `CIColorKernel`. Returns `nil` if Core Image
+    /// fails to compile the source (logged once via the dispatcher's
+    /// fallback path).
+    nonisolated(unsafe) private static let hslColorKernel: CIColorKernel? =
+        CIColorKernel(source: kernelSource)
 
     // MARK: - RGB ↔ HSL helpers
 

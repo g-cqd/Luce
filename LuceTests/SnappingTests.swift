@@ -42,15 +42,18 @@ struct SnapStrategyTests {
 
     @Test func frequencyClampsResultToRange() {
         // A value above the top bound that rounds to a higher multiple
-        // must be clamped down to the upper bound.
+        // must be clamped down to the upper bound. Use absolute
+        // tolerance because `n * 0.3` is not exactly representable in
+        // IEEE-754 (e.g. `3 * 0.3 ≈ 0.8999999999999999`); the
+        // assertion would be release-mode flaky otherwise.
+        let tolerance = 1e-9
         let s: SnapStrategy<Double> = .frequency(step: 0.3, anchor: 0)
-        // 1.0 / 0.3 ≈ 3.33 → rounds to 3 → 0.9 ≤ 1.0, good.
-        #expect(s.snapped(1.0, in: 0...1) == 0.9)
+        #expect(abs(s.snapped(1.0, in: 0...1) - 0.9) < tolerance)
 
         // Stepping 0.4 over 0...1 has targets {0, 0.4, 0.8} and 1.2 (out).
         // A query of 1.05 (out of range) must return the upper bound.
         let s2: SnapStrategy<Double> = .frequency(step: 0.4, anchor: 0)
-        #expect(s2.snapped(1.05, in: 0...1) == 1.0)
+        #expect(abs(s2.snapped(1.05, in: 0...1) - 1.0) < tolerance)
     }
 
     @Test func frequencyNonPositiveStepBehavesLikeNone() {
@@ -149,11 +152,22 @@ struct SnapStrategyTests {
 
     // MARK: - Empty / degenerate ranges
 
-    @Test func emptyRangeYieldsNoTargets() {
+    @Test func degenerateSingleValueRangeYieldsAtMostOneTarget() {
+        // `ClosedRange.init(uncheckedBounds:)` traps in debug builds
+        // when lower > upper (Swift's contract: lower <= upper), so
+        // the inverted-range path can't be exercised from a test in
+        // modern Swift. `snapTargets(in:)` still guards against it
+        // defensively (`guard range.lowerBound <= range.upperBound`)
+        // as documented in `Snapping.swift` — that branch is
+        // unreachable from supported callers but kept for safety.
+        //
+        // The degenerate single-point range below is the smallest
+        // valid input and exercises the boundary math at the anchor.
         let s: SnapStrategy<Double> = .frequency(step: 0.1)
-        // An inverted range — math should not crash and should not
-        // synthesise targets.
-        let inverted = ClosedRange(uncheckedBounds: (lower: 1.0, upper: 0.0))
-        #expect(s.snapTargets(in: inverted).isEmpty)
+        let targets = s.snapTargets(in: 0.5...0.5)
+        #expect(targets.count <= 1)
+        if let only = targets.first {
+            #expect(abs(only - 0.5) < 1e-9)
+        }
     }
 }
