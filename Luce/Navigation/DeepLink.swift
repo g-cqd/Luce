@@ -122,6 +122,9 @@ enum DeepLink {
                 let focus = query["assetID"]
                 return { router in router.openCompactLibrary(focus: focus) }
 
+            case ["pipeline-settings"]:
+                return { router in router.openPipelineSettings() }
+
             default:
                 logger.info(
                     "Deep link: unknown editor route \(url.absoluteString, privacy: .public)")
@@ -168,6 +171,9 @@ enum DeepLink {
                 if let level {
                     components.queryItems = [URLQueryItem(name: "level", value: level.rawValue)]
                 }
+
+            case .pipelineSettings:
+                components.path = "/pipeline-settings"
         }
         return components.url ?? URL(string: "\(scheme)://editor")!
     }

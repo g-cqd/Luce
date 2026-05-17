@@ -20,6 +20,7 @@ struct OverflowMenuActions {
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
     let onShowSettingsGuide: () -> Void
+    let onShowPipelineSettings: () -> Void
     let onCopy: () -> Void
     let onPaste: () -> Void
     let onImportXMPSidecar: () -> Void

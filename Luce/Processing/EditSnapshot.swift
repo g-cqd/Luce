@@ -196,6 +196,13 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
     /// on `hslAdjustments.isIdentity`.
     let hslAdjustments: HSLAdjustments
 
+    /// Which `HSLEffect` rendering strategy this snapshot dispatches
+    /// through. Captured from `AppSettings.hslImplementation` at
+    /// enqueue time so the pipeline stays deterministic across the
+    /// life of a single render. Changes take effect on the next
+    /// `enqueueCurrentSnapshot()`.
+    var hslImplementation: HSLImplementation
+
     // MARK: - Enable Mask
 
     /// Which parameters are currently active. Bits not in this mask are
@@ -264,6 +271,11 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationBlueShift = parameters.chromaticAberrationBlueShift
         self.toneCurve = parameters.toneCurve
         self.hslAdjustments = parameters.hslAdjustments
+        // `hslImplementation` is an app-wide setting, not a per-photo
+        // parameter — populated by `EditorSession.enqueueCurrentSnapshot`
+        // when building the live snapshot it hands to the pipeline.
+        // The parameters-only init keeps `.colorCube` as a safe default.
+        self.hslImplementation = .colorCube
         self.enabledMask = parameters.enabledMask
     }
 
@@ -327,6 +339,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         chromaticAberrationBlueShift: Float = -0.5,
         toneCurve: ToneCurveData = .identity,
         hslAdjustments: HSLAdjustments = .identity,
+        hslImplementation: HSLImplementation = .colorCube,
         enabledMask: ParameterMask = .all
     ) {
         self.sourceTemperature = sourceTemperature
@@ -384,6 +397,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         self.chromaticAberrationBlueShift = chromaticAberrationBlueShift
         self.toneCurve = toneCurve
         self.hslAdjustments = hslAdjustments
+        self.hslImplementation = hslImplementation
         self.enabledMask = enabledMask
     }
 
@@ -475,6 +489,7 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
                 .chromaticAberrationBlueShift, chromaticAberrationBlueShift, neutral: -0.5),
             toneCurve: keep(.toneCurve, toneCurve, neutral: .identity),
             hslAdjustments: keep(.hslAdjustments, hslAdjustments, neutral: .identity),
+            hslImplementation: hslImplementation,
             enabledMask: .all
         )
     }
@@ -585,6 +600,13 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
             try c.decodeIfPresent(ToneCurveData.self, forKey: .toneCurve) ?? d.toneCurve
         hslAdjustments =
             try c.decodeIfPresent(HSLAdjustments.self, forKey: .hslAdjustments) ?? d.hslAdjustments
+        // `hslImplementation` is an app-wide setting, not a per-photo
+        // edit. Persisted snapshots default to `.colorCube` regardless
+        // of what was set when the snapshot was written; the live
+        // value is re-injected at enqueue time.
+        hslImplementation =
+            try c.decodeIfPresent(HSLImplementation.self, forKey: .hslImplementation)
+            ?? d.hslImplementation
         enabledMask =
             try c.decodeIfPresent(ParameterMask.self, forKey: .enabledMask) ?? d.enabledMask
     }

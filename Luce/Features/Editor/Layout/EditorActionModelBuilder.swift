@@ -70,6 +70,7 @@ enum EditorActionModelBuilder {
                 onShowMetadata: { router.openMetadata() },
                 onShowPresets: { router.openPresets() },
                 onShowSettingsGuide: { router.openSettingsGuide() },
+                onShowPipelineSettings: { router.openPipelineSettings() },
                 onCopy: { presenter.copyCurrentEdits() },
                 onPaste: { presenter.pasteCopiedEdits() },
                 onImportXMPSidecar: { importCoordinator.showXMPSidecarImporter = true },

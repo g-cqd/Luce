@@ -43,6 +43,11 @@ enum Modal: Hashable, Codable, Sendable, Identifiable {
     /// deep link land at a specific depth (simple / photo / expert / full).
     case settingsGuide(level: GuideLevel?)
 
+    /// Pipeline Settings sheet — user-facing toggles for app-wide
+    /// rendering choices (HSL implementation, HDR gates). Distinct from
+    /// `settingsGuide`, which is the explanatory glossary.
+    case pipelineSettings
+
     // NOTE: the compact photo-library carousel is NOT a modal — it renders as
     // a drawer in compact layout and as an inspector-adjacent element in
     // regular layout. Its open/closed + focus state lives on `Router` as

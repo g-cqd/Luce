@@ -66,6 +66,7 @@ extension EditorActionModels {
                 onShowMetadata: {},
                 onShowPresets: {},
                 onShowSettingsGuide: {},
+                onShowPipelineSettings: {},
                 onCopy: {},
                 onPaste: {},
                 onImportXMPSidecar: {},

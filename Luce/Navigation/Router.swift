@@ -90,6 +90,10 @@ final class Router {
         sheet = .settingsGuide(level: level)
     }
 
+    func openPipelineSettings() {
+        sheet = .pipelineSettings
+    }
+
     func dismissSheet() {
         sheet = nil
     }

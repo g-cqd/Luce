@@ -55,6 +55,7 @@ nonisolated final class AppSettings: Sendable {
         var disableHDRRendering: Bool
         var hapticsEnabled: Bool
         var showHistogram: Bool
+        var hslImplementation: HSLImplementation
     }
 
     private enum Keys {
@@ -62,6 +63,7 @@ nonisolated final class AppSettings: Sendable {
         static let disableHDRRendering = "settings.preview.disableHDR"
         static let hapticsEnabled = "settings.feedback.hapticsEnabled"
         static let showHistogram = "settings.canvas.showHistogram"
+        static let hslImplementation = "settings.pipeline.hslImplementation"
     }
 
     private let state: Mutex<State>
@@ -138,6 +140,25 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
+    /// Which HSL rendering strategy `HSLEffect` dispatches to. Changing
+    /// this requires re-enqueuing the current snapshot for the new
+    /// implementation to take effect — `EditorPresenter` observes and
+    /// re-enqueues via the Pipeline Settings sheet's `onChange`.
+    /// Default `.colorCube`.
+    var hslImplementation: HSLImplementation {
+        get { state.withLock { $0.hslImplementation } }
+        set {
+            let didChange = state.withLock { current -> Bool in
+                guard current.hslImplementation != newValue else { return false }
+                current.hslImplementation = newValue
+                return true
+            }
+            if didChange {
+                defaults.set(newValue.rawValue, forKey: Keys.hslImplementation)
+            }
+        }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
@@ -157,12 +178,22 @@ nonisolated final class AppSettings: Sendable {
             return defaults.bool(forKey: Keys.hapticsEnabled)
         }()
 
+        let initialHSL: HSLImplementation = {
+            if let raw = defaults.string(forKey: Keys.hslImplementation),
+                let value = HSLImplementation(rawValue: raw)
+            {
+                return value
+            }
+            return .colorCube
+        }()
+
         self.state = Mutex(
             State(
                 previewColorSpace: initialColorSpace,
                 disableHDRRendering: defaults.bool(forKey: Keys.disableHDRRendering),
                 hapticsEnabled: initialHaptics,
-                showHistogram: defaults.bool(forKey: Keys.showHistogram)
+                showHistogram: defaults.bool(forKey: Keys.showHistogram),
+                hslImplementation: initialHSL
             )
         )
     }

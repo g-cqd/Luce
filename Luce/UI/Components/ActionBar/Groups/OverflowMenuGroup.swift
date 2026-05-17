@@ -76,6 +76,12 @@ struct OverflowMenuGroup: View {
                 Label("Settings Guide", systemImage: "book")
             }
 
+            Button {
+                actions.onShowPipelineSettings()
+            } label: {
+                Label("Pipeline Settings", systemImage: "gearshape.2")
+            }
+
             Divider()
 
             Button(role: .destructive) {

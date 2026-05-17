@@ -329,6 +329,10 @@ final class EditorSession {
         if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
             snapshot.hdrEnabled = false
         }
+        // `hslImplementation` is an app-wide setting, not a per-photo
+        // edit. Inject the current value so changes in the Pipeline
+        // Settings sheet take effect on the next re-enqueue.
+        snapshot.hslImplementation = appSettings.hslImplementation
         isProcessing = true
         onPipelineInvalidate?()
         coordinator.enqueue(snapshot)

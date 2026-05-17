@@ -80,6 +80,8 @@ struct EditorScreen: View {
                     PhotoMetadataSheet(asset: presenter.document.asset)
                 case .settingsGuide(let level):
                     SettingsGuideSheet(initialLevel: level)
+                case .pipelineSettings:
+                    PipelineSettingsScreen()
             }
         }
         .editorImportSources(
