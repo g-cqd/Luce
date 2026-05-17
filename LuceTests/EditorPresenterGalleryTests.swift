@@ -1,3 +1,4 @@
+import AemiTesting
 import CoreImage
 import Dependence
 import Testing
@@ -28,7 +29,7 @@ struct EditorPresenterGalleryTests {
             let commit = TaskGate()
             viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.2)
-            await commit.wait()
+            try await commit.wait()
             await viewModel.session.awaitPendingPersistence()
 
             await viewModel.loadImage(
@@ -92,7 +93,7 @@ struct EditorPresenterGalleryTests {
             let commit = TaskGate()
             viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.5)
-            await commit.wait()
+            try await commit.wait()
             // Drain debounced persistence rather than sleeping 800ms.
             await viewModel.session.awaitPendingPersistence()
 

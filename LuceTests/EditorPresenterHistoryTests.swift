@@ -1,3 +1,4 @@
+import AemiTesting
 import Testing
 
 @testable import Luce
@@ -16,8 +17,8 @@ struct EditorPresenterHistoryTests {
         // keypath's debounce fires after ~100ms.
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.25)
         viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.4)
-        await commits.wait()
-        await commits.wait()
+        try await commits.wait()
+        try await commits.wait()
 
         #expect(viewModel.canUndo == true)
 
@@ -52,7 +53,7 @@ struct EditorPresenterHistoryTests {
                 keyPath, to: Float(index + 1) * 0.2)
         }
         for _ in 0..<keyPaths.count {
-            await commits.wait()
+            try await commits.wait()
         }
 
         #expect(viewModel.canUndo == true)
@@ -77,7 +78,7 @@ struct EditorPresenterHistoryTests {
         viewModel.undoController.onDidCommit = { _ in gate.open() }
 
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.6)
-        await gate.wait()
+        try await gate.wait()
 
         #expect(viewModel.canUndo == true)
         #expect(viewModel.isApplyingUndoRedo == false)
@@ -96,14 +97,14 @@ struct EditorPresenterHistoryTests {
 
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.8)
         viewModel.adjustments.updateRenderedParameter(\.brightness, to: 0.25)
-        await commits.wait()
-        await commits.wait()
+        try await commits.wait()
+        try await commits.wait()
 
         viewModel.undo()
         #expect(viewModel.canRedo == true)
 
         viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.5)
-        await commits.wait()
+        try await commits.wait()
 
         #expect(viewModel.document.parameters.brightness == 0)
         #expect(viewModel.document.parameters.contrast == 0.5)

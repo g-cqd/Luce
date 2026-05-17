@@ -1,3 +1,4 @@
+import AemiTesting
 import Testing
 
 @testable import Luce
@@ -199,8 +200,8 @@ struct UndoControllerTests {
         // sleeper later registers a deadline relative to the already-
         // advanced clock and never fires.
         try await clock.waitForSleepers()
-        await clock.advance(by: .milliseconds(50))
-        await gate.wait()
+        clock.advance(by: .milliseconds(50))
+        try await gate.wait()
     }
 
     @MainActor
@@ -220,8 +221,8 @@ struct UndoControllerTests {
             controller.scheduleCommit(delayMilliseconds: 60) { probe.send(()) }
         }
         try await clock.waitForSleepers()
-        await clock.advance(by: .milliseconds(60))
-        _ = await probe.next()
+        clock.advance(by: .milliseconds(60))
+        _ = try await probe.next()
         try probe.expectNoBufferedElements()
     }
 

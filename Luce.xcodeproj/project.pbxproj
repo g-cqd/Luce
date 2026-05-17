@@ -141,6 +141,7 @@
 				460935322F734E1600AE1A5E /* SnapshotTesting */,
 				AA000000000000000000000A /* DependenceTesting */,
 				AA000000000000000000000E /* ConcurrencyExtras */,
+				AA0000000000000000000031 /* AemiTesting */,
 			);
 			productName = LuceTests;
 			productReference = 460935242F734E1600AE1A5E /* LuceTests.xctest */;
@@ -178,6 +179,7 @@
 				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */,
 				AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */,
+				AA0000000000000000000030 /* XCRemoteSwiftPackageReference "AemiSwift" */,
 			);
 			preferredProjectObjectVersion = 100;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
@@ -527,6 +529,14 @@
 				minimumVersion = 1.0.0;
 			};
 		};
+		AA0000000000000000000030 /* XCRemoteSwiftPackageReference "AemiSwift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Aemi-Studio/AemiSwift";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -559,6 +569,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
 			productName = DependenceAppIntents;
+		};
+		AA0000000000000000000031 /* AemiTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000030 /* XCRemoteSwiftPackageReference "AemiSwift" */;
+			productName = AemiTesting;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
