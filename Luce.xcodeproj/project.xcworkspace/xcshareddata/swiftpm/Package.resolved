@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Aemi-Studio/AemiSwift",
       "state" : {
-        "branch" : "main",
-        "revision" : "2e528a59a23b40210cab1aa65f8f5d373f5ce653"
+        "revision" : "2e528a59a23b40210cab1aa65f8f5d373f5ce653",
+        "version" : "1.0.0"
       }
     },
     {
