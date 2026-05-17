@@ -88,84 +88,61 @@ nonisolated enum HistogramComputer {
     }
 
     /// Reads an 8-bit RGBA `CGImage` into four `[UInt]` histograms via
-    /// vImage's `vImageHistogramCalculation_ARGB8888`. The "ARGB" name
-    /// is the byte-order Apple uses inside vImage; we pass a buffer
-    /// extracted from RGBA-premultiplied pixel data, with the channel
-    /// order interpreted as (R, G, B, A) directly.
+    /// the iOS 16+ `vImage.PixelBuffer` Swift overlay, then walks the
+    /// same buffer once more to derive the Rec. 709 luminance histogram.
+    ///
+    /// The buffer is initialised with a conversion to premultiplied-RGBA
+    /// so the byte order is `(R, G, B, A)` regardless of the source
+    /// CGImage's native layout — `Histogram8888.0/.1/.2` map to R/G/B
+    /// directly.
     private static func computeRGBA(_ image: CGImage) -> ImageHistogram? {
-        let width = image.width
-        let height = image.height
-        let bytesPerPixel = 4
-        let bytesPerRow = width * bytesPerPixel
+        var format = vImage_CGImageFormat(
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            colorSpace: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
+        )
+        guard format != nil else { return nil }
 
-        var pixelData = [UInt8](repeating: 0, count: bytesPerRow * height)
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
         guard
-            let ctx = CGContext(
-                data: &pixelData,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: bytesPerRow,
-                space: colorSpace,
-                bitmapInfo:
-                    CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue).rawValue
+            let buffer = try? vImage.PixelBuffer(
+                cgImage: image,
+                cgImageFormat: &format!,
+                pixelFormat: vImage.Interleaved8x4.self
             )
         else { return nil }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        var redBins = [vImagePixelCount](repeating: 0, count: 256)
-        var greenBins = [vImagePixelCount](repeating: 0, count: 256)
-        var blueBins = [vImagePixelCount](repeating: 0, count: 256)
-        var alphaBins = [vImagePixelCount](repeating: 0, count: 256)
+        let (red, green, blue, _) = buffer.histogram()
 
-        let error: vImage_Error = pixelData.withUnsafeMutableBufferPointer { pixelsPtr in
-            var buffer = vImage_Buffer(
-                data: pixelsPtr.baseAddress,
-                height: vImagePixelCount(height),
-                width: vImagePixelCount(width),
-                rowBytes: bytesPerRow
-            )
-            return redBins.withUnsafeMutableBufferPointer { rPtr in
-                greenBins.withUnsafeMutableBufferPointer { gPtr in
-                    blueBins.withUnsafeMutableBufferPointer { bPtr in
-                        alphaBins.withUnsafeMutableBufferPointer { aPtr in
-                            var bins = [
-                                rPtr.baseAddress, gPtr.baseAddress, bPtr.baseAddress,
-                                aPtr.baseAddress,
-                            ]
-                            return bins.withUnsafeMutableBufferPointer { binsPtr in
-                                vImageHistogramCalculation_ARGB8888(
-                                    &buffer,
-                                    binsPtr.baseAddress!,
-                                    vImage_Flags(kvImageNoFlags)
-                                )
-                            }
-                        }
-                    }
+        // Rec. 709 weighted luminance histogram — vImage's stock
+        // histogram path doesn't compute weighted single-channel
+        // luminance, so we walk the buffer once more. Cheap at the
+        // 512² downscaled size.
+        let lumaBins: [UInt] = buffer.withUnsafePointerToVImageBuffer { ptr in
+            let p = ptr.pointee
+            let bytesPerRow = Int(p.rowBytes)
+            let width = Int(p.width)
+            let height = Int(p.height)
+            let base = p.data.assumingMemoryBound(to: UInt8.self)
+            var bins = [UInt](repeating: 0, count: 256)
+            for y in 0..<height {
+                let row = base + y * bytesPerRow
+                for x in 0..<width {
+                    let r = Float(row[x * 4])
+                    let g = Float(row[x * 4 + 1])
+                    let b = Float(row[x * 4 + 2])
+                    let yLuma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    let idx = min(255, max(0, Int(yLuma.rounded())))
+                    bins[idx] &+= 1
                 }
             }
-        }
-        guard error == kvImageNoError else { return nil }
-
-        // Compute the Rec. 709 luminance histogram by walking the
-        // pixel buffer once more (cheap at 512²).
-        var lumaBins = [UInt](repeating: 0, count: 256)
-        let stride = bytesPerPixel
-        let pixelCount = width * height
-        for i in 0..<pixelCount {
-            let r = Float(pixelData[i * stride])
-            let g = Float(pixelData[i * stride + 1])
-            let b = Float(pixelData[i * stride + 2])
-            let y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-            let idx = min(255, max(0, Int(y.rounded())))
-            lumaBins[idx] &+= 1
+            return bins
         }
 
         return ImageHistogram(
-            red: redBins.map { UInt($0) },
-            green: greenBins.map { UInt($0) },
-            blue: blueBins.map { UInt($0) },
+            red: red.map { UInt($0) },
+            green: green.map { UInt($0) },
+            blue: blue.map { UInt($0) },
             luminance: lumaBins
         )
     }
