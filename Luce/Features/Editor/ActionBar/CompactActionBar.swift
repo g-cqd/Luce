@@ -33,7 +33,7 @@ struct CompactActionBar: View {
             Button {
                 models.contentDiscovery.onShowPresets()
             } label: {
-                Label("Presets", systemImage: "square.stack")
+                Label("Presets", systemImage: "slider.horizontal.below.square.filled.and.square")
             }
 
             ViewModeGroup(actions: models.viewMode)

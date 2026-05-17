@@ -36,7 +36,7 @@ struct ContentDiscoveryGroup: View {
             Button {
                 actions.onShowPresets()
             } label: {
-                Label("Presets", systemImage: "square.stack")
+                Label("Presets", systemImage: "slider.horizontal.below.square.filled.and.square")
             }
         }
     }

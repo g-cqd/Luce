@@ -30,7 +30,7 @@ struct LuceShortcuts: AppShortcutsProvider {
                 "Show \(.applicationName) Presets",
             ],
             shortTitle: "Open Presets",
-            systemImageName: "square.stack"
+            systemImageName: "slider.horizontal.below.square.filled.and.square"
         )
 
         AppShortcut(

@@ -46,7 +46,7 @@ struct SavePresetSheetContent: View {
                 }
             }
             .navigationTitle("Save Preset")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

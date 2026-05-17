@@ -79,7 +79,7 @@ struct SettingsGuideSheet: View {
             }
             .navigationTitle("Settings Guide")
             #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
+                .toolbarTitleDisplayMode(.inline)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
             #endif
