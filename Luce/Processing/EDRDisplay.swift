@@ -13,27 +13,29 @@ import UIKit
 /// (Metal). The HIG color article makes this case explicitly: *"Test
 /// your app on different devices."*
 ///
-/// `@MainActor` because every API path (`UIScreen.main`,
-/// `connectedScenes`) requires it.
+/// `@MainActor` because `UIApplication.connectedScenes` and the
+/// `UIScreen` properties it transitively reaches all require it.
 @MainActor
 enum EDRDisplay {
 
     /// Current potential EDR headroom for the foreground scene. `1.0`
     /// means SDR; anything above means the display can drive brighter
-    /// pixels than the SDR white point. Returns `1.0` on platforms
-    /// where the API is unavailable (non-iOS hosts during unit tests).
+    /// pixels than the SDR white point.
+    ///
+    /// Returns `1.0` when no `UIWindowScene` is reachable (background,
+    /// extension contexts, unit tests on non-iOS hosts) — the safe
+    /// SDR fallback that gates `lacksHeadroom` to `true`.
+    ///
+    /// Apple explicitly discourages `UIScreen.main` (multi-display +
+    /// Catalyst incorrectness), so we resolve the screen through the
+    /// active window scene only.
     static var potentialHeadroom: CGFloat {
         #if canImport(UIKit)
-            if let scene = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .first(where: { $0.activationState == .foregroundActive })
-                ?? UIApplication.shared.connectedScenes
-                    .compactMap({ $0 as? UIWindowScene })
-                    .first
-            {
-                return scene.screen.potentialEDRHeadroom
-            }
-            return UIScreen.main.potentialEDRHeadroom
+            let scenes = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+            let scene = scenes.first(where: { $0.activationState == .foregroundActive })
+                ?? scenes.first
+            return scene?.screen.potentialEDRHeadroom ?? 1.0
         #else
             return 1.0
         #endif
