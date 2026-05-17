@@ -22,18 +22,26 @@ struct EditorPresenterGalleryTests {
 
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
+
+            // Wait for the history commit, then drain the debounced
+            // persistence write so the on-disk edit is ready for restore.
+            let commit = TaskGate()
+            viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.2)
-            try await Task.sleep(for: .milliseconds(800))
+            await commit.wait()
+            await viewModel.session.awaitPendingPersistence()
 
             await viewModel.loadImage(
                 data: makePNGData(red: 0, green: 1, blue: 0), sourceIdentifier: secondID)
 
             #expect(viewModel.activePhotoID == secondID)
 
-            // Reload the first image — edits should be restored from persistence
+            // Reload the first image — edits should be restored from
+            // persistence. `loadImage(...)` is async and awaits the full
+            // `install(payload:)` flow including persisted-edit restore,
+            // so no further wait is needed.
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
-            try await Task.sleep(for: .milliseconds(100))
 
             #expect(viewModel.activePhotoID == firstID)
             #expect(viewModel.document.parameters.exposure == 1.2)
@@ -80,9 +88,13 @@ struct EditorPresenterGalleryTests {
 
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: photoID)
+
+            let commit = TaskGate()
+            viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.5)
-            // Wait for debounced persistence
-            try await Task.sleep(for: .milliseconds(800))
+            await commit.wait()
+            // Drain debounced persistence rather than sleeping 800ms.
+            await viewModel.session.awaitPendingPersistence()
 
             #expect(viewModel.editedPhotoIDs.contains(photoID))
             let savedEdit = await store.edit(for: photoID)

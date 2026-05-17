@@ -187,80 +187,60 @@ struct UndoControllerTests {
 
     @MainActor
     @Test func scheduleCommitFiresAfterDelay() async throws {
-        let controller = UndoController()
-        let fired = CountBox()
+        let clock = TestClock()
+        let controller = UndoController(clock: clock)
         controller.setApplyHandler { _ in }
+        let gate = TaskGate()
 
-        controller.scheduleCommit(delayMilliseconds: 50) {
-            fired.count += 1
-        }
-
-        // Generous settle window — simulator-clone warmup under full-suite
-        // parallel execution can stall MainActor reacquisition for several
-        // seconds even after a 50ms nominal delay.
-        try await waitUntil(
-            timeout: .seconds(5),
-            poll: .milliseconds(25)
-        ) {
-            fired.count == 1
-        }
+        // Schedule, then advance the virtual clock past the debounce
+        // window. `clock.advance(by:)` synchronously resumes every
+        // sleeper whose deadline elapsed and yields once — by the
+        // time it returns the production callback has fired.
+        controller.scheduleCommit(delayMilliseconds: 50) { gate.open() }
+        await clock.advance(by: .milliseconds(50))
+        await gate.wait()
     }
 
     @MainActor
     @Test func scheduleCommitIsDebounced() async throws {
-        let controller = UndoController()
-        let fired = CountBox()
+        let clock = TestClock()
+        let controller = UndoController(clock: clock)
         controller.setApplyHandler { _ in }
+        let probe = AsyncProbe<Void>()
 
+        // Five rapid schedules — each cancels the previous task; only
+        // the final task survives. Advancing the test clock past the
+        // debounce window deterministically resumes the survivor (and
+        // the 4 cancelled tasks, which then return because of
+        // `Task.isCancelled`). After `advance` returns no further fire
+        // can occur, so `expectNoBufferedElements` is a guaranteed
+        // "exactly-one" assertion.
         for _ in 0..<5 {
-            controller.scheduleCommit(delayMilliseconds: 60) {
-                fired.count += 1
-            }
-            try await Task.sleep(for: .milliseconds(10))
+            controller.scheduleCommit(delayMilliseconds: 60) { probe.send(()) }
         }
-
-        try await Task.sleep(for: .milliseconds(300))
-
-        // All but the most recent schedule should have been cancelled.
-        #expect(fired.count == 1)
+        await clock.advance(by: .milliseconds(60))
+        _ = await probe.next()
+        try probe.expectNoBufferedElements()
     }
 
     @MainActor
     @Test func cancelScheduledCommitDropsPending() async throws {
-        let controller = UndoController()
-        let fired = CountBox()
+        let clock = TestClock()
+        let controller = UndoController(clock: clock)
         controller.setApplyHandler { _ in }
+        let probe = AsyncProbe<Void>()
 
-        controller.scheduleCommit(delayMilliseconds: 50) {
-            fired.count += 1
-        }
+        // Schedule + cancel synchronously. Then advance the clock
+        // past the nominal deadline: the cancelled task wakes up,
+        // checks `Task.isCancelled`, and returns without firing. The
+        // probe must be empty.
+        controller.scheduleCommit(delayMilliseconds: 50) { probe.send(()) }
         controller.cancelScheduledCommit()
-
-        try await Task.sleep(for: .milliseconds(200))
-
-        #expect(fired.count == 0)
-    }
-
-    // MARK: - Helpers
-
-    @MainActor
-    private func waitUntil(
-        timeout: Duration,
-        poll: Duration,
-        condition: @escaping @MainActor () -> Bool
-    ) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-
-        while !condition() {
-            guard clock.now < deadline else {
-                Issue.record("Timed out waiting for scheduled commit")
-                return
-            }
-            try await Task.sleep(for: poll)
-        }
+        await clock.advance(by: .milliseconds(50))
+        try probe.expectNoBufferedElements()
     }
 }
+
 
 // MARK: - Test doubles
 

@@ -7,11 +7,17 @@ struct EditorPresenterHistoryTests {
     @MainActor
     @Test func undoAndRedoRestoreRenderedEdits() async throws {
         let viewModel = EditorPresenter()
+        let commits = AsyncSemaphore()
+        viewModel.undoController.onDidCommit = { _ in commits.signal() }
 
+        // Two distinct-keypath updates produce two commits: the
+        // keypath switch in `updateRenderedParameter` force-flushes
+        // the prior pending commit synchronously, and the new
+        // keypath's debounce fires after ~100ms.
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.25)
-        try await Task.sleep(for: .milliseconds(400))
         viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.4)
-        try await Task.sleep(for: .milliseconds(400))
+        await commits.wait()
+        await commits.wait()
 
         #expect(viewModel.canUndo == true)
 
@@ -29,15 +35,27 @@ struct EditorPresenterHistoryTests {
         // Guards the UndoManager-bridge re-entry: hitting undo many times in
         // tight succession — faster than the pipeline can settle — must not
         // underflow the UndoManager's group stack or corrupt history state.
+        //
+        // Five distinct-keypath updates produce five commits: each
+        // keypath switch force-flushes the prior pending commit
+        // synchronously, plus the final debounced commit fires
+        // afterward.
         let viewModel = EditorPresenter()
+        let commits = AsyncSemaphore()
+        viewModel.undoController.onDidCommit = { _ in commits.signal() }
 
-        for i in 0..<5 {
-            viewModel.adjustments.updateRenderedParameter(\.exposure, to: Float(i + 1) * 0.2)
-            try await Task.sleep(for: .milliseconds(200))
+        let keyPaths: [ReferenceWritableKeyPath<EditParameters, Float>] = [
+            \.exposure, \.brightness, \.contrast, \.shadows, \.highlights,
+        ]
+        for (index, keyPath) in keyPaths.enumerated() {
+            viewModel.adjustments.updateRenderedParameter(
+                keyPath, to: Float(index + 1) * 0.2)
+        }
+        for _ in 0..<keyPaths.count {
+            await commits.wait()
         }
 
-        let undoBefore = viewModel.canUndo
-        #expect(undoBefore == true)
+        #expect(viewModel.canUndo == true)
 
         for _ in 0..<20 {
             viewModel.undo()
@@ -55,14 +73,11 @@ struct EditorPresenterHistoryTests {
         // Directly verifies the re-entry guard: while isApplyingUndoRedo is
         // true, further calls to undo()/redo() are dropped.
         let viewModel = EditorPresenter()
+        let gate = TaskGate()
+        viewModel.undoController.onDidCommit = { _ in gate.open() }
 
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.6)
-        try await waitUntil(
-            timeout: .seconds(5),
-            poll: .milliseconds(50)
-        ) {
-            viewModel.canUndo
-        }
+        await gate.wait()
 
         #expect(viewModel.canUndo == true)
         #expect(viewModel.isApplyingUndoRedo == false)
@@ -76,38 +91,22 @@ struct EditorPresenterHistoryTests {
     @MainActor
     @Test func newEditAfterUndoDropsRedoBranch() async throws {
         let viewModel = EditorPresenter()
+        let commits = AsyncSemaphore()
+        viewModel.undoController.onDidCommit = { _ in commits.signal() }
 
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.8)
-        try await Task.sleep(for: .milliseconds(400))
         viewModel.adjustments.updateRenderedParameter(\.brightness, to: 0.25)
-        try await Task.sleep(for: .milliseconds(400))
+        await commits.wait()
+        await commits.wait()
 
         viewModel.undo()
         #expect(viewModel.canRedo == true)
 
         viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.5)
-        try await Task.sleep(for: .milliseconds(400))
+        await commits.wait()
 
         #expect(viewModel.document.parameters.brightness == 0)
         #expect(viewModel.document.parameters.contrast == 0.5)
         #expect(viewModel.canRedo == false)
-    }
-
-    @MainActor
-    private func waitUntil(
-        timeout: Duration,
-        poll: Duration,
-        condition: @escaping @MainActor () -> Bool
-    ) async throws {
-        let clock = ContinuousClock()
-        let deadline = clock.now + timeout
-
-        while !condition() {
-            guard clock.now < deadline else {
-                Issue.record("Timed out waiting for async history state to settle")
-                return
-            }
-            try await Task.sleep(for: poll)
-        }
     }
 }

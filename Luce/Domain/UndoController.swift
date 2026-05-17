@@ -43,13 +43,33 @@ final class UndoController {
     private var commitTask: Task<Void, Never>?
     private weak var undoManager: UndoManager?
 
+    /// Clock used by ``scheduleCommit(delayMilliseconds:onFire:)`` for
+    /// its debounce sleep. Production passes `ContinuousClock()`
+    /// (default); tests inject a `TestClock` and advance time with
+    /// `clock.advance(by:)` for fully deterministic settling — no
+    /// wall-clock dependency, no executor-quiescence guessing.
+    private let clock: any Clock<Duration>
+
     /// Called with the snapshot to reinstate on `undo()` / `redo()`.
     ///
     /// Set lazily after init because the closure typically captures
     /// the owning `EditorPresenter` weakly.
     private var applyHandler: (@MainActor (EditSnapshot) -> Void)?
 
-    init() {}
+    /// Test-only hook fired after every successful `commit(current:onCommit:)`
+    /// push to the history stack — *including* commits invoked via the
+    /// debounced `scheduleCommit(...)` path. Receives the pushed
+    /// snapshot.
+    ///
+    /// Tests use this to drop wall-clock `Task.sleep` waits in favour
+    /// of `LuceTests/Helpers/AsyncTest.swift`'s typed primitives
+    /// (`TaskGate`, `AsyncSemaphore`, `AsyncProbe`). Production leaves
+    /// it `nil`.
+    var onDidCommit: (@MainActor (EditSnapshot) -> Void)?
+
+    init(clock: any Clock<Duration> = ContinuousClock()) {
+        self.clock = clock
+    }
 
     // MARK: - Wiring
 
@@ -104,6 +124,7 @@ final class UndoController {
         pendingKeyPath = nil
         registerUndo(previous: previous, current: current)
         onCommit(previous, current)
+        onDidCommit?(current)
         return true
     }
 
@@ -118,9 +139,10 @@ final class UndoController {
     ) {
         guard !isApplyingHistory else { return }
         commitTask?.cancel()
+        let clock = self.clock
         commitTask = Task { [weak self] in
             if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+                try? await clock.sleep(for: .milliseconds(delayMilliseconds))
             }
             guard let self, !Task.isCancelled else { return }
             _ = self  // silence unused-capture warning
