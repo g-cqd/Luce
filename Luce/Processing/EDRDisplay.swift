@@ -46,4 +46,24 @@ enum EDRDisplay {
     static var lacksHeadroom: Bool {
         potentialHeadroom <= 1.0 + 0.001
     }
+
+    /// Live EDR headroom for the foreground scene — the ceiling the
+    /// renderer can drive *right now*. Lower than `potentialHeadroom`
+    /// when the system is throttling (thermals, ambient brightness,
+    /// content power). Read at render time as the `targetHeadroom`
+    /// argument to `CIFilter.toneMapHeadroom()` so HDR output never
+    /// overshoots what the display can show.
+    ///
+    /// Returns `1.0` when no `UIWindowScene` is reachable.
+    static var currentHeadroom: CGFloat {
+        #if canImport(UIKit)
+            let scenes = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+            let scene = scenes.first(where: { $0.activationState == .foregroundActive })
+                ?? scenes.first
+            return scene?.screen.currentEDRHeadroom ?? 1.0
+        #else
+            return 1.0
+        #endif
+    }
 }

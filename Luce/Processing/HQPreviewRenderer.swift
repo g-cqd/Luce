@@ -55,18 +55,26 @@ actor HQPreviewRenderer {
         /// P3 working color space.
         let isHDR: Bool
 
+        /// Display headroom to clamp HDR output into via
+        /// `CIFilter.toneMapHeadroom()` immediately before
+        /// `createCGImage`. Sourced from `UIScreen.currentEDRHeadroom`
+        /// at request time. `1.0` (SDR) means no tone map is applied.
+        let targetHeadroom: CGFloat
+
         init(
             sourceRect: CGRect,
             pixelSize: CGSize,
             snapshot: EditSnapshot,
             sourceGeneration: UInt64,
-            isHDR: Bool = false
+            isHDR: Bool = false,
+            targetHeadroom: CGFloat = 1.0
         ) {
             self.sourceRect = sourceRect
             self.pixelSize = pixelSize
             self.snapshot = snapshot
             self.sourceGeneration = sourceGeneration
             self.isHDR = isHDR
+            self.targetHeadroom = targetHeadroom
         }
     }
 
@@ -176,6 +184,11 @@ actor HQPreviewRenderer {
         let targetHeight = max(1, Int(request.pixelSize.height.rounded()))
         let scaled = scaleCIImage(processed, toWidth: targetWidth, height: targetHeight)
 
+        // Map the scene-referred HDR result onto the display's current
+        // EDR headroom. No-op when `targetHeadroom <= 1.0` (SDR path).
+        let displayMapped = SystemToneMap.applying(
+            scaled, targetHeadroom: request.targetHeadroom)
+
         // Render into a CGImage on the caller's background task. The
         // output color space depends on `isHDR`: extended-linear P3 so
         // headroom survives into SwiftUI when the canvas opts in via
@@ -186,8 +199,8 @@ actor HQPreviewRenderer {
             : CGColorSpace(name: CGColorSpace.displayP3)!
         guard
             let cgImage = ciContext.createCGImage(
-                scaled,
-                from: scaled.extent,
+                displayMapped,
+                from: displayMapped.extent,
                 format: .RGBAh,
                 colorSpace: outputColorSpace
             )

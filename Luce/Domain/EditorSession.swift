@@ -215,10 +215,17 @@ final class EditorSession {
                 guard let self, !Task.isCancelled else { break }
 
                 let outputColorSpace = previewOutputColorSpace()
+                // `currentEDRHeadroom` drifts per-frame (thermals,
+                // ambient). Read it on @MainActor here so the detached
+                // conversion sees a frozen target.
+                let targetHeadroom: CGFloat =
+                    isCanvasHDR ? EDRDisplay.currentHeadroom : 1.0
                 let cgImage = await Task.detached(priority: .userInitiated) {
-                    ctx.createCGImage(
-                        ciImage,
-                        from: ciImage.extent,
+                    let displayMapped = SystemToneMap.applying(
+                        ciImage, targetHeadroom: targetHeadroom)
+                    return ctx.createCGImage(
+                        displayMapped,
+                        from: displayMapped.extent,
                         format: .RGBAh,
                         colorSpace: outputColorSpace
                     )
@@ -364,6 +371,8 @@ final class EditorSession {
         let pipeline = self.pipeline
         let ctx = Self.renderContext
         let outputColorSpace = previewOutputColorSpace()
+        let targetHeadroom: CGFloat =
+            isCanvasHDR ? EDRDisplay.currentHeadroom : 1.0
 
         baselineRenderTask = Task { [weak self] in
             let cgImage: CGImage? = await Task.detached(priority: .utility) {
@@ -372,9 +381,11 @@ final class EditorSession {
                         image: sourceImage,
                         snapshot: baseline
                     )
+                    let displayMapped = SystemToneMap.applying(
+                        rendered, targetHeadroom: targetHeadroom)
                     return ctx.createCGImage(
-                        rendered,
-                        from: rendered.extent,
+                        displayMapped,
+                        from: displayMapped.extent,
                         format: .RGBAh,
                         colorSpace: outputColorSpace
                     )

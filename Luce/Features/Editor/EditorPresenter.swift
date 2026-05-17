@@ -409,13 +409,15 @@ final class EditorPresenter {
             snapshot.hdrEnabled = false
         }
 
+        let isHDR = isCanvasHDR
         hqViewportController.updateViewport(
             normalizedRect: normalizedRect,
             pixelSize: pixelSize,
             source: session.document.originalImage,
             snapshot: snapshot,
             sourceGeneration: session.sourceGeneration,
-            isHDR: isCanvasHDR
+            isHDR: isHDR,
+            targetHeadroom: isHDR ? EDRDisplay.currentHeadroom : 1.0
         )
     }
 
