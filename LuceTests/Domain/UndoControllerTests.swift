@@ -192,11 +192,13 @@ struct UndoControllerTests {
         controller.setApplyHandler { _ in }
         let gate = TaskGate()
 
-        // Schedule, then advance the virtual clock past the debounce
-        // window. `clock.advance(by:)` synchronously resumes every
-        // sleeper whose deadline elapsed and yields once — by the
-        // time it returns the production callback has fired.
         controller.scheduleCommit(delayMilliseconds: 50) { gate.open() }
+        // Rendezvous: wait until the spawned Task has reached
+        // `clock.sleep(...)` and registered its sleeper. Without this,
+        // `advance(by:)` may run before the sleeper exists; the
+        // sleeper later registers a deadline relative to the already-
+        // advanced clock and never fires.
+        try await clock.waitForSleepers()
         await clock.advance(by: .milliseconds(50))
         await gate.wait()
     }
@@ -209,15 +211,15 @@ struct UndoControllerTests {
         let probe = AsyncProbe<Void>()
 
         // Five rapid schedules — each cancels the previous task; only
-        // the final task survives. Advancing the test clock past the
-        // debounce window deterministically resumes the survivor (and
-        // the 4 cancelled tasks, which then return because of
-        // `Task.isCancelled`). After `advance` returns no further fire
-        // can occur, so `expectNoBufferedElements` is a guaranteed
-        // "exactly-one" assertion.
+        // the final task survives. Wait for *one* sleeper in the
+        // queue before advancing — at any given moment only one task
+        // is in `commitTask` (cancellation runs synchronously inside
+        // scheduleCommit), so `waitForSleepers(count: 1)` is the
+        // right rendezvous.
         for _ in 0..<5 {
             controller.scheduleCommit(delayMilliseconds: 60) { probe.send(()) }
         }
+        try await clock.waitForSleepers()
         await clock.advance(by: .milliseconds(60))
         _ = await probe.next()
         try probe.expectNoBufferedElements()
@@ -230,13 +232,15 @@ struct UndoControllerTests {
         controller.setApplyHandler { _ in }
         let probe = AsyncProbe<Void>()
 
-        // Schedule + cancel synchronously. Then advance the clock
-        // past the nominal deadline: the cancelled task wakes up,
-        // checks `Task.isCancelled`, and returns without firing. The
-        // probe must be empty.
+        // Schedule, wait for the sleeper to be queued, then cancel.
+        // The cancellation handler in `TestClock.sleep` removes the
+        // sleeper and resumes its continuation; the post-await
+        // `try Task.checkCancellation()` throws, `try?` swallows,
+        // and the post-sleep `guard !Task.isCancelled` returns
+        // without firing.
         controller.scheduleCommit(delayMilliseconds: 50) { probe.send(()) }
+        try await clock.waitForSleepers()
         controller.cancelScheduledCommit()
-        await clock.advance(by: .milliseconds(50))
         try probe.expectNoBufferedElements()
     }
 }

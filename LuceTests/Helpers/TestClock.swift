@@ -5,29 +5,41 @@ import Synchronization
 /// calls ``advance(by:)``.
 ///
 /// Inject into any production type whose `init` accepts
-/// `clock: any Clock<Duration> = ContinuousClock()` so that a
+/// `clock: any Clock<Duration> = ContinuousClock()` so a
 /// `Task.sleep(for: .milliseconds(N))`-style debounce becomes
-/// fully deterministic in tests: instead of waiting `N` real
-/// milliseconds, the test calls
-/// `await testClock.advance(by: .milliseconds(N))` and the suspended
-/// sleeper resumes synchronously before `advance` returns.
+/// deterministic in tests: instead of waiting `N` real milliseconds,
+/// the test rendezvouses with the production-side `sleep` call via
+/// ``waitForSleepers(count:)``, then calls ``advance(by:)`` to
+/// release every sleeper whose deadline has elapsed.
 ///
-/// `advance(by:)` releases every sleeper whose deadline has elapsed
-/// in `id` (insertion) order, then `await Task.yield()` once so the
-/// resumed continuations actually run. By the time `advance` returns,
-/// each `clock.sleep(...)` spawned before the call has either:
-///   - run its post-sleep body to completion, or
-///   - returned because `Task.isCancelled` was set before resume.
+/// ## Why an explicit rendezvous (not `Task.yield()`)
 ///
-/// No wall-clock dependency, no executor-quiescence guessing.
+/// The deadline a sleeper registers is `clock.now + duration`,
+/// computed *at the moment* `sleep` is called. If the test calls
+/// `advance(by:)` before the spawned Task has reached `sleep`, the
+/// clock has moved but no sleeper is queued — and when the Task
+/// finally calls `sleep`, the new deadline lives in the future
+/// relative to the already-advanced clock, so the sleeper waits
+/// forever (until the next `advance`, which the test won't make).
+///
+/// `Task.yield()` before `advance` "fixes" this in practice but is
+/// non-deterministic — under load the yielded task may not run
+/// before yield returns. ``waitForSleepers(count:)`` suspends on a
+/// `CheckedContinuation` that is resumed *only* when the requested
+/// number of sleepers have been appended to the queue. Pure
+/// event-driven rendezvous — no yielding, no polling, no timeouts.
+///
+/// ## Typical pattern
 ///
 /// ```swift
 /// let clock = TestClock()
 /// let controller = UndoController(clock: clock)
+/// let gate = TaskGate()
 ///
-/// controller.scheduleCommit(delayMilliseconds: 50) { /* fires */ }
+/// controller.scheduleCommit(delayMilliseconds: 50) { gate.open() }
+/// try await clock.waitForSleepers()        // production reached sleep
 /// await clock.advance(by: .milliseconds(50))
-/// // The scheduled callback has run by now — guaranteed.
+/// await gate.wait()
 /// ```
 final class TestClock: Clock, Sendable {
 
@@ -56,11 +68,18 @@ final class TestClock: Clock, Sendable {
         var now: Instant = Instant(offset: .zero)
         var sleepers: [Sleeper] = []
         var nextSleeperID: UInt64 = 0
+        /// Test-side waiters blocked on ``waitForSleepers(count:)``.
+        var registrationWaiters: [RegistrationWaiter] = []
     }
 
     private struct Sleeper {
         let id: UInt64
         let deadline: Instant
+        let continuation: CheckedContinuation<Void, Never>
+    }
+
+    private struct RegistrationWaiter {
+        let requiredCount: Int
         let continuation: CheckedContinuation<Void, Never>
     }
 
@@ -70,6 +89,8 @@ final class TestClock: Clock, Sendable {
 
     var now: Instant { state.withLock { $0.now } }
     var minimumResolution: Duration { .zero }
+
+    // MARK: - Clock conformance
 
     func sleep(until deadline: Instant, tolerance: Duration?) async throws {
         try Task.checkCancellation()
@@ -83,34 +104,43 @@ final class TestClock: Clock, Sendable {
 
         await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                // Pre-cancellation race fix: if the task was cancelled
-                // before we entered the continuation block (or before
-                // `onCancel` had a sleeper to find), the
-                // `Task.isCancelled` check below short-circuits and
-                // resumes immediately — preventing the "cancellation
-                // handler ran first, didn't find anything, then we
-                // appended and waited forever" hang.
-                let releaseImmediately: Bool = state.withLock { state in
-                    if Task.isCancelled { return true }
-                    if state.now >= deadline { return true }
-                    let sleeper = Sleeper(
-                        id: sleeperID, deadline: deadline, continuation: cont)
-                    state.sleepers.append(sleeper)
-                    return false
-                }
+                // Append the sleeper *and* satisfy any registration
+                // waiters atomically under the lock. Resuming the
+                // waiters happens outside the lock to keep the
+                // critical section minimal and avoid re-entrancy.
+                let (releaseImmediately, registrationsToResume):
+                    (Bool, [CheckedContinuation<Void, Never>])
+                    = state.withLock { state in
+                        if Task.isCancelled { return (true, []) }
+                        if state.now >= deadline { return (true, []) }
+                        let sleeper = Sleeper(
+                            id: sleeperID, deadline: deadline, continuation: cont)
+                        state.sleepers.append(sleeper)
+                        // Resolve every registration waiter whose
+                        // required count is now satisfied.
+                        var resumed: [CheckedContinuation<Void, Never>] = []
+                        var stillWaiting: [RegistrationWaiter] = []
+                        for waiter in state.registrationWaiters {
+                            if state.sleepers.count >= waiter.requiredCount {
+                                resumed.append(waiter.continuation)
+                            } else {
+                                stillWaiting.append(waiter)
+                            }
+                        }
+                        state.registrationWaiters = stillWaiting
+                        return (false, resumed)
+                    }
                 if releaseImmediately {
                     cont.resume()
+                }
+                for waiter in registrationsToResume {
+                    waiter.resume()
                 }
             }
         } onCancel: {
             // Remove the suspended sleeper (if still queued) and
-            // resume its continuation so the awaiting task wakes up.
-            // The post-await `try Task.checkCancellation()` below then
-            // throws so `Clock.sleep(...)` reports cancellation in the
-            // documented way. If the sleeper isn't here, either it
-            // was never appended (the pre-cancellation race fix above
-            // handled it) or `advance(by:)` already drained it — both
-            // are fine.
+            // resume its continuation. The post-await
+            // `try Task.checkCancellation()` below then throws.
             let resumer: CheckedContinuation<Void, Never>? = state.withLock { state in
                 guard
                     let idx = state.sleepers.firstIndex(where: { $0.id == sleeperID })
@@ -127,15 +157,73 @@ final class TestClock: Clock, Sendable {
         try Task.checkCancellation()
     }
 
+    // MARK: - Test API
+
+    /// Suspends until at least `count` sleepers are queued on the
+    /// clock. Returns immediately if the queue already holds enough.
+    ///
+    /// The deterministic rendezvous that lets a test wait for a
+    /// production-spawned Task to *actually reach* its
+    /// `await clock.sleep(...)` call before the test advances time.
+    /// Without this, `advance(by:)` may run before the Task has
+    /// registered its sleeper — the clock moves, the sleeper later
+    /// registers with a now-future deadline, and waits forever.
+    ///
+    /// Throws `CancellationError` if the awaiting task is cancelled.
+    func waitForSleepers(count: Int = 1) async throws {
+        precondition(count >= 1, "waitForSleepers count must be >= 1")
+        try Task.checkCancellation()
+
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                let releaseImmediately: Bool = state.withLock { state in
+                    if state.sleepers.count >= count { return true }
+                    let waiter = RegistrationWaiter(
+                        requiredCount: count, continuation: cont)
+                    state.registrationWaiters.append(waiter)
+                    return false
+                }
+                if releaseImmediately {
+                    cont.resume()
+                }
+            }
+        } onCancel: {
+            // Remove ourself from the waiter list if still queued
+            // and resume so the awaiting task wakes up. We can't
+            // identify "our" waiter precisely without an id; remove
+            // the first matching `requiredCount` slot. Tests
+            // typically have at most one outstanding waiter so this
+            // is unambiguous in practice; if multiple waiters
+            // overlap, any of them is a valid wake target since the
+            // post-await `try Task.checkCancellation()` throws.
+            let resumer: CheckedContinuation<Void, Never>? = state.withLock { state in
+                guard
+                    let idx = state.registrationWaiters
+                        .firstIndex(where: { $0.requiredCount == count })
+                else {
+                    return nil
+                }
+                let cont = state.registrationWaiters[idx].continuation
+                state.registrationWaiters.remove(at: idx)
+                return cont
+            }
+            resumer?.resume()
+        }
+
+        try Task.checkCancellation()
+    }
+
     /// Moves the virtual clock forward by `duration`, resuming every
     /// sleeper whose deadline has elapsed in FIFO (insertion) order.
-    /// The single `Task.yield()` at the end gives the scheduler a
-    /// chance to run resumed continuations before the caller
-    /// proceeds. For the typical pattern — `advance(by:)` then
-    /// `await probe.next()` — this is sufficient: `next()` suspends
-    /// on its own continuation that only resumes when production code
-    /// runs and calls `probe.send(_:)`, so the test naturally waits
-    /// for the awaited producer regardless of yield count.
+    ///
+    /// Synchronous w.r.t. its own state mutation: the queue is
+    /// drained and every due continuation has had `.resume()` called
+    /// before `advance` returns. Whether each resumed continuation's
+    /// body has actually *run* by then depends on the scheduler and
+    /// the awaiting actor's queue — which is exactly why the test
+    /// should `await` an observable signal from the resumed work
+    /// (e.g. ``TaskGate/wait()`` on a gate the production code opens
+    /// in its post-sleep body), not insert a `Task.yield()` here.
     func advance(by duration: Duration) async {
         let toRelease: [CheckedContinuation<Void, Never>] = state.withLock { state in
             state.now = state.now.advanced(by: duration)
@@ -155,6 +243,5 @@ final class TestClock: Clock, Sendable {
         for cont in toRelease {
             cont.resume()
         }
-        await Task.yield()
     }
 }
