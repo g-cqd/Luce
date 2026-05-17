@@ -57,7 +57,7 @@ struct OverflowMenuGroup: View {
             Button {
                 actions.onImportXMPSidecar()
             } label: {
-                Label("Import XMP Sidecar…", systemImage: "doc.text.below.ecg")
+                Label("Import XMP Sidecar…", systemImage: "doc.badge.gearshape")
             }
             .disabled(!actions.canImportXMPSidecar)
 

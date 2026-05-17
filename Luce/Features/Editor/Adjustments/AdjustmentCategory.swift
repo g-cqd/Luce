@@ -25,7 +25,7 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable {
             case .color: "drop.fill"
             case .effects: "sparkles"
             case .optics: "camera.filters"
-            case .film: "circle.grid.3x3"
+            case .film: "film.stack"
         }
     }
 }

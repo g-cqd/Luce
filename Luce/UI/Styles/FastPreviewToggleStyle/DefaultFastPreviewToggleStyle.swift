@@ -19,7 +19,7 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
         Button(action: configuration.action) {
             Label(
                 configuration.isActive ? "Showing Fast Preview" : "Showing RAW Decode",
-                systemImage: "sparkles"
+                systemImage: "hare"
             )
         }
         .buttonStyle(PressStyle(isActive: configuration.isActive, tokens: tokens))

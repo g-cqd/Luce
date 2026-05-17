@@ -37,7 +37,7 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
 
     private func symbolName(for state: Configuration.State) -> String {
         switch state {
-            case .latent: "circle"
+            case .latent: "circle.dotted"
             case .active: "circle.fill"
             case .bypassed: "circle.slash"
         }

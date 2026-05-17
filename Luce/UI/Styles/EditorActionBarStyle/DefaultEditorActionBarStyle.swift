@@ -49,7 +49,7 @@ struct DefaultEditorActionBarStyle: EditorActionBarStyle {
                     HStack {
                         Button {
                         } label: {
-                            Image(systemName: "sparkles")
+                            Image(systemName: "hare")
                         }
                         Button {
                         } label: {
@@ -92,7 +92,7 @@ struct DefaultEditorActionBarStyle: EditorActionBarStyle {
                     HStack {
                         Button {
                         } label: {
-                            Image(systemName: "sidebar.right")
+                            Image(systemName: "sidebar.trailing")
                         }
                         Button {
                         } label: {
