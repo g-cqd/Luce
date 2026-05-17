@@ -19,6 +19,14 @@ import SwiftUI
 /// refactor.
 struct DefaultStatusChipStyle: StatusChipStyle {
     @Environment(\.designTokens) private var tokens
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    /// Tinted capsule fill bumped ~2× under Increase Contrast so the
+    /// chip's coloured surface stays distinct from its background.
+    private var chipFillOpacity: Double {
+        let base = tokens.opacity.chipFill
+        return colorSchemeContrast == .increased ? min(1.0, base * 2.0) : base
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: tokens.spacing.xs) {
@@ -36,7 +44,7 @@ struct DefaultStatusChipStyle: StatusChipStyle {
         .padding(.vertical, 3)
         .background(
             Capsule(style: .continuous)
-                .fill(.tint.opacity(tokens.opacity.chipFill))
+                .fill(.tint.opacity(chipFillOpacity))
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(configuration.text)

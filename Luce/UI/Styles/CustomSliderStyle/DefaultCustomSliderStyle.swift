@@ -13,6 +13,23 @@ import SwiftUI
 /// the configuration.
 struct DefaultCustomSliderStyle: CustomSliderStyle {
     @Environment(\.designTokens) private var tokens
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    /// Track, snap-tick, and thumb-stroke opacities are bumped under
+    /// Increase Contrast so the slider chrome stays perceivable
+    /// against complex sheet backgrounds. Thumb shadows and the
+    /// glass-thumb fill are intentionally left at their base values —
+    /// shadows aren't contrast-sensitive and the glass material does
+    /// its own adaptation.
+    private var trackFillOpacity: Double {
+        colorSchemeContrast == .increased ? 0.50 : 0.25
+    }
+    private var snapTickOpacity: Double {
+        colorSchemeContrast == .increased ? 0.80 : 0.55
+    }
+    private var thumbStrokeOpacity: Double {
+        colorSchemeContrast == .increased ? 0.40 : 0.18
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         let trackThickness = max(tokens.spacing.xs, 4)  // 4–6 pt
@@ -24,7 +41,7 @@ struct DefaultCustomSliderStyle: CustomSliderStyle {
         return ZStack(alignment: alignmentForTrack(axis: configuration.axis)) {
             // Track
             Capsule()
-                .fill(tokens.colors.textSecondary.opacity(0.25))
+                .fill(tokens.colors.textSecondary.opacity(trackFillOpacity))
                 .frame(
                     width: trackWidth(
                         axis: configuration.axis,
@@ -59,7 +76,7 @@ struct DefaultCustomSliderStyle: CustomSliderStyle {
             // Snap ticks
             ForEach(Array(configuration.snapOffsets.enumerated()), id: \.offset) { _, offset in
                 Capsule()
-                    .fill(tokens.colors.textSecondary.opacity(0.55))
+                    .fill(tokens.colors.textSecondary.opacity(snapTickOpacity))
                     .frame(
                         width: configuration.axis == .horizontal ? 2 : trackThickness,
                         height: configuration.axis == .horizontal ? trackThickness : 2
@@ -106,7 +123,7 @@ struct DefaultCustomSliderStyle: CustomSliderStyle {
     /// existing snapshot tests continue to match pixels at rest.
     @ViewBuilder
     private func thumbView(diameter: CGFloat, isDragging: Bool) -> some View {
-        let strokeColor = tokens.colors.textSecondary.opacity(0.18)
+        let strokeColor = tokens.colors.textSecondary.opacity(thumbStrokeOpacity)
         let shadow = (radius: isDragging ? CGFloat(6) : 3, y: isDragging ? CGFloat(3) : 1)
 
         if #available(iOS 26.0, *), isDragging {

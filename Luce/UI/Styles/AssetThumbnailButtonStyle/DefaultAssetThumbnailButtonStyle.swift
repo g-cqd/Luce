@@ -16,6 +16,15 @@ import UIKit
 /// cleanup.
 struct DefaultAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
     @Environment(\.designTokens) private var tokens
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    /// Empty-thumbnail placeholder fill. Bumped under Increase
+    /// Contrast so the rectangle stays perceptible against complex
+    /// backgrounds (HIG: provide a higher contrast scheme when
+    /// Increase Contrast is on).
+    private var placeholderFillOpacity: Double {
+        colorSchemeContrast == .increased ? 0.20 : 0.08
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         // No outer container or background — the thumbnail itself is the
@@ -53,7 +62,7 @@ struct DefaultAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
                 .scaledToFill()
         } else {
             RoundedRectangle(cornerRadius: tokens.radius.m, style: .continuous)
-                .fill(.primary.opacity(0.08))
+                .fill(.primary.opacity(placeholderFillOpacity))
                 .overlay {
                     Image(systemName: "photo")
                         .foregroundStyle(tokens.colors.textSecondary)

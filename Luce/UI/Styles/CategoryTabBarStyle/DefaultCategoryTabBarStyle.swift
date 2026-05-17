@@ -18,6 +18,12 @@ import SwiftUI
 /// normalizing is a future design-pass job.
 struct DefaultCategoryTabBarStyle: CategoryTabBarStyle {
     @Environment(\.designTokens) private var tokens
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    private var selectedFillOpacity: Double {
+        let base = 0.12
+        return colorSchemeContrast == .increased ? base * 2.4 : base
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -35,7 +41,7 @@ struct DefaultCategoryTabBarStyle: CategoryTabBarStyle {
                         .padding(.vertical, tokens.spacing.xxs)
                         .background(
                             Capsule()
-                                .fill(.primary.opacity(item.isSelected ? 0.12 : 0))
+                                .fill(.primary.opacity(item.isSelected ? selectedFillOpacity : 0))
                         )
                         .foregroundStyle(item.isSelected ? .primary : .secondary)
                     }
