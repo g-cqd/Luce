@@ -9,17 +9,24 @@ import CoreImage.CIFilterBuiltins
 /// (sourced from `AppSettings.hslImplementation`):
 ///
 ///   - ``HSLImplementation/colorCube`` — bake a 16³ LUT once per
-///     snapshot, sample via `CIFilter.colorCubeWithColorSpace()`. One
-///     CI pass. Recommended default.
-///   - ``HSLImplementation/labRotation`` — chain per-band CIColorMatrix
-///     ops in L\*a\*b\*. Transparent math; ships as a simple
-///     approximation that visibly differs from the cube path so users
-///     can A/B. **TODO**: replace the approximation with the full
-///     per-wedge masked rotation from Apple's *Adjusting the hue of an
-///     image* sample.
+///     snapshot from per-band linearly-interpolated deltas, sample via
+///     `CIFilter.colorCubeWithColorSpace()`. One CI pass after the
+///     CPU-side LUT bake. Per-band locality is preserved through the
+///     bracketing interpolation. Recommended default.
+///   - ``HSLImplementation/labRotation`` — collapse the 8 bands to a
+///     single averaged (hue, sat, luma) shift and apply it globally
+///     via `CIHueAdjust` + `CIColorControls`. Transparent stock-filter
+///     math at the cost of per-band locality: a saturation boost on
+///     "blue" alone will visibly bleed into every hue. Visibly differs
+///     from the cube and kernel paths by design; kept so users can A/B
+///     a deterministic stock-filter pipeline against the bespoke ones.
 ///   - ``HSLImplementation/metalKernel`` — per-pixel HSL via a
-///     `CIColorKernel`. **TODO**: ship a Metal shader; current build
-///     falls back to the cube path.
+///     `CIColorKernel` whose source is authored in CIKL and compiled
+///     by Core Image to Metal at runtime. Evaluates the same
+///     band-weighted shift as the cube path but with Gaussian band
+///     weights instead of linear bracket interpolation, and without
+///     the 16³ quantization. Falls back to the cube path only if the
+///     kernel fails to compile.
 ///
 /// All three read from the same ``HSLAdjustments`` shape so swapping
 /// the implementation never invalidates user data — only the
@@ -49,12 +56,14 @@ nonisolated struct HSLEffect: CoreImageEffect {
         }
     }
 
-    // MARK: - ColorCube (recommended default)
+    // MARK: - ColorCube (recommended default, baked LUT)
 
-    /// Builds a 16³ RGBA LUT from the 8 bands and feeds.
+    /// Builds a 16³ RGBA LUT from the 8 bands and feeds it to
+    /// `CIFilter.colorCubeWithColorSpace()`.
     ///
-    /// `CIFilter.colorCubeWithColorSpace()`. Single CI pass; sub-
-    /// millisecond at slider rate after the ~32 K-op LUT bake.
+    /// Single CI pass; sub-millisecond at slider rate after the
+    /// ~32 K-op CPU-side LUT bake. The bake runs in
+    /// extendedLinearDisplayP3 to match the sampling color space.
     ///
     /// Per LUT cell:
     ///   1. RGB → HSL.
@@ -62,6 +71,15 @@ nonisolated struct HSLEffect: CoreImageEffect {
     ///   3. Linear-interpolate the (Δh, Δs, Δl) deltas between them.
     ///   4. Apply the deltas in HSL, convert back to RGB.
     ///   5. Pack as RGBA float32 in the LUT.
+    ///
+    /// Tradeoffs vs. the other paths:
+    ///   - **Perf**: amortized fastest at slider-rate editing — the
+    ///     LUT bake is the only CPU work; sampling is GPU-resident.
+    ///   - **Determinism**: high. CPU-side bake is reproducible
+    ///     bit-for-bit.
+    ///   - **Quality**: per-band locality preserved via bracket
+    ///     interpolation. 16³ quantization is the visible ceiling on
+    ///     gradient smoothness.
     nonisolated private static func applyColorCube(
         _ image: CIImage,
         adjustments: HSLAdjustments
@@ -166,23 +184,36 @@ nonisolated struct HSLEffect: CoreImageEffect {
         return SIMD3<Float>(h, s, l)
     }
 
-    // MARK: - LabRotation (alternate, transparent math)
+    // MARK: - LabRotation (alternate, transparent math, no per-band locality)
 
-    /// Chains stock Core Image filters to approximate per-band HSL.
+    /// Applies the 8 bands' deltas as a single averaged global shift.
     ///
-    /// **Documented constraint**: stock CIFilters cannot mask
-    /// per-pixel by hue — `CIColorMatrix` is linear (no `atan2`),
+    /// Computes the arithmetic mean of all 8 bands' `(hue, sat, luma)`
+    /// deltas, then drives `CIHueAdjust` (for hue) and
+    /// `CIColorControls` (for saturation and brightness) with that
+    /// mean. The same ±30°/±100%/±25% scaling as the cube path is
+    /// applied, so identical slider positions at parity (all 8 bands
+    /// equal) produce visually similar output. Any non-uniform
+    /// per-band configuration will visibly differ from the cube and
+    /// kernel paths — for example, boosting only the "blue" band's
+    /// saturation here boosts every hue's saturation by 1/8 as much.
+    ///
+    /// **Why no per-band locality**: stock CIFilters can't mask
+    /// per-pixel by hue. `CIColorMatrix` is linear (no `atan2`),
     /// `CIColorPolynomial` is per-channel (no cross-channel mixing),
-    /// `CIHueAdjust` rotates globally. So this path applies *global*
-    /// hue/sat/luma shifts derived from a weighted sum of the 8
-    /// bands' deltas — sacrificing the per-band locality of the cube
-    /// path in exchange for transparent stock-filter math.
+    /// `CIHueAdjust` rotates globally. Apple's *Adjusting the hue of
+    /// an image* Accelerate sample uses an L\*a\*b\* rotation, but
+    /// `CIHueAdjust` already performs an equivalent plane rotation
+    /// under the hood, so this path is the most faithful stock-filter
+    /// rendering achievable without leaving the CIFilter graph.
     ///
-    /// Apple's *Adjusting the hue of an image* Accelerate sample uses
-    /// L\*a\*b\* rotation; the same idea applies here, but
-    /// `CIHueAdjust` already does an equivalent YCbCr-plane rotation
-    /// behind the scenes, so the pipeline is `CIHueAdjust →
-    /// CIColorControls`.
+    /// Tradeoffs vs. the other paths:
+    ///   - **Perf**: cheapest. No LUT bake, no kernel compilation,
+    ///     two CI passes maximum.
+    ///   - **Determinism**: highest. All stock CIFilters, no
+    ///     hand-written shader source to drift.
+    ///   - **Quality**: lowest for non-uniform band configurations
+    ///     because per-band locality is collapsed away.
     nonisolated private static func applyLabRotation(
         _ image: CIImage,
         adjustments: HSLAdjustments
@@ -221,22 +252,42 @@ nonisolated struct HSLEffect: CoreImageEffect {
         return current
     }
 
-    // MARK: - MetalKernel (alternate, hand-tuned Core Image kernel)
+    // MARK: - MetalKernel (alternate, runtime-compiled CI kernel)
 
     /// Runtime-compiled `CIColorKernel` evaluating per-pixel HSL with
-    /// Gaussian band weights — the same math the cube path bakes into
-    /// a 16³ LUT, but evaluated directly per pixel (no quantization).
+    /// Gaussian band weights.
     ///
-    /// The kernel is authored in CIKL via `CIColorKernel(source:)`.
-    /// Core Image compiles it to Metal under the hood (iOS 11+) so
-    /// the dispatch is still GPU-resident — the "MetalKernel" name
-    /// reflects the runtime, not the source language. CIKL is
-    /// pragmatic here because Metal-authored CIKernels require a
-    /// `.ci.metal` file with the `-fcikernel` per-file compiler flag,
-    /// which would mean editing the Xcode project.
+    /// The kernel is authored in CIKL (Core Image Kernel Language) as
+    /// a Swift string literal and handed to `CIColorKernel(source:)`,
+    /// which compiles it to Metal under the hood (iOS 11+) and
+    /// dispatches GPU-resident. The "MetalKernel" name reflects the
+    /// runtime target, not the source language. A future migration to
+    /// a `.ci.metal` file built with the `-fcikernel` per-file flag
+    /// would move compilation from runtime to build-time but produce
+    /// identical visual output — it is deliberately not done here to
+    /// avoid the Xcode project surgery
+    /// (`PBXFileSystemSynchronizedBuildFileExceptionSet` for the
+    /// per-file flag) that source migration would require.
     ///
-    /// The 8 bands' (hue, sat, luma) deltas are packed into 6 `vec4`
-    /// arguments — Core Image kernels don't support arrays.
+    /// Algorithmically equivalent to the cube path with two
+    /// differences: (1) Gaussian band weights instead of linear
+    /// bracket interpolation across the two nearest bands; (2)
+    /// continuous per-pixel evaluation instead of trilinear sampling
+    /// off a 16³ LUT. Both differences are intentional — the cube
+    /// path is biased toward bake-once perf, this path toward
+    /// continuous quality.
+    ///
+    /// The 8 bands' deltas are packed into 6 `vec4` kernel arguments
+    /// because Core Image kernels don't support array parameters.
+    ///
+    /// Tradeoffs vs. the other paths:
+    ///   - **Perf**: per-pixel cost vs. the cube's per-cell cost;
+    ///     comes out ahead at high resolutions where the LUT bake
+    ///     amortizes poorly relative to the texture sample.
+    ///   - **Determinism**: medium. CIKL semantics are stable but
+    ///     Core Image's translation to Metal is opaque.
+    ///   - **Quality**: highest. No LUT quantization; smooth Gaussian
+    ///     falloff between bands.
     nonisolated private static func applyMetalKernel(
         _ image: CIImage,
         adjustments: HSLAdjustments
@@ -264,8 +315,7 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
     /// CIKL source for the per-pixel HSL kernel.
     ///
-    /// Compiled once
-    /// per process via the `hslColorKernel` static.
+    /// Compiled once per process via the `hslColorKernel` static.
     ///
     /// Layout:
     ///   - `src`               : input sample
@@ -276,7 +326,8 @@ nonisolated struct HSLEffect: CoreImageEffect {
     /// Band centers are hardcoded (red 0°, orange 30°, yellow 60°,
     /// green 135°, aqua 195°, blue 240°, purple 285°, magenta 330°)
     /// to match `HSLBand.centerHue`. Each pixel's contribution to
-    /// each band is a Gaussian window around the band's center.
+    /// each band is a Gaussian window (σ = 30°, hue-wrapped distance)
+    /// around the band's center, normalized so weights sum to 1.
     private static let kernelSource = """
         kernel vec4 hslShift(
             __sample src,
@@ -364,10 +415,11 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
     // MARK: - RGB ↔ HSL helpers
 
-    /// RGB (in [0, 1] linear or sRGB-gamma) → HSL where h ∈ [0, 360),.
+    /// RGB → HSL conversion.
     ///
-    /// s ∈ [0, 1], l ∈ [0, 1]. Standard formula — input gamut is
-    /// preserved (operates per-component).
+    /// Input in `[0, 1]` (linear or sRGB-gamma; the formula is
+    /// gamut-agnostic and operates per-component). Output is
+    /// `h ∈ [0, 360)`, `s ∈ [0, 1]`, `l ∈ [0, 1]`.
     nonisolated private static func rgbToHSL(_ rgb: SIMD3<Float>) -> SIMD3<Float> {
         let r = rgb.x
         let g = rgb.y
