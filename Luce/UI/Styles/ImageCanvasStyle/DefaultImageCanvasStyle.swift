@@ -14,16 +14,19 @@ struct DefaultImageCanvasStyle: ImageCanvasStyle {
 
             if let image = configuration.image {
                 let baseFrame = configuration.baseFrame
+                let dynamicRange: Image.DynamicRange = configuration.isHDR ? .high : .standard
 
                 ZStack(alignment: .topLeading) {
                     Image(decorative: image, scale: 1)
                         .resizable()
+                        .allowedDynamicRange(dynamicRange)
                         .frame(width: baseFrame.width, height: baseFrame.height)
 
                     if let hqImage = configuration.hqImage {
                         let rect = configuration.hqNormalizedRect
                         Image(decorative: hqImage, scale: 1)
                             .resizable()
+                            .allowedDynamicRange(dynamicRange)
                             .frame(
                                 width: baseFrame.width * rect.width,
                                 height: baseFrame.height * rect.height
@@ -72,7 +75,8 @@ struct DefaultImageCanvasStyle: ImageCanvasStyle {
             baseFrame: .zero,
             effectiveZoom: 1,
             displayedOffset: .zero,
-            onOpenPhotoPicker: {}
+            onOpenPhotoPicker: {},
+            isHDR: false
         ))
 }
 
@@ -85,6 +89,7 @@ struct DefaultImageCanvasStyle: ImageCanvasStyle {
             baseFrame: .zero,
             effectiveZoom: 1,
             displayedOffset: .zero,
-            onOpenPhotoPicker: nil
+            onOpenPhotoPicker: nil,
+            isHDR: false
         ))
 }

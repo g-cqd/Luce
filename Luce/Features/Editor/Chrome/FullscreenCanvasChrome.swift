@@ -24,6 +24,7 @@ struct FullscreenCanvasChrome: View {
     let image: CGImage?
     let isProcessing: Bool
     let hqOverlay: ImageCanvas.HQOverlay?
+    var isHDR: Bool = false
     let onViewportSettled: (CGRect, CGSize) -> Void
     let onExitFullscreen: () -> Void
     @Bindable var chrome: ChromeController
@@ -37,6 +38,7 @@ struct FullscreenCanvasChrome: View {
                 image: image,
                 isProcessing: isProcessing,
                 hqOverlay: hqOverlay,
+                isHDR: isHDR,
                 onSingleTap: handleSingleTap,
                 onViewportSettled: onViewportSettled
             )

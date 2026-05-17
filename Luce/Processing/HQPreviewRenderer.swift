@@ -49,6 +49,25 @@ actor HQPreviewRenderer {
         /// whenever the source CIImage is materially replaced (photo
         /// install, RAW redecode). Used as the source-texture cache key.
         let sourceGeneration: UInt64
+        /// `true` when the rendered CGImage should carry extended-range
+        /// pixel data (`extendedLinearDisplayP3`) so the SwiftUI canvas
+        /// can display HDR headroom. `false` clamps to the SDR Display
+        /// P3 working color space.
+        let isHDR: Bool
+
+        init(
+            sourceRect: CGRect,
+            pixelSize: CGSize,
+            snapshot: EditSnapshot,
+            sourceGeneration: UInt64,
+            isHDR: Bool = false
+        ) {
+            self.sourceRect = sourceRect
+            self.pixelSize = pixelSize
+            self.snapshot = snapshot
+            self.sourceGeneration = sourceGeneration
+            self.isHDR = isHDR
+        }
     }
 
     /// A rendered HQ overlay.
@@ -157,13 +176,20 @@ actor HQPreviewRenderer {
         let targetHeight = max(1, Int(request.pixelSize.height.rounded()))
         let scaled = scaleCIImage(processed, toWidth: targetWidth, height: targetHeight)
 
-        // Render into a CGImage on the caller's background task.
+        // Render into a CGImage on the caller's background task. The
+        // output color space depends on `isHDR`: extended-linear P3 so
+        // headroom survives into SwiftUI when the canvas opts in via
+        // `Image.allowedDynamicRange(.high)`, otherwise the SDR
+        // Display P3 baseline that clamps to white at 1.0.
+        let outputColorSpace = request.isHDR
+            ? CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+            : CGColorSpace(name: CGColorSpace.displayP3)!
         guard
             let cgImage = ciContext.createCGImage(
                 scaled,
                 from: scaled.extent,
                 format: .RGBAh,
-                colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!
+                colorSpace: outputColorSpace
             )
         else {
             return nil

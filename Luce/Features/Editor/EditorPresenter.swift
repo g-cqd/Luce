@@ -82,6 +82,19 @@ final class EditorPresenter {
     /// `@Observable` so SwiftUI's tracker observes both.
     var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
 
+    /// `true` when the active document is rendered with HDR headroom:
+    /// the source has gain-map / extended-range data, the user hasn't
+    /// opted out, the display reports usable EDR headroom, and the
+    /// per-photo HDR toggle is on. Used by the canvas to flip
+    /// `Image.allowedDynamicRange(.high)` and by the HQ renderer to
+    /// pick the extended-range output color space.
+    var isCanvasHDR: Bool {
+        document.parameters.sourceHasHDRData
+            && document.photoEdit.snapshot.hdrEnabled
+            && !appSettings.disableHDRRendering
+            && !EDRDisplay.lacksHeadroom
+    }
+
     /// True while an undo or redo is in flight. Used by the UI to
     /// disable toolbar buttons during settlement so a burst of rapid
     /// taps can't re-enter the UndoManager callback.
@@ -401,7 +414,8 @@ final class EditorPresenter {
             pixelSize: pixelSize,
             source: session.document.originalImage,
             snapshot: snapshot,
-            sourceGeneration: session.sourceGeneration
+            sourceGeneration: session.sourceGeneration,
+            isHDR: isCanvasHDR
         )
     }
 

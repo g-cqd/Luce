@@ -40,4 +40,12 @@ struct ImageCanvasStyleConfiguration {
     /// Caller-supplied action for the empty state's "Open Photo
     /// Library" button. `nil` hides the button.
     let onOpenPhotoPicker: (() -> Void)?
+
+    /// `true` when the rendered image carries extended-range pixel
+    /// data and the display can accommodate it (source has HDR gain
+    /// map, user has HDR enabled, the active scene has EDR headroom).
+    /// Styles should attach `.allowedDynamicRange(.high)` to the
+    /// `Image(decorative:)` when this is true so SwiftUI renders the
+    /// pixels above SDR white.
+    let isHDR: Bool
 }

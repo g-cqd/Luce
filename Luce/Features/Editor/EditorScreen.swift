@@ -137,6 +137,7 @@ struct EditorScreen: View {
             image: displayedImage,
             isProcessing: presenter.isProcessing,
             hqOverlay: presenter.viewMode == .edited ? presenter.hqOverlay : nil,
+            isHDR: presenter.isCanvasHDR,
             onOpenPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
@@ -199,6 +200,7 @@ struct EditorScreen: View {
             image: displayedImage,
             isProcessing: presenter.isProcessing,
             hqOverlay: presenter.viewMode == .edited ? presenter.hqOverlay : nil,
+            isHDR: presenter.isCanvasHDR,
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             },

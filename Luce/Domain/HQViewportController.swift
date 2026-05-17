@@ -70,7 +70,8 @@ final class HQViewportController {
         pixelSize: CGSize,
         source: CIImage?,
         snapshot: EditSnapshot,
-        sourceGeneration: UInt64 = 0
+        sourceGeneration: UInt64 = 0,
+        isHDR: Bool = false
     ) {
         // Fit-view sentinel → clear any overlay, don't render.
         if normalizedRect.width >= 0.9999, normalizedRect.height >= 0.9999 {
@@ -104,7 +105,8 @@ final class HQViewportController {
             sourceRect: sourceRect,
             pixelSize: pixelSize,
             snapshot: snapshot,
-            sourceGeneration: sourceGeneration
+            sourceGeneration: sourceGeneration,
+            isHDR: isHDR
         )
 
         renderTask?.cancel()

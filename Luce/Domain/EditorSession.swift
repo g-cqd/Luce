@@ -214,7 +214,7 @@ final class EditorSession {
             for await ciImage in conversionStream {
                 guard let self, !Task.isCancelled else { break }
 
-                let outputColorSpace = appSettings.previewColorSpace.cgColorSpace
+                let outputColorSpace = previewOutputColorSpace()
                 let cgImage = await Task.detached(priority: .userInitiated) {
                     ctx.createCGImage(
                         ciImage,
@@ -282,6 +282,30 @@ final class EditorSession {
         rawDecodeTask?.cancel()
     }
 
+    /// `true` when the current render is producing HDR pixels: the
+    /// source carries extended-range data, the user hasn't opted out,
+    /// the active scene has EDR headroom, and the per-photo HDR
+    /// toggle is on. Mirrors `EditorPresenter.isCanvasHDR` — both
+    /// gates must agree so the conversion task picks the same output
+    /// color space that the canvas style allows via
+    /// `Image.allowedDynamicRange(.high)`.
+    private var isCanvasHDR: Bool {
+        document.parameters.sourceHasHDRData
+            && document.photoEdit.snapshot.hdrEnabled
+            && !appSettings.disableHDRRendering
+            && !EDRDisplay.lacksHeadroom
+    }
+
+    /// Output color space for the `CIContext.createCGImage` conversion
+    /// path. Extended-linear Display P3 when HDR is live (so headroom
+    /// survives into SwiftUI), otherwise the user-chosen preview color
+    /// space (Display P3 or sRGB) which clamps to SDR.
+    private func previewOutputColorSpace() -> CGColorSpace {
+        isCanvasHDR
+            ? CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
+            : appSettings.previewColorSpace.cgColorSpace
+    }
+
     /// Enqueues the current document snapshot for processing. Invalidates
     /// any HQ overlay via `onPipelineInvalidate` (the overlay's source
     /// snapshot has now been superseded).
@@ -339,7 +363,7 @@ final class EditorSession {
         let baseline = document.baselineSnapshot
         let pipeline = self.pipeline
         let ctx = Self.renderContext
-        let outputColorSpace = appSettings.previewColorSpace.cgColorSpace
+        let outputColorSpace = previewOutputColorSpace()
 
         baselineRenderTask = Task { [weak self] in
             let cgImage: CGImage? = await Task.detached(priority: .utility) {

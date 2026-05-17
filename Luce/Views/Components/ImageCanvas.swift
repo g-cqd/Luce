@@ -29,6 +29,10 @@ struct ImageCanvas: View {
     let image: CGImage?
     let isProcessing: Bool
     var hqOverlay: HQOverlay? = nil
+    /// `true` when the rendered images carry extended-range (HDR) pixel
+    /// data and the display can show it. Forwarded to the canvas style
+    /// configuration so the style attaches `.allowedDynamicRange(.high)`.
+    var isHDR: Bool = false
     var onSingleTap: (() -> Void)? = nil
     var onOpenPhotoPicker: (() -> Void)? = nil
     /// Called whenever the viewport comes to rest (gesture end, zoom reset,
@@ -112,7 +116,8 @@ struct ImageCanvas: View {
                 baseFrame: baseFrame,
                 effectiveZoom: effectiveZoom,
                 displayedOffset: displayed,
-                onOpenPhotoPicker: onOpenPhotoPicker
+                onOpenPhotoPicker: onOpenPhotoPicker,
+                isHDR: isHDR
             )
 
             AnyView(style.makeBody(configuration: configuration))
