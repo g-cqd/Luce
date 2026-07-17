@@ -1,0 +1,531 @@
+import Foundation
+
+/// Bounded decoder for the Huffman-coded sequential lossless JPEG process (SOF3).
+///
+/// If `n` is the compressed byte count and `s` is the decoded sample count,
+/// decoding is O(n + s) time and O(n + s) space, including the immutable input copy.
+nonisolated enum LosslessJPEGDecoder {
+    nonisolated static func decode(
+        _ data: Data,
+        expectedSampleCount: Int,
+        usesLegacyDNG16BitDifference: Bool = false
+    ) throws -> [UInt16] {
+        guard expectedSampleCount > 0 else {
+            throw DNGError.invalidLosslessJPEG("the expected sample count must be positive")
+        }
+        var decoder = Decoder(
+            bytes: [UInt8](data),
+            expectedSampleCount: expectedSampleCount,
+            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+        )
+        return try decoder.decode()
+    }
+}
+
+nonisolated private struct Decoder {
+    let bytes: [UInt8]
+    let expectedSampleCount: Int
+    let usesLegacyDNG16BitDifference: Bool
+    private var offset = 0
+    private var frame: LosslessJPEGFrame?
+    private var huffmanTables: [Int: HuffmanTable] = [:]
+    private var restartInterval = 0
+
+    init(bytes: [UInt8], expectedSampleCount: Int, usesLegacyDNG16BitDifference: Bool) {
+        self.bytes = bytes
+        self.expectedSampleCount = expectedSampleCount
+        self.usesLegacyDNG16BitDifference = usesLegacyDNG16BitDifference
+    }
+
+    mutating func decode() throws -> [UInt16] {
+        guard try readByte(context: "SOI prefix") == 0xFF,
+            try readByte(context: "SOI marker") == 0xD8
+        else {
+            throw DNGError.invalidLosslessJPEG("missing SOI marker")
+        }
+
+        while true {
+            let marker = try readMarker()
+            switch marker {
+                case 0xC3:
+                    guard frame == nil else {
+                        throw DNGError.invalidLosslessJPEG("multiple SOF3 frames")
+                    }
+                    frame = try parseFrame(try readSegment(marker: marker))
+                case 0xC4:
+                    try parseHuffmanTables(try readSegment(marker: marker))
+                case 0xDD:
+                    try parseRestartInterval(try readSegment(marker: marker))
+                case 0xDA:
+                    guard let frame else {
+                        throw DNGError.invalidLosslessJPEG("SOS precedes SOF3")
+                    }
+                    let scan = try parseScan(try readSegment(marker: marker), frame: frame)
+                    return try decodeScan(frame: frame, scan: scan)
+                case 0xD9:
+                    throw DNGError.invalidLosslessJPEG("EOI precedes image data")
+                case 0xC0...0xCF where marker != 0xC3 && marker != 0xC4 && marker != 0xC8:
+                    throw DNGError.invalidLosslessJPEG(
+                        "unsupported JPEG coding marker 0x\(String(marker, radix: 16))"
+                    )
+                case 0xD0...0xD7, 0xD8:
+                    throw DNGError.invalidLosslessJPEG(
+                        "unexpected standalone marker 0x\(String(marker, radix: 16))"
+                    )
+                case 0x01:
+                    continue
+                default:
+                    _ = try readSegment(marker: marker)
+            }
+        }
+    }
+
+    private mutating func parseFrame(_ payload: ArraySlice<UInt8>) throws -> LosslessJPEGFrame {
+        var reader = SegmentReader(bytes: payload)
+        let precision = Int(try reader.byte(context: "SOF3 precision"))
+        guard (2...16).contains(precision) else {
+            throw DNGError.invalidLosslessJPEG("SOF3 precision \(precision) is outside 2...16")
+        }
+        let height = Int(try reader.uint16(context: "SOF3 height"))
+        let width = Int(try reader.uint16(context: "SOF3 width"))
+        let componentCount = Int(try reader.byte(context: "SOF3 component count"))
+        guard width > 0, height > 0, (1...4).contains(componentCount) else {
+            throw DNGError.invalidLosslessJPEG("invalid SOF3 dimensions or component count")
+        }
+
+        let sampleProduct = width.multipliedReportingOverflow(by: height)
+        guard sampleProduct.overflow == false else {
+            throw DNGError.invalidLosslessJPEG("frame sample count overflows")
+        }
+        let totalProduct = sampleProduct.partialValue.multipliedReportingOverflow(by: componentCount)
+        guard totalProduct.overflow == false, totalProduct.partialValue == expectedSampleCount else {
+            throw DNGError.invalidLosslessJPEG(
+                "frame declares \(totalProduct.partialValue) samples; expected \(expectedSampleCount)"
+            )
+        }
+
+        var componentIdentifiers: [UInt8] = []
+        componentIdentifiers.reserveCapacity(componentCount)
+        for _ in 0..<componentCount {
+            let identifier = try reader.byte(context: "SOF3 component identifier")
+            let sampling = try reader.byte(context: "SOF3 sampling factors")
+            _ = try reader.byte(context: "SOF3 table selector")
+            guard componentIdentifiers.contains(identifier) == false else {
+                throw DNGError.invalidLosslessJPEG("duplicate SOF3 component identifier")
+            }
+            guard sampling == 0x11 else {
+                throw DNGError.invalidLosslessJPEG("lossless subsampling is not supported in this slice")
+            }
+            componentIdentifiers.append(identifier)
+        }
+        try reader.requireEnd(context: "SOF3")
+        return LosslessJPEGFrame(
+            precision: precision,
+            width: width,
+            height: height,
+            componentIdentifiers: componentIdentifiers
+        )
+    }
+
+    private mutating func parseHuffmanTables(_ payload: ArraySlice<UInt8>) throws {
+        var reader = SegmentReader(bytes: payload)
+        while reader.isAtEnd == false {
+            let tableInformation = try reader.byte(context: "DHT table information")
+            let tableClass = Int(tableInformation >> 4)
+            let tableIdentifier = Int(tableInformation & 0x0F)
+            guard tableClass <= 1, tableIdentifier <= 3 else {
+                throw DNGError.invalidLosslessJPEG("invalid DHT class or identifier")
+            }
+
+            var counts: [Int] = []
+            counts.reserveCapacity(16)
+            for _ in 0..<16 {
+                counts.append(Int(try reader.byte(context: "DHT code counts")))
+            }
+            let symbolCount = counts.reduce(0, +)
+            guard symbolCount > 0, symbolCount <= 256 else {
+                throw DNGError.invalidLosslessJPEG("invalid DHT symbol count \(symbolCount)")
+            }
+            var symbols: [UInt8] = []
+            symbols.reserveCapacity(symbolCount)
+            for _ in 0..<symbolCount {
+                symbols.append(try reader.byte(context: "DHT symbols"))
+            }
+
+            let table = try HuffmanTable(counts: counts, symbols: symbols)
+            if tableClass == 0 {
+                guard symbols.allSatisfy({ $0 <= 16 }) else {
+                    throw DNGError.invalidLosslessJPEG("lossless DC category exceeds 16 bits")
+                }
+                huffmanTables[tableIdentifier] = table
+            }
+        }
+    }
+
+    private mutating func parseRestartInterval(_ payload: ArraySlice<UInt8>) throws {
+        var reader = SegmentReader(bytes: payload)
+        restartInterval = Int(try reader.uint16(context: "DRI interval"))
+        try reader.requireEnd(context: "DRI")
+    }
+
+    private func parseScan(_ payload: ArraySlice<UInt8>, frame: LosslessJPEGFrame) throws -> Scan {
+        var reader = SegmentReader(bytes: payload)
+        let componentCount = Int(try reader.byte(context: "SOS component count"))
+        guard componentCount == frame.componentIdentifiers.count else {
+            throw DNGError.invalidLosslessJPEG("only one complete interleaved scan is supported")
+        }
+
+        var components: [ScanComponent] = []
+        components.reserveCapacity(componentCount)
+        var frameIndices: Set<Int> = []
+        for _ in 0..<componentCount {
+            let identifier = try reader.byte(context: "SOS component identifier")
+            guard let frameIndex = frame.componentIdentifiers.firstIndex(of: identifier),
+                frameIndices.insert(frameIndex).inserted
+            else {
+                throw DNGError.invalidLosslessJPEG("SOS references an unknown or duplicate component")
+            }
+            let selectors = try reader.byte(context: "SOS table selectors")
+            let dcTable = Int(selectors >> 4)
+            guard selectors & 0x0F == 0, huffmanTables[dcTable] != nil else {
+                throw DNGError.invalidLosslessJPEG("SOS references an unavailable Huffman table")
+            }
+            components.append(ScanComponent(frameIndex: frameIndex, huffmanTable: dcTable))
+        }
+
+        let predictor = Int(try reader.byte(context: "SOS predictor"))
+        let spectralEnd = try reader.byte(context: "SOS spectral end")
+        let approximation = try reader.byte(context: "SOS point transform")
+        let approximationHigh = approximation >> 4
+        let pointTransform = Int(approximation & 0x0F)
+        guard (1...7).contains(predictor), spectralEnd == 0, approximationHigh == 0,
+            pointTransform < frame.precision
+        else {
+            throw DNGError.invalidLosslessJPEG("invalid SOF3 scan parameters")
+        }
+        try reader.requireEnd(context: "SOS")
+        return Scan(components: components, predictor: predictor, pointTransform: pointTransform)
+    }
+
+    private mutating func decodeScan(frame: LosslessJPEGFrame, scan: Scan) throws -> [UInt16] {
+        if restartInterval > 0, restartInterval.isMultiple(of: frame.width) == false {
+            throw DNGError.invalidLosslessJPEG("restart intervals must align to complete rows")
+        }
+        let reducedPrecision = frame.precision - scan.pointTransform
+        let mask = (1 << reducedPrecision) - 1
+        let initialPredictor = 1 << (reducedPrecision - 1)
+        let componentCount = frame.componentIdentifiers.count
+        var output = Array(repeating: UInt16(0), count: expectedSampleCount)
+        var entropy = EntropyReader(bytes: bytes, offset: offset)
+        var restartIndex = 0
+        var intervalStartRow = 0
+
+        for y in 0..<frame.height {
+            for x in 0..<frame.width {
+                let mcuIndex = y * frame.width + x
+                if restartInterval > 0, mcuIndex > 0, mcuIndex.isMultiple(of: restartInterval) {
+                    try entropy.consumeRestart(expectedIndex: restartIndex)
+                    restartIndex = (restartIndex + 1) & 7
+                    intervalStartRow = y
+                }
+
+                for component in scan.components {
+                    guard let table = huffmanTables[component.huffmanTable] else {
+                        throw DNGError.invalidLosslessJPEG("missing scan Huffman table")
+                    }
+                    let outputIndex = (mcuIndex * componentCount) + component.frameIndex
+                    let prediction: Int
+                    if y == intervalStartRow {
+                        prediction = x == 0 ? initialPredictor : Int(output[outputIndex - componentCount])
+                            >> scan.pointTransform
+                    } else if x == 0 {
+                        prediction = Int(output[outputIndex - frame.width * componentCount])
+                            >> scan.pointTransform
+                    } else {
+                        let left = Int(output[outputIndex - componentCount]) >> scan.pointTransform
+                        let above = Int(output[outputIndex - frame.width * componentCount]) >> scan.pointTransform
+                        let upperLeft = Int(output[outputIndex - (frame.width + 1) * componentCount])
+                            >> scan.pointTransform
+                        prediction = Self.predict(
+                            selection: scan.predictor,
+                            left: left,
+                            above: above,
+                            upperLeft: upperLeft
+                        )
+                    }
+
+                    let category = Int(try table.decodeSymbol(from: &entropy))
+                    let difference = try decodeDifference(category: category, entropy: &entropy)
+                    let reconstructed = (prediction + difference) & mask
+                    output[outputIndex] = UInt16(reconstructed << scan.pointTransform)
+                }
+            }
+        }
+
+        try entropy.consumeEndOfImage()
+        return output
+    }
+
+    private func decodeDifference(category: Int, entropy: inout EntropyReader) throws -> Int {
+        guard (0...16).contains(category) else {
+            throw DNGError.invalidLosslessJPEG("difference category exceeds 16 bits")
+        }
+        guard category > 0 else { return 0 }
+        if category == 16, usesLegacyDNG16BitDifference == false {
+            return 32_768
+        }
+        let encoded = try entropy.bits(count: category)
+        let signThreshold = 1 << (category - 1)
+        return encoded < signThreshold ? encoded - ((1 << category) - 1) : encoded
+    }
+
+    private static func predict(selection: Int, left: Int, above: Int, upperLeft: Int) -> Int {
+        switch selection {
+            case 1:
+                left
+            case 2:
+                above
+            case 3:
+                upperLeft
+            case 4:
+                left + above - upperLeft
+            case 5:
+                left + ((above - upperLeft) >> 1)
+            case 6:
+                above + ((left - upperLeft) >> 1)
+            case 7:
+                (left + above) >> 1
+            default:
+                preconditionFailure("predictor was validated while parsing SOS")
+        }
+    }
+
+    private mutating func readMarker() throws -> UInt8 {
+        guard try readByte(context: "marker prefix") == 0xFF else {
+            throw DNGError.invalidLosslessJPEG("expected a marker prefix")
+        }
+        var marker = try readByte(context: "marker")
+        while marker == 0xFF {
+            marker = try readByte(context: "marker fill byte")
+        }
+        guard marker != 0 else {
+            throw DNGError.invalidLosslessJPEG("stuffed byte outside entropy data")
+        }
+        return marker
+    }
+
+    private mutating func readSegment(marker: UInt8) throws -> ArraySlice<UInt8> {
+        let length = Int(try readUInt16(context: "marker 0x\(String(marker, radix: 16)) length"))
+        guard length >= 2 else {
+            throw DNGError.invalidLosslessJPEG("marker segment length is smaller than two bytes")
+        }
+        let payloadLength = length - 2
+        guard offset <= bytes.count, payloadLength <= bytes.count - offset else {
+            throw DNGError.invalidLosslessJPEG("truncated marker segment")
+        }
+        let payload = bytes[offset..<(offset + payloadLength)]
+        offset += payloadLength
+        return payload
+    }
+
+    private mutating func readByte(context: String) throws -> UInt8 {
+        guard bytes.indices.contains(offset) else {
+            throw DNGError.invalidLosslessJPEG("truncated \(context)")
+        }
+        defer { offset += 1 }
+        return bytes[offset]
+    }
+
+    private mutating func readUInt16(context: String) throws -> UInt16 {
+        let high = UInt16(try readByte(context: context))
+        let low = UInt16(try readByte(context: context))
+        return high << 8 | low
+    }
+}
+
+nonisolated private struct LosslessJPEGFrame {
+    let precision: Int
+    let width: Int
+    let height: Int
+    let componentIdentifiers: [UInt8]
+}
+
+nonisolated private struct Scan {
+    let components: [ScanComponent]
+    let predictor: Int
+    let pointTransform: Int
+}
+
+nonisolated private struct ScanComponent {
+    let frameIndex: Int
+    let huffmanTable: Int
+}
+
+nonisolated private struct SegmentReader {
+    let bytes: ArraySlice<UInt8>
+    private var offset: ArraySlice<UInt8>.Index
+
+    init(bytes: ArraySlice<UInt8>) {
+        self.bytes = bytes
+        offset = bytes.startIndex
+    }
+
+    var isAtEnd: Bool {
+        offset == bytes.endIndex
+    }
+
+    mutating func byte(context: String) throws -> UInt8 {
+        guard offset < bytes.endIndex else {
+            throw DNGError.invalidLosslessJPEG("truncated \(context)")
+        }
+        defer { offset = bytes.index(after: offset) }
+        return bytes[offset]
+    }
+
+    mutating func uint16(context: String) throws -> UInt16 {
+        let high = UInt16(try byte(context: context))
+        let low = UInt16(try byte(context: context))
+        return high << 8 | low
+    }
+
+    func requireEnd(context: String) throws {
+        guard isAtEnd else {
+            throw DNGError.invalidLosslessJPEG("unexpected bytes at the end of \(context)")
+        }
+    }
+}
+
+nonisolated private struct HuffmanTable {
+    private let minimumCodes: [Int]
+    private let maximumCodes: [Int]
+    private let valueOffsets: [Int]
+    private let symbols: [UInt8]
+
+    init(counts: [Int], symbols: [UInt8]) throws {
+        guard counts.count == 16, counts.reduce(0, +) == symbols.count else {
+            throw DNGError.invalidLosslessJPEG("inconsistent Huffman table")
+        }
+        var minimumCodes = Array(repeating: -1, count: 17)
+        var maximumCodes = Array(repeating: -1, count: 17)
+        var valueOffsets = Array(repeating: 0, count: 17)
+        var code = 0
+        var symbolIndex = 0
+        for length in 1...16 {
+            let count = counts[length - 1]
+            guard code + count <= (1 << length) else {
+                throw DNGError.invalidLosslessJPEG("oversubscribed Huffman table")
+            }
+            if count > 0 {
+                minimumCodes[length] = code
+                maximumCodes[length] = code + count - 1
+                valueOffsets[length] = symbolIndex - code
+                symbolIndex += count
+            }
+            code = (code + count) << 1
+        }
+        self.minimumCodes = minimumCodes
+        self.maximumCodes = maximumCodes
+        self.valueOffsets = valueOffsets
+        self.symbols = symbols
+    }
+
+    func decodeSymbol(from reader: inout EntropyReader) throws -> UInt8 {
+        var code = 0
+        for length in 1...16 {
+            code = code << 1 | Int(try reader.bit())
+            let minimum = minimumCodes[length]
+            guard minimum >= 0, code <= maximumCodes[length] else { continue }
+            let symbolIndex = valueOffsets[length] + code
+            guard symbols.indices.contains(symbolIndex) else {
+                throw DNGError.invalidLosslessJPEG("Huffman symbol index is invalid")
+            }
+            return symbols[symbolIndex]
+        }
+        throw DNGError.invalidLosslessJPEG("entropy code is absent from its Huffman table")
+    }
+}
+
+nonisolated private struct EntropyReader {
+    let bytes: [UInt8]
+    private var offset: Int
+    private var currentByte: UInt8 = 0
+    private var remainingBits = 0
+
+    init(bytes: [UInt8], offset: Int) {
+        self.bytes = bytes
+        self.offset = offset
+    }
+
+    mutating func bit() throws -> UInt8 {
+        if remainingBits == 0 {
+            currentByte = try entropyByte()
+            remainingBits = 8
+        }
+        remainingBits -= 1
+        return currentByte >> remainingBits & 1
+    }
+
+    mutating func bits(count: Int) throws -> Int {
+        var result = 0
+        for _ in 0..<count {
+            result = result << 1 | Int(try bit())
+        }
+        return result
+    }
+
+    mutating func consumeRestart(expectedIndex: Int) throws {
+        remainingBits = 0
+        let marker = try marker(context: "restart marker")
+        let expected = UInt8(0xD0 + expectedIndex)
+        guard marker == expected else {
+            throw DNGError.invalidLosslessJPEG(
+                "expected restart marker \(expectedIndex), found 0x\(String(marker, radix: 16))"
+            )
+        }
+    }
+
+    mutating func consumeEndOfImage() throws {
+        remainingBits = 0
+        let value = try marker(context: "EOI marker")
+        guard value == 0xD9 else {
+            throw DNGError.invalidLosslessJPEG("expected EOI marker")
+        }
+        guard bytes[offset...].allSatisfy({ $0 == 0 || $0 == 0xFF }) else {
+            throw DNGError.invalidLosslessJPEG("non-padding bytes follow EOI")
+        }
+    }
+
+    private mutating func entropyByte() throws -> UInt8 {
+        let value = try rawByte(context: "entropy byte")
+        guard value == 0xFF else { return value }
+        let following = try rawByte(context: "stuffed entropy byte")
+        guard following == 0 else {
+            throw DNGError.invalidLosslessJPEG(
+                "unexpected marker 0x\(String(following, radix: 16)) in entropy data"
+            )
+        }
+        return 0xFF
+    }
+
+    private mutating func marker(context: String) throws -> UInt8 {
+        guard try rawByte(context: context) == 0xFF else {
+            throw DNGError.invalidLosslessJPEG("missing \(context) prefix")
+        }
+        var value = try rawByte(context: context)
+        while value == 0xFF {
+            value = try rawByte(context: context)
+        }
+        guard value != 0 else {
+            throw DNGError.invalidLosslessJPEG("stuffed byte where \(context) was required")
+        }
+        return value
+    }
+
+    private mutating func rawByte(context: String) throws -> UInt8 {
+        guard bytes.indices.contains(offset) else {
+            throw DNGError.invalidLosslessJPEG("truncated \(context)")
+        }
+        defer { offset += 1 }
+        return bytes[offset]
+    }
+}

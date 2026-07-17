@@ -10,6 +10,7 @@ nonisolated enum DNGError: Error, CustomStringConvertible, Sendable {
     case invalidTag(UInt16, String)
     case unsupportedTIFFType(UInt16)
     case unsupportedCompression(UInt32)
+    case invalidLosslessJPEG(String)
     case unsupportedFeature(String)
     case resourceLimit(String)
 
@@ -31,11 +32,73 @@ nonisolated enum DNGError: Error, CustomStringConvertible, Sendable {
                 "TIFF field type \(type) is not supported."
             case .unsupportedCompression(let compression):
                 "DNG compression \(compression) is not supported by the native decoder yet."
+            case .invalidLosslessJPEG(let reason):
+                "The lossless JPEG stream is invalid: \(reason)."
             case .unsupportedFeature(let feature):
                 "The DNG uses an unsupported feature: \(feature)."
             case .resourceLimit(let reason):
                 "The DNG exceeds the decoder's safety limit: \(reason)."
         }
+    }
+}
+
+nonisolated struct DNGVersion: Equatable, Comparable, Sendable {
+    let major: UInt8
+    let minor: UInt8
+    let bugfix: UInt8
+    let build: UInt8
+
+    nonisolated init(major: UInt8, minor: UInt8, bugfix: UInt8, build: UInt8) {
+        self.major = major
+        self.minor = minor
+        self.bugfix = bugfix
+        self.build = build
+    }
+
+    nonisolated static func < (lhs: DNGVersion, rhs: DNGVersion) -> Bool {
+        (lhs.major, lhs.minor, lhs.bugfix, lhs.build)
+            < (rhs.major, rhs.minor, rhs.bugfix, rhs.build)
+    }
+}
+
+nonisolated enum DNGStorageCompression: Equatable, Sendable {
+    case uncompressed
+    case losslessJPEG
+    case unsupported(UInt32)
+}
+
+nonisolated enum DNGNativeBlocker: Equatable, Sendable {
+    case unsupportedCompression(UInt32)
+    case tiledStorage
+    case opcodeList(stage: Int)
+    case profileGainTableMap
+    case blackLevelDeltas
+    case nonSquarePixels
+    case subTileBlocks
+    case rowOrColumnInterleaving
+    case outputReferredColor
+    case multipleCalibrationIlluminants
+    case profileHueSatMap
+}
+
+/// Metadata-only preflight used before attempting native decoding.
+///
+/// A report without blockers means the file can enter the native parser; full structural
+/// validation and decode still remain authoritative and may reject malformed input.
+nonisolated struct DNGCapabilityReport: Equatable, Sendable {
+    let version: DNGVersion
+    let layout: DNGPixelLayout
+    let compression: DNGStorageCompression
+    let hasLinearizationTable: Bool
+    let baselineExposure: Float
+    let baselineSharpness: Float
+    let profileToneCurvePointCount: Int
+    let opcodeCounts: [Int]
+    let nativeBlockers: [DNGNativeBlocker]
+
+    /// Whether metadata preflight found a feature that requires the rollback path.
+    nonisolated var canRenderNatively: Bool {
+        nativeBlockers.isEmpty
     }
 }
 
@@ -150,11 +213,13 @@ nonisolated struct RAWMatrix3x3: Equatable, Sendable {
 
 /// Fully validated, unpacked sensor samples plus the metadata required by the Metal kernels.
 nonisolated struct DNGImage: Sendable {
+    let version: DNGVersion
     let width: Int
     let height: Int
     let bitsPerSample: Int
     let samplesPerPixel: Int
     let layout: DNGPixelLayout
+    let compression: DNGStorageCompression
     let samples: [UInt16]
     let orientation: UInt32
     let colorFilterPattern: [UInt32]

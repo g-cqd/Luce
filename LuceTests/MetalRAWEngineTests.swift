@@ -42,10 +42,48 @@ struct MetalRAWEngineTests {
         }
     }
 
-    @Test func reportsUnsupportedCompressionExplicitly() {
-        #expect(throws: DNGError.self) {
-            try DNGParser.parse(DNGTestFixture.colorFilterArray(compression: 7))
-        }
+    @Test func parsesLosslessJPEGLinearRawDNG() throws {
+        let image = try DNGParser.parse(DNGTestFixture.losslessJPEGLinearRaw(restartInterval: 2))
+
+        #expect(image.layout == .linearRaw)
+        #expect(image.samples.count == 12)
+        #expect(image.samples[0] == 1_024)
+        #expect(image.samples[11] == 12_288)
+    }
+
+    @Test func parsesLosslessJPEGCFAWithReshapedInternalFrame() throws {
+        let image = try DNGParser.parse(DNGTestFixture.losslessJPEGColorFilterArray())
+
+        #expect(image.layout == .colorFilterArray)
+        #expect(image.width == 4)
+        #expect(image.height == 4)
+        #expect(image.samples.count == 16)
+        #expect(image.samples[0] == 64)
+        #expect(image.samples[15] == 1_984)
+    }
+
+    @Test func inspectsProRAWMetadataBeforeUnsupportedProcessing() throws {
+        let report = try DNGParser.inspect(DNGTestFixture.proRAWLike())
+
+        #expect(report.version == DNGVersion(major: 1, minor: 7, bugfix: 1, build: 0))
+        #expect(report.layout == .linearRaw)
+        #expect(report.compression == .losslessJPEG)
+        #expect(report.hasLinearizationTable)
+        #expect(report.baselineExposure == 1)
+        #expect(report.baselineSharpness == 1)
+        #expect(report.profileToneCurvePointCount == 2)
+        #expect(report.opcodeCounts == [0, 1, 0])
+        #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)))
+        #expect(report.nativeBlockers.contains(.profileGainTableMap))
+        #expect(report.canRenderNatively == false)
+    }
+
+    @Test func reportsLosslessJPEGLinearRawWithoutAdvancedMetadataAsNative() throws {
+        let report = try DNGParser.inspect(DNGTestFixture.losslessJPEGLinearRaw())
+
+        #expect(report.compression == .losslessJPEG)
+        #expect(report.nativeBlockers.isEmpty)
+        #expect(report.canRenderNatively)
     }
 
     @Test func previewDimensionsAspectFitTheCanvas() {

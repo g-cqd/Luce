@@ -1,7 +1,7 @@
 # Metal RAW Pipeline Architecture
 
-Status: first vertical slice implemented; not yet the default decoder  
-Date: 2026-07-17
+Status: second vertical slice implemented; not yet the default decoder
+Date: 2026-07-18
 
 ## Decision
 
@@ -9,10 +9,15 @@ Luce should replace opaque Apple image-processing components in the RAW path wit
 
 The migration must not be a flag-day removal. The native engine becomes default only after real-camera color, detail, memory, and latency gates pass. Until then, `CIRAWFilter` is a rollback path for inputs the native engine cannot decode accurately.
 
-The first implementation slice now provides:
+The native implementation now provides:
 
 - a bounds-checked classic TIFF/DNG parser;
 - uncompressed 8/10/12/14/16-bit strip unpacking for Bayer CFA and `LinearRaw`;
+- bounded lossless Huffman JPEG/SOF3 strip decoding, including predictors 1–7,
+  point transforms, row-aligned restart markers, DNG 1.0's legacy category-16
+  representation, and DNG 1.1+'s standard category-16 representation;
+- metadata-only capability preflight for DNG version/compression and the ProRAW
+  profile, gain-map, tone-curve, sharpness, exposure, and opcode tags;
 - orientation, default crop, linearization, black/white normalization, exposure, and DNG matrix color conversion;
 - Malvar-He-Cutler demosaicing in Metal at near-native scale;
 - phase-preserving Bayer-cell sampling for reduced canvas previews;
@@ -20,7 +25,11 @@ The first implementation slice now provides:
 - canvas-aspect-fit preview rendering and tiled full-resolution rendering to scene-linear `rgba16Float`;
 - explicit typed rejection of unsupported compression, tiling, opcodes, gain maps, and layouts.
 
-It deliberately does **not** claim general ProRAW or camera-RAW support yet. Typical ProRAW is lossless-JPEG-compressed `LinearRaw` and relies on per-image profile metadata. Those stages are migration blockers, not optional polish.
+It deliberately does **not** claim general ProRAW or camera-RAW support yet. The
+second slice can unpack the lossless-JPEG-compressed `LinearRaw` payload used by
+typical ProRAW files and can explain why their metadata is not yet native-renderable.
+Executing `ProfileGainTableMap`, required opcodes, and the complete per-image
+profile/look semantics remains a migration blocker, not optional polish.
 
 ## Scope of “remove Apple APIs”
 
@@ -99,14 +108,25 @@ The immutable recipe is the single source of truth. Preview and export differ on
 
 Classic TIFF offsets, counts, dimensions, and products are validated before allocation or reads. IFD count, entry count, dimensions, and decoded sample count are capped. Unknown compression or required metadata fails closed with a typed error.
 
-Next parser milestones:
+Parser milestones:
 
-1. tiled uncompressed DNG;
-2. lossless JPEG (SOF3/JPEG-92) strips and tiles;
-3. DNG Deflate;
-4. JPEG XL through a separately reviewed decoder boundary;
-5. OpcodeList 1/2/3 and `ProfileGainTableMap`;
-6. BigTIFF only if a real corpus proves it necessary.
+1. lossless JPEG (SOF3/JPEG-92) strips — implemented for one complete,
+   non-subsampled scan with exact decoded-sample accounting;
+2. tiled uncompressed and lossless-JPEG DNG;
+3. arbitrary restart intervals, supported SOF3 sampling layouts, and multi-scan
+   files where the corpus requires them;
+4. DNG Deflate;
+5. JPEG XL through a separately reviewed decoder boundary;
+6. OpcodeList 1/2/3 and `ProfileGainTableMap`;
+7. BigTIFF only if a real corpus proves it necessary.
+
+The JPEG frame dimensions and component count are intentionally not required to
+match the TIFF strip geometry: the DNG specification permits reshaping when the
+total sample count is identical, which lets lossless predictors operate across
+like CFA colors. Every segment, table, marker, product, and final sample count is
+still checked before access or allocation. For compressed bytes `n` and output
+samples `s`, decode is O(n + s) time and O(n + s) space; a future storage pass can
+remove the extra immutable input copy without changing the algorithm.
 
 JPEG XL is part of DNG 1.7, but implementing a secure modern entropy codec inside the app is a separate project. The reference `libjxl` implementation is the appropriate benchmark; adopting it would be a supply-chain/license/security decision, not an incidental helper.
 
@@ -138,7 +158,7 @@ MHC is the preview/baseline tier, not the final quality ceiling. Evaluate RCD, d
 
 ### 5. DNG color
 
-The engine must implement both calibration illuminants and interpolate matrices using inverse correlated color temperature as specified by DNG. `ForwardMatrix` is preferred when present; `CameraCalibration`, `AnalogBalance`, `AsShotNeutral`, and white chromaticity must participate in the transform. ProRAW additionally requires its adaptive companding/linearization and per-image semantic/profile metadata.
+The engine must implement both calibration illuminants and interpolate matrices using inverse correlated color temperature as specified by DNG. `ForwardMatrix` is preferred when present; `CameraCalibration`, `AnalogBalance`, `AsShotNeutral`, and white chromaticity must participate in the transform. ProRAW additionally requires its adaptive companding/linearization and per-image semantic/profile metadata. The current engine executes `LinearizationTable` and `BaselineExposure`; gain maps, opcodes, and the complete profile/look interpretation are still blocked.
 
 The current slice requires `ForwardMatrix1`, applies `AnalogBalance` and `CameraCalibration1`, and maps D50 PCS XYZ through Bradford adaptation to linear Display P3. It rejects dual-illuminant calibration and HueSatMap metadata rather than approximating them. Interpolation, HueSatMap/LookTable, and profile tone curves are required before color-parity signoff.
 
@@ -249,10 +269,14 @@ These are acceptance targets, not measured results:
 - synthetic parser and GPU contract tests;
 - CIRAW remains default.
 
-### Wave 1 — viable ProRAW
+### Wave 1 — viable ProRAW (in progress)
 
-- lossless JPEG `LinearRaw` decode;
-- Apple ProRAW linearization, `ProfileGainTableMap`, required opcodes, and per-image profile semantics;
+- lossless JPEG `LinearRaw` strip decode and capability preflight — implemented
+  in the second vertical slice;
+- Apple ProRAW adaptive companding through `LinearizationTable` and
+  `BaselineExposure` — implemented;
+- `ProfileGainTableMap`, required opcodes, and complete per-image profile/look
+  semantics — remaining;
 - embedded preview only as a launch placeholder;
 - real iPhone 12–current ProRAW corpus and reference comparisons.
 
@@ -291,6 +315,8 @@ Rollback is capability-based, not a single global switch: unsupported metadata r
 - [Adobe DNG product page and SDK 1.7.1](https://helpx.adobe.com/in/camera-raw/digital-negative.html)
 - [Digital Negative Specification 1.7.1](https://helpx.adobe.com/content/dam/help/en/camera-raw/digital-negative/jcr_content/root/content/flex/items/position/position-par/download_section_733958301/download-1/DNG_Spec_1_7_1_0.pdf)
 - [Apple WWDC21: Understand Apple ProRAW](https://developer.apple.com/videos/play/wwdc2021/10160/)
+- [ITU-T T.81: JPEG lossless coding process](https://www.itu.int/rec/T-REC-T.81-199209-I)
+- [libjpeg-turbo reference implementation](https://github.com/libjpeg-turbo/libjpeg-turbo)
 - [Apple: Calculating threadgroup and grid sizes](https://developer.apple.com/documentation/metal/calculating-threadgroup-and-grid-sizes)
 - [Apple: Implementing a multistage image filter using heaps and events](https://developer.apple.com/documentation/metal/implementing-a-multistage-image-filter-using-heaps-and-events)
 - [Apple: MTLHeap](https://developer.apple.com/documentation/metal/mtlheap)

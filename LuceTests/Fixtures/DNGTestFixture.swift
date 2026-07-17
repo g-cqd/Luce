@@ -60,6 +60,86 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    nonisolated static func losslessJPEGLinearRaw(
+        predictor: Int = 4,
+        pointTransform: Int = 0,
+        restartInterval: Int = 0,
+        extraEntries: [Entry] = []
+    ) -> Data {
+        let width = 2
+        let height = 2
+        let samples: [UInt16] = [
+            1_024, 2_048, 3_072,
+            4_096, 5_120, 6_144,
+            7_168, 8_192, 9_216,
+            10_240, 11_264, 12_288,
+        ]
+        let pixels = [UInt8](LosslessJPEGTestFixture.make(
+            width: width,
+            height: height,
+            components: 3,
+            precision: 16,
+            predictor: predictor,
+            pointTransform: pointTransform,
+            restartInterval: restartInterval,
+            samples: samples
+        ))
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: 7,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            extraEntries: extraEntries,
+            pixels: pixels
+        )
+    }
+
+    nonisolated static func losslessJPEGColorFilterArray() -> Data {
+        let width = 4
+        let height = 4
+        let samples = (0..<(width * height)).map { UInt16(64 + $0 * 128) }
+        // DNG permits the JPEG's internal geometry/components to differ as long
+        // as its total decoded sample count matches the strip.
+        let pixels = [UInt8](LosslessJPEGTestFixture.make(
+            width: 2,
+            height: 2,
+            components: 4,
+            precision: 12,
+            predictor: 4,
+            samples: samples
+        ))
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 12,
+            compression: 7,
+            photometricInterpretation: 32_803,
+            samplesPerPixel: 1,
+            extraEntries: [
+                Entry(tag: 33_421, type: 3, count: 2, payload: shorts([2, 2])),
+                Entry(tag: 33_422, type: 1, count: 4, payload: [0, 1, 1, 2]),
+                Entry(tag: 50_710, type: 1, count: 3, payload: [0, 1, 2]),
+                Entry(tag: 50_711, type: 3, count: 1, payload: shorts([1])),
+            ],
+            pixels: pixels
+        )
+    }
+
+    nonisolated static func proRAWLike() -> Data {
+        losslessJPEGLinearRaw(extraEntries: [
+            Entry(tag: 50_712, type: 3, count: 4, payload: shorts([0, 1, 2, 3])),
+            Entry(tag: 50_730, type: 10, count: 1, payload: signedRationals([1])),
+            Entry(tag: 50_732, type: 5, count: 1, payload: rationals([1])),
+            Entry(tag: 50_940, type: 11, count: 4, payload: floats([0, 0, 1, 1])),
+            Entry(tag: 51_009, type: 7, count: 4, payload: [0, 0, 0, 1]),
+            Entry(tag: 52_525, type: 7, count: 8, payload: Array(repeating: 0, count: 8)),
+        ])
+    }
+
     nonisolated static func replacingStripOffset(in data: Data, with value: UInt32) -> Data {
         var bytes = [UInt8](data)
         let entryCount = Int(readUInt16(bytes, at: 8))
@@ -204,6 +284,10 @@ nonisolated enum DNGTestFixture {
 
     nonisolated private static func signedRationals(_ values: [Int32]) -> [UInt8] {
         values.flatMap { littleEndianBytes(UInt32(bitPattern: $0)) + littleEndianBytes(UInt32(1)) }
+    }
+
+    nonisolated private static func floats(_ values: [Float]) -> [UInt8] {
+        values.flatMap { littleEndianBytes($0.bitPattern) }
     }
 
     nonisolated private static func littleEndianBytes(_ value: UInt16) -> [UInt8] {
