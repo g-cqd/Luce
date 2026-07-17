@@ -10,6 +10,10 @@ nonisolated enum DNGParser {
     private nonisolated static let maximumEntriesPerDirectory = 4_096
     private nonisolated static let maximumDimension = 100_000
     private nonisolated static let maximumSamples = 512_000_000
+    private nonisolated static let maximumProfileGainTableSamples = 16_777_216
+    private nonisolated static let profileGainTableMapTag: UInt16 = 52_525
+    private nonisolated static let profileGainTableMap2Tag: UInt16 = 52_544
+    private nonisolated static let opcodeListTags: [UInt16] = [51_008, 51_009, 51_022]
 
     nonisolated static func inspect(_ data: Data) throws -> DNGCapabilityReport {
         let reader = try TIFFReader(data: data)
@@ -28,12 +32,7 @@ nonisolated enum DNGParser {
         )
         let compressionValue = try optionalUInt32(tag: 259, lookup: metadata, reader: reader) ?? 1
         let compression = storageCompression(compressionValue)
-        let baselineExposure = try finiteScalar(
-            tag: 50_730,
-            defaultValue: 0,
-            lookup: metadata,
-            reader: reader
-        )
+        let baselineExposure = try totalBaselineExposure(lookup: metadata, reader: reader)
         let baselineSharpness = try finiteScalar(
             tag: 50_732,
             defaultValue: 1,
@@ -57,64 +56,23 @@ nonisolated enum DNGParser {
             profileToneCurvePointCount = 0
         }
 
-        let opcodeTags: [UInt16] = [51_008, 51_009, 51_022]
-        let opcodeCounts = try opcodeTags.map {
+        let opcodeCounts = try opcodeListTags.map {
             try opcodeCount(tag: $0, metadata: metadata, reader: reader)
+        }
+        let profileGainTableMapVersion: DNGProfileGainTableMapVersion?
+        if metadata.entry(profileGainTableMap2Tag) != nil {
+            profileGainTableMapVersion = .version2
+        } else if let entry = metadata.entry(profileGainTableMapTag) {
+            _ = try profileGainTableMap(entry: entry, reader: reader)
+            profileGainTableMapVersion = .original
+        } else {
+            profileGainTableMapVersion = nil
         }
         var blockers: [DNGNativeBlocker] = []
         if case .unsupported(let value) = compression {
             blockers.append(.unsupportedCompression(value))
         }
-        if metadata.entry(324) != nil {
-            blockers.append(.tiledStorage)
-        }
-        for (index, count) in opcodeCounts.enumerated() where count > 0 {
-            blockers.append(.opcodeList(stage: index + 1))
-        }
-        if metadata.entry(52_525) != nil || metadata.entry(52_544) != nil {
-            blockers.append(.profileGainTableMap)
-        }
-        let horizontalDeltas = try metadata.entry(50_715)?.floatValues(reader: reader) ?? []
-        let verticalDeltas = try metadata.entry(50_716)?.floatValues(reader: reader) ?? []
-        guard horizontalDeltas.allSatisfy(\.isFinite) else {
-            throw DNGError.invalidTag(50_715, "black-level deltas must be finite")
-        }
-        guard verticalDeltas.allSatisfy(\.isFinite) else {
-            throw DNGError.invalidTag(50_716, "black-level deltas must be finite")
-        }
-        if horizontalDeltas.contains(where: { abs($0) > Float.ulpOfOne })
-            || verticalDeltas.contains(where: { abs($0) > Float.ulpOfOne })
-        {
-            blockers.append(.blackLevelDeltas)
-        }
-        let defaultScale = try metadata.entry(50_718)?.floatValues(reader: reader) ?? [1, 1]
-        guard defaultScale.count == 2, defaultScale.allSatisfy(\.isFinite) else {
-            throw DNGError.invalidTag(50_718, "DefaultScale must contain two finite values")
-        }
-        if abs(defaultScale[0] - 1) > Float.ulpOfOne
-            || abs(defaultScale[1] - 1) > Float.ulpOfOne
-        {
-            blockers.append(.nonSquarePixels)
-        }
-        let subTileBlock = try metadata.entry(50_974)?.unsignedValues(reader: reader) ?? [1, 1]
-        if subTileBlock != [1, 1] {
-            blockers.append(.subTileBlocks)
-        }
-        let rowInterleave = try metadata.entry(50_975)?.unsignedValues(reader: reader).first ?? 1
-        let columnInterleave = try metadata.entry(52_547)?.unsignedValues(reader: reader).first ?? 1
-        if rowInterleave != 1 || columnInterleave != 1 {
-            blockers.append(.rowOrColumnInterleaving)
-        }
-        let colorimetricReference = try metadata.entry(50_879)?.unsignedValues(reader: reader).first ?? 0
-        if colorimetricReference != 0 {
-            blockers.append(.outputReferredColor)
-        }
-        if [50_722, 50_724, 50_779, 50_965].contains(where: { metadata.entry($0) != nil }) {
-            blockers.append(.multipleCalibrationIlluminants)
-        }
-        if metadata.entry(50_938) != nil || metadata.entry(50_939) != nil {
-            blockers.append(.profileHueSatMap)
-        }
+        blockers.append(contentsOf: try nativeMetadataBlockers(metadata: metadata, reader: reader))
 
         return DNGCapabilityReport(
             version: version,
@@ -124,6 +82,7 @@ nonisolated enum DNGParser {
             baselineExposure: baselineExposure,
             baselineSharpness: baselineSharpness,
             profileToneCurvePointCount: profileToneCurvePointCount,
+            profileGainTableMapVersion: profileGainTableMapVersion,
             opcodeCounts: opcodeCounts,
             nativeBlockers: blockers
         )
@@ -142,6 +101,9 @@ nonisolated enum DNGParser {
         }
         let version = try dngVersion(lookup: metadata, reader: reader)
         try rejectUnsupportedMetadata(metadata: metadata, reader: reader)
+        let profileGainMap = try metadata.entry(profileGainTableMapTag).map {
+            try profileGainTableMap(entry: $0, reader: reader)
+        }
 
         let width = try requiredInt(tag: 256, lookup: metadata, reader: reader)
         let height = try requiredInt(tag: 257, lookup: metadata, reader: reader)
@@ -153,8 +115,9 @@ nonisolated enum DNGParser {
         let layout = try pixelLayout(photometricInterpretation: photometric)
 
         let samplesPerPixel = try optionalInt(tag: 277, lookup: metadata, reader: reader) ?? 1
-        guard (layout == .colorFilterArray && samplesPerPixel == 1)
-            || (layout == .linearRaw && samplesPerPixel == 3)
+        guard
+            (layout == .colorFilterArray && samplesPerPixel == 1)
+                || (layout == .linearRaw && samplesPerPixel == 3)
         else {
             throw DNGError.unsupportedFeature(
                 "\(layout) with \(samplesPerPixel) samples per pixel"
@@ -205,12 +168,13 @@ nonisolated enum DNGParser {
             bitsPerSample: bitsPerSample,
             fillOrder: Int(fillOrder),
             compression: compression,
-            usesLegacyDNG16BitDifference: version < DNGVersion(
-                major: 1,
-                minor: 1,
-                bugfix: 0,
-                build: 0
-            )
+            usesLegacyDNG16BitDifference: version
+                < DNGVersion(
+                    major: 1,
+                    minor: 1,
+                    bugfix: 0,
+                    build: 0
+                )
         )
 
         let pattern = try colorFilterPattern(layout: layout, lookup: metadata, reader: reader)
@@ -247,8 +211,8 @@ nonisolated enum DNGParser {
             throw DNGError.invalidTag(274, "orientation must be in 1...8")
         }
 
-        let baselineExposure = try optionalFloats(tag: 50_730, lookup: metadata, reader: reader)?.first ?? 0
-        let cameraToWorking = try cameraToWorkingMatrix(lookup: metadata, reader: reader)
+        let baselineExposure = try totalBaselineExposure(lookup: metadata, reader: reader)
+        let colorTransforms = try cameraColorTransforms(lookup: metadata, reader: reader)
 
         return DNGImage(
             version: version,
@@ -273,7 +237,9 @@ nonisolated enum DNGParser {
             cropWidth: geometry.cropWidth,
             cropHeight: geometry.cropHeight,
             baselineExposure: baselineExposure,
-            cameraToWorkingRGB: cameraToWorking
+            profileGainTableMap: profileGainMap,
+            cameraToRIMMRGB: colorTransforms.cameraToRIMM,
+            cameraToWorkingRGB: colorTransforms.cameraToWorking
         )
     }
 
@@ -351,9 +317,11 @@ nonisolated enum DNGParser {
         let samplesPerRow = try checkedProduct(width, samplesPerPixel)
         let bitsPerRow = try checkedProduct(samplesPerRow, bitsPerSample)
         let bytesPerRow = (bitsPerRow + 7) / 8
-        var output: [UInt16] = []
-        output.reserveCapacity(try checkedProduct(width, height, samplesPerPixel))
 
+        // Every strip's range and minimum plausible byte count is validated before the
+        // output allocation, so a tiny malformed file cannot reserve gigabytes first.
+        var strips: [(offset: Int, byteCount: Int, rowCount: Int)] = []
+        strips.reserveCapacity(expectedStripCount)
         for stripIndex in 0..<expectedStripCount {
             let firstRow = stripIndex * rowsPerStrip
             let rowCount = min(rowsPerStrip, height - firstRow)
@@ -361,14 +329,35 @@ nonisolated enum DNGParser {
             let declaredByteCount = try exactInt(byteCounts[stripIndex], context: "strip byte count")
             try reader.validateRange(offset: stripOffset, count: declaredByteCount, context: "strip \(stripIndex)")
 
+            let minimumByteCount: Int
             switch compression {
                 case 1:
-                    let requiredByteCount = try checkedProduct(bytesPerRow, rowCount)
-                    guard declaredByteCount >= requiredByteCount else {
-                        throw DNGError.truncated("strip \(stripIndex)")
-                    }
-                    for row in 0..<rowCount {
-                        let rowOffset = stripOffset + row * bytesPerRow
+                    minimumByteCount = try checkedProduct(bytesPerRow, rowCount)
+                case 7:
+                    // Huffman coding spends at least one bit per decoded sample.
+                    minimumByteCount = try (checkedProduct(samplesPerRow, rowCount) + 7) / 8
+                default:
+                    throw DNGError.unsupportedCompression(compression)
+            }
+            guard declaredByteCount >= minimumByteCount else {
+                throw DNGError.truncated("strip \(stripIndex)")
+            }
+            strips.append((offset: stripOffset, byteCount: declaredByteCount, rowCount: rowCount))
+        }
+
+        var output: [UInt16] = []
+        output.reserveCapacity(try checkedProduct(width, height, samplesPerPixel))
+
+        for (stripIndex, strip) in strips.enumerated() {
+            switch compression {
+                case 1:
+                    for row in 0..<strip.rowCount {
+                        // A superseded interactive decode must stop promptly; one flag
+                        // read per 64 rows is unmeasurable against the unpacking work.
+                        if row & 63 == 0 {
+                            try Task.checkCancellation()
+                        }
+                        let rowOffset = strip.offset + row * bytesPerRow
                         for sampleIndex in 0..<samplesPerRow {
                             output.append(
                                 try reader.sample(
@@ -381,22 +370,25 @@ nonisolated enum DNGParser {
                         }
                     }
                 case 7:
-                    let expectedSampleCount = try checkedProduct(samplesPerRow, rowCount)
+                    try Task.checkCancellation()
+                    let expectedSampleCount = try checkedProduct(samplesPerRow, strip.rowCount)
                     let compressed = Data(
                         try reader.slice(
-                            offset: stripOffset,
-                            count: declaredByteCount,
+                            offset: strip.offset,
+                            count: strip.byteCount,
                             context: "lossless JPEG strip \(stripIndex)"
                         )
                     )
-                    output.append(contentsOf: try LosslessJPEGDecoder.decode(
-                        compressed,
-                        expectedSampleCount: expectedSampleCount,
-                        usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
-                    ))
+                    output.append(
+                        contentsOf: try LosslessJPEGDecoder.decode(
+                            compressed,
+                            expectedSampleCount: expectedSampleCount,
+                            expectedPrecision: bitsPerSample,
+                            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                        ))
                 default:
                     throw DNGError.unsupportedCompression(compression)
-                }
+            }
         }
         return output
     }
@@ -456,6 +448,20 @@ nonisolated enum DNGParser {
         return value
     }
 
+    nonisolated private static func totalBaselineExposure(
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> Float {
+        let exposure = try finiteScalar(tag: 50_730, defaultValue: 0, lookup: lookup, reader: reader)
+        let profileOffset = try finiteScalar(tag: 51_109, defaultValue: 0, lookup: lookup, reader: reader)
+        let total = exposure + profileOffset
+        let scale = exp2(total)
+        guard total.isFinite, scale.isFinite, scale > 0 else {
+            throw DNGError.invalidTag(50_730, "total baseline exposure must produce a finite positive scale")
+        }
+        return total
+    }
+
     nonisolated private static func opcodeCount(
         tag: UInt16,
         metadata: MetadataLookup,
@@ -467,7 +473,8 @@ nonisolated enum DNGParser {
         }
         let prefix = try reader.slice(offset: entry.payloadOffset, count: 4, context: "opcode count")
         let bytes = Array(prefix)
-        let count = UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
+        let count =
+            UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
             | UInt32(bytes[2]) << 8 | UInt32(bytes[3])
         guard count <= 1_000_000 else {
             throw DNGError.resourceLimit("opcode count \(count) in tag \(tag)")
@@ -529,7 +536,8 @@ nonisolated enum DNGParser {
         let rows = Int(repeatRows)
         let columns = Int(repeatColumns)
         let expectedCount = rows * columns * samplesPerPixel
-        let values = try optionalFloats(tag: 50_714, lookup: lookup, reader: reader)
+        let values =
+            try optionalFloats(tag: 50_714, lookup: lookup, reader: reader)
             ?? Array(repeating: 0, count: expectedCount)
         guard values.count == expectedCount, values.allSatisfy({ $0.isFinite }) else {
             throw DNGError.invalidTag(
@@ -595,7 +603,8 @@ nonisolated enum DNGParser {
         cropWidth: Float,
         cropHeight: Float
     ) {
-        let activeValues = try lookup.entry(50_829)?.unsignedValues(reader: reader)
+        let activeValues =
+            try lookup.entry(50_829)?.unsignedValues(reader: reader)
             ?? [0, 0, UInt32(height), UInt32(width)]
         guard activeValues.count == 4 else {
             throw DNGError.invalidTag(50_829, "ActiveArea needs top, left, bottom, and right")
@@ -613,7 +622,8 @@ nonisolated enum DNGParser {
         let activeHeight = activeBottom - activeTop
 
         let origin = try optionalFloats(tag: 50_719, lookup: lookup, reader: reader) ?? [0, 0]
-        let size = try optionalFloats(tag: 50_720, lookup: lookup, reader: reader)
+        let size =
+            try optionalFloats(tag: 50_720, lookup: lookup, reader: reader)
             ?? [Float(activeWidth), Float(activeHeight)]
         guard origin.count >= 2, size.count >= 2 else {
             throw DNGError.invalidDirectory("the default crop needs two coordinates and two dimensions")
@@ -639,10 +649,10 @@ nonisolated enum DNGParser {
         )
     }
 
-    nonisolated private static func cameraToWorkingMatrix(
+    nonisolated private static func cameraColorTransforms(
         lookup: MetadataLookup,
         reader: TIFFReader
-    ) throws -> RAWMatrix3x3 {
+    ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
         guard let neutralValues = try optionalFloats(tag: 50_728, lookup: lookup, reader: reader) else {
             throw DNGError.unsupportedFeature("a DNG without AsShotNeutral")
         }
@@ -662,7 +672,8 @@ nonisolated enum DNGParser {
             throw DNGError.invalidTag(50_727, "AnalogBalance must contain three positive values")
         }
         let analogBalance = RAWMatrix3x3.diagonal(analogValues[0], analogValues[1], analogValues[2])
-        let calibrationValues = try optionalFloats(tag: 50_723, lookup: lookup, reader: reader)
+        let calibrationValues =
+            try optionalFloats(tag: 50_723, lookup: lookup, reader: reader)
             ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]
         let cameraCalibration = try RAWMatrix3x3(values: calibrationValues)
         let referenceToCamera = analogBalance.multiplied(by: cameraCalibration)
@@ -680,6 +691,14 @@ nonisolated enum DNGParser {
         )
         let cameraToXYZD50 = forwardMatrix.multiplied(by: whiteBalance).multiplied(by: cameraToReference)
 
+        // RIMM/ROMM RGB is the linear D50 space required by ProfileGainTableMap.
+        let rimmToXYZD50 = RAWMatrix3x3(
+            m00: 0.7977, m01: 0.1352, m02: 0.0313,
+            m10: 0.2880, m11: 0.7119, m12: 0.0001,
+            m20: 0, m21: 0, m22: 0.8249
+        )
+        let cameraToRIMM = try rimmToXYZD50.inverse().multiplied(by: cameraToXYZD50)
+
         // Bradford-adapt D50 PCS XYZ to D65, then convert XYZ D65 to linear Display P3.
         let d50ToD65 = RAWMatrix3x3(
             m00: 0.955_473_4, m01: -0.023_098_5, m02: 0.063_259_3,
@@ -691,60 +710,189 @@ nonisolated enum DNGParser {
             m10: -0.829_489, m11: 1.762_664, m12: 0.023_624_7,
             m20: 0.035_845_8, m21: -0.076_172_4, m22: 0.956_884_5
         )
-        return xyzD65ToDisplayP3.multiplied(by: d50ToD65).multiplied(by: cameraToXYZD50)
+        let cameraToWorking = xyzD65ToDisplayP3.multiplied(by: d50ToD65).multiplied(by: cameraToXYZD50)
+        guard cameraToRIMM.isFinite, cameraToWorking.isFinite else {
+            throw DNGError.invalidDirectory("the derived camera color transform is not finite")
+        }
+        return (cameraToRIMM, cameraToWorking)
+    }
+
+    nonisolated private static func profileGainTableMap(
+        entry: TIFFEntry,
+        reader: TIFFReader
+    ) throws -> DNGProfileGainTableMap {
+        let tag = profileGainTableMapTag
+        guard entry.fieldType == 7 else {
+            throw DNGError.invalidTag(tag, "ProfileGainTableMap must use the UNDEFINED field type")
+        }
+        let headerByteCount = 64
+        guard entry.byteCount >= headerByteCount else {
+            throw DNGError.invalidTag(tag, "ProfileGainTableMap header is truncated")
+        }
+
+        let base = entry.payloadOffset
+        let pointsV = try exactInt(
+            reader.uint32(at: base, context: "ProfileGainTableMap points V"),
+            context: "ProfileGainTableMap points V"
+        )
+        let pointsH = try exactInt(
+            reader.uint32(at: base + 4, context: "ProfileGainTableMap points H"),
+            context: "ProfileGainTableMap points H"
+        )
+        let tablePoints = try exactInt(
+            reader.uint32(at: base + 40, context: "ProfileGainTableMap table points"),
+            context: "ProfileGainTableMap table points"
+        )
+        guard pointsV > 0, pointsH > 0, tablePoints > 0 else {
+            throw DNGError.invalidTag(tag, "map and table dimensions must be positive")
+        }
+
+        let sampleCount = try checkedProduct(pointsV, pointsH, tablePoints)
+        guard sampleCount < maximumProfileGainTableSamples else {
+            throw DNGError.resourceLimit("ProfileGainTableMap has \(sampleCount) samples")
+        }
+        let dataByteCount = try checkedProduct(sampleCount, MemoryLayout<Float>.stride)
+        let requiredByteCount = headerByteCount.addingReportingOverflow(dataByteCount)
+        guard requiredByteCount.overflow == false else {
+            throw DNGError.resourceLimit("ProfileGainTableMap byte count overflow")
+        }
+        guard entry.byteCount >= requiredByteCount.partialValue else {
+            throw DNGError.invalidTag(tag, "ProfileGainTableMap table data is truncated")
+        }
+
+        var spacingV = Float(
+            Double(bitPattern: try reader.uint64(at: base + 8, context: "ProfileGainTableMap spacing V"))
+        )
+        var spacingH = Float(
+            Double(bitPattern: try reader.uint64(at: base + 16, context: "ProfileGainTableMap spacing H"))
+        )
+        var originV = Float(
+            Double(bitPattern: try reader.uint64(at: base + 24, context: "ProfileGainTableMap origin V"))
+        )
+        var originH = Float(
+            Double(bitPattern: try reader.uint64(at: base + 32, context: "ProfileGainTableMap origin H"))
+        )
+        if pointsV == 1 {
+            spacingV = 1
+            originV = 0
+        }
+        if pointsH == 1 {
+            spacingH = 1
+            originH = 0
+        }
+        guard spacingV.isFinite, spacingH.isFinite, spacingV > 0, spacingH > 0,
+            originV.isFinite, originH.isFinite
+        else {
+            throw DNGError.invalidTag(tag, "map spacing and origin must be finite with positive spacing")
+        }
+
+        let inputWeights = try (0..<5).map { index in
+            Float(
+                bitPattern: try reader.uint32(
+                    at: base + 44 + index * MemoryLayout<Float>.stride,
+                    context: "ProfileGainTableMap input weight"
+                ))
+        }
+        guard inputWeights.allSatisfy(\.isFinite) else {
+            throw DNGError.invalidTag(tag, "map input weights must be finite")
+        }
+
+        let minimumGain: Float = 1 / 4_096
+        let maximumGain: Float = 4_096
+        let gains = try (0..<sampleCount).map { index in
+            Float(
+                bitPattern: try reader.uint32(
+                    at: base + headerByteCount + index * MemoryLayout<Float>.stride,
+                    context: "ProfileGainTableMap gain"
+                ))
+        }
+        guard gains.allSatisfy({ $0.isFinite && $0 >= minimumGain && $0 <= maximumGain }) else {
+            throw DNGError.invalidTag(tag, "map gains must be finite and within 1/4096...4096")
+        }
+
+        return DNGProfileGainTableMap(
+            pointsV: pointsV,
+            pointsH: pointsH,
+            spacingV: spacingV,
+            spacingH: spacingH,
+            originV: originV,
+            originH: originH,
+            tablePoints: tablePoints,
+            inputWeights: inputWeights,
+            gains: gains
+        )
+    }
+
+    /// The single metadata capability gate shared by `inspect` and `parse`.
+    ///
+    /// Malformed values throw; well-formed-but-unsupported features come back as
+    /// blockers, so the preflight report and the parser can never disagree.
+    nonisolated private static func nativeMetadataBlockers(
+        metadata: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> [DNGNativeBlocker] {
+        var blockers: [DNGNativeBlocker] = []
+        if metadata.entry(324) != nil {
+            blockers.append(.tiledStorage)
+        }
+        for (index, tag) in opcodeListTags.enumerated() {
+            if try opcodeCount(tag: tag, metadata: metadata, reader: reader) > 0 {
+                blockers.append(.opcodeList(stage: index + 1))
+            }
+        }
+        if metadata.entry(profileGainTableMap2Tag) != nil {
+            blockers.append(.profileGainTableMap2)
+        }
+        let horizontalDeltas = try metadata.entry(50_715)?.floatValues(reader: reader) ?? []
+        let verticalDeltas = try metadata.entry(50_716)?.floatValues(reader: reader) ?? []
+        guard horizontalDeltas.allSatisfy(\.isFinite) else {
+            throw DNGError.invalidTag(50_715, "black-level deltas must be finite")
+        }
+        guard verticalDeltas.allSatisfy(\.isFinite) else {
+            throw DNGError.invalidTag(50_716, "black-level deltas must be finite")
+        }
+        if horizontalDeltas.contains(where: { abs($0) > Float.ulpOfOne })
+            || verticalDeltas.contains(where: { abs($0) > Float.ulpOfOne })
+        {
+            blockers.append(.blackLevelDeltas)
+        }
+        let defaultScale = try metadata.entry(50_718)?.floatValues(reader: reader) ?? [1, 1]
+        guard defaultScale.count == 2, defaultScale.allSatisfy(\.isFinite) else {
+            throw DNGError.invalidTag(50_718, "DefaultScale must contain two finite values")
+        }
+        if abs(defaultScale[0] - 1) > Float.ulpOfOne
+            || abs(defaultScale[1] - 1) > Float.ulpOfOne
+        {
+            blockers.append(.nonSquarePixels)
+        }
+        let subTileBlock = try metadata.entry(50_974)?.unsignedValues(reader: reader) ?? [1, 1]
+        if subTileBlock != [1, 1] {
+            blockers.append(.subTileBlocks)
+        }
+        let rowInterleave = try metadata.entry(50_975)?.unsignedValues(reader: reader).first ?? 1
+        let columnInterleave = try metadata.entry(52_547)?.unsignedValues(reader: reader).first ?? 1
+        if rowInterleave != 1 || columnInterleave != 1 {
+            blockers.append(.rowOrColumnInterleaving)
+        }
+        let colorimetricReference = try metadata.entry(50_879)?.unsignedValues(reader: reader).first ?? 0
+        if colorimetricReference != 0 {
+            blockers.append(.outputReferredColor)
+        }
+        if [50_722, 50_724, 50_779, 50_965].contains(where: { metadata.entry($0) != nil }) {
+            blockers.append(.multipleCalibrationIlluminants)
+        }
+        if metadata.entry(50_938) != nil || metadata.entry(50_939) != nil {
+            blockers.append(.profileHueSatMap)
+        }
+        return blockers
     }
 
     nonisolated private static func rejectUnsupportedMetadata(
         metadata: MetadataLookup,
         reader: TIFFReader
     ) throws {
-        for tag: UInt16 in [51_008, 51_009, 51_022] {
-            if try opcodeCount(tag: tag, metadata: metadata, reader: reader) > 0 {
-                throw DNGError.unsupportedFeature("OpcodeList tag \(tag)")
-            }
-        }
-        if metadata.entry(52_525) != nil || metadata.entry(52_544) != nil {
-            throw DNGError.unsupportedFeature("ProfileGainTableMap")
-        }
-
-        for tag: UInt16 in [50_715, 50_716] {
-            guard let entry = metadata.entry(tag) else { continue }
-            let values = try entry.floatValues(reader: reader)
-            guard values.allSatisfy(\.isFinite) else {
-                throw DNGError.invalidTag(tag, "black-level deltas must be finite")
-            }
-            if values.contains(where: { abs($0) > Float.ulpOfOne }) {
-                throw DNGError.unsupportedFeature("nonzero black-level deltas in tag \(tag)")
-            }
-        }
-
-        let defaultScale = try metadata.entry(50_718)?.floatValues(reader: reader) ?? [1, 1]
-        guard defaultScale.count == 2,
-            abs(defaultScale[0] - 1) <= Float.ulpOfOne,
-            abs(defaultScale[1] - 1) <= Float.ulpOfOne
-        else {
-            throw DNGError.unsupportedFeature("non-square pixels via DefaultScale")
-        }
-
-        let subTileBlock = try metadata.entry(50_974)?.unsignedValues(reader: reader) ?? [1, 1]
-        guard subTileBlock == [1, 1] else {
-            throw DNGError.unsupportedFeature("SubTileBlockSize")
-        }
-        let rowInterleave = try metadata.entry(50_975)?.unsignedValues(reader: reader).first ?? 1
-        let columnInterleave = try metadata.entry(52_547)?.unsignedValues(reader: reader).first ?? 1
-        guard rowInterleave == 1, columnInterleave == 1 else {
-            throw DNGError.unsupportedFeature("row or column interleaving")
-        }
-
-        let colorimetricReference = try metadata.entry(50_879)?.unsignedValues(reader: reader).first ?? 0
-        guard colorimetricReference == 0 else {
-            throw DNGError.unsupportedFeature("output-referred DNG color")
-        }
-        if [50_722, 50_724, 50_779, 50_965].contains(where: { metadata.entry($0) != nil }) {
-            throw DNGError.unsupportedFeature("dual-illuminant camera calibration")
-        }
-        if metadata.entry(50_938) != nil || metadata.entry(50_939) != nil {
-            throw DNGError.unsupportedFeature("ProfileHueSatMap calibration")
+        if let blocker = try nativeMetadataBlockers(metadata: metadata, reader: reader).first {
+            throw DNGError.unsupportedFeature(blocker.featureDescription)
         }
     }
 
@@ -844,11 +992,13 @@ nonisolated private struct TIFFReader: Sendable {
         switch byteOrder {
             case .littleEndian:
                 magic = UInt16(bytes[2]) | UInt16(bytes[3]) << 8
-                firstDirectoryOffset = UInt32(bytes[4]) | UInt32(bytes[5]) << 8
+                firstDirectoryOffset =
+                    UInt32(bytes[4]) | UInt32(bytes[5]) << 8
                     | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24
             case .bigEndian:
                 magic = UInt16(bytes[2]) << 8 | UInt16(bytes[3])
-                firstDirectoryOffset = UInt32(bytes[4]) << 24 | UInt32(bytes[5]) << 16
+                firstDirectoryOffset =
+                    UInt32(bytes[4]) << 24 | UInt32(bytes[5]) << 16
                     | UInt32(bytes[6]) << 8 | UInt32(bytes[7])
         }
         if magic == 43 { throw DNGError.unsupportedBigTIFF }
@@ -1111,8 +1261,8 @@ nonisolated private struct MetadataLookup: Sendable {
     }
 }
 
-nonisolated private extension Optional {
-    func unwrapped(or error: @autoclosure () -> Error) throws -> Wrapped {
+nonisolated extension Optional {
+    fileprivate func unwrapped(or error: @autoclosure () -> Error) throws -> Wrapped {
         guard let self else { throw error() }
         return self
     }

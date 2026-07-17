@@ -8,14 +8,19 @@ nonisolated enum LosslessJPEGDecoder {
     nonisolated static func decode(
         _ data: Data,
         expectedSampleCount: Int,
+        expectedPrecision: Int,
         usesLegacyDNG16BitDifference: Bool = false
     ) throws -> [UInt16] {
         guard expectedSampleCount > 0 else {
             throw DNGError.invalidLosslessJPEG("the expected sample count must be positive")
         }
+        guard (2...16).contains(expectedPrecision) else {
+            throw DNGError.invalidLosslessJPEG("the expected precision must be in 2...16")
+        }
         var decoder = Decoder(
             bytes: [UInt8](data),
             expectedSampleCount: expectedSampleCount,
+            expectedPrecision: expectedPrecision,
             usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
         )
         return try decoder.decode()
@@ -25,15 +30,22 @@ nonisolated enum LosslessJPEGDecoder {
 nonisolated private struct Decoder {
     let bytes: [UInt8]
     let expectedSampleCount: Int
+    let expectedPrecision: Int
     let usesLegacyDNG16BitDifference: Bool
     private var offset = 0
     private var frame: LosslessJPEGFrame?
     private var huffmanTables: [Int: HuffmanTable] = [:]
     private var restartInterval = 0
 
-    init(bytes: [UInt8], expectedSampleCount: Int, usesLegacyDNG16BitDifference: Bool) {
+    init(
+        bytes: [UInt8],
+        expectedSampleCount: Int,
+        expectedPrecision: Int,
+        usesLegacyDNG16BitDifference: Bool
+    ) {
         self.bytes = bytes
         self.expectedSampleCount = expectedSampleCount
+        self.expectedPrecision = expectedPrecision
         self.usesLegacyDNG16BitDifference = usesLegacyDNG16BitDifference
     }
 
@@ -64,7 +76,9 @@ nonisolated private struct Decoder {
                     return try decodeScan(frame: frame, scan: scan)
                 case 0xD9:
                     throw DNGError.invalidLosslessJPEG("EOI precedes image data")
-                case 0xC0...0xCF where marker != 0xC3 && marker != 0xC4 && marker != 0xC8:
+                case 0xC0...0xCF:
+                    // 0xC3/0xC4 matched above; every other SOF/JPG/DAC marker means a
+                    // coding process this decoder must not guess its way through.
                     throw DNGError.invalidLosslessJPEG(
                         "unsupported JPEG coding marker 0x\(String(marker, radix: 16))"
                     )
@@ -85,6 +99,13 @@ nonisolated private struct Decoder {
         let precision = Int(try reader.byte(context: "SOF3 precision"))
         guard (2...16).contains(precision) else {
             throw DNGError.invalidLosslessJPEG("SOF3 precision \(precision) is outside 2...16")
+        }
+        // The container's declared bit depth is the color contract; a mismatched frame
+        // would decode into plausible-but-wrong sample magnitudes, so it fails closed.
+        guard precision == expectedPrecision else {
+            throw DNGError.invalidLosslessJPEG(
+                "SOF3 precision \(precision) does not match the declared \(expectedPrecision)-bit samples"
+            )
         }
         let height = Int(try reader.uint16(context: "SOF3 height"))
         let width = Int(try reader.uint16(context: "SOF3 width"))
@@ -221,6 +242,11 @@ nonisolated private struct Decoder {
         var intervalStartRow = 0
 
         for y in 0..<frame.height {
+            // A superseded interactive decode must stop promptly; one flag read per
+            // 64 rows is unmeasurable against the per-sample entropy work.
+            if y & 63 == 0 {
+                try Task.checkCancellation()
+            }
             for x in 0..<frame.width {
                 let mcuIndex = y * frame.width + x
                 if restartInterval > 0, mcuIndex > 0, mcuIndex.isMultiple(of: restartInterval) {
@@ -236,15 +262,20 @@ nonisolated private struct Decoder {
                     let outputIndex = (mcuIndex * componentCount) + component.frameIndex
                     let prediction: Int
                     if y == intervalStartRow {
-                        prediction = x == 0 ? initialPredictor : Int(output[outputIndex - componentCount])
-                            >> scan.pointTransform
+                        prediction =
+                            x == 0
+                            ? initialPredictor
+                            : Int(output[outputIndex - componentCount])
+                                >> scan.pointTransform
                     } else if x == 0 {
-                        prediction = Int(output[outputIndex - frame.width * componentCount])
+                        prediction =
+                            Int(output[outputIndex - frame.width * componentCount])
                             >> scan.pointTransform
                     } else {
                         let left = Int(output[outputIndex - componentCount]) >> scan.pointTransform
                         let above = Int(output[outputIndex - frame.width * componentCount]) >> scan.pointTransform
-                        let upperLeft = Int(output[outputIndex - (frame.width + 1) * componentCount])
+                        let upperLeft =
+                            Int(output[outputIndex - (frame.width + 1) * componentCount])
                             >> scan.pointTransform
                         prediction = Self.predict(
                             selection: scan.predictor,
@@ -255,7 +286,11 @@ nonisolated private struct Decoder {
                     }
 
                     let category = Int(try table.decodeSymbol(from: &entropy))
-                    let difference = try decodeDifference(category: category, entropy: &entropy)
+                    let difference = try decodeDifference(
+                        category: category,
+                        maximumCategory: reducedPrecision,
+                        entropy: &entropy
+                    )
                     let reconstructed = (prediction + difference) & mask
                     output[outputIndex] = UInt16(reconstructed << scan.pointTransform)
                 }
@@ -266,9 +301,17 @@ nonisolated private struct Decoder {
         return output
     }
 
-    private func decodeDifference(category: Int, entropy: inout EntropyReader) throws -> Int {
-        guard (0...16).contains(category) else {
-            throw DNGError.invalidLosslessJPEG("difference category exceeds 16 bits")
+    private func decodeDifference(
+        category: Int,
+        maximumCategory: Int,
+        entropy: inout EntropyReader
+    ) throws -> Int {
+        // Valid encoders never emit a difference wider than the reduced sample
+        // precision, whether or not they reduce differences modulo 2^precision.
+        guard (0...maximumCategory).contains(category) else {
+            throw DNGError.invalidLosslessJPEG(
+                "difference category \(category) exceeds the \(maximumCategory)-bit sample precision"
+            )
         }
         guard category > 0 else { return 0 }
         if category == 16, usesLegacyDNG16BitDifference == false {
@@ -490,9 +533,8 @@ nonisolated private struct EntropyReader {
         guard value == 0xD9 else {
             throw DNGError.invalidLosslessJPEG("expected EOI marker")
         }
-        guard bytes[offset...].allSatisfy({ $0 == 0 || $0 == 0xFF }) else {
-            throw DNGError.invalidLosslessJPEG("non-padding bytes follow EOI")
-        }
+        // Bytes after a valid EOI are container padding: DNG strip byte counts
+        // routinely round up, so strictness ends at the entropy stream.
     }
 
     private mutating func entropyByte() throws -> UInt8 {

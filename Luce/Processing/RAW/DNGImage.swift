@@ -1,0 +1,28 @@
+/// Fully validated, unpacked sensor samples plus the metadata required by the Metal kernels.
+nonisolated struct DNGImage: Sendable {
+    let version: DNGVersion
+    let width: Int
+    let height: Int
+    let bitsPerSample: Int
+    let samplesPerPixel: Int
+    let layout: DNGPixelLayout
+    let compression: DNGStorageCompression
+    let samples: [UInt16]
+    let orientation: UInt32
+    let colorFilterPattern: [UInt32]
+    let blackLevels: [Float]
+    let whiteLevels: [Float]
+    let linearizationTable: [UInt16]
+    let activeOriginX: Int
+    let activeOriginY: Int
+    let activeWidth: Int
+    let activeHeight: Int
+    let cropOriginX: Float
+    let cropOriginY: Float
+    let cropWidth: Float
+    let cropHeight: Float
+    let baselineExposure: Float
+    let profileGainTableMap: DNGProfileGainTableMap?
+    let cameraToRIMMRGB: RAWMatrix3x3
+    let cameraToWorkingRGB: RAWMatrix3x3
+}

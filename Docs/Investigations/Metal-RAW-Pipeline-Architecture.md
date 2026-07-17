@@ -1,6 +1,6 @@
 # Metal RAW Pipeline Architecture
 
-Status: second vertical slice implemented; not yet the default decoder
+Status: third vertical slice implemented; not yet the default decoder
 Date: 2026-07-18
 
 ## Decision
@@ -18,18 +18,21 @@ The native implementation now provides:
   representation, and DNG 1.1+'s standard category-16 representation;
 - metadata-only capability preflight for DNG version/compression and the ProRAW
   profile, gain-map, tone-curve, sharpness, exposure, and opcode tags;
+- bounded DNG 1.6 `ProfileGainTableMap` v1 parsing and fp32 trilinear evaluation
+  in linear RIMM space, including `BaselineExposureOffset`;
 - orientation, default crop, linearization, black/white normalization, exposure, and DNG matrix color conversion;
 - Malvar-He-Cutler demosaicing in Metal at near-native scale;
 - phase-preserving Bayer-cell sampling for reduced canvas previews;
 - a reusable uploaded RAW asset with separate preview and export queues;
 - canvas-aspect-fit preview rendering and tiled full-resolution rendering to scene-linear `rgba16Float`;
-- explicit typed rejection of unsupported compression, tiling, opcodes, gain maps, and layouts.
+- explicit typed rejection of unsupported compression, tiling, opcodes,
+  `ProfileGainTableMap2`, and layouts.
 
 It deliberately does **not** claim general ProRAW or camera-RAW support yet. The
-second slice can unpack the lossless-JPEG-compressed `LinearRaw` payload used by
-typical ProRAW files and can explain why their metadata is not yet native-renderable.
-Executing `ProfileGainTableMap`, required opcodes, and the complete per-image
-profile/look semantics remains a migration blocker, not optional polish.
+current slices can unpack the lossless-JPEG-compressed `LinearRaw` payload used
+by typical ProRAW files and execute the original per-image gain table. Required
+opcodes, `ProfileGainTableMap2`, and the remaining per-image profile/look
+semantics remain migration blockers, not optional polish.
 
 ## Scope of “remove Apple APIs”
 
@@ -117,8 +120,10 @@ Parser milestones:
    files where the corpus requires them;
 4. DNG Deflate;
 5. JPEG XL through a separately reviewed decoder boundary;
-6. OpcodeList 1/2/3 and `ProfileGainTableMap`;
-7. BigTIFF only if a real corpus proves it necessary.
+6. original `ProfileGainTableMap` — implemented with bounded dimensions,
+   finite/range validation, ActiveArea edge replication, and RIMM interpolation;
+7. OpcodeList 1/2/3 and `ProfileGainTableMap2`;
+8. BigTIFF only if a real corpus proves it necessary.
 
 The JPEG frame dimensions and component count are intentionally not required to
 match the TIFF strip geometry: the DNG specification permits reshaping when the
@@ -158,7 +163,7 @@ MHC is the preview/baseline tier, not the final quality ceiling. Evaluate RCD, d
 
 ### 5. DNG color
 
-The engine must implement both calibration illuminants and interpolate matrices using inverse correlated color temperature as specified by DNG. `ForwardMatrix` is preferred when present; `CameraCalibration`, `AnalogBalance`, `AsShotNeutral`, and white chromaticity must participate in the transform. ProRAW additionally requires its adaptive companding/linearization and per-image semantic/profile metadata. The current engine executes `LinearizationTable` and `BaselineExposure`; gain maps, opcodes, and the complete profile/look interpretation are still blocked.
+The engine must implement both calibration illuminants and interpolate matrices using inverse correlated color temperature as specified by DNG. `ForwardMatrix` is preferred when present; `CameraCalibration`, `AnalogBalance`, `AsShotNeutral`, and white chromaticity must participate in the transform. ProRAW additionally requires its adaptive companding/linearization and per-image semantic/profile metadata. The current engine executes `LinearizationTable`, total baseline exposure (`BaselineExposure` plus `BaselineExposureOffset`), and original `ProfileGainTableMap`. The map input is evaluated in linear RIMM RGB after baseline exposure, spatial samples use the DNG half-pixel ActiveArea convention, and valid scene overrange is preserved. Required opcodes, `ProfileGainTableMap2`, and the complete profile/look interpretation are still blocked.
 
 The current slice requires `ForwardMatrix1`, applies `AnalogBalance` and `CameraCalibration1`, and maps D50 PCS XYZ through Bradford adaptation to linear Display P3. It rejects dual-illuminant calibration and HueSatMap metadata rather than approximating them. Interpolation, HueSatMap/LookTable, and profile tone curves are required before color-parity signoff.
 
@@ -178,7 +183,8 @@ Implemented behavior:
 - Under substantial reduction, the kernel samples complete 2×2 Bayer cells, preserving R/G/G/B phase balance before averaging.
 - A uniform 2–4 tap grid covers large source footprints without content-dependent divergence.
 - LinearRaw uses bilinear reconstruction with the same footprint sampling.
-- Pointwise normalization, exposure, and color conversion are fused.
+- Pointwise normalization, baseline exposure, per-tap profile gain, and color
+  conversion are fused. User exposure does not alter profile-table selection.
 
 Next optimization is a cached four-phase RAW pyramid: pack each 2×2 CFA cell into R/G1/G2/B, construct mip levels once, then resolve any canvas size at an appropriate LOD. That changes repeated preview work from repeated sensor reads toward O(p), where `p` is canvas pixels, while preserving phase information.
 
@@ -275,7 +281,9 @@ These are acceptance targets, not measured results:
   in the second vertical slice;
 - Apple ProRAW adaptive companding through `LinearizationTable` and
   `BaselineExposure` — implemented;
-- `ProfileGainTableMap`, required opcodes, and complete per-image profile/look
+- original `ProfileGainTableMap`, RIMM conversion, ActiveArea spatial/table
+  interpolation, and `BaselineExposureOffset` — implemented in the third slice;
+- required opcodes, `ProfileGainTableMap2`, and complete per-image profile/look
   semantics — remaining;
 - embedded preview only as a launch placeholder;
 - real iPhone 12–current ProRAW corpus and reference comparisons.

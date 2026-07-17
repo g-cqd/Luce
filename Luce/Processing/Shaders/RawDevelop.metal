@@ -19,6 +19,9 @@ struct RawDevelopParameters {
     uint cfa10;
     uint cfa11;
     uint linearizationCount;
+    uint gainPointsV;
+    uint gainPointsH;
+    uint gainTablePoints;
     uint tileOriginX;
     uint tileOriginY;
     uint tileWidth;
@@ -35,7 +38,26 @@ struct RawDevelopParameters {
     float white1;
     float white2;
     float white3;
+    float baselineExposureScale;
     float exposureScale;
+    float gainSpacingV;
+    float gainSpacingH;
+    float gainOriginV;
+    float gainOriginH;
+    float gainWeight0;
+    float gainWeight1;
+    float gainWeight2;
+    float gainWeight3;
+    float gainWeight4;
+    float rimm00;
+    float rimm01;
+    float rimm02;
+    float rimm10;
+    float rimm11;
+    float rimm12;
+    float rimm20;
+    float rimm21;
+    float rimm22;
     float m00;
     float m01;
     float m02;
@@ -290,9 +312,99 @@ static inline float2 orientedToSensorUV(float2 uv, uint orientation) {
     return uv;
 }
 
+static inline float gainTableEntry(
+    device const float* gainTable,
+    uint row,
+    uint column,
+    uint tableIndex,
+    constant RawDevelopParameters& p
+) {
+    uint index = (row * p.gainPointsH + column) * p.gainTablePoints + tableIndex;
+    return gainTable[index];
+}
+
+static inline float profileGain(
+    device const float* gainTable,
+    float2 sourcePoint,
+    float3 rimmRGB,
+    constant RawDevelopParameters& p
+) {
+    if (p.gainTablePoints == 0u) return 1.0f;
+
+    float minimum = min(rimmRGB.r, min(rimmRGB.g, rimmRGB.b));
+    float maximum = max(rimmRGB.r, max(rimmRGB.g, rimmRGB.b));
+    float weight = p.gainWeight0 * rimmRGB.r
+        + p.gainWeight1 * rimmRGB.g
+        + p.gainWeight2 * rimmRGB.b
+        + p.gainWeight3 * minimum
+        + p.gainWeight4 * maximum;
+    weight = isfinite(weight) ? clamp(weight, 0.0f, 1.0f) : 0.0f;
+    float tablePosition = weight * float(p.gainTablePoints);
+    uint table0 = min(uint(tablePosition), p.gainTablePoints - 1u);
+    uint table1 = min(table0 + 1u, p.gainTablePoints - 1u);
+    float tableFraction = tablePosition - float(table0);
+
+    float2 activePosition = (sourcePoint + 0.5f - float2(p.activeOriginX, p.activeOriginY))
+        / float2(p.activeWidth, p.activeHeight);
+    float mapX = clamp(
+        (activePosition.x - p.gainOriginH) / p.gainSpacingH,
+        0.0f,
+        float(p.gainPointsH - 1u)
+    );
+    float mapY = clamp(
+        (activePosition.y - p.gainOriginV) / p.gainSpacingV,
+        0.0f,
+        float(p.gainPointsV - 1u)
+    );
+    uint x0 = uint(mapX);
+    uint x1 = min(x0 + 1u, p.gainPointsH - 1u);
+    uint y0 = uint(mapY);
+    uint y1 = min(y0 + 1u, p.gainPointsV - 1u);
+    float xFraction = mapX - float(x0);
+    float yFraction = mapY - float(y0);
+
+    float gain00 = mix(
+        gainTableEntry(gainTable, y0, x0, table0, p),
+        gainTableEntry(gainTable, y0, x0, table1, p),
+        tableFraction
+    );
+    float gain01 = mix(
+        gainTableEntry(gainTable, y0, x1, table0, p),
+        gainTableEntry(gainTable, y0, x1, table1, p),
+        tableFraction
+    );
+    float gain10 = mix(
+        gainTableEntry(gainTable, y1, x0, table0, p),
+        gainTableEntry(gainTable, y1, x0, table1, p),
+        tableFraction
+    );
+    float gain11 = mix(
+        gainTableEntry(gainTable, y1, x1, table0, p),
+        gainTableEntry(gainTable, y1, x1, table1, p),
+        tableFraction
+    );
+    return mix(mix(gain00, gain01, xFraction), mix(gain10, gain11, xFraction), yFraction);
+}
+
+static inline float3 applyProfileGain(
+    device const float* gainTable,
+    float2 sourcePoint,
+    float3 cameraRGB,
+    constant RawDevelopParameters& p
+) {
+    if (p.gainTablePoints == 0u) return cameraRGB;
+    float3 rimmRGB = float3(
+        dot(float3(p.rimm00, p.rimm01, p.rimm02), cameraRGB),
+        dot(float3(p.rimm10, p.rimm11, p.rimm12), cameraRGB),
+        dot(float3(p.rimm20, p.rimm21, p.rimm22), cameraRGB)
+    ) * p.baselineExposureScale;
+    return cameraRGB * profileGain(gainTable, sourcePoint, rimmRGB, p);
+}
+
 static inline float3 developAt(
     device const ushort* samples,
     device const ushort* linearization,
+    device const float* gainTable,
     float2 sourcePoint,
     constant RawDevelopParameters& p
 ) {
@@ -303,9 +415,10 @@ static inline float3 developAt(
         orientedCropHeight / float(p.outputHeight)
     );
     if (scale < 2.0f) {
-        return p.layout == 0u
+        float3 cameraRGB = p.layout == 0u
             ? demosaicMHC(samples, linearization, sourcePoint, p)
             : linearRGB(samples, linearization, sourcePoint, p);
+        return applyProfileGain(gainTable, sourcePoint, cameraRGB, p);
     }
 
     int taps = clamp(int(ceil(scale * 0.25f)), 2, 4);
@@ -313,9 +426,11 @@ static inline float3 developAt(
     for (int y = 0; y < taps; ++y) {
         for (int x = 0; x < taps; ++x) {
             float2 offset = (float2(float(x) + 0.5f, float(y) + 0.5f) / float(taps) - 0.5f) * scale;
-            sum += p.layout == 0u
+            float2 tapPoint = sourcePoint + offset;
+            float3 cameraRGB = p.layout == 0u
                 ? cfaCell(samples, linearization, sourcePoint + offset, p)
                 : linearRGB(samples, linearization, sourcePoint + offset, p);
+            sum += applyProfileGain(gainTable, tapPoint, cameraRGB, p);
         }
     }
     return sum / float(taps * taps);
@@ -325,6 +440,7 @@ kernel void raw_develop(
     device const ushort* samples [[buffer(0)]],
     device const ushort* linearization [[buffer(1)]],
     constant RawDevelopParameters& p [[buffer(2)]],
+    device const float* gainTable [[buffer(3)]],
     texture2d<float, access::write> output [[texture(0)]],
     uint2 localID [[thread_position_in_grid]]
 ) {
@@ -337,7 +453,7 @@ kernel void raw_develop(
     float2 sourcePoint = float2(p.cropOriginX, p.cropOriginY)
         + sensorUV * float2(p.cropWidth, p.cropHeight) - 0.5f;
 
-    float3 cameraRGB = developAt(samples, linearization, sourcePoint, p);
+    float3 cameraRGB = developAt(samples, linearization, gainTable, sourcePoint, p);
     float3 workingRGB = float3(
         dot(float3(p.m00, p.m01, p.m02), cameraRGB),
         dot(float3(p.m10, p.m11, p.m12), cameraRGB),

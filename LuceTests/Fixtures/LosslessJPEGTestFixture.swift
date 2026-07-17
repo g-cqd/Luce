@@ -10,6 +10,7 @@ nonisolated enum LosslessJPEGTestFixture {
         predictor: Int,
         pointTransform: Int = 0,
         restartInterval: Int = 0,
+        legacy16BitDifferences: Bool = false,
         samples: [UInt16]
     ) -> Data {
         precondition((2...16).contains(precision))
@@ -100,7 +101,11 @@ nonisolated enum LosslessJPEGTestFixture {
                     } else if difference >= half {
                         difference -= modulus
                     }
-                    appendDifference(difference, to: &entropy)
+                    appendDifference(
+                        difference,
+                        legacy16BitDifferences: legacy16BitDifferences,
+                        to: &entropy
+                    )
                 }
             }
         }
@@ -136,12 +141,24 @@ nonisolated enum LosslessJPEGTestFixture {
         }
     }
 
-    nonisolated private static func appendDifference(_ difference: Int, to writer: inout EntropyWriter) {
+    nonisolated private static func appendDifference(
+        _ difference: Int,
+        legacy16BitDifferences: Bool,
+        to writer: inout EntropyWriter
+    ) {
         let magnitude = abs(difference)
         let category = magnitude == 0 ? 0 : Int.bitWidth - magnitude.leadingZeroBitCount
         writer.append(value: category, bitCount: 5)
-        guard category > 0, category < 16 else { return }
+        guard category > 0 else { return }
         let amplitude = difference >= 0 ? difference : difference + (1 << category) - 1
+        if category == 16 {
+            // DNG 1.1+ streams carry no amplitude bits for the ±32768 difference;
+            // pre-1.1 writers (Adobe's "bug16") appended a 16-bit amplitude.
+            if legacy16BitDifferences {
+                writer.append(value: amplitude, bitCount: 16)
+            }
+            return
+        }
         writer.append(value: amplitude, bitCount: category)
     }
 

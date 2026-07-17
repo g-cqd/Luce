@@ -72,9 +72,113 @@ struct MetalRAWEngineTests {
         #expect(report.baselineExposure == 1)
         #expect(report.baselineSharpness == 1)
         #expect(report.profileToneCurvePointCount == 2)
+        #expect(report.profileGainTableMapVersion == .original)
         #expect(report.opcodeCounts == [0, 1, 0])
         #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)))
-        #expect(report.nativeBlockers.contains(.profileGainTableMap))
+        #expect(report.nativeBlockers.contains(.profileGainTableMap2) == false)
+        #expect(report.canRenderNatively == false)
+    }
+
+    @Test func parsesAndInterpolatesOriginalProfileGainTableMap() throws {
+        let gainMapEntry = DNGTestFixture.profileGainTableMap(
+            pointsV: 2,
+            pointsH: 2,
+            tablePoints: 2,
+            inputWeights: [1, 0, 0, 0, 0],
+            gains: [
+                1, 2,
+                2, 3,
+                3, 4,
+                4, 5,
+            ]
+        )
+        let data = DNGTestFixture.linearRaw(extraEntries: [gainMapEntry])
+        let report = try DNGParser.inspect(data)
+        let image = try DNGParser.parse(data)
+        let map = try #require(image.profileGainTableMap)
+
+        #expect(report.profileGainTableMapVersion == .original)
+        #expect(report.canRenderNatively)
+        #expect(map.pointsV == 2)
+        #expect(map.pointsH == 2)
+        #expect(map.tablePoints == 2)
+        #expect(map.gains.count == 8)
+        #expect(
+            abs(
+                map.gain(
+                    normalizedX: 0.5,
+                    normalizedY: 0.5,
+                    rimmRGB: (0.25, 0.8, 0.4)
+                ) - 3) < 0.000_01)
+        #expect(
+            abs(
+                map.gain(
+                    normalizedX: -1,
+                    normalizedY: -1,
+                    rimmRGB: (0.25, 0.8, 0.4)
+                ) - 1.5) < 0.000_01)
+    }
+
+    @Test func rejectsMalformedProfileGainTableMaps() {
+        let malformedEntries = [
+            DNGTestFixture.Entry(
+                tag: 52_525,
+                type: 7,
+                count: 63,
+                payload: Array(repeating: 0, count: 63)
+            ),
+            DNGTestFixture.Entry(
+                tag: 52_525,
+                type: 11,
+                count: 16,
+                payload: Array(repeating: 0, count: 64)
+            ),
+            DNGTestFixture.profileGainTableMap(pointsV: 0, gains: []),
+            DNGTestFixture.profileGainTableMap(pointsV: 2, spacingV: .nan, gains: [1, 1]),
+            DNGTestFixture.profileGainTableMap(inputWeights: [.nan, 0, 0, 0, 0]),
+            DNGTestFixture.profileGainTableMap(pointsV: 2, gains: [1]),
+            DNGTestFixture.profileGainTableMap(gains: [0]),
+            DNGTestFixture.profileGainTableMap(
+                pointsV: .max,
+                pointsH: .max,
+                tablePoints: .max,
+                gains: []
+            ),
+        ]
+
+        for entry in malformedEntries {
+            let data = DNGTestFixture.linearRaw(extraEntries: [entry])
+            #expect(throws: DNGError.self) {
+                try DNGParser.inspect(data)
+            }
+            #expect(throws: DNGError.self) {
+                try DNGParser.parse(data)
+            }
+        }
+    }
+
+    @Test func includesProfileBaselineExposureOffsetInTheNativeRecipe() throws {
+        let data = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.baselineExposureOffset(1)
+        ])
+
+        #expect(try DNGParser.inspect(data).baselineExposure == 1)
+        #expect(try DNGParser.parse(data).baselineExposure == 1)
+    }
+
+    @Test func reportsProfileGainTableMap2AsTypedBlocker() throws {
+        let map2 = DNGTestFixture.Entry(
+            tag: 52_544,
+            type: 7,
+            count: 80,
+            payload: Array(repeating: 0, count: 80)
+        )
+        let report = try DNGParser.inspect(
+            DNGTestFixture.losslessJPEGLinearRaw(extraEntries: [map2])
+        )
+
+        #expect(report.profileGainTableMapVersion == .version2)
+        #expect(report.nativeBlockers.contains(.profileGainTableMap2))
         #expect(report.canRenderNatively == false)
     }
 
@@ -84,6 +188,160 @@ struct MetalRAWEngineTests {
         #expect(report.compression == .losslessJPEG)
         #expect(report.nativeBlockers.isEmpty)
         #expect(report.canRenderNatively)
+    }
+
+    @Test func reportsUnsupportedCompressionExplicitly() throws {
+        #expect(throws: DNGError.self) {
+            try DNGParser.parse(DNGTestFixture.colorFilterArray(compression: 8))
+        }
+
+        let report = try DNGParser.inspect(DNGTestFixture.colorFilterArray(compression: 8))
+        #expect(report.nativeBlockers.contains(.unsupportedCompression(8)))
+        #expect(report.canRenderNatively == false)
+    }
+
+    @Test func parsesLegacyDNGOneDotZeroCategorySixteenLosslessJPEG() throws {
+        let image = try DNGParser.parse(DNGTestFixture.losslessJPEGLegacySixteenBitLinearRaw())
+
+        #expect(image.version == DNGVersion(major: 1, minor: 0, bugfix: 0, build: 0))
+        #expect(image.samples.count == 12)
+        #expect(Array(image.samples[0..<3]) == [0, 32_768, 65_535])
+    }
+
+    private nonisolated static let capabilityFixtures: [(name: String, data: Data)] = [
+        ("uncompressed CFA", DNGTestFixture.colorFilterArray()),
+        ("uncompressed LinearRaw", DNGTestFixture.linearRaw()),
+        ("lossless JPEG LinearRaw", DNGTestFixture.losslessJPEGLinearRaw()),
+        ("lossless JPEG CFA", DNGTestFixture.losslessJPEGColorFilterArray()),
+        ("legacy 16-bit lossless JPEG", DNGTestFixture.losslessJPEGLegacySixteenBitLinearRaw()),
+        (
+            "gain-mapped LinearRaw",
+            DNGTestFixture.linearRaw(extraEntries: [DNGTestFixture.profileGainTableMap()])
+        ),
+        ("ProRAW-like", DNGTestFixture.proRAWLike()),
+        ("unsupported compression", DNGTestFixture.colorFilterArray(compression: 8)),
+        (
+            "tiled storage",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(tag: 324, type: 4, count: 1, payload: [0, 0, 0, 0])
+            ])
+        ),
+        (
+            "opcode list stage 2",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(tag: 51_009, type: 7, count: 4, payload: [0, 0, 0, 1])
+            ])
+        ),
+        (
+            "ProfileGainTableMap2",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(
+                    tag: 52_544,
+                    type: 7,
+                    count: 80,
+                    payload: Array(repeating: 0, count: 80)
+                )
+            ])
+        ),
+        (
+            "black-level deltas",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(
+                    tag: 50_715,
+                    type: 11,
+                    count: 2,
+                    payload: DNGTestFixture.floats([0.5, 0])
+                )
+            ])
+        ),
+        (
+            "non-square DefaultScale",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(
+                    tag: 50_718,
+                    type: 5,
+                    count: 2,
+                    payload: DNGTestFixture.rationals([2, 1])
+                )
+            ])
+        ),
+        (
+            "SubTileBlockSize",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(
+                    tag: 50_974,
+                    type: 3,
+                    count: 2,
+                    payload: DNGTestFixture.shorts([2, 2])
+                )
+            ])
+        ),
+        (
+            "row interleaving",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(tag: 50_975, type: 3, count: 1, payload: DNGTestFixture.shorts([2]))
+            ])
+        ),
+        (
+            "output-referred color",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(tag: 50_879, type: 3, count: 1, payload: DNGTestFixture.shorts([1]))
+            ])
+        ),
+        (
+            "dual-illuminant calibration",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(
+                    tag: 50_965,
+                    type: 10,
+                    count: 9,
+                    payload: DNGTestFixture.signedRationals([1, 0, 0, 0, 1, 0, 0, 0, 1])
+                )
+            ])
+        ),
+        (
+            "ProfileHueSatMap",
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.Entry(tag: 50_938, type: 4, count: 1, payload: DNGTestFixture.longs([1]))
+            ])
+        ),
+    ]
+
+    /// The capability contract: `parse` succeeds exactly when `inspect` reports the
+    /// file as natively renderable, and both fail with typed errors otherwise.
+    @Test(arguments: capabilityFixtures)
+    func parseSucceedsExactlyWhenInspectReportsNative(_ fixture: (name: String, data: Data)) {
+        let report = try? DNGParser.inspect(fixture.data)
+        do {
+            _ = try DNGParser.parse(fixture.data)
+            #expect(report?.canRenderNatively == true, "\(fixture.name)")
+        } catch is DNGError {
+            #expect(report == nil || report?.canRenderNatively == false, "\(fixture.name)")
+        } catch {
+            Issue.record("\(fixture.name) failed with an untyped error: \(error)")
+        }
+    }
+
+    @Test func failsClosedWhenMetalIsUnavailable() {
+        #expect(throws: MetalRAWEngineError.self) {
+            try MetalRAWEngine(device: nil)
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesExposureCompensationInPreview() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.linearRaw())
+
+        let identity = try await engine.renderPreview(asset, canvasWidth: 2, canvasHeight: 2)
+        let brightened = try await engine.renderPreview(
+            asset,
+            canvasWidth: 2,
+            canvasHeight: 2,
+            settings: MetalRAWDevelopSettings(exposureEV: 1)
+        )
+
+        try expectFirstPixel(of: brightened, equalsScaled: identity, scale: 2)
     }
 
     @Test func previewDimensionsAspectFitTheCanvas() {
@@ -108,7 +366,8 @@ struct MetalRAWEngineTests {
         #expect(rotated.height == 1_000)
     }
 
-    @Test func rendersCanvasPreviewAndFullResolutionFromOnePreparedAsset() async throws {
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func rendersCanvasPreviewAndFullResolutionFromOnePreparedAsset() async throws {
         let engine = try MetalRAWEngine()
         let asset = try engine.prepare(DNGTestFixture.linearRaw())
 
@@ -125,5 +384,96 @@ struct MetalRAWEngineTests {
         #expect(full.width == 2)
         #expect(full.height == 2)
         #expect(full.pixelFormat == .rgba16Float)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesProfileGainTableMapInBothPreviewAndFullResolution() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let gainAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileGainTableMap(gains: [2])
+            ]))
+
+        let baselinePreview = try await engine.renderPreview(
+            baselineAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let gainPreview = try await engine.renderPreview(
+            gainAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)
+
+        try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: 2)
+        try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: 2)
+    }
+
+    @Test func userExposureDoesNotChangeProfileGainTableSelection() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileGainTableMap(
+                    tablePoints: 2,
+                    inputWeights: [1, 0, 0, 0, 0],
+                    gains: [1, 2]
+                )
+            ]))
+
+        let identity = try await engine.renderFullResolution(asset, tileSize: 64)
+        let raised = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(exposureEV: 1),
+            tileSize: 64
+        )
+
+        try expectFirstPixel(of: raised, equalsScaled: identity, scale: 2)
+    }
+
+    private func expectFirstPixel(
+        of actual: MTLTexture,
+        equalsScaled expected: MTLTexture,
+        scale: Float
+    ) throws {
+        let actualPixel = try firstPixel(of: actual)
+        let expectedPixel = try firstPixel(of: expected)
+        for channel in 0..<3 {
+            #expect(abs(actualPixel[channel] - expectedPixel[channel] * scale) < 0.003)
+        }
+    }
+
+    private func firstPixel(of texture: MTLTexture) throws -> [Float] {
+        let bytesPerRow = 256
+        guard let buffer = texture.device.makeBuffer(length: bytesPerRow, options: .storageModeShared),
+            let queue = texture.device.makeCommandQueue(),
+            let commandBuffer = queue.makeCommandBuffer(),
+            let blit = commandBuffer.makeBlitCommandEncoder()
+        else {
+            throw MetalRAWEngineError.bufferCreationFailed
+        }
+        blit.copy(
+            from: texture,
+            sourceSlice: 0,
+            sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: 1, height: 1, depth: 1),
+            to: buffer,
+            destinationOffset: 0,
+            destinationBytesPerRow: bytesPerRow,
+            destinationBytesPerImage: bytesPerRow
+        )
+        blit.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else {
+            throw MetalRAWEngineError.commandExecutionFailed(
+                commandBuffer.error?.localizedDescription ?? "texture readback failed"
+            )
+        }
+        let words = buffer.contents().bindMemory(to: UInt16.self, capacity: 4)
+        return (0..<4).map { Float(Float16(bitPattern: words[$0])) }
     }
 }

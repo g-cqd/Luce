@@ -44,6 +44,7 @@ nonisolated struct MetalRAWAsset: Sendable {
     let image: DNGImage
     fileprivate let sampleBuffer: MTLBuffer
     fileprivate let linearizationBuffer: MTLBuffer
+    fileprivate let profileGainTableBuffer: MTLBuffer
 }
 
 /// A from-scratch DNG development engine whose image processing runs entirely in Metal.
@@ -104,10 +105,20 @@ nonisolated final class MetalRAWEngine: Sendable {
         guard let linearizationBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
         linearizationBuffer.label = "DNG linearization table"
 
+        let gains = image.profileGainTableMap?.gains ?? [Float(1)]
+        let gainByteCount = gains.count * MemoryLayout<Float>.stride
+        let profileGainTableBuffer: MTLBuffer? = gains.withUnsafeBytes { bytes -> MTLBuffer? in
+            guard let baseAddress = bytes.baseAddress else { return nil }
+            return device.makeBuffer(bytes: baseAddress, length: gainByteCount, options: .storageModeShared)
+        }
+        guard let profileGainTableBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
+        profileGainTableBuffer.label = "DNG profile gain table"
+
         return MetalRAWAsset(
             image: image,
             sampleBuffer: sampleBuffer,
-            linearizationBuffer: linearizationBuffer
+            linearizationBuffer: linearizationBuffer,
+            profileGainTableBuffer: profileGainTableBuffer
         )
     }
 
@@ -242,6 +253,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         encoder.setComputePipelineState(developPipeline)
         encoder.setBuffer(asset.sampleBuffer, offset: 0, index: 0)
         encoder.setBuffer(asset.linearizationBuffer, offset: 0, index: 1)
+        encoder.setBuffer(asset.profileGainTableBuffer, offset: 0, index: 3)
         encoder.setTexture(output, index: 0)
 
         let threadgroup = threadgroupSize(for: developPipeline)
@@ -325,6 +337,9 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var cfa10: UInt32
     var cfa11: UInt32
     var linearizationCount: UInt32
+    var gainPointsV: UInt32
+    var gainPointsH: UInt32
+    var gainTablePoints: UInt32
     var tileOriginX: UInt32
     var tileOriginY: UInt32
     var tileWidth: UInt32
@@ -341,7 +356,26 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var white1: Float
     var white2: Float
     var white3: Float
+    var baselineExposureScale: Float
     var exposureScale: Float
+    var gainSpacingV: Float
+    var gainSpacingH: Float
+    var gainOriginV: Float
+    var gainOriginH: Float
+    var gainWeight0: Float
+    var gainWeight1: Float
+    var gainWeight2: Float
+    var gainWeight3: Float
+    var gainWeight4: Float
+    var rimm00: Float
+    var rimm01: Float
+    var rimm02: Float
+    var rimm10: Float
+    var rimm11: Float
+    var rimm12: Float
+    var rimm20: Float
+    var rimm21: Float
+    var rimm22: Float
     var m00: Float
     var m01: Float
     var m02: Float
@@ -365,6 +399,9 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         let cfa = Self.padded(image.colorFilterPattern, count: 4, defaultValue: 1)
         let black = Self.padded(image.blackLevels, count: 4, defaultValue: 0)
         let white = Self.padded(image.whiteLevels, count: 4, defaultValue: Float(UInt16.max))
+        let gainMap = image.profileGainTableMap
+        let gainWeights = Self.padded(gainMap?.inputWeights ?? [], count: 5, defaultValue: 0)
+        let rimmMatrix = image.cameraToRIMMRGB
         let matrix = image.cameraToWorkingRGB
 
         sourceWidth = UInt32(image.width)
@@ -383,6 +420,9 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         cfa10 = cfa[2]
         cfa11 = cfa[3]
         linearizationCount = UInt32(image.linearizationTable.count)
+        gainPointsV = UInt32(gainMap?.pointsV ?? 0)
+        gainPointsH = UInt32(gainMap?.pointsH ?? 0)
+        gainTablePoints = UInt32(gainMap?.tablePoints ?? 0)
         self.tileOriginX = UInt32(tileOriginX)
         self.tileOriginY = UInt32(tileOriginY)
         self.tileWidth = UInt32(tileWidth)
@@ -399,7 +439,26 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         white1 = white[1]
         white2 = white[2]
         white3 = white[3]
+        baselineExposureScale = exp2(image.baselineExposure)
         exposureScale = exp2(image.baselineExposure + settings.exposureEV)
+        gainSpacingV = gainMap?.spacingV ?? 1
+        gainSpacingH = gainMap?.spacingH ?? 1
+        gainOriginV = gainMap?.originV ?? 0
+        gainOriginH = gainMap?.originH ?? 0
+        gainWeight0 = gainWeights[0]
+        gainWeight1 = gainWeights[1]
+        gainWeight2 = gainWeights[2]
+        gainWeight3 = gainWeights[3]
+        gainWeight4 = gainWeights[4]
+        rimm00 = rimmMatrix.m00
+        rimm01 = rimmMatrix.m01
+        rimm02 = rimmMatrix.m02
+        rimm10 = rimmMatrix.m10
+        rimm11 = rimmMatrix.m11
+        rimm12 = rimmMatrix.m12
+        rimm20 = rimmMatrix.m20
+        rimm21 = rimmMatrix.m21
+        rimm22 = rimmMatrix.m22
         m00 = matrix.m00
         m01 = matrix.m01
         m02 = matrix.m02
