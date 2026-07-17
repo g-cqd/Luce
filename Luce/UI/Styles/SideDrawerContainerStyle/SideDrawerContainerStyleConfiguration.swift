@@ -25,9 +25,7 @@ import SwiftUI
 struct SideDrawerContainerStyleConfiguration {
     /// Caller-supplied canvas slot.
     let canvas: AnyView
-    /// Caller-supplied action bar.
-    ///
-    /// Sits at the top of the drawer.
+    /// Caller-supplied action bar. Sits at the top of the drawer.
     let actionBar: AnyView
     /// Caller-supplied panel (adjustment stack).
     let panel: AnyView
@@ -35,37 +33,28 @@ struct SideDrawerContainerStyleConfiguration {
     /// has raised the library binding.
     let librarySection: AnyView
     /// `DrawerHandle`-shaped slot with the drag gesture pre-attached.
-    ///
     /// Styles place this on the leading edge of the drawer.
     let dragHandle: AnyView
 
-    /// Reduce-motion flag forwarded from `@Environment`.
-    ///
-    /// Styles should
+    /// Reduce-motion flag forwarded from `@Environment`. Styles should
     /// pass `nil` animations when `true` (currently the side drawer's
     /// default body has no transient animations beyond drag smoothing,
     /// but variants may introduce them).
     let isReduceMotion: Bool
-    /// Safe-area-derived bottom inset.
-    ///
-    /// The default style uses this to
+    /// Safe-area-derived bottom inset. The default style uses this to
     /// pad the panel content so the last slider clears the home
     /// indicator.
     let safeBottomInset: CGFloat
 
-    /// Visible on-screen width of the drawer in points.
-    ///
-    /// The style uses
+    /// Visible on-screen width of the drawer in points. The style uses
     /// this to size the `Color.clear` spacer that reserves layout space
     /// while the drawer itself stays at `layoutWidth`.
     let visibleWidth: CGFloat
-    /// Points the drawer overlay is translated rightward (off-screen).
-    ///
+    /// Points the drawer overlay is translated rightward (off-screen)
     /// from its laid-out maximum position. Equals
     /// `layoutWidth − visibleWidth`.
     let hiddenAmount: CGFloat
-    /// Total laid-out drawer width (maximum detent + rubber-band.
-    ///
+    /// Total laid-out drawer width (maximum detent + rubber-band
     /// headroom). The drawer subtree is always laid out at this width so
     /// its glass shape never recomposites during drag.
     let layoutWidth: CGFloat

@@ -8,9 +8,7 @@ import SwiftUI
 struct MetadataRowStyleConfiguration {
     /// Label column ("Camera", "ISO", "Focal Length", …).
     let label: String
-    /// Value column, already formatted.
-    ///
-    /// Use `monospacedDigit` in the
+    /// Value column, already formatted. Use `monospacedDigit` in the
     /// default body so numeric rows align across the stack.
     let value: String
 }

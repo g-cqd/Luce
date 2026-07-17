@@ -20,17 +20,9 @@ static inline float luminance(float3 rgb) {
     return dot(rgb, float3(0.2289746, 0.6917385, 0.0792869));
 }
 
-// ============================================================================
-// MARK: - Kernel 1: Compute Log Luminance
-// ============================================================================
-
-/// Converts the image to log-luminance representation.
-/// Output layout:
-///   R = log luminance
-///   G = original luminance (for reconstruction)
-///   B = 0 (unused)
-///   A = original alpha
-
+/// Converts to log-luminance representation. Output layout:
+///   R = log luminance, G = original luminance (for reconstruction),
+///   B = 0 (unused), A = original alpha.
 kernel void hdr_log_luminance(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
@@ -49,20 +41,10 @@ kernel void hdr_log_luminance(
     outTexture.write(half4(half(logLum), half(lum), half(0.0), pixel.a), gid);
 }
 
-// ============================================================================
-// MARK: - Kernel 2 & 3: Separable Bilateral Filter (Approximation)
-// ============================================================================
-
-/// Horizontal pass of the bilateral filter on log-luminance.
-/// The bilateral filter preserves edges by weighting both spatial distance
-/// and range (value) similarity.
-///
-/// Input/Output layout:
-///   R = log luminance (filtered)
-///   G = original luminance (passed through)
-///   B = unused
-///   A = alpha
-
+/// Horizontal bilateral filter on log-luminance. Bilateral preserves
+/// edges by weighting both spatial distance and range (value) similarity.
+/// I/O layout: R = log luma (filtered), G = original luma (pass-through),
+/// B = unused, A = alpha.
 kernel void hdr_bilateral_h(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
@@ -154,21 +136,11 @@ kernel void hdr_bilateral_v(
     outTexture.write(half4(half(filteredLogLum), centerPixel.g, centerPixel.b, centerPixel.a), gid);
 }
 
-// ============================================================================
-// MARK: - Kernel 4: Reconstruct
-// ============================================================================
-
-/// Reconstructs the HDR-tonemapped image from:
-///   - The bilateral-filtered base layer (compressed dynamic range)
-///   - The detail layer (boosted)
-///   - The original image (for color reconstruction)
-///
-/// Textures:
-///   [0] original image (full color, linear)
-///   [1] log-luminance data (R = original log lum, G = original linear lum)
-///   [2] bilateral-filtered log-luminance (R = base layer)
-///   [3] output
-
+/// Reconstruct the HDR-tonemapped image from the bilateral-filtered base
+/// layer (compressed range), boosted detail layer, and original colour.
+/// Bindings: [0] original (linear), [1] log-luma data
+/// (R = original log lum, G = original linear lum), [2] base layer
+/// (R = bilateral-filtered log-luma), [3] output.
 kernel void hdr_reconstruct(
     texture2d<half, access::read>  originalTexture  [[texture(0)]],
     texture2d<half, access::read>  logLumTexture    [[texture(1)]],

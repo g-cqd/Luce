@@ -25,13 +25,9 @@ static inline float gaussianWeight(int offset, float sigma) {
     return exp(-(x * x) / (2.0 * sigma * sigma));
 }
 
-// ============================================================================
-// MARK: - Clarity Blur (Large Radius Separable Gaussian)
-// ============================================================================
-
-// Clarity horizontal blur — operates on full RGBA, but we only use luminance downstream.
-// We blur the full image so the apply kernel can reconstruct chrominance-preserving output.
-
+// Clarity horizontal blur (large-radius separable Gaussian).
+// Blurs full RGBA — only luminance is used downstream, but full-RGB
+// blur lets the apply kernel reconstruct chrominance-preserving output.
 kernel void clarity_blur_h(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
@@ -88,10 +84,7 @@ kernel void clarity_blur_v(
     outTexture.write(half4(half3(sum), inTexture.read(gid).a), gid);
 }
 
-// ============================================================================
-// MARK: - Texture Blur (Small Radius Separable Gaussian)
-// ============================================================================
-
+// Texture blur (small-radius separable Gaussian).
 kernel void texture_blur_h(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
@@ -148,14 +141,9 @@ kernel void texture_blur_v(
     outTexture.write(half4(half3(sum), inTexture.read(gid).a), gid);
 }
 
-// ============================================================================
-// MARK: - Texture Edge Mask (Sobel Gradient Magnitude)
-// ============================================================================
-
-/// Computes a Sobel gradient magnitude on luminance and outputs an edge mask.
-/// The mask is 1.0 where there are NO edges (flat areas) and 0.0 at strong edges.
-/// This suppresses texture enhancement near edges to avoid halo artifacts.
-
+/// Sobel gradient magnitude on luminance → inverse edge mask.
+/// 1.0 at flat areas, 0.0 at strong edges — suppresses texture
+/// enhancement near edges to avoid halo artifacts.
 kernel void texture_edge_mask(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
@@ -198,19 +186,9 @@ kernel void texture_edge_mask(
     outTexture.write(half4(half(edgeMask), half(edgeMask), half(edgeMask), orig.a), gid);
 }
 
-// ============================================================================
-// MARK: - Combined Apply Kernel
-// ============================================================================
-
-/// Applies both clarity and texture adjustments to the original image.
-///
-/// Texture bindings:
-///   [0] original image
-///   [1] clarity-blurred image (large radius)
-///   [2] texture-blurred image (small radius)
-///   [3] edge mask (from Sobel)
-///   [4] output
-
+/// Applies clarity + texture adjustments to the original image.
+/// Bindings: [0] original, [1] clarity-blurred, [2] texture-blurred,
+/// [3] Sobel edge mask, [4] output.
 kernel void local_contrast_apply(
     texture2d<half, access::read>  originalTexture     [[texture(0)]],
     texture2d<half, access::read>  clarityBlurTexture  [[texture(1)]],

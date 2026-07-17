@@ -6,9 +6,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a `ValueSliderStyle` to every `ValueSlider` in this.
-    ///
-    /// subtree. Usage mirrors `.buttonStyle(.borderedProminent)`.
+    /// Apply a `ValueSliderStyle` to every `ValueSlider` in this subtree.
     func valueSliderStyle(_ style: some ValueSliderStyle) -> some View {
         environment(\.valueSliderStyle, AnyValueSliderStyle(style))
     }
@@ -21,11 +19,9 @@ extension ValueSliderStyle where Self == DefaultValueSliderStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any ValueSliderStyle` alone would hide them.
 private struct _ValueSliderStyleHost<S: ValueSliderStyle>: View {
     let style: S
     let configuration: ValueSliderStyleConfiguration
@@ -35,11 +31,9 @@ private struct _ValueSliderStyleHost<S: ValueSliderStyle>: View {
     }
 }
 
-/// Type-erased `ValueSliderStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `ValueSliderStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyValueSliderStyle: ValueSliderStyle {
     private let _body: @MainActor (ValueSliderStyleConfiguration) -> AnyView
 

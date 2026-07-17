@@ -19,28 +19,22 @@ import SwiftUI
 /// `.number` format and the draft-aware binding, hands it to the style as
 /// `configuration.body`, and the style decorates it.
 struct FormattedNumberField: View {
-    /// Accessibility label — defaults to "Value".
-    ///
-    /// Callers typically pass the
-    /// semantic name of the field (e.g. "Temperature") so VoiceOver reads
-    /// "Temperature, 5500".
+    /// Accessibility label — defaults to "Value". Callers typically pass
+    /// the semantic name of the field (e.g. "Temperature") so VoiceOver
+    /// reads "Temperature, 5500".
     var accessibilityLabel: String = "Value"
 
-    /// Committed numeric value.
-    ///
-    /// The field displays `value` unless the user is
-    /// actively editing — in which case the internal draft is shown.
+    /// Committed numeric value. The field displays `value` unless the user
+    /// is actively editing — in which case the internal draft is shown.
     @Binding var value: Double
 
-    /// Maximum number of digits displayed after the decimal point.
-    ///
-    /// Integer part is always shown; the field allows 0...`fractionDigits`.
+    /// Maximum number of digits displayed after the decimal point. Integer
+    /// part is always shown; the field allows 0...`fractionDigits`.
     var fractionDigits: Int = 2
 
-    /// Width of the rendered field, expressed in points at the default dynamic.
-    ///
-    /// type size. The caller can pass a `@ScaledMetric` value from the parent
-    /// to propagate dynamic type scaling.
+    /// Width of the rendered field, expressed in points at the default
+    /// dynamic type size. The caller can pass a `@ScaledMetric` value from
+    /// the parent to propagate dynamic type scaling.
     var width: CGFloat = 52
 
     @Environment(\.formattedNumberFieldStyle) private var style
@@ -58,8 +52,7 @@ struct FormattedNumberField: View {
         return AnyView(style.makeBody(configuration: configuration))
     }
 
-    /// The TextField pre-composed with the draft-aware binding, numeric.
-    ///
+    /// The TextField pre-composed with the draft-aware binding, numeric
     /// format, focus wiring, keyboard type, and submit / unfocus handling.
     /// Styles receive this as `configuration.body` and apply presentational
     /// modifiers on top.

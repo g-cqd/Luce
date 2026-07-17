@@ -30,7 +30,7 @@ struct AssetThumbnailButton: View {
         return AnyView(style.makeBody(configuration: configuration))
             .accessibilityLabel(isEdited ? "Photo, edited" : "Photo")
             .task(id: asset.localIdentifier) {
-                let side = thumbnailSize * 2  // 2x for retina
+                let side = thumbnailSize * 2  // retina
                 let size = CGSize(width: side, height: side)
                 thumbnail = await library.thumbnail(for: asset, targetSize: size)
             }

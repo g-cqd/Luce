@@ -1,9 +1,7 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor
-/// `ExportFormatInfoCard.body` verbatim: a `Form` section titled
-/// "Format Information" with a footnote-sized summary line followed by
-/// four `LabeledContent` rows (Compression · Max Resolution · Alpha ·
+/// `Form` "Format Information" section: footnote summary line followed
+/// by four `LabeledContent` rows (Compression, Max Resolution, Alpha,
 /// Quality).
 struct DefaultExportFormatInfoCardStyle: ExportFormatInfoCardStyle {
     @Environment(\.designTokens) private var tokens

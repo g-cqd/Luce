@@ -14,9 +14,7 @@ struct ExportQualityControlsStyleConfiguration {
     /// when `supportsBitDepth == true`).
     let bitDepth: Binding<Int>
 
-    /// Bit-depth values to offer in the picker.
-    ///
-    /// May be empty when the
+    /// Bit-depth values to offer in the picker. May be empty when the
     /// current format doesn't support bit-depth selection.
     let bitDepthOptions: [Int]
 

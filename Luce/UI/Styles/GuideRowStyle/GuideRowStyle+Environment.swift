@@ -19,11 +19,9 @@ extension GuideRowStyle where Self == DefaultGuideRowStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any GuideRowStyle` alone would hide them.
 private struct _GuideRowStyleHost<S: GuideRowStyle>: View {
     let style: S
     let configuration: GuideRowStyleConfiguration
@@ -33,11 +31,9 @@ private struct _GuideRowStyleHost<S: GuideRowStyle>: View {
     }
 }
 
-/// Type-erased `GuideRowStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `GuideRowStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyGuideRowStyle: GuideRowStyle {
     private let _body: @MainActor (GuideRowStyleConfiguration) -> AnyView
 

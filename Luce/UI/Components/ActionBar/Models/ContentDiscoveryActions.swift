@@ -4,9 +4,7 @@ import Foundation
 /// compact, Photo Info + Presets buttons on regular).
 struct ContentDiscoveryActions {
     let isCompact: Bool
-    /// Whether the compact-library drawer is currently open.
-    ///
-    /// Drives the
+    /// Whether the compact-library drawer is currently open. Drives the
     /// symbol-replace transition on the toggle button.
     let showLibrary: Bool
     let onToggleLibrary: () -> Void

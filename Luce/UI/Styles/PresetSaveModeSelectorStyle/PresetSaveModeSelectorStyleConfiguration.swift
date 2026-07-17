@@ -10,9 +10,7 @@ struct PresetSaveModeSelectorStyleConfiguration {
     /// Currently-selected preset save mode.
     let mode: PresetMode
 
-    /// Invoked when the user picks a different mode.
-    ///
-    /// Styles forward
+    /// Invoked when the user picks a different mode. Styles forward
     /// directly from whichever control they render.
     let setMode: (PresetMode) -> Void
 }

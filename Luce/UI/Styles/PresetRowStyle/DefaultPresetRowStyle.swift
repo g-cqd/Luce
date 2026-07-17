@@ -1,11 +1,8 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor `PresetRow.body`.
-///
-/// verbatim: a `.plain` `Button` whose label is a `VStack` with the
-/// preset name on top and an explanatory caption below
-/// (`tokens.spacing.xs` between them). Caption uses
-/// `tokens.colors.textSecondary`.
+/// `.plain` `Button` wrapping a preset-name + secondary caption
+/// VStack. The plain style is load-bearing — the row sits inside a
+/// `List`, which would otherwise add its own chevron and accent.
 struct DefaultPresetRowStyle: PresetRowStyle {
     @Environment(\.designTokens) private var tokens
 

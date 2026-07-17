@@ -16,9 +16,7 @@ import SwiftUI
 struct PhotoCarouselStyleConfiguration {
     /// Number of thumbnails in the carousel.
     let count: Int
-    /// Returns a fully-wired `AssetThumbnailButton` for the given index.
-    ///
-    /// Each call builds a fresh view — safe to invoke lazily inside
+    /// Returns a fully-wired `AssetThumbnailButton` for the given index. Each call builds a fresh view — safe to invoke lazily inside
     /// `ForEach`.
     let thumbnail: (Int) -> AnyView
 }

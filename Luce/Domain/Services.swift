@@ -3,19 +3,15 @@
 import Foundation
 @preconcurrency import ImageIO
 
-/// Protocol declarations for the domain services carved out of
-/// `EditorPresenter`.
+/// Protocol declarations for the editor's domain services.
 ///
-/// Each service lives behind a protocol so:
-///   * **Presenters** depend on the protocol, never on the concrete class.
-///   * **Previews** and **tests** inject in-memory fakes that conform to the
-///     same protocol, unlocking SwiftUI previews that never touch Metal,
-///     Photos, or disk.
-///   * **Swapping implementations** (e.g. a new ExportService backend) never
-///     ripples beyond one file.
+/// Each service lives behind a protocol so presenters depend on the
+/// shape (not the concrete class), previews and tests inject in-memory
+/// fakes that never touch Metal, Photos, or disk, and swapping
+/// implementations stays scoped to one file.
 ///
-/// This file contains only *shape* — concrete implementations live next to
-/// each protocol in `Luce/Domain/<Name>Service.swift`.
+/// Shape only — concrete implementations live next to each protocol
+/// in `Luce/Domain/<Name>Service.swift`.
 
 // MARK: - Export
 
@@ -37,10 +33,9 @@ nonisolated struct ExportRequest: @unchecked Sendable {
     /// Frozen edit state to bake into the output.
     let snapshot: EditSnapshot
 
-    /// Source EXIF / XMP metadata to preserve when `settings.preserveMetadata`.
-    ///
-    /// is true. Unused by DNG + sidecar (the DNG preserves its own metadata
-    /// in the RAW container).
+    /// Source EXIF / XMP metadata to preserve when
+    /// `settings.preserveMetadata` is true. Unused by DNG + sidecar —
+    /// the DNG preserves its own metadata in the RAW container.
     let metadata: CGImageMetadata?
 
     /// Format, quality, bit depth, color space, metadata-preservation toggle.
@@ -48,14 +43,38 @@ nonisolated struct ExportRequest: @unchecked Sendable {
 
     /// Base file name (no extension) used for the share-sheet URL(s).
     let baseName: String
+
+    /// Depth / matte payload resolved by `EditorSession` at install
+    /// time — captured channels plus, when AI fallback is opted in, a
+    /// Vision-synthesised matte. Threaded through so the export
+    /// pipeline runs depth-aware effects against the same state as
+    /// the canvas. `nil` for photos with no depth and no AI fallback.
+    let depthData: DepthData?
+
+    init(
+        image: CIImage?,
+        rawData: Data?,
+        snapshot: EditSnapshot,
+        metadata: CGImageMetadata?,
+        settings: ExportSettings,
+        baseName: String,
+        depthData: DepthData? = nil
+    ) {
+        self.image = image
+        self.rawData = rawData
+        self.snapshot = snapshot
+        self.metadata = metadata
+        self.settings = settings
+        self.baseName = baseName
+        self.depthData = depthData
+    }
 }
 
-/// Errors surfaced by `ExportServicing` conformers.
-///
-/// Concrete implementations
-/// may still throw lower-level errors (`ImageExporterError`,
-/// `ImagePipelineError`) — this type exists so presenters can distinguish
-/// "bad input" from downstream failures without inspecting types.
+/// Errors surfaced by `ExportServicing` conformers. Concrete
+/// implementations may still throw lower-level errors
+/// (`ImageExporterError`, `ImagePipelineError`); this type lets
+/// presenters distinguish "bad input" from downstream failures
+/// without inspecting types.
 enum ExportServiceError: Error, LocalizedError {
     case missingImage
     case missingRAWData

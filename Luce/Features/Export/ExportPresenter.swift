@@ -30,28 +30,21 @@ final class ExportPresenter {
     /// document.
     typealias RequestProvider = @MainActor (ExportSettings) -> ExportRequest?
 
-    /// Export format / quality / color settings.
-    ///
-    /// Two-way bound to the UI.
+    /// Export format / quality / color settings; two-way bound to the UI.
     var settings: ExportSettings
 
-    /// A live CGImage preview of the processed current edit (fed in by the
-    /// caller from the editor's `processedImage`). `nil` while rendering.
+    /// Live CGImage preview of the current edit, fed in by the caller
+    /// from the editor's `processedImage`. `nil` while rendering.
     var previewImage: CGImage?
 
-    /// True while an export is in flight.
-    ///
-    /// Gates the toolbar to prevent
+    /// True while an export is in flight. Gates the toolbar to prevent
     /// double-invocation.
     private(set) var isExporting: Bool = false
 
-    /// URLs returned from the last successful share.
-    ///
-    /// The screen watches this
-    /// to present the system share sheet.
+    /// URLs returned from the last successful share. The screen watches
+    /// this to present the system share sheet.
     var shareURLs: [URL] = []
 
-    /// Non-nil when an alert should be shown.
     var alertMessage: String?
 
     /// Capabilities gating which formats are offered in the picker.
@@ -61,11 +54,10 @@ final class ExportPresenter {
     private let requestProvider: RequestProvider
     private let persistSettings: @Sendable (ExportSettings) -> Void
 
-    /// `service` is optional so production call sites (the sheet host).
-    ///
-    /// can rely on the ambient `\.exportService` dependency. Tests still
-    /// pass a fake explicitly to keep their assertions self-contained
-    /// without a `withDependencies` block.
+    /// `service` is optional so production call sites (the sheet host)
+    /// can rely on the ambient `\.exportService` dependency. Tests pass
+    /// a fake explicitly to keep assertions self-contained without a
+    /// `withDependencies` block.
     init(
         settings: ExportSettings = ExportSettings(),
         capabilities: ExportCapabilities = .empty,
@@ -87,11 +79,9 @@ final class ExportPresenter {
 
     // MARK: - Intents
 
-    /// User tapped the toolbar "Export" button.
-    ///
-    /// Debounced by `isExporting`; re-entry is physically impossible from
-    /// the UI because the toolbar swaps the button for a `ProgressView`
-    /// while a share is in flight.
+    /// User tapped the toolbar "Export" button. Debounced by
+    /// `isExporting`; the toolbar swaps the button for a `ProgressView`
+    /// while a share is in flight so re-entry isn't reachable from UI.
     func onTapExport() async {
         guard !isExporting else { return }
         guard let request = requestProvider(settings) else {
@@ -111,11 +101,9 @@ final class ExportPresenter {
         }
     }
 
-    /// User changed the format.
-    ///
-    /// Constrains dependent settings so the state
-    /// stays valid (bit-depth / color space drop to a format-supported
-    /// option, quality resets to 1 for lossless formats, etc.).
+    /// User changed the format. Constrains dependent settings so state
+    /// stays valid (bit-depth / color space drop to a supported option,
+    /// quality resets to 1 for lossless formats, etc.).
     func onFormatChange(to format: ExportFormat) {
         let caps = FormatCapabilities.capabilities(for: format)
 
@@ -135,10 +123,8 @@ final class ExportPresenter {
         }
     }
 
-    /// User dismissed the share sheet (whether completed or cancelled) or.
-    ///
-    /// the alert. Clears transient state so the next invocation starts
-    /// clean.
+    /// User dismissed the share sheet (completed or cancelled).
+    /// Clears transient state so the next invocation starts clean.
     func onShareSheetDismiss() {
         shareURLs = []
     }

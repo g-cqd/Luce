@@ -1,31 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      AdjustmentSection (shared: Color/Light/Optics/Effects/Film/RAW)
-// Path:           Luce/Features/Editor/Adjustments/*Section.swift
-// Style kind:     container (slot-composed)
-// Configuration semantic fields:
-//   - content: AnyView   (rows: ValueSlider / Toggle / conditional)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: per-row (section container is structural)
-// Tokens used in default style (before/after):
-//   - VStack spacing 10        → tokens.spacing.sm
-// Invariants not to move into styles:
-//   - Row ordering and content belong to the enclosing *Section shell;
-//     styles must render configuration.content verbatim.
-// Variants to author (Phase 5):
-//   - .card          # USER: grouped list card with surface backdrop
-//   - .divided       # USER: hairline dividers between rows
-//   - .dense         # USER: tighter "tape" layout
-//   - .accentedEdge  # USER: leading accent stripe
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [few-rows, many-rows, with-toggle]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored adjustment-section variant.
 ///
 /// # USER: craft your design here

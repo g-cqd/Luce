@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// Phase-4 baseline — reproduces the pre-refactor interior of
-/// `ImageCanvas.body` verbatim: a black background, a base image at
-/// the viewport-fitted frame with scale + offset applied, an
-/// optional HQ overlay composited at its normalized rect with a
-/// 0.18 s ease-out opacity transition, or a `ContentUnavailableView`
-/// prompting the user to open the photo library.
+/// Black-backed canvas with the base image at its viewport-fitted
+/// frame, an optional HQ overlay cross-fading in over the base, or a
+/// `ContentUnavailableView` empty state. Black backdrop is load-bearing
+/// — the image may carry HDR pixels and any non-zero colour would tint
+/// the extended range.
 struct DefaultImageCanvasStyle: ImageCanvasStyle {
     func makeBody(configuration: Configuration) -> some View {
         ZStack {

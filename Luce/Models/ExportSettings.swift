@@ -116,10 +116,9 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         self == .dngSidecar
     }
 
-    /// Whether this format can embed an ISO 21496-1 HDR gain map via.
-    ///
-    /// Core Image's `CIImageRepresentationOption.hdrImage`. Only HEIF
-    /// today (HEIF 10-bit is the canonical Photos-app HDR container).
+    /// Embeds an ISO 21496-1 HDR gain map via
+    /// `CIImageRepresentationOption.hdrImage`. HEIF only — the
+    /// canonical Photos-app HDR container.
     nonisolated var supportsHDRGainMap: Bool {
         self == .heif
     }
@@ -144,14 +143,11 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
 // MARK: - ExportColorSpace
 
-/// Color spaces available for export.
-///
-/// `.bt2100PQ` is the HDR option — Rec. ITU-R BT.2100 with the
-/// Perceptual Quantizer transfer function. Pairs naturally with HEIF
-/// at 10 bits and is the canonical export space documented in Apple's
-/// *Supporting HDR images in your app* sample (WWDC23 #10181). On
-/// non-HDR-aware viewers the file degrades gracefully via the format's
-/// tone-mapping fallback.
+/// `.bt2100PQ` is Rec. ITU-R BT.2100 with the Perceptual Quantizer
+/// transfer function — the canonical HDR export space documented in
+/// Apple's *Supporting HDR images in your app* (WWDC23 #10181). Pairs
+/// with HEIF 10-bit; degrades gracefully via format tone-mapping on
+/// non-HDR viewers.
 enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
     case sRGB
     case displayP3
@@ -178,10 +174,9 @@ enum ExportColorSpace: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// `true` when this is an HDR color space and the exporter should.
-    ///
-    /// prefer 10-bit output (HEIF/AVIF only). Callers gate the
-    /// availability of the picker entry on `format.maxBitDepth >= 10`.
+    /// `true` for HDR spaces; the exporter prefers 10-bit (HEIF/AVIF
+    /// only). Callers gate picker availability on
+    /// `format.maxBitDepth >= 10`.
     nonisolated var isHDR: Bool {
         self == .bt2100PQ
     }
@@ -212,12 +207,10 @@ struct ExportSettings: Sendable, Equatable {
     /// Whether to preserve EXIF, IPTC, and other metadata.
     var preserveMetadata: Bool = true
 
-    /// Whether to embed an ISO 21496-1 HDR gain map when the format.
-    ///
-    /// supports it (HEIF only). Default `true`: HDR-capable photos
-    /// round-trip through the editor as HDR HEIF; SDR-only photos
-    /// degrade to a near-identity gain map that costs ~tens of KB.
-    /// Routes through `CIContext.heif10Representation(of:options:)`
+    /// Embed an ISO 21496-1 HDR gain map when the format supports it
+    /// (HEIF). Default `true`: HDR-capable photos round-trip as HDR
+    /// HEIF; SDR photos degrade to a near-identity gain map (~tens of
+    /// KB). Routes through `CIContext.heif10Representation(of:options:)`
     /// with `CIImageRepresentationOption.hdrImage` (iOS 18+).
     var embedHDRGainMap: Bool = true
 

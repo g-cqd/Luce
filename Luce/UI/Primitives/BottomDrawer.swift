@@ -57,8 +57,7 @@ struct BottomDrawer<Content: View>: View {
     /// The fraction at the moment the drag started, used by the settle logic
     /// to apply directional bias and to compute velocity reliably.
     @State private var dragStartFraction: CGFloat?
-    /// Previous frame's fraction during an active drag — used to detect.
-    ///
+    /// Previous frame's fraction during an active drag — used to detect
     /// detent crossings for the mid-drag haptic tick. Reset to `nil` on
     /// drag end so the next drag starts clean.
     @State private var lastDragFraction: CGFloat?
@@ -107,19 +106,13 @@ struct BottomDrawer<Content: View>: View {
                     .offset(y: hiddenAmount)
             }
             .onGeometryChange(for: CGFloat.self) {
-                // Walk up to find the parent container height via the
-                // drawer's own proposed frame. When the drawer is used
-                // inside a VStack that reserves space, its height equals
-                // visibleHeight — we need the container. Callers provide
-                // an explicit container via `.containerHeight(_:)`
-                // preference when the drawer doesn't fill the screen.
                 $0.size.height
             } action: { newValue in
-                // Infer container height by the drawer + its margin.
-                // This default is fine when the drawer fills the
-                // available vertical space; callers with a constrained
-                // parent should wrap in a GeometryReader and pass
-                // `containerHeight` via `.preferredContainerHeight(_:)`.
+                // Back-derive container height from the drawer's reported
+                // size and current detent. Only used as a one-shot seed —
+                // good enough when the drawer fills the available vertical
+                // space; constrained parents should pass an explicit
+                // container size via the preference path.
                 if containerHeight == 0 {
                     containerHeight = newValue / max(detent, 0.001)
                 }

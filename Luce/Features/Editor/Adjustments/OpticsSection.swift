@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Optics: Vignette group (intensity + conditional midpoint /
-/// roundness / feather / highlight priority) and Chromatic
-/// Aberration group (intensity + conditional red / blue shift).
+/// Optics category: Vignette group, Chromatic Aberration group (with
+/// an optional depth-aware fringe boost), and Petzval Swirl — the
+/// polar-coordinate vortex bokeh from period swirly-bokeh lenses.
 struct OpticsSection: View {
     let adjustments: AdjustmentPresenter
 
@@ -114,6 +114,79 @@ struct OpticsSection: View {
                     enabled: adjustments.enabledBinding(for: .chromaticAberrationBlueShift),
                     isToggleInteractive: adjustments.isToggleInteractive(
                         for: \.chromaticAberrationBlueShift)
+                )
+
+                Toggle(
+                    "Depth-Aware CA",
+                    isOn: adjustments.renderedBool(\.chromaticAberrationUseDepth)
+                )
+                .font(.subheadline)
+                .accessibilityHint(
+                    "Boost CA fringes in out-of-focus regions — requires depth data")
+
+                if document.parameters.chromaticAberrationUseDepth {
+                    ValueSlider(
+                        title: "Focus Disparity",
+                        value: adjustments.renderedFloat(\.chromaticAberrationFocusDisparity),
+                        range: EditParameters.positiveUnitRange,
+                        baseline: baseline.chromaticAberrationFocusDisparity,
+                        format: "%.2f",
+                        onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    )
+
+                    ValueSlider(
+                        title: "Out-of-Focus Boost",
+                        value: adjustments.renderedFloat(\.chromaticAberrationOutOfFocusBoost),
+                        range: EditParameters.caBoostRange,
+                        baseline: baseline.chromaticAberrationOutOfFocusBoost,
+                        format: "%.2f",
+                        onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                    )
+                }
+            }
+
+            Divider().opacity(0.3).padding(.vertical, 4)
+
+            Toggle("Petzval Swirl", isOn: adjustments.renderedBool(\.petzvalSwirlEnabled))
+                .font(.subheadline)
+                .accessibilityHint("Vortex bokeh from Petzval / Helios-44 swirly-bokeh lenses")
+
+            if document.parameters.petzvalSwirlEnabled {
+                ValueSlider(
+                    title: "Intensity",
+                    value: adjustments.renderedFloat(\.petzvalSwirl),
+                    range: EditParameters.positiveUnitRange,
+                    baseline: baseline.petzvalSwirl,
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                )
+
+                ValueSlider(
+                    title: "Swirl Strength",
+                    value: adjustments.renderedFloat(\.petzvalSwirlStrength),
+                    range: EditParameters.positiveUnitRange,
+                    baseline: baseline.petzvalSwirlStrength,
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                )
+
+                ValueSlider(
+                    title: "Focus Radius",
+                    value: adjustments.renderedFloat(\.petzvalFocusRadius),
+                    range: EditParameters.positiveUnitRange,
+                    baseline: baseline.petzvalFocusRadius,
+                    format: "%.2f",
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
+                )
+
+                ValueSlider(
+                    title: "Bokeh Size",
+                    value: adjustments.renderedFloat(\.petzvalBokehSize),
+                    range: EditParameters.petzvalBokehSizeRange,
+                    baseline: baseline.petzvalBokehSize,
+                    format: "%.0f",
+                    fractionDigits: 0,
+                    onEditingChanged: adjustments.setRenderedAdjustmentEditing
                 )
             }
         }

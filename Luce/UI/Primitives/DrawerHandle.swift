@@ -14,14 +14,6 @@ import SwiftUI
 /// receive `hitAreaExtent` in the configuration and are expected to
 /// honor it.
 ///
-/// # Shell / style split
-///
-/// `DrawerHandle` is the **shell**: it owns the initializer surface,
-/// the accessibility contract, and forwards rendering to whichever
-/// `DrawerHandleStyle` is installed. The default resolves to
-/// `DefaultDrawerHandleStyle`, which reproduces the pre-refactor
-/// pixels exactly.
-///
 /// Accessibility
 /// -------------
 /// The handle exposes itself as a single accessibility element with a
@@ -43,9 +35,7 @@ struct DrawerHandle: View {
     /// side yields a 40pt thumbable target, comfortably inside the HIG
     /// recommendation.
     var hitAreaExtent: CGFloat
-    /// Fill opacity used by the default style.
-    ///
-    /// Matches
+    /// Fill opacity used by the default style. Matches
     /// `tokens.opacity.chipMuted` today; kept on the initializer so a
     /// dark-on-dark drawer surface can nudge visibility up without
     /// authoring a whole custom style.

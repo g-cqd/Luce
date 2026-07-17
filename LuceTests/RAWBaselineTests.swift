@@ -93,6 +93,7 @@ struct RAWBaselineTests {
             sourceMetadata: nil,
             rawData: Data([0x00]),
             persistentID: "test:raw-baseline",
+            assetData: nil,
             supportsLensCorrection: false,
             supportsMoireReduction: false,
             supportsRawContrast: false,

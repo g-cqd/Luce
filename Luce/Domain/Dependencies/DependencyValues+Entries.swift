@@ -6,30 +6,20 @@ import Foundation
 /// resolves through `@Dependency(\.<name>)`.
 ///
 /// Each entry uses `@DependencyEntry` (Dependence's analogue of SwiftUI's
-/// `@Entry`) so a one-line declaration generates:
-///   * a `fileprivate __Key_<name>: DependencyKey` peer with the supplied
-///     `liveValue` / `previewValue` / `testValue`, and
-///   * the `get`/`set` accessors that route through that key.
+/// `@Entry`) so a one-line declaration generates a fileprivate
+/// `DependencyKey` peer with the supplied witnesses and the
+/// `get`/`set` accessors that route through it.
 ///
-/// The previous per-type `*+DependencyKey.swift` files are folded into
-/// this single file to remove the ceremony — keeping the live, preview,
-/// and test witnesses for one entry adjacent.
-///
-/// Resolution semantics (cached on first read by `DependencyValues`,
-/// keyed by `(KeyType, IssueContext)`) match the prior hand-written
-/// `static let liveValue = …` form: each entry is evaluated at most
-/// once per process per context.
+/// Resolution is cached by `DependencyValues` keyed on
+/// `(KeyType, IssueContext)` — each entry is evaluated at most once
+/// per process per context.
 extension DependencyValues {
     // MARK: - MetalContext
 
-    /// Process-shared `MetalContext`.
-    ///
-    /// Lazily constructed once on first
-    /// read and reused for the lifetime of the app — the same lifetime
-    /// guarantee the old `MetalContext.shared` singleton provided.
-    /// Crashes at first read if Metal is unavailable; the app cannot
-    /// function without GPU access. Preview and test fall through to
-    /// the live value: Metal has no meaningful fake.
+    /// Process-shared `MetalContext`, lazily constructed on first read
+    /// and reused for the app lifetime. Crashes at first read if Metal
+    /// is unavailable; the app cannot function without GPU access.
+    /// Preview and test fall through to live: Metal has no meaningful fake.
     @DependencyEntry
     nonisolated var metalContext: MetalContext = {
         do { return try MetalContext() } catch {
@@ -39,11 +29,11 @@ extension DependencyValues {
 
     // MARK: - AppSettings
 
-    /// Read via `@Dependency(\.appSettings)` from `EditorPresenter` and
-    /// `EditorSession`. `liveValue` is backed by `UserDefaults.standard`;
-    /// preview and test substitute an ephemeral, per-resolution suite so
-    /// previews and parallel tests never bleed state through the user's
-    /// persisted preferences.
+    /// Persisted user preferences (preview color space, HDR override,
+    /// AI-depth fallback, HSL implementation). `liveValue` is backed by
+    /// `UserDefaults.standard`; preview and test substitute an ephemeral,
+    /// per-resolution suite so parallel tests never bleed state through
+    /// the user's persisted preferences.
     @DependencyEntry(
         preview: AppSettings(defaults: UserDefaults(suiteName: "luce.preview.\(UUID().uuidString)") ?? .standard),
         test: AppSettings(defaults: UserDefaults(suiteName: "luce.preview.\(UUID().uuidString)") ?? .standard)
@@ -52,11 +42,10 @@ extension DependencyValues {
 
     // MARK: - PhotoEditClipboard
 
-    /// Read via `@Dependency(\.editClipboard)` from `EditorPresenter`.
-    /// `testValue` is a fresh ephemeral clipboard rather than an
-    /// unimplemented sentinel — `canPasteEdits` is read on every UI
-    /// tick, so unimplemented would force every presenter test to
-    /// install an override.
+    /// In-memory edit clipboard backing Copy / Paste in the editor.
+    /// `testValue` is a fresh ephemeral clipboard — `canPasteEdits` is
+    /// read on every UI tick, so an unimplemented sentinel would force
+    /// every presenter test to install an override.
     @DependencyEntry(
         preview: PhotoEditClipboard.ephemeral(),
         test: PhotoEditClipboard.ephemeral()
@@ -65,10 +54,10 @@ extension DependencyValues {
 
     // MARK: - PhotoImportClient
 
-    /// Read via `@Dependency(\.photoImport)` from `EditorPresenter`.
+    /// Photo-import façade for picker / file URL / PHAsset / raw data.
     /// `previewValue` returns a side-effect-free witness over a 1×1
     /// `CIImage`; `testValue` is a fail-on-call sentinel so any test
-    /// that resolves the dependency without `withDependencies`
+    /// that resolves the dependency without an explicit override
     /// surfaces immediately instead of hitting the photo library.
     @DependencyEntry(
         preview: PhotoImportClient.preview,
@@ -78,11 +67,8 @@ extension DependencyValues {
 
     // MARK: - ExportServicing
 
-    /// Read via `@Dependency(\.exportService)` from `ExportPresenter`.
-    ///
-    /// and `ExportSheetContent`. Existential-shaped value so test
-    /// fakes (`FakeExportService`, `UnimplementedExportService`)
-    /// substitute the live `ExportService` without subclassing.
+    /// Export service. Existential-shaped so test fakes substitute the
+    /// live `ExportService` without subclassing.
     @DependencyEntry(
         preview: FakeServices.FakeExportService(),
         test: FakeServices.UnimplementedExportService()
@@ -91,14 +77,60 @@ extension DependencyValues {
 
     // MARK: - PresetServicing
 
-    /// Read via `@Dependency(\.presetService)` from `EditorPresenter`,
-    /// `PresetsPresenter`, and `PresetsSheetContent`. `LuceApp.init`
-    /// re-registers the live value on `AppDependencyManager` so the
-    /// App Intents path (`PresetEntityQuery`) and the in-app path
-    /// resolve to the same on-disk preset store.
+    /// Preset library service. `LuceApp.init` re-registers the live
+    /// value on `AppDependencyManager` so the App Intents path
+    /// (`PresetEntityQuery`) and the in-app path resolve to the same
+    /// on-disk store.
     @DependencyEntry(
         preview: FakeServices.FakePresetService(),
         test: FakeServices.UnimplementedPresetService()
     )
     nonisolated var presetService: any PresetServicing = PresetService()
+
+    // MARK: - DepthSource
+
+    /// Process-shared `DepthSource` for tap-to-focus and depth-aware
+    /// effects. Built lazily on first read; `DepthSource.init` is
+    /// throwing (CVMetalTextureCache allocation can fail). On failure
+    /// we crash for the same reason `metalContext` does: depth loading
+    /// is a system-services hookup, not a recoverable runtime condition.
+    ///
+    /// The injected `DepthDataProvider` is the bytes resolver. The
+    /// live witness returns `nil` for every document ID — the
+    /// `documentID → Data` wiring is not yet plumbed through
+    /// `PhotoImportClient`. Callers go through
+    /// `DepthSource.loadDepth(persistentID:data:)` directly with bytes
+    /// they hold themselves; the resolver path stays available for
+    /// when the import pipeline grows it.
+    ///
+    /// `preview` / `test` reuse live — there is no meaningful fake.
+    /// Tests that drive focus-pull stub at the `FocusPullResolver`
+    /// boundary, not this dependency.
+    @DependencyEntry
+    nonisolated var depthSource: DepthSource = {
+        @Dependency(\.metalContext) var metal
+        do {
+            return try DepthSource(metal: metal) { _ in nil }
+        } catch {
+            fatalError("DepthSource: CVMetalTextureCache allocation failed: \(error)")
+        }
+    }()
+
+    // MARK: - DepthFallback
+
+    /// Shared `DepthFallback` for the AI depth fallback path. Read by
+    /// `EditorSession` at install when `AppSettings.allowDepthAIFallback`
+    /// is on and the asset carries no captured depth/matte; the
+    /// resulting `r8Unorm` foreground mask is stuffed into
+    /// `currentDepthData.matte` so downstream effects read it
+    /// identically to a captured PEM.
+    ///
+    /// Stateless synthesiser — every call is independent — so preview
+    /// and test reuse the live witness. Tests skip the Vision cost
+    /// via the `appSettings.allowDepthAIFallback` opt-in gate.
+    @DependencyEntry
+    nonisolated var depthFallback: DepthFallback = {
+        @Dependency(\.metalContext) var metal
+        return DepthFallback(metal: metal)
+    }()
 }

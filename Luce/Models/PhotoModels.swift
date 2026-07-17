@@ -85,14 +85,10 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
         self.snapshot = EditSnapshot(from: parameters)
     }
 
-    /// Copies every field from `snapshot` into `parameters`.
-    ///
-    /// When `includedMask` is supplied, only fields whose bit is set in
-    /// the mask are copied — fields whose bit is clear retain their
-    /// current value on `parameters`. This is how selective preset apply
-    /// preserves the target photo's existing values for excluded
-    /// settings. Nil (the default) is the legacy "copy everything"
-    /// behavior.
+    /// Copies fields from `snapshot` into `parameters`. With
+    /// `includedMask` set, only fields whose bit is set are copied —
+    /// excluded fields keep the target's value (selective preset
+    /// apply). Nil = copy everything.
     @MainActor
     func apply(
         to parameters: EditParameters,
@@ -178,20 +174,14 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
         }
     }
 
-    /// Re-anchors every Float parameter onto a different baseline.
+    /// Re-anchors every Float parameter onto a new baseline so the
+    /// user's *delta* — "+0.30 EV, +200 K warmer than source" —
+    /// survives across photos with different native WB / exposure.
     ///
-    /// Used by diff-mode preset apply: a preset saved against `fromBaseline`
-    /// can be re-expressed against `toBaseline` so the user's *delta* from
-    /// baseline — "+0.30 exposure, +200 K warmer" — carries across photos
-    /// that have different native white balances or exposures.
-    ///
-    /// Only Float fields are rebased. Boolean toggles (halationEnabled,
-    /// hdrEnabled, …) and the grain-mode enum copy absolute, because
-    /// their "difference" has no meaningful arithmetic.
-    ///
-    /// `sourceTemperature` / `sourceHasHDRData` are metadata describing
-    /// the source photo and are left on the target's parameters by the
-    /// caller, never overwritten by this function.
+    /// Booleans and the grain-mode enum copy absolute — their
+    /// "difference" has no arithmetic meaning. `sourceTemperature` /
+    /// `sourceHasHDRData` are source-photo metadata and stay on the
+    /// target's parameters; this function never overwrites them.
     func rebased(from fromBaseline: EditSnapshot, to toBaseline: EditSnapshot) -> PhotoEdit {
         let s = snapshot
         func rebase(_ cur: Float, _ from: Float, _ to: Float) -> Float {

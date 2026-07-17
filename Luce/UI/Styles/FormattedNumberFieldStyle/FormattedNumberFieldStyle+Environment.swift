@@ -6,10 +6,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a `FormattedNumberFieldStyle` to every.
-    ///
-    /// `FormattedNumberField` in this subtree. Usage mirrors
-    /// `.textFieldStyle(.roundedBorder)`.
+    /// Apply a `FormattedNumberFieldStyle` to every `FormattedNumberField`
+    /// in this subtree.
     func formattedNumberFieldStyle(_ style: some FormattedNumberFieldStyle) -> some View {
         environment(\.formattedNumberFieldStyle, AnyFormattedNumberFieldStyle(style))
     }
@@ -22,11 +20,9 @@ extension FormattedNumberFieldStyle where Self == DefaultFormattedNumberFieldSty
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any FormattedNumberFieldStyle` alone would hide them.
 private struct _FormattedNumberFieldStyleHost<S: FormattedNumberFieldStyle>: View {
     let style: S
     let configuration: FormattedNumberFieldStyleConfiguration
@@ -36,11 +32,9 @@ private struct _FormattedNumberFieldStyleHost<S: FormattedNumberFieldStyle>: Vie
     }
 }
 
-/// Type-erased `FormattedNumberFieldStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `FormattedNumberFieldStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyFormattedNumberFieldStyle: FormattedNumberFieldStyle {
     private let _body: @MainActor (FormattedNumberFieldStyleConfiguration) -> AnyView
 

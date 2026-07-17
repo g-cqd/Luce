@@ -2,11 +2,6 @@ import SwiftUI
 
 /// Centralized design tokens referenced by primitives and feature components.
 ///
-/// Values are hoisted verbatim from the existing hand-rolled literals across
-/// the view layer (drawer paddings, corner radii, animation durations) so this
-/// scaffolding introduces no visual change. A later design pass can normalize
-/// the scale; for now the goal is a single source of truth.
-///
 /// Access through the environment:
 ///
 /// ```swift
@@ -54,11 +49,9 @@ struct DesignTokens: Sendable, Equatable {
     struct Radius: Sendable, Equatable {
         /// 5 — inline text-field background.
         var xs: CGFloat
-        /// 5 — inline text-field and numeric-field pill.
-        ///
-        /// Explicit alias for
-        /// `xs` so style authors can refer to the semantic use ("field") rather
-        /// than the t-shirt-sized scale position.
+        /// 5 — inline text-field and numeric-field pill. Explicit alias for
+        /// `xs` so style authors can refer to the semantic use ("field")
+        /// rather than the t-shirt-sized scale position.
         var field: CGFloat
         /// 10 — small chip / tag.
         var s: CGFloat
@@ -99,11 +92,9 @@ struct DesignTokens: Sendable, Equatable {
         static let `default` = Opacity(chipFill: 0.15, chipMuted: 0.4)
     }
 
-    /// Semantic color palette.
-    ///
-    /// Defaults resolve to SwiftUI system colors so
-    /// the Phase-0 baseline stays pixel-identical; a theme swap (Phase 5+)
-    /// can replace these with brand hues without touching style call sites.
+    /// Semantic color palette. Defaults resolve to SwiftUI system colors;
+    /// a theme swap can replace these with brand hues without touching
+    /// style call sites.
     struct ColorTokens: Sendable, Equatable {
         /// Primary container background.
         var surface: Color

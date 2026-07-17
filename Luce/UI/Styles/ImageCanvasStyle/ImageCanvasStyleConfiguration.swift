@@ -9,14 +9,11 @@ import SwiftUI
 /// custom style is supported; changing its frame / offset / scale is
 /// not (HQ invalidation depends on the shell-owned transform).
 struct ImageCanvasStyleConfiguration {
-    /// The current base image, or `nil` when no photo is loaded.
-    ///
-    /// When
+    /// The current base image, or `nil` when no photo is loaded. When
     /// `nil` the style should render its empty-state variant.
     let image: CGImage?
 
     /// The current HQ overlay image, or `nil` when none is available.
-    ///
     /// Only meaningful when `image != nil`.
     let hqImage: CGImage?
 
@@ -25,20 +22,17 @@ struct ImageCanvasStyleConfiguration {
     /// `hqImage == nil`.
     let hqNormalizedRect: CGRect
 
-    /// Viewport-fitted frame of the base image, before `scaleEffect` /.
-    ///
+    /// Viewport-fitted frame of the base image, before `scaleEffect` /
     /// `offset` are applied. Styles must use this exact frame for the
     /// base image so the HQ overlay positioning stays consistent with
     /// the shell's viewport-settled math.
     let baseFrame: CGRect
 
-    /// Current effective zoom factor (clamped between 1 and the.
-    ///
+    /// Current effective zoom factor (clamped between 1 and the
     /// shell's `maxZoom`). Apply as `.scaleEffect`.
     let effectiveZoom: CGFloat
 
     /// Clamped, gesture-composed offset to apply to the scaled image.
-    ///
     /// Apply as `.offset(_:)`.
     let displayedOffset: CGSize
 
@@ -46,8 +40,7 @@ struct ImageCanvasStyleConfiguration {
     /// Library" button. `nil` hides the button.
     let onOpenPhotoPicker: (() -> Void)?
 
-    /// `true` when the rendered image carries extended-range pixel.
-    ///
+    /// `true` when the rendered image carries extended-range pixel
     /// data and the display can accommodate it (source has HDR gain
     /// map, user has HDR enabled, the active scene has EDR headroom).
     /// Styles should attach `.allowedDynamicRange(.high)` to the

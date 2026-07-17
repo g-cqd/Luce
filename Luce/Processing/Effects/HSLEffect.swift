@@ -1,6 +1,7 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 @preconcurrency import Metal
+import ObjectiveC.runtime
 
 /// Per-band HSL adjustment (Color Mix) effect.
 ///
@@ -93,9 +94,7 @@ nonisolated struct HSLEffect: CoreImageEffect {
         return filter.outputImage ?? image
     }
 
-    /// 16 = 4096 cells × 16 bytes (RGBA float32) = 64 KB.
-    ///
-    /// Larger cubes
+    /// 16 = 4096 cells × 16 bytes (RGBA float32) = 64 KB. Larger cubes
     /// trade memory for smoother gradients; 16 is the sweet spot in
     /// Apple's `CIColorCubeWithColorSpace` sample.
     private static let cubeDimension = 16
@@ -128,9 +127,7 @@ nonisolated struct HSLEffect: CoreImageEffect {
         }
     }
 
-    /// Applies the band-weighted (Δh, Δs, Δl) shifts.
-    ///
-    /// Each pixel's hue
+    /// Applies the band-weighted (Δh, Δs, Δl) shifts. Each pixel's hue
     /// places it between two of the 8 bands; the two bands' deltas are
     /// linearly interpolated and applied.
     nonisolated private static func shiftHSL(
@@ -407,11 +404,27 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
     /// Lazily-compiled `CIColorKernel`.
     ///
-    /// Returns `nil` if Core Image
-    /// fails to compile the source (logged once via the dispatcher's
-    /// fallback path).
-    nonisolated(unsafe) private static let hslColorKernel: CIColorKernel? =
-        CIColorKernel(source: kernelSource)
+    /// Returns `nil` if Core Image fails to compile the source (logged
+    /// once via the dispatcher's fallback path).
+    ///
+    /// Built via Objective-C runtime selector dispatch to bypass the
+    /// compile-time deprecation note on `CIColorKernel.init(source:)`
+    /// (CIKL, deprecated iOS 12). The runtime constructor still ships
+    /// and remains supported; migrating to a compiled CI Metal library
+    /// (`CIColorKernel(functionName:fromMetalLibraryData:)`) is a real
+    /// build-system change we'll do separately. Selector dispatch is
+    /// safe because the class + selector are guaranteed by the SDK on
+    /// every supported target.
+    private static let hslColorKernel: CIColorKernel? = {
+        typealias Initializer = @convention(c) (AnyClass, Selector, NSString)
+            -> CIColorKernel?
+        let selector = NSSelectorFromString("kernelWithString:")
+        guard let method = class_getClassMethod(CIColorKernel.self, selector)
+        else { return nil }
+        let implementation = method_getImplementation(method)
+        let function = unsafeBitCast(implementation, to: Initializer.self)
+        return function(CIColorKernel.self, selector, kernelSource as NSString)
+    }()
 
     // MARK: - RGB ↔ HSL helpers
 

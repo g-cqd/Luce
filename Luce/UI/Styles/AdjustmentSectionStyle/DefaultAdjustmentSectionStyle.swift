@@ -1,12 +1,8 @@
 import SwiftUI
 
-/// Phase-0 baseline — verbatim port of the pre-refactor adjustment
-/// section chrome shared by ColorSection, LightSection, OpticsSection,
-/// EffectsSection, FilmSection, and RAWSection.
-///
-/// | Original literal                          | Token path              | Value |
-/// |-------------------------------------------|-------------------------|-------|
-/// | `VStack(alignment: .leading, spacing: 10)`| `tokens.spacing.sm`     | 10    |
+/// Shared adjustment-section chrome: leading-aligned VStack with
+/// `tokens.spacing.sm` between rows. Used by every editor section
+/// (Color, Light, Optics, Effects, Film, RAW).
 struct DefaultAdjustmentSectionStyle: AdjustmentSectionStyle {
     @Environment(\.designTokens) private var tokens
 

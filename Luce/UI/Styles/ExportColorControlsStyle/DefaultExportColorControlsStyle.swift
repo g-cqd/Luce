@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor
-/// `ExportColorControls.body` verbatim: a `Form` section titled
-/// "Color" that either offers a color-space menu picker + embed
-/// toggle, or collapses to a single explanatory `LabeledContent` row
-/// for RAW-preserving formats.
+/// `Form` "Color" section: a color-space picker + embed toggle for
+/// formats that flatten color, collapsed to a single explanatory
+/// `LabeledContent` row for RAW-preserving formats (which carry their
+/// own color data).
 struct DefaultExportColorControlsStyle: ExportColorControlsStyle {
     func makeBody(configuration: Configuration) -> some View {
         Section("Color") {

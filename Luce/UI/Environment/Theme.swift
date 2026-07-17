@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Outer scope that bundles `DesignTokens` (and, in later phases, style
-/// selections) into a single swappable unit.
+/// Outer scope that bundles `DesignTokens` into a single swappable unit.
 ///
 /// Theme and per-component styles layer independently:
 ///
@@ -12,10 +11,6 @@ import SwiftUI
 ///   tokens the theme provides. Styles read `\.designTokens` directly (or,
 ///   equivalently, `\.theme.tokens`) so a theme swap propagates cleanly
 ///   without forcing every style to re-read `\.theme` itself.
-///
-/// Phase 0 only installs the environment axis; no component reads
-/// `\.theme` yet. Future phases may refactor `\.designTokens` to forward
-/// from `\.theme.tokens`; the default of `.default` keeps today's behavior.
 struct AppTheme: Sendable, Equatable {
     var tokens: DesignTokens
 
@@ -27,11 +22,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a theme to this view's subtree.
-    ///
-    /// Equivalent to
+    /// Apply a theme to this view's subtree. Equivalent to
     /// `.environment(\.theme, theme)` but named consistently with the
-    /// style-family modifiers that follow in Phase 1+.
+    /// style-family modifiers.
     func theme(_ theme: AppTheme) -> some View {
         environment(\.theme, theme)
     }

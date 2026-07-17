@@ -43,10 +43,9 @@ nonisolated final class HeapTextureAllocator: Sendable {
 
     /// Allocates a fresh intermediate texture.
     ///
-    /// Tries the heap first, then
-    /// falls back to a direct device allocation if the heap is full or
-    /// missing. Both paths track the texture so `releaseAll(except:)` can
-    /// alias it later.
+    /// Tries the heap first, then falls back to a direct device allocation
+    /// if the heap is full or missing. Both paths track the texture so
+    /// `releaseAll(except:)` can alias it later.
     nonisolated func makeTemp() throws -> MTLTexture {
         if let heap, let texture = heap.makeTexture(descriptor: descriptor) {
             live.withLock { $0.append(texture) }
@@ -60,10 +59,9 @@ nonisolated final class HeapTextureAllocator: Sendable {
         return fallback
     }
 
-    /// Marks every tracked texture aliasable except the one identified by.
-    ///
-    /// `keep` (the live "current" texture for the next effect). Called by
-    /// the pipeline between effect boundaries.
+    /// Marks every tracked texture aliasable except `keep` (the "current"
+    /// live texture handed off to the next effect). Called by the pipeline
+    /// between effect boundaries.
     ///
     /// `makeAliasable()` is a no-op for textures allocated outside the
     /// heap, so the fallback path is naturally safe.
@@ -102,11 +100,23 @@ nonisolated struct EffectContext: ~Copyable {
     /// Diagonal of the image in pixels, used for resolution-independent radius scaling.
     nonisolated let imageDiagonal: Float
 
-    /// Pool that backs `makeTemp()`.
-    ///
-    /// Routed through a heap when the
-    /// pipeline could provision one for the current process() call.
+    /// Pool that backs `makeTemp()`. Routed through a heap when the
+    /// pipeline could provision one for the current `process()` call.
     nonisolated let allocator: HeapTextureAllocator
+
+    /// Resolved depth + matte payload for the current document, when
+    /// available. `nil` for ~95 % of imported assets (no captured
+    /// depth). Depth-aware effects (`ApertureEffect`,
+    /// `SubjectIsolationEffect`, `TiltShiftEffect`,
+    /// `DepthAtmosphereEffect`, etc.) gracefully no-op when this is
+    /// `nil`. The app-wide `AppSettings.allowDepthAIFallback` opt-in
+    /// lets `EditorSession` synthesise a `matte` here via Vision at
+    /// install time for photos without captured depth — effects then
+    /// read the synthesised matte from the same `matte` slot they
+    /// would consult for a captured one. Effects that need true
+    /// disparity (e.g. Aperture) still no-op when only a matte is
+    /// available.
+    nonisolated let depthData: DepthData?
 
     /// Creates a temporary texture for intermediate shader passes.
     ///

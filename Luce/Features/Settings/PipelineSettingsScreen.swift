@@ -1,24 +1,13 @@
 import Dependence
 import SwiftUI
 
-/// User-facing toggles for app-wide rendering choices: which HSL
-/// strategy `HSLEffect` dispatches to, whether HDR rendering is
-/// allowed, and the preview output color space.
+/// App-wide rendering toggles: HSL strategy, HDR enable, and preview
+/// output color space. Mounted via `Router.openPipelineSettings()` and
+/// resolved in `EditorScreen.sheet(item:)`.
 ///
-/// Mounted via `Router.openPipelineSettings()` (and resolved by
-/// `EditorScreen.sheet(item:)` on `.pipelineSettings`). Changes
-/// take effect immediately:
-///   - HSL: the next `enqueueCurrentSnapshot()` captures the new
-///     value via `EditorSession.enqueueCurrentSnapshot()` and the
-///     pipeline routes through the chosen strategy.
-///   - HDR / preview color space: same — the next render reads the
-///     updated `AppSettings`.
-///
-/// `onChange(of: presenter.session.…)` would be cleaner than a manual
-/// re-enqueue, but the existing flow already re-enqueues on parameter
-/// edits — so flipping the HSL picker, then nudging any slider, will
-/// pick up the new implementation. A more aggressive re-enqueue path
-/// (auto-firing on AppSettings change) is a follow-up.
+/// Changes take effect on the next render. The pipeline doesn't
+/// auto-re-enqueue on `AppSettings` changes — flipping a setting
+/// then nudging any slider picks up the new value.
 struct PipelineSettingsScreen: View {
     @Dependency(\.appSettings) private var appSettings: AppSettings
     @Environment(\.dismiss) private var dismiss

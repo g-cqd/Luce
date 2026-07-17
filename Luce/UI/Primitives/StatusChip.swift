@@ -1,15 +1,7 @@
 import SwiftUI
 
-/// A small, accent-tinted pill used to surface terse state — "Modified",.
-///
-/// "Exporting…", "New", "HEIF HDR". The chip is purely informational; it
-/// is not interactive.
-///
-/// `StatusChip` is the **shell** in the four-part style machine: it owns
-/// the public initializer and the semantic inputs, then delegates
-/// rendering to whatever `StatusChipStyle` is installed in the
-/// environment. The default resolves to `DefaultStatusChipStyle`, which
-/// reproduces the pre-refactor pixels verbatim.
+/// A small, accent-tinted pill used to surface terse state — "Modified",
+/// "Exporting…", "New", "HEIF HDR". Purely informational; not interactive.
 ///
 /// Typography, tinted-fill opacity, and padding live in
 /// `DefaultStatusChipStyle`. To author a new look, supply a custom

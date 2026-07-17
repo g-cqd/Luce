@@ -6,9 +6,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply an `AdjustmentSectionStyle` to every `AdjustmentSection`.
-    ///
-    /// in this subtree. Usage mirrors `.buttonStyle(.borderedProminent)`.
+    /// Apply an `AdjustmentSectionStyle` to every `AdjustmentSection` in this subtree.
     func adjustmentSectionStyle(_ style: some AdjustmentSectionStyle) -> some View {
         environment(\.adjustmentSectionStyle, AnyAdjustmentSectionStyle(style))
     }
@@ -21,11 +19,9 @@ extension AdjustmentSectionStyle where Self == DefaultAdjustmentSectionStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any AdjustmentSectionStyle` alone would hide them.
 private struct _AdjustmentSectionStyleHost<S: AdjustmentSectionStyle>: View {
     let style: S
     let configuration: AdjustmentSectionStyleConfiguration
@@ -35,11 +31,9 @@ private struct _AdjustmentSectionStyleHost<S: AdjustmentSectionStyle>: View {
     }
 }
 
-/// Type-erased `AdjustmentSectionStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `AdjustmentSectionStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyAdjustmentSectionStyle: AdjustmentSectionStyle {
     private let _body: @MainActor (AdjustmentSectionStyleConfiguration) -> AnyView
 

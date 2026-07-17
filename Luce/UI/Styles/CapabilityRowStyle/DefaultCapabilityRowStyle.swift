@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor `CapabilityRow.body`.
-///
-/// verbatim: `VStack(spacing: tokens.spacing.xs)` with an HStack header
-/// (glyph + subheadline title + "Available / Unavailable" caption) and
-/// a secondary detail caption below. Available state uses
-/// `tokens.colors.success` on a filled check glyph; unavailable uses the
-/// muted secondary color on an outline xmark.
+/// Header row (glyph + title + Available/Unavailable caption) over a
+/// secondary detail line. Available state uses `tokens.colors.success`
+/// on a filled check; unavailable uses muted secondary on an outline
+/// xmark — so the row reads at a glance even without the caption.
 struct DefaultCapabilityRowStyle: CapabilityRowStyle {
     @Environment(\.designTokens) private var tokens
 

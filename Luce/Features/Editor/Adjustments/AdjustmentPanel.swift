@@ -1,17 +1,13 @@
 import SwiftUI
 
-/// Tabbed adjustment controls used inside both the bottom drawer and.
+/// Tabbed adjustment controls hosted in both the bottom drawer and
+/// the side panel. Owns tab selection, capability-driven category
+/// visibility, and the cross-fade between sections; visual chrome is
+/// delegated to `AdjustmentPanelStyle`.
 ///
-/// side panel. Bindings are produced by `AdjustmentPresenter` which
-/// owns the routing into `EditorSession` and `UndoController` — this
-/// view is therefore unaware of the pipeline / undo machinery.
-///
-/// Composes the per-category section views under
-/// `Features/Editor/Adjustments/` — this file stays a thin shell that
-/// owns tab selection, capability-driven category visibility, and the
-/// cross-fade transition between sections. Visual arrangement of the
-/// tab bar above the selected section (and the section's inner
-/// padding) is delegated to the ambient `AdjustmentPanelStyle`.
+/// Bindings come from `AdjustmentPresenter`, which routes writes into
+/// `EditorSession` + `UndoController` — this view is unaware of the
+/// pipeline and undo machinery.
 struct AdjustmentPanel: View {
     let adjustments: AdjustmentPresenter
 
@@ -26,7 +22,7 @@ struct AdjustmentPanel: View {
         if document.capabilities.supportsRAWDevelopment {
             cats.append(.raw)
         }
-        cats.append(contentsOf: [.light, .color, .effects, .optics, .film])
+        cats.append(contentsOf: [.light, .color, .effects, .optics, .film, .depth, .frames])
         return cats
     }
 
@@ -68,6 +64,10 @@ struct AdjustmentPanel: View {
                 OpticsSection(adjustments: adjustments)
             case .film:
                 FilmSection(adjustments: adjustments)
+            case .depth:
+                DepthSection(adjustments: adjustments)
+            case .frames:
+                FramesSection(adjustments: adjustments)
         }
     }
 }

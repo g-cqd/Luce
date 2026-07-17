@@ -1,4 +1,5 @@
 import CoreImage
+import CryptoKit
 import Dependence
 import Foundation
 
@@ -7,13 +8,9 @@ import Foundation
 /// that feed the GPU and consume rendered frames, plus the debounced
 /// RAW-redecode and persistence schedulers.
 ///
-/// Extracted from `EditorPresenter` so undo, HQ, and export can keep
-/// composing without knowing how the pipeline is stitched together.
-/// The session does not know about `UndoController`, the HQ overlay,
-/// or preset/export flows — the owning orchestrator (today
-/// `EditorPresenter`, tomorrow `EditorPresenter`) wires those via
-/// injected callbacks (`onPipelineRestarted`, `onDocumentInstalled`,
-/// `onSnapshotCommitted`).
+/// Knows nothing about undo, the HQ overlay, or preset/export flows —
+/// the owning orchestrator wires those via injected callbacks
+/// (`onPipelineInvalidate`, `onDocumentInstalled`).
 ///
 /// Threading: `@MainActor`. The coordinator itself runs on a detached
 /// background task; rendered frames return here on the main actor.
@@ -28,65 +25,66 @@ final class EditorSession {
     var activePhotoID: String?
     private(set) var editedPhotoIDs: Set<String> = []
 
-    /// Live four-channel histogram of `processedImage`.
+    /// Live four-channel histogram of `processedImage`. Recomputed on a
+    /// background task each time the canvas paints a new frame; throttled
+    /// in `scheduleHistogramRecompute` so a fast slider scrub queues at
+    /// most one stale frame behind the running computation.
     ///
-    /// Recomputed on a
-    /// background task each time the canvas paints a new frame, with
-    /// throttling baked into `recomputeHistogram` so a fast slider
-    /// scrub doesn't queue dozens of computations.
-    ///
-    /// Apple sample: *Specifying histograms with vImage*. The data is
-    /// purely decorative — the canvas overlay reads this and the
-    /// editor never branches on it.
+    /// Decorative only — the canvas overlay reads it; the editor never
+    /// branches on it.
     private(set) var histogram: ImageHistogram = .empty
     private var histogramTask: Task<Void, Never>?
     private var pendingHistogramSource: CGImage?
 
-    /// Which image the canvas should display.
-    ///
-    /// Flipping to `.showingBefore`
-    /// does not touch the edit state — the user's adjustments are preserved.
-    /// `EditorScreen` reads this to hand `processedImage` or
-    /// `baselineProcessedImage` to `ImageCanvas`.
+    /// Which image the canvas should display. Display state only —
+    /// flipping to `.showingBefore` preserves the user's adjustments.
     var viewMode: EditorViewMode = .edited
 
-    /// One-shot render of the current document against.
-    ///
-    /// `document.baselineSnapshot` — the photo as it looked at load time.
-    /// Populated shortly after `install(payload:)` completes; cleared when
-    /// the document is swapped out. Nil while the render is in flight or
-    /// before any photo is loaded.
+    /// One-shot render of the current document against
+    /// `document.baselineSnapshot` (photo as it looked at load time).
+    /// `nil` before the photo is loaded, during the render, and after
+    /// `clearActivePhoto`.
     private(set) var baselineProcessedImage: CGImage?
 
-    /// True while the user is actively dragging any slider — either a.
-    ///
-    /// rendered-parameter slider or a RAW-parameter slider. Drives
-    /// downstream scrub-aware behavior (F2.4 reduced-resolution preview
-    /// tier, F2.6 HQ viewport defer). Flipped by
+    /// `true` while any slider (rendered or RAW) is actively being
+    /// dragged. Drives scrub-aware downstream behavior: reduced-resolution
+    /// preview tier, HQ viewport defer. Flipped by
     /// `setRenderedAdjustmentEditing(_:)` and `setRawAdjustmentEditing(_:)`.
     private(set) var isScrubbing: Bool = false
 
-    /// Bumped every time the source CIImage feeding the pipeline is.
-    ///
-    /// (re)materialized — photo install, RAW redecode, history-snapshot
-    /// apply that triggers a redecode, or `clearActivePhoto`. Consumed
-    /// by `HQPreviewRenderer` as the cache key for the demosaic'd
-    /// source texture: same generation means the cached texture is
-    /// still valid, different generation drops it.
+    /// Cache-key for the demosaic'd source texture held by
+    /// `HQPreviewRenderer`: same generation → cached texture still valid.
+    /// Bumped on every (re)materialization of the source CIImage: photo
+    /// install, RAW redecode, history-snapshot apply that triggers a
+    /// redecode, `clearActivePhoto`.
     private(set) var sourceGeneration: UInt64 = 0
+
+    /// Resolved depth payload for the active document. `nil` until the
+    /// lazy `DepthSource` lookup completes, and for assets that carry no
+    /// depth (with no AI-fallback opt-in). Read by `FocusPullCoordinator`
+    /// (tap-to-focus) and the depth-aware effect chain.
+    ///
+    /// Cleared on `clearActivePhoto`; replaced on each `install`. The
+    /// previous payload's textures drop on the next ARC drain.
+    private(set) var currentDepthData: DepthData?
+
+    /// Guards against late-completing loads racing a photo swap: the
+    /// outgoing document's task is cancelled before the new install
+    /// begins, so photo N − 1's depth can't overwrite N's.
+    private var depthLoadTask: Task<Void, Never>?
 
     // MARK: - Pipeline
 
     let pipeline: ImagePipeline
 
-    /// `MetalContext` resolved once in `init` and reused for every.
+    /// `MetalContext` resolved once in `init` and reused for every
+    /// pipeline restart, instead of re-reading `@Dependency(\.metalContext)`
+    /// on each restart. The context is a process-wide singleton once
+    /// `prepareDependencies` runs in `LuceApp.init`.
     ///
-    /// pipeline restart. Replaces the per-restart `@Dependency(\.metalContext)`
-    /// read that re-traversed the resolution chain on each photo swap /
-    /// RAW redecode commit. The context is a process-wide singleton — once
-    /// `prepareDependencies` runs in `LuceApp.init` the value is stable
-    /// for the process lifetime.
-    private let metal: MetalContext
+    /// `internal` so `EditorPresenter` can hand the same instance to
+    /// `FocusPullCoordinator`, keeping the app on a single GPU queue.
+    let metal: MetalContext
 
     private var coordinator: ProcessingCoordinator?
     private var processingLoopTask: Task<Void, Never>?
@@ -103,42 +101,51 @@ final class EditorSession {
     // MARK: - Dependencies
 
     /// Persisted user preferences (preview color space, HDR override).
-    ///
-    /// Replaces the former `AppSettings.shared` singleton. Read on the
-    /// MainActor at the call sites in `startProcessingPipeline`,
-    /// `enqueueCurrentSnapshot`, and `scheduleBaselineRender` so values
-    /// hop into detached tasks as plain `Sendable` snapshots.
+    /// Read on the MainActor at each call site and frozen as a plain
+    /// `Sendable` snapshot before crossing into detached tasks.
     @ObservationIgnored
     @Dependency(\.appSettings) private var appSettings
 
+    /// Shared depth source. Caches by document ID so repeat visits to
+    /// the same photo skip the decode + upload.
+    ///
+    /// `internal` so `EditorPresenter.makeFocusPullCoordinator` can
+    /// inject the same instance into `FocusPullCoordinator` — one
+    /// `DepthSource` per process keeps the cache effective across
+    /// photo swaps and re-opens.
+    @ObservationIgnored
+    @Dependency(\.depthSource) var depthSource
+
+    /// Vision-backed matte synthesiser used when the asset carries no
+    /// captured depth/matte AND the user has opted into
+    /// `appSettings.allowDepthAIFallback`. Result is stuffed into
+    /// `currentDepthData.matte` so downstream effects read it identically
+    /// to a captured PEM.
+    @ObservationIgnored
+    @Dependency(\.depthFallback) private var depthFallback
+
     // MARK: - RAW editing mode
 
-    /// Settable by the orchestrator. `setRawAdjustmentEditing(_:)` is
-    /// the slider-drag entry point that also schedules a non-draft
-    /// redecode when editing ends; call sites that only need to flip
-    /// the flag (e.g. preset / transfer apply where the caller issues
-    /// its own redecode) should write the field directly.
+    /// Set via `setRawAdjustmentEditing(_:)` for slider-drag callers
+    /// (which also schedules a non-draft redecode on release). Preset /
+    /// transfer apply paths write the field directly and issue their
+    /// own redecode.
     var isEditingRAWAdjustment: Bool = false
 
     // MARK: - Callbacks
 
-    /// Fired whenever the processing pipeline is (re)enqueued with a.
-    ///
-    /// fresh snapshot. Orchestrators use this to drop a stale HQ
-    /// overlay (the overlay was rendered against an older snapshot).
+    /// Fired whenever the processing pipeline is (re)enqueued with a
+    /// fresh snapshot, so orchestrators can drop the now-stale HQ overlay.
     var onPipelineInvalidate: (@MainActor () -> Void)?
 
-    /// Fired after `install(payload:)` finishes seeding the document.
-    ///
-    /// and starting the pipeline. The orchestrator uses the snapshot
+    /// Fired after `install(payload:)` finishes seeding the document
+    /// and starting the pipeline; the orchestrator uses the snapshot
     /// to seed the undo baseline.
     var onDocumentInstalled: (@MainActor (EditSnapshot) -> Void)?
 
     // MARK: - Shared render context
 
-    /// Shared CIContext for CGImage rendering.
-    ///
-    /// Thread-safe.
+    /// Shared CIContext for CGImage rendering. Thread-safe.
     private static let renderContext: CIContext = {
         CIContext(options: [
             .workingColorSpace: MetalContext.workingColorSpace,
@@ -152,10 +159,6 @@ final class EditorSession {
     init(photoEditStore: PhotoEditStore = PhotoEditStore()) {
         self.photoEditStore = photoEditStore
 
-        // Resolve `metalContext` once and cache. Used both for the initial
-        // `pipeline` construction and (later) for the `ProcessingCoordinator`
-        // restart in `startProcessingPipeline` — the previous code re-read
-        // it on every restart.
         @Dependency(\.metalContext) var metalContext
         self.metal = metalContext
         self.pipeline = ImagePipeline(metal: metalContext)
@@ -169,6 +172,7 @@ final class EditorSession {
         rawDecodeTask?.cancel()
         persistenceTask?.cancel()
         baselineRenderTask?.cancel()
+        depthLoadTask?.cancel()
     }
 
     // MARK: - Pipeline lifecycle
@@ -183,30 +187,26 @@ final class EditorSession {
 
         guard let sourceImage = document.previewImage ?? document.originalImage else { return }
 
-        // The source CIImage is about to be (re)installed into the
-        // pipeline. HQ overlay's cached source texture, keyed by this
-        // generation, is now stale — bump so the next HQ render
-        // re-uploads.
+        // Invalidate HQ overlay's source-texture cache; the next render re-uploads.
         sourceGeneration &+= 1
 
         let newCoordinator = ProcessingCoordinator(
             effects: ImagePipeline.defaultEffects(),
             metal: self.metal
         )
+        // Pre-seed in case depth resolved during a no-pipeline window
+        // (e.g. between install and the first startProcessingPipeline).
+        newCoordinator.setDepthData(currentDepthData)
         self.coordinator = newCoordinator
 
         processingLoopTask = Task.detached(priority: .userInitiated) {
             await newCoordinator.start(with: sourceImage)
         }
 
-        // Decouple CGImage materialization from the coordinator's render
-        // loop via a `.bufferingNewest(1)` intermediate stream. The render
-        // loop forwards CIImages as fast as the coordinator emits them; a
-        // dedicated converter task pulls the latest CIImage, runs
-        // `createCGImage` on a detached thread, and writes
-        // `processedImage`. If conversion lags behind GPU output, newer
-        // CIImages replace older ones in the intermediate buffer so the
-        // converter always picks up the freshest frame next iteration.
+        // CGImage materialization is decoupled from the GPU render loop
+        // via a `.bufferingNewest(1)` intermediate: if conversion lags,
+        // newer frames overwrite older ones and the converter wakes onto
+        // the freshest.
         let (conversionStream, conversionContinuation) = AsyncStream.makeStream(
             of: CIImage.self,
             bufferingPolicy: .bufferingNewest(1))
@@ -225,9 +225,9 @@ final class EditorSession {
                 guard let self, !Task.isCancelled else { break }
 
                 let outputColorSpace = previewOutputColorSpace()
-                // `currentEDRHeadroom` drifts per-frame (thermals,
-                // ambient). Read it on @MainActor here so the detached
-                // conversion sees a frozen target.
+                // Snapshot headroom on MainActor — it drifts per-frame
+                // (thermals, ambient) so the detached conversion must
+                // see a frozen target.
                 let targetHeadroom: CGFloat =
                     isCanvasHDR ? EDRDisplay.currentHeadroom : 1.0
                 let cgImage = await Task.detached(priority: .userInitiated) {
@@ -252,13 +252,9 @@ final class EditorSession {
         enqueueCurrentSnapshot()
     }
 
-    /// Schedules a histogram recomputation on a background task.
-    ///
-    /// If a
-    /// recompute is already in flight, the latest `source` overwrites
-    /// the pending one — the previous computation finishes and the
-    /// next iteration immediately picks up the freshest frame. This
-    /// gives at most one stale histogram between scrub frames, with
+    /// Schedules a background histogram recomputation. Repeated calls
+    /// while one is in flight overwrite the pending source instead of
+    /// queueing — at most one stale histogram between scrub frames,
     /// no queue growth.
     private func scheduleHistogramRecompute(source: CGImage) {
         pendingHistogramSource = source
@@ -286,10 +282,9 @@ final class EditorSession {
         histogramTask = nil
     }
 
-    /// Tears the running pipeline down but leaves the document in.
-    ///
-    /// place. Used when swapping photos so the old coordinator can't
-    /// race with the new document.
+    /// Tears the running pipeline down but leaves the document in place.
+    /// Used during photo swap so the outgoing coordinator can't race
+    /// with the incoming document.
     func stopProcessingPipeline() {
         coordinator?.stop()
         coordinator = nil
@@ -302,14 +297,13 @@ final class EditorSession {
         rawDecodeTask?.cancel()
     }
 
-    /// `true` when the current render is producing HDR pixels: the.
+    /// `true` when the render produces HDR pixels: source carries
+    /// extended-range data, per-photo HDR toggle is on, user hasn't
+    /// opted out, and the active scene has EDR headroom.
     ///
-    /// source carries extended-range data, the user hasn't opted out,
-    /// the active scene has EDR headroom, and the per-photo HDR
-    /// toggle is on. Mirrors `EditorPresenter.isCanvasHDR` — both
-    /// gates must agree so the conversion task picks the same output
-    /// color space that the canvas style allows via
-    /// `Image.allowedDynamicRange(.high)`.
+    /// Mirrors `EditorPresenter.isCanvasHDR` — both gates must agree
+    /// so the conversion task picks the output color space that the
+    /// canvas style admits via `Image.allowedDynamicRange(.high)`.
     private var isCanvasHDR: Bool {
         document.parameters.sourceHasHDRData
             && document.photoEdit.snapshot.hdrEnabled
@@ -317,11 +311,10 @@ final class EditorSession {
             && !EDRDisplay.lacksHeadroom
     }
 
-    /// Output color space for the `CIContext.createCGImage` conversion.
-    ///
+    /// Output color space for the `CIContext.createCGImage` conversion
     /// path. Extended-linear Display P3 when HDR is live (so headroom
-    /// survives into SwiftUI), otherwise the user-chosen preview color
-    /// space (Display P3 or sRGB) which clamps to SDR.
+    /// survives into SwiftUI); otherwise the user-chosen preview color
+    /// space (Display P3 or sRGB), which clamps to SDR.
     private func previewOutputColorSpace() -> CGColorSpace {
         if isCanvasHDR {
             return CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
@@ -330,62 +323,48 @@ final class EditorSession {
         return appSettings.previewColorSpace.cgColorSpace
     }
 
-    /// Enqueues the current document snapshot for processing.
+    /// Enqueues the current document snapshot for processing and fires
+    /// `onPipelineInvalidate` so the HQ overlay drops (its source
+    /// snapshot has been superseded).
     ///
-    /// Invalidates
-    /// any HQ overlay via `onPipelineInvalidate` (the overlay's source
-    /// snapshot has now been superseded).
-    ///
-    /// HDR is force-disabled when either the user opted out
-    /// (`appSettings.disableHDRRendering`) **or** the active display
-    /// has no usable EDR headroom (`EDRDisplay.lacksHeadroom`). The
-    /// second check prevents HDR-flagged renders from looking broken
-    /// on SDR-only screens; see Apple's *Determining support for EDR
-    /// values* sample.
+    /// HDR is force-disabled when the user opted out
+    /// (`appSettings.disableHDRRendering`) OR the display lacks usable
+    /// EDR headroom — the second guard prevents HDR-flagged renders
+    /// from looking broken on SDR-only screens. See Apple's *Determining
+    /// support for EDR values* sample.
     func enqueueCurrentSnapshot() {
         guard let coordinator else { return }
         var snapshot = document.photoEdit.snapshot
         if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
             snapshot.hdrEnabled = false
         }
-        // `hslImplementation` is an app-wide setting, not a per-photo
-        // edit. Inject the current value so changes in the Pipeline
-        // Settings sheet take effect on the next re-enqueue.
+        // App-wide, not per-photo: inject the current value so Pipeline
+        // Settings sheet changes take effect on the next enqueue.
         snapshot.hslImplementation = appSettings.hslImplementation
         isProcessing = true
         onPipelineInvalidate?()
         coordinator.enqueue(snapshot)
     }
 
-    /// Enqueue the current snapshot for processing.
-    ///
-    /// Formerly a 33ms
-    /// debounce; now a thin pass-through to `enqueueCurrentSnapshot` —
-    /// `ProcessingCoordinator.editStream` uses `.bufferingNewest(1)`,
-    /// so rapid slider frames coalesce at the stream boundary without
-    /// capping enqueue rate to 30 Hz on ProMotion devices.
-    ///
-    /// Kept as a method (rather than inlining `enqueueCurrentSnapshot`
-    /// at every call site) because it's the documented entry point for
-    /// intent methods in `AdjustmentPresenter` and the RAW-fallback
-    /// path in `scheduleCurrentRAWRedecode`.
+    /// Pass-through entry point used by intent methods (e.g.
+    /// `AdjustmentPresenter`) and the RAW-fallback path in
+    /// `scheduleCurrentRAWRedecode`. Coalescing happens downstream at
+    /// `ProcessingCoordinator.editStream`'s `.bufferingNewest(1)` so no
+    /// debounce is needed here.
     func scheduleSnapshotEnqueue() {
         enqueueCurrentSnapshot()
     }
 
     // MARK: - Before/after baseline
 
-    /// Renders the current document against `document.baselineSnapshot`.
+    /// Renders the current document against `document.baselineSnapshot`
+    /// once and caches the result in `baselineProcessedImage` so the
+    /// `EditorViewMode.showingBefore` toggle is free.
     ///
-    /// once and caches the result in `baselineProcessedImage`. Used by
-    /// `EditorViewMode.showingBefore` so the canvas can swap to the
-    /// unedited image with zero pipeline work during the toggle.
-    ///
-    /// Cheap for the common case: because `baselineSnapshot` represents
-    /// the photo's load-time neutral state, every effect reports
-    /// `isActive == false` and `ImagePipeline.process(image:snapshot:)`
-    /// short-circuits to the source CIImage — no Metal work, only the
-    /// RGBA16F `createCGImage` conversion runs.
+    /// Cheap for the common case: the baseline snapshot is load-time
+    /// neutral so every effect reports `isActive == false` and
+    /// `ImagePipeline.process` short-circuits to the source CIImage —
+    /// no Metal work, only the RGBA16F `createCGImage` conversion.
     func scheduleBaselineRender() {
         baselineRenderTask?.cancel()
 
@@ -399,13 +378,19 @@ final class EditorSession {
         let outputColorSpace = previewOutputColorSpace()
         let targetHeadroom: CGFloat =
             isCanvasHDR ? EDRDisplay.currentHeadroom : 1.0
+        // Freeze the depth payload before crossing the detached-task
+        // boundary. Nil between install and depth-load completion is
+        // fine: depth-aware effects no-op and the baseline is by
+        // definition a neutral render.
+        let depthData = currentDepthData
 
         baselineRenderTask = Task { [weak self] in
             let cgImage: CGImage? = await Task.detached(priority: .utility) {
                 do {
                     let rendered = try await pipeline.process(
                         image: sourceImage,
-                        snapshot: baseline
+                        snapshot: baseline,
+                        depthData: depthData
                     )
                     let displayMapped = SystemToneMap.applying(
                         rendered, targetHeadroom: targetHeadroom)
@@ -427,8 +412,7 @@ final class EditorSession {
 
     // MARK: - Document lifecycle
 
-    /// Installs a freshly-loaded payload: flushes any pending commit.
-    ///
+    /// Installs a freshly-loaded payload: flushes any pending commit
     /// for the outgoing photo, tears the pipeline down, swaps the
     /// document in, restores the persisted edit, and restarts the
     /// pipeline. Emits `onDocumentInstalled` with the final snapshot.
@@ -441,8 +425,13 @@ final class EditorSession {
         viewMode = .edited
 
         isEditingRAWAdjustment = false
+        // Capture before constructing the document — `ImageDocument`
+        // does not retain `assetData`, so we hand bytes directly to the
+        // depth loader and let ARC drop them once the load completes.
+        let assetData = payload.assetData
         document = ImageDocument(payload: payload)
         activePhotoID = payload.persistentID
+        loadDepthDataForCurrentDocument(assetData: assetData)
         await restorePersistedEditIfAvailable()
         startProcessingPipeline()
         scheduleBaselineRender()
@@ -450,8 +439,106 @@ final class EditorSession {
         onDocumentInstalled?(document.photoEdit.snapshot)
     }
 
-    /// Drops the active photo: cancels the running pipeline, clears the.
+    /// Kicks off the lazy depth load for the active document.
     ///
+    /// `DepthSource` keys on `UUID`; the editor identifies documents by
+    /// stable `String` `persistentID`. We derive a deterministic UUID
+    /// by hashing the string so repeat visits across launches hit the
+    /// same cache slot.
+    ///
+    /// With `assetData` we go through `DepthSource.loadDepth(persistentID:data:)`
+    /// which decodes the auxiliary planes directly from the bytes,
+    /// bypassing the closure-based `depth(for:)` resolver. Without
+    /// bytes (test fixtures, previews) the closure resolver's live
+    /// witness returns nil for every ID, so we skip the load entirely.
+    ///
+    /// If the result has no usable matte AND
+    /// `appSettings.allowDepthAIFallback` is on, `DepthFallback.synthesizeMatte`
+    /// runs once on a background task and the result is stuffed into
+    /// the matte slot — captured and synthesised mattes read identically
+    /// from downstream effects.
+    private func loadDepthDataForCurrentDocument(assetData: Data?) {
+        depthLoadTask?.cancel()
+        currentDepthData = nil
+
+        let persistentID = document.asset.persistentID
+        guard persistentID != PhotoAsset.empty.persistentID else { return }
+        guard let assetData else { return }
+
+        let documentUUID = Self.uuid(for: persistentID)
+        let source = depthSource
+        let fallback = depthFallback
+        let allowAIFallback = appSettings.allowDepthAIFallback
+        // The preview CIImage is the smaller of the two and Vision
+        // works on the SDR pixel grid, so colour fidelity doesn't
+        // matter — smaller input keeps the synth fast.
+        let candidateCIImage = document.previewImage ?? document.originalImage
+        depthLoadTask = Task { [weak self] in
+            let resolved = try? await source.loadDepth(
+                persistentID: documentUUID, data: assetData
+            )
+
+            let finalDepth: DepthData?
+            if let resolved, resolved.disparity != nil || resolved.matte != nil {
+                finalDepth = resolved
+            } else if allowAIFallback, let candidateCIImage,
+                      let cgImage = Self.renderContext.createCGImage(
+                          candidateCIImage,
+                          from: candidateCIImage.extent
+                      )
+            {
+                let synthesized = try? await fallback.synthesizeMatte(from: cgImage)
+                if let synthesized {
+                    finalDepth = DepthData(
+                        disparity: nil,
+                        matte: synthesized,
+                        hair: nil,
+                        glasses: nil,
+                        sky: nil
+                    )
+                } else {
+                    finalDepth = resolved
+                }
+            } else {
+                finalDepth = resolved
+            }
+
+            guard let self, !Task.isCancelled else { return }
+            // Bail if a new install superseded us while awaiting.
+            guard self.document.asset.persistentID == persistentID else { return }
+            self.currentDepthData = finalDepth
+            // Hand to the live coordinator so the next snapshot
+            // processed sees the depth. HQ overlay + baseline render
+            // capture `currentDepthData` themselves, so they pick up
+            // on their next invocation.
+            self.coordinator?.setDepthData(finalDepth)
+            // Force a re-enqueue so the depth takes effect immediately
+            // instead of waiting for the next slider tick.
+            self.enqueueCurrentSnapshot()
+        }
+    }
+
+    /// Stable `String → UUID` derivation via SHA-256 of the UTF-8
+    /// bytes, truncated to 16 bytes. Fully determined by the input
+    /// (no per-process salt) so repeat visits across launches hit the
+    /// same `DepthSource` cache slot.
+    private nonisolated static func uuid(for persistentID: String) -> UUID {
+        let digest = SHA256.hash(data: Data(persistentID.utf8))
+        var bytes = [UInt8](digest.prefix(16))
+        // RFC-4122 v5-style variant/version bits so the value is a
+        // well-formed UUID, not just a raw hash. `DepthSource` treats
+        // UUID as opaque, but well-formed values stay debuggable.
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11],
+            bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    /// Drops the active photo: cancels the running pipeline, clears the
     /// document, nils `processedImage`. Leaves edit badges intact.
     func clearActivePhoto() {
         activePhotoID = nil
@@ -459,6 +546,8 @@ final class EditorSession {
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
         baselineRenderTask?.cancel()
+        depthLoadTask?.cancel()
+        currentDepthData = nil
         onPipelineInvalidate?()
         document = ImageDocument()
         processedImage = nil
@@ -487,12 +576,9 @@ final class EditorSession {
         enqueueCurrentSnapshot()
     }
 
-    /// Applies a history snapshot (undo / redo) to the document.
-    ///
-    /// The
-    /// owning orchestrator should have set the undo-history guard
-    /// before calling so the resulting re-render doesn't push a new
-    /// history entry.
+    /// Applies a history snapshot (undo / redo) to the document. The
+    /// owning orchestrator must hold the undo-history guard so the
+    /// resulting re-render doesn't push a new history entry.
     func applyHistorySnapshot(_ snapshot: EditSnapshot) {
         rawDecodeTask?.cancel()
         isEditingRAWAdjustment = false
@@ -541,12 +627,10 @@ final class EditorSession {
         isScrubbing = isEditing
     }
 
-    /// Routes the rendered-parameter / RAW-parameter path.
-    ///
-    /// If this is a
-    /// RAW document the RAW settings are rebuilt and a debounced
-    /// re-decode is scheduled; otherwise falls through to the normal
-    /// pipeline enqueue.
+    /// Routes the rendered-parameter / RAW-parameter path. For RAW
+    /// documents the RAW settings are rebuilt and a debounced redecode
+    /// is scheduled; otherwise falls through to the normal pipeline
+    /// enqueue.
     func scheduleCurrentRAWRedecode(
         onNonDraftCommitted: (@MainActor () -> Void)? = nil
     ) {
@@ -567,13 +651,11 @@ final class EditorSession {
         )
     }
 
-    /// Debounced RAW re-decode.
-    ///
-    /// Waits `delayMilliseconds` for rapid
-    /// slider changes to settle, then re-decodes with the requested
-    /// quality and restarts the pipeline. When a non-draft decode
-    /// lands, fires `onNonDraftCommitted` so the orchestrator can
-    /// commit the settled snapshot to history.
+    /// Debounced RAW redecode. Waits `delayMilliseconds` for slider
+    /// changes to settle, redecodes with the requested quality, then
+    /// restarts the pipeline. When a non-draft decode lands fires
+    /// `onNonDraftCommitted` so the orchestrator can commit the
+    /// settled snapshot to history.
     func scheduleRAWRedecode(
         draft: Bool,
         delayMilliseconds: Int,
@@ -588,10 +670,9 @@ final class EditorSession {
             self.document.redecodeRAW(draft: draft)
             self.startProcessingPipeline()
             if !draft {
-                // The new decode replaced `previewImage`; the cached
-                // baseline render is now stale. Rebaseline non-draft
-                // only — draft mode churns during slider scrub and the
-                // user isn't viewing the before/after then.
+                // Non-draft only: the new decode replaced `previewImage`
+                // so the cached baseline is stale. Skipped during draft
+                // (slider scrub) since the user isn't viewing before/after.
                 self.scheduleBaselineRender()
                 onNonDraftCommitted?()
             }
@@ -618,8 +699,8 @@ final class EditorSession {
     }
 
     static func buildRAWSettings(from rawSnapshot: EditSnapshot) -> RAWDevelopSettings {
-        // Apply F4 enabled-mask so bypassed RAW sliders collapse to their
-        // neutral values before CIRAWFilter parameters are derived.
+        // Apply the enabled-mask so bypassed RAW sliders collapse to
+        // their neutral values before CIRAWFilter parameters are derived.
         let snapshot = rawSnapshot.masked()
         return RAWDevelopSettings(
             exposure: snapshot.rawExposure,
@@ -670,34 +751,28 @@ final class EditorSession {
         }
     }
 
-    /// Cancels any pending persistence task.
-    ///
-    /// Used during photo-switch
-    /// to let the orchestrator force-commit without a debounce delay.
+    /// Cancels any pending persistence task. Used during photo-switch
+    /// so the orchestrator can force-commit without the debounce delay.
     func cancelPendingPersistence() {
         persistenceTask?.cancel()
         persistenceTask = nil
     }
 
-    /// Waits for any in-flight persistence write to complete.
-    ///
-    /// Called
-    /// before swapping the document so the outgoing photo's edit is
-    /// flushed to disk first.
+    /// Waits for any in-flight persistence write to complete. Called
+    /// before swapping the document so the outgoing photo's edit
+    /// lands on disk first.
     func awaitPendingPersistence() async {
         guard let task = persistenceTask else { return }
         await task.value
     }
 
-    /// Flushes any pending edit persistence for the current document.
+    /// Flushes any pending edit persistence for the current document:
+    /// cancels the debounce, runs `commitAndPersist` so the caller can
+    /// push a final history entry, then awaits any freshly-scheduled
+    /// persistence task.
     ///
-    /// Cancels the debounce, invokes `commitAndPersist` so the caller
-    /// can push a final history entry through its undo controller,
-    /// and awaits any freshly-scheduled persistence task.
-    ///
-    /// `commitAndPersist` is the orchestrator's hook — it calls back
-    /// into the owning VM / presenter to run
-    /// `undoController.commit(...)` which in turn schedules
+    /// `commitAndPersist` calls back into the owning presenter to run
+    /// `undoController.commit(...)`, which schedules
     /// `session.schedulePersistence()`.
     func flushPendingEditPersistence(
         commitAndPersist: (@MainActor () -> Void)? = nil
@@ -709,9 +784,8 @@ final class EditorSession {
         await awaitPendingPersistence()
     }
 
-    /// Internal overload used by `install(payload:)` — there the
-    /// orchestrator has no opportunity to wire a commit callback
-    /// (we're mid-swap) so we just drain any existing task.
+    /// Mid-swap overload for `install(payload:)`. The orchestrator has
+    /// no chance to wire a commit callback here, so we just drain.
     private func flushPendingEditPersistence() async {
         guard document.asset.persistentID != PhotoAsset.empty.persistentID else { return }
         cancelPendingPersistence()

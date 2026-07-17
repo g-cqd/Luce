@@ -1,21 +1,9 @@
 import SwiftUI
 
-/// Phase-0 baseline — verbatim port of the pre-refactor
-/// `CategoryTabBar` chrome.
-///
-/// | Original literal                   | Token path              | Value |
-/// |------------------------------------|-------------------------|-------|
-/// | `HStack(spacing: 6)`               | `tokens.spacing.xxs`    | 6     |
-/// | inner `HStack(spacing: 4)`         | `tokens.spacing.xs`     | 4     |
-/// | `.padding(.horizontal, 10)` (pill) | `tokens.spacing.sm`     | 10    |
-/// | `.padding(.vertical, 6)` (pill)    | `tokens.spacing.xxs`    | 6     |
-/// | `.padding(.horizontal)` (strip)    | `tokens.spacing.l`      | 16    |
-/// | `.padding(.vertical, 4)` (strip)   | `tokens.spacing.xs`     | 4     |
-///
-/// The `0.12` selected-pill fill opacity is a custom value not in the
-/// opacity scale (which currently covers `chipFill=0.15` and
-/// `chipMuted=0.4`). Left literal to match the Phase-0 pixel baseline;
-/// normalizing is a future design-pass job.
+/// Horizontal scroll-strip of capsule pills. The `0.12` selected-pill
+/// fill opacity is a custom value that doesn't yet match the
+/// `chipFill=0.15` / `chipMuted=0.4` stops in the opacity scale — left
+/// literal pending a design pass.
 struct DefaultCategoryTabBarStyle: CategoryTabBarStyle {
     @Environment(\.designTokens) private var tokens
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast

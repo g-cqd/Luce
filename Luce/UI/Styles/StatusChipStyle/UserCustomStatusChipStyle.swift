@@ -1,36 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      StatusChip
-// Path:           Luce/Views/Components/StatusChip.swift
-// Style kind:     display
-// Configuration semantic fields:
-//   - text: String
-//   - systemImage: String?
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: configuration.text
-//   - value: n/a
-//   - traits: .staticText (combined via accessibilityElement)
-// Tokens used in default style (before/after):
-//   - HStack spacing 4       → tokens.spacing.xs
-//   - .padding horizontal 8  → tokens.spacing.s
-//   - .tint.opacity(0.15)    → tokens.opacity.chipFill
-// Invariants not to move into styles:
-//   - Tint is ambient (.foregroundStyle(.tint)); never carry it in
-//     Configuration. Vertical padding (3pt) is deliberately literal —
-//     falls between tokens.spacing.hairline and .xs.
-// Variants to author (Phase 5):
-//   - .pill        # USER: fill in
-//   - .outline     # USER: fill in
-//   - .compact     # USER: fill in
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [plain-text, with-icon]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `StatusChip` variant.
 ///
 /// Copy the `makeBody` body from `DefaultStatusChipStyle` as a starting

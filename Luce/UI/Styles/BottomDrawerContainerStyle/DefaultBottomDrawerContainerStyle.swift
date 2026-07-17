@@ -1,21 +1,15 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `BottomDrawerContainer.body`.
+/// Canvas-plus-spacer `VStack` with the drawer laid out once at its
+/// maximum height in an `.overlay(alignment: .bottom)` and translated
+/// via `.offset(y:)` during drag. The ~15-slider subtree never
+/// relayouts because only the `Color.clear` spacer resizes; the
+/// drawer's overlay frame is fixed.
 ///
-/// composition verbatim: an outer `VStack` of canvas + spacer; drawer lives
-/// in an `.overlay(alignment: .bottom)` translated via `.offset(y:)` so its
-/// ~15-slider subtree never relayouts during drag. Black backdrop on both
-/// the root and the drawer; image receives a subtle bottom corner rounding
-/// derived from the device's display corner radius. Inside the drawer:
-/// `dragHandle` → `librarySection` (padded) → either `compactBar` (minimum
-/// detent) or `actionBar` + `Divider` + `panel` (expanded). Crossfade
-/// runs over `tokens.duration.medium`.
-///
-/// Literals still outside the token scale (backdrop `Color.black`, image
-/// corner-radius factor `0.22` with 6/14 bounds, divider `.opacity(0.3)`,
-/// library padding `8` horizontal-vertical inside the drawer) stay inline
-/// — promoting them into `DesignTokens` is a Tier-1 cleanup, not a Phase-2
-/// concern.
+/// Backdrop is `Color.black` on both root and drawer (HDR-safe, the
+/// canvas content may carry extended-range pixels). Image corner
+/// rounding is derived from the device's display corner radius
+/// (factor `0.22`, clamped 6–14pt) so it tracks the bezel curve.
 struct DefaultBottomDrawerContainerStyle: BottomDrawerContainerStyle {
     @Environment(\.designTokens) private var tokens
 

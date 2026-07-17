@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Composable shell that routes between the editor's non-fullscreen layout shapes.
-///
-/// The supported layout branches:
+/// Composable shell that routes between the editor's non-fullscreen
+/// layout shapes:
 ///
 /// 1. **macOS** (any size class): canvas + top-overlay action bar +
 ///    trailing `.inspector(...)` panel.
@@ -13,14 +12,10 @@ import SwiftUI
 /// 4. **iOS compact landscape + image loaded**: `SideDrawerContainer`.
 /// 5. **iOS compact landscape + no image**: canvas + bottom-trailing
 ///    overlay action bar.
-/// 6. **iOS regular** (the `else` branch): canvas + top-overlay action
-///    bar + trailing `.inspector(...)` panel — same shape as macOS.
+/// 6. **iOS regular**: same shape as macOS.
 ///
-/// Phase D (Editor UI Decomposition): lifts the layout branching out of
-/// `EditorScreen` so the screen owns only invariants (chrome, alerts,
-/// import sources, undo manager) and hands typed slots in. The shell is
-/// stateless — every input is a value or a `Binding<Bool>` for the
-/// inspector. Hosts decide what to render in each slot.
+/// The shell is stateless — every input is a value or a `Binding<Bool>`
+/// for the inspector. Hosts decide what to render in each slot.
 struct EditorLayout<
     ActionBar: View,
     CompactBar: View,
@@ -32,19 +27,15 @@ struct EditorLayout<
     let isCompactPortrait: Bool
     /// `true` when `hSizeClass == .compact && vSizeClass == .compact`.
     let isCompactLandscape: Bool
-    /// `true` when a document is loaded.
-    ///
-    /// Gates drawer-vs-overlay choice
-    /// and the inspector pane on regular-class layouts.
+    /// Gates drawer-vs-overlay choice and the inspector pane on
+    /// regular-class layouts.
     let hasImage: Bool
     /// Drives the compact drawer's library-section visibility and
     /// detent forcing.
     let libraryOpen: Bool
-    /// Two-way binding to the trailing inspector pane visibility on.
-    ///
-    /// regular-class layouts. Wrapped here in a `Binding<Bool>` because
-    /// `.inspector(isPresented:)` requires a binding (not a keypath into
-    /// `@Bindable var router`).
+    /// Trailing inspector pane visibility on regular-class layouts.
+    /// Wrapped as `Binding<Bool>` because `.inspector(isPresented:)`
+    /// requires a binding, not a keypath into `@Bindable var router`.
     let inspectorVisible: Binding<Bool>
 
     @ViewBuilder var actionBar: () -> ActionBar
@@ -90,11 +81,10 @@ struct EditorLayout<
 
     // MARK: - Layouts
 
-    /// Canvas + top-overlay action bar + trailing `.inspector(...)`.
-    ///
-    /// panel. Used on macOS and on iOS regular size class. The
-    /// inspector is gated on `hasImage` — there's nothing to inspect on
-    /// an empty editor.
+    /// Canvas + top-overlay action bar + trailing `.inspector(...)`
+    /// panel. Used on macOS and iOS regular size class. The inspector
+    /// is gated on `hasImage` — there's nothing to inspect on an empty
+    /// editor.
     private var macInspectorLayout: some View {
         canvas()
             .overlay(alignment: .top) {
@@ -111,10 +101,8 @@ struct EditorLayout<
             }
     }
 
-    /// Canvas + bottom-pinned overlay action bar.
-    ///
-    /// Used on iOS compact
-    /// portrait when no document is loaded. `ignoresSafeArea(.container,
+    /// Canvas + bottom-pinned overlay action bar, used on iOS compact
+    /// portrait without a document. `ignoresSafeArea(.container,
     /// edges: .bottom)` lets the canvas extend behind the home-indicator
     /// region so the overlay floats just above it.
     private var bottomOverlayLayout: some View {
@@ -129,10 +117,8 @@ struct EditorLayout<
             .ignoresSafeArea(.container, edges: .bottom)
     }
 
-    /// Canvas + bottom-trailing overlay action bar.
-    ///
-    /// Used on iOS compact
-    /// landscape when no document is loaded — keeps the bar out of the
+    /// Canvas + bottom-trailing overlay action bar, used on iOS compact
+    /// landscape without a document — keeps the bar out of the
     /// thumb-reach centre.
     private var bottomTrailingOverlayLayout: some View {
         canvas()

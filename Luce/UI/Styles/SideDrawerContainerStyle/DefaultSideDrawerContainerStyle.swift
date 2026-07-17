@@ -1,20 +1,11 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `SideDrawerContainer.body`.
-///
-/// composition verbatim: an outer `HStack` of canvas + fraction spacer; the
-/// drawer sits in `.overlay(alignment: .trailing)` at fixed `layoutWidth`
-/// and is translated via `.offset(x:)` so its `.glassEffect(in:)` shape
-/// never recomposites. The drawer itself stacks `actionBar` → `Divider` →
-/// `librarySection` → `panel`; the drag handle runs along the leading edge.
-/// The container rounds the leading corners with `tokens.radius.l` (24pt),
-/// leaving the trailing edge square-against-screen-edge, and is inset on
-/// top/bottom/right by `tokens.spacing.s` (8pt).
-///
-/// Literals still outside the token scale (divider `.opacity(0.3)`, panel
-/// bottom padding `max(safeBottomInset, 16)`, library-section padding
-/// `(.horizontal, 8) + (.top, 6)`) stay inline — promoting them is a
-/// Tier-1 cleanup, not a Phase-2 concern.
+/// Canvas + fraction-spacer `HStack` with the drawer pinned in
+/// `.overlay(alignment: .trailing)` at a fixed `layoutWidth`. The
+/// drawer is translated via `.offset(x:)` during drag so its
+/// `.glassEffect(in:)` shape never recomposites — only the spacer's
+/// width changes. Leading corners are rounded with `tokens.radius.l`;
+/// the trailing edge sits flush against the screen edge.
 struct DefaultSideDrawerContainerStyle: SideDrawerContainerStyle {
     @Environment(\.designTokens) private var tokens
 

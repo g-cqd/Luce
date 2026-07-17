@@ -1,17 +1,11 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `FastPreviewToggle` body.
-///
-/// verbatim. Renders an icon-only `sparkles` button with a 28×28 tap
-/// target, 6/4pt insets (`tokens.spacing.xxs` / `.xs`), and a tinted
+/// Icon-only `hare` toolbar pill with a 28×28 tap target and a tinted
 /// rounded-rect fill when active. Press feedback (darker fill +
-/// reduced-opacity label) rides on a nested `ButtonStyle` so the
-/// `isPressed` bit is available.
-///
-/// Literals not yet in the token scale (corner radius 8pt, 28pt tap target,
-/// 0.22 / 0.32 tint opacity, 0.12s press animation, 0.7 press alpha) stay
-/// as in-file constants — promoting them into `DesignTokens` is a Tier-1
-/// cleanup, not a Phase-2 concern.
+/// reduced-opacity label) is delegated to a nested `ButtonStyle` so the
+/// `isPressed` bit is available where it's needed. Visuals are kept
+/// in lockstep with `DefaultBeforeAfterToggleStyle` so the two toolbar
+/// toggles read as a matched set.
 struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
     @Environment(\.designTokens) private var tokens
 
@@ -31,10 +25,8 @@ struct DefaultFastPreviewToggleStyle: FastPreviewToggleStyle {
                 : "Tap to switch back to the camera's embedded preview")
     }
 
-    /// Press-feedback `ButtonStyle` lifted verbatim from the pre-refactor.
-    ///
-    /// private `FastPreviewToggleStyle`. Kept nested so it cannot be
-    /// accessed or reused by unrelated call sites.
+    /// Press-feedback `ButtonStyle`. Nested so unrelated call sites
+    /// can't reuse it.
     private struct PressStyle: ButtonStyle {
         let isActive: Bool
         let tokens: DesignTokens

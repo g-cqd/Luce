@@ -11,7 +11,7 @@ struct PresetFieldGroupStyleConfiguration {
     struct Entry: Identifiable, Equatable {
         /// Stable identity — typically the raw value of the mask bits
         /// this entry covers, so re-ordering the catalog never collides.
-        let id: UInt64
+        let id: UInt128
         /// User-facing label for the toggle row.
         let title: String
         /// Visual indent in "levels". `0` is top-level; `1` is a
@@ -29,8 +29,7 @@ struct PresetFieldGroupStyleConfiguration {
     /// Section title — for instance `"Light"`, `"RAW"`, `"Effects"`.
     let title: String
 
-    /// Precomputed summary badge — typically `"All"`, `"None"`, or.
-    ///
+    /// Precomputed summary badge — typically `"All"`, `"None"`, or
     /// `"3 of 7"`. Styles are free to restyle or drop it.
     let summary: String
 

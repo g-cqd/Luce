@@ -1,20 +1,12 @@
 import SwiftUI
 
-/// Environment plumbing for `PresetFieldGroupStyle`.
-///
-/// Defaults to `DefaultPresetFieldGroupStyle` so every
-/// `PresetFieldGroup` ships with a known-good visual. Override at any
-/// scope with `.presetFieldGroupStyle(.automatic)` or
-/// `.presetFieldGroupStyle(MyStyle())`.
 extension EnvironmentValues {
     @Entry var presetFieldGroupStyle: AnyPresetFieldGroupStyle = AnyPresetFieldGroupStyle(
         DefaultPresetFieldGroupStyle())
 }
 
 extension View {
-    /// Apply a `PresetFieldGroupStyle` to every `PresetFieldGroup` in.
-    ///
-    /// this subtree. Usage mirrors `.buttonStyle(.borderedProminent)`.
+    /// Apply a `PresetFieldGroupStyle` to every `PresetFieldGroup` in this subtree.
     func presetFieldGroupStyle(_ style: some PresetFieldGroupStyle) -> some View {
         environment(\.presetFieldGroupStyle, AnyPresetFieldGroupStyle(style))
     }
@@ -28,11 +20,9 @@ extension PresetFieldGroupStyle where Self == DefaultPresetFieldGroupStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any PresetFieldGroupStyle` alone would hide them.
 private struct _PresetFieldGroupStyleHost<S: PresetFieldGroupStyle>: View {
     let style: S
     let configuration: PresetFieldGroupStyleConfiguration
@@ -42,11 +32,9 @@ private struct _PresetFieldGroupStyleHost<S: PresetFieldGroupStyle>: View {
     }
 }
 
-/// Type-erased `PresetFieldGroupStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `PresetFieldGroupStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyPresetFieldGroupStyle: PresetFieldGroupStyle {
     private let _body: @MainActor (PresetFieldGroupStyleConfiguration) -> AnyView
 

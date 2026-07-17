@@ -23,6 +23,14 @@ final class ImageDocument {
         let rawData: Data?
         let persistentID: String
 
+        /// Original container bytes. Threaded through so
+        /// `EditorSession.install(payload:)` can hand them to
+        /// `DepthSource.loadDepth(persistentID:data:)` without a
+        /// second read. Not retained on `ImageDocument` — drops on the
+        /// next ARC drain after `install`. RAW documents retain bytes
+        /// separately via `rawData` for redecode.
+        let assetData: Data?
+
         // RAW-specific capabilities (false for non-RAW images)
         var supportsLensCorrection: Bool = false
         var supportsMoireReduction: Bool = false
@@ -75,28 +83,22 @@ final class ImageDocument {
     /// Retained raw data for RAW images, enabling re-decode on settings change.
     private(set) var rawData: Data?
 
-    /// CIRAWFilter's neutral white balance at load time.
-    ///
-    /// Used to seed the
-    /// custom WB controls so flipping the toggle on doesn't shift the image.
-    /// Nil for non-RAW images.
+    /// CIRAWFilter's neutral white balance at load time. Seeds the
+    /// custom-WB controls so flipping the toggle doesn't shift the
+    /// image. Nil for non-RAW.
     private(set) var rawNeutralTemperature: Float?
     private(set) var rawNeutralTint: Float?
 
-    /// Per-photo neutral baseline.
-    ///
-    /// Reset operations resolve against this
-    /// snapshot rather than `EditSnapshot.identity`, so "reset" returns to
-    /// the photo's load-time appearance rather than app-global defaults.
+    /// Per-photo neutral baseline. Reset operations resolve against
+    /// this rather than `EditSnapshot.identity`, so "reset" returns to
+    /// the load-time appearance rather than app-global defaults.
     private(set) var baselineSnapshot: EditSnapshot = .identity
 
-    /// Whether this document has raw data available for RAW-level adjustments.
     var hasRAWData: Bool { rawData != nil }
 
-    /// `true` while the preview is the camera-supplied embedded JPEG thumbnail,.
-    ///
-    /// `false` once the preview has been replaced with a `CIRAWFilter` decode.
-    /// Drives the Fast Preview toolbar toggle; only meaningful for RAW files.
+    /// `true` while the preview is the camera-supplied embedded JPEG
+    /// thumbnail; `false` once `CIRAWFilter` has decoded a replacement.
+    /// Drives the Fast Preview toolbar toggle (RAW-only).
     private(set) var isShowingEmbeddedPreview: Bool = false
 
     var capabilities: PhotoCapabilities { asset.capabilities }
@@ -105,14 +107,11 @@ final class ImageDocument {
 
     // MARK: - Initialization
 
-    /// Creates an empty document.
-    ///
-    /// Use `load(from:)` or `load(data:)` to populate.
+    /// Creates an empty document; populate via `load(from:)` or
+    /// `load(data:)`.
     init() {}
 
-    /// Creates a document from raw image data.
-    ///
-    /// Useful for testing.
+    /// Test helper: build a document directly from bytes.
     init(data: Data) {
         guard let payload = Self.makeLoadPayload(from: data) else { return }
         apply(payload)
@@ -142,12 +141,10 @@ final class ImageDocument {
         apply(payload)
     }
 
-    /// Loads image data and extracts metadata.
-    ///
-    /// Routes RAW/ProRAW images through `RAWProcessor` for scene-linear decoding.
-    /// Standard images are created from `CGImageSource` so we can inspect metadata
-    /// before forcing a full Core Image decode. In both cases, EXIF orientation is
-    /// baked into the pixel data so Metal textures render correctly.
+    /// Routes RAW/ProRAW through `RAWProcessor` for scene-linear
+    /// decoding; standard formats go through `CGImageSource` so
+    /// metadata is inspected without forcing a full decode. EXIF
+    /// orientation is baked into pixels either way.
     private func loadFromData(_ data: Data) {
         guard let payload = Self.makeLoadPayload(from: data) else { return }
         apply(payload)
@@ -179,28 +176,21 @@ final class ImageDocument {
         var rawCapabilities = (lens: false, moire: false, contrast: false, highlight: false)
 
         if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
-            // CIRAWFilter handles its own decode and applies EXIF
-            // orientation internally. `result.image` is a lazy recipe —
-            // accessing `.extent` is free, rendering it materializes the
-            // full-resolution demosaic (which is exactly what we want for
-            // export, and exactly what we must AVOID for the preview).
+            // `CIRAWFilter` applies EXIF orientation internally; the
+            // returned image is a lazy recipe (extent is free, render
+            // materialises the full demosaic — desired for export,
+            // avoided for preview).
             originalImage = result.image
 
-            // Use ImageIO's embedded thumbnail for the INITIAL preview.
-            // CIRAWFilter's demosaic graph carries ~1 GB of working-set
-            // overhead on a 48 MP ProRAW even when `scaleFactor` cuts the
-            // output dimensions — that footprint pushes iPhone 15 Pro Max
-            // close to the jetsam ceiling on first load. The embedded
-            // preview (a camera-supplied JPEG, ~15 MP on Apple ProRAW) is
-            // visually indistinguishable at editor zoom levels. When the
-            // user first moves a RAW slider, `redecodeRAW` swaps this
-            // preview for the CIRAWFilter output — the allocation cost
-            // is then amortized by the interactive edit context rather
-            // than hitting a cold load.
+            // Initial preview = ImageIO's embedded thumbnail. The
+            // CIRAWFilter demosaic carries ~1 GB working set on a 48 MP
+            // ProRAW even at reduced `scaleFactor` — close to jetsam
+            // on iPhone 15 Pro Max. The embedded JPEG is visually
+            // indistinguishable at editor zoom levels; first RAW
+            // slider move triggers `redecodeRAW` to swap it.
             //
-            // `kCGImageSourceCreateThumbnailWithTransform` applies EXIF
-            // orientation into the pixels, matching `result.image`'s
-            // orientation behaviour.
+            // `kCGImageSourceCreateThumbnailWithTransform` bakes the
+            // EXIF orientation to match `result.image`'s behaviour.
             let thumbnailOptions: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
@@ -212,9 +202,9 @@ final class ImageDocument {
             ) {
                 previewImage = CIImage(cgImage: thumb)
             } else {
-                // Fallback: no embedded thumbnail. Decode CIRAWFilter at
-                // preview scale so we never force a full-resolution
-                // demosaic via Lanczos-on-full-res-recipe.
+                // No embedded thumbnail — decode CIRAWFilter at preview
+                // scale so the full demosaic never materialises via a
+                // Lanczos pass on the full recipe.
                 let extent = result.image.extent
                 let maxDim = max(extent.width, extent.height)
                 let previewScale: Float? =
@@ -241,21 +231,16 @@ final class ImageDocument {
             )
         } else {
             // Non-RAW (HEIC / JPEG / PNG …). `CIImage(cgImageSource:)`
-            // is lazy, but feeding it through `lanczosScaleTransform`
-            // forces a full-resolution decode at render time — a 48 MP
-            // HEIC pushes a 200+ MB transient buffer through the GPU
-            // upload path and OOMs on iPhone 15 Pro Max.
+            // is lazy, but a `lanczosScaleTransform` would force the
+            // full decode at render time — a 48 MP HEIC pushes a 200+ MB
+            // transient through the GPU upload path and OOMs on
+            // iPhone 15 Pro Max. ImageIO's thumbnail API decodes
+            // directly at target size via codec-level scale support
+            // (HEIC tile, JPEG 1/8-1/2 DCT). `Transform` bakes EXIF
+            // orientation into pixels.
             //
-            // ImageIO's thumbnail API decodes directly at the target
-            // dimension by leveraging codec-level scale support
-            // (HEIC tile decode, JPEG 1/8–1/2 DCT scaling), so the
-            // full buffer never exists. EXIF orientation is baked in
-            // by `kCGImageSourceCreateThumbnailWithTransform`.
-            //
-            // `expandToHDR` opts into Core Image's gain-map expansion
-            // for HDR HEIC files (iOS 17+). On SDR sources the option
-            // is a no-op; on HDR HEIC it preserves the brighter-than-
-            // SDR pixels for the working pipeline. Apple sample:
+            // `expandToHDR` opts into gain-map expansion on HDR HEIC
+            // (iOS 17+). No-op on SDR sources. See Apple sample
             // *Supporting HDR images in your app* (WWDC23 #10181).
             let ciOptions: [CIImageOption: Any] = [.expandToHDR: true]
             let lazyFullRes = CIImage(cgImageSource: source, index: 0, options: ciOptions)
@@ -282,16 +267,12 @@ final class ImageDocument {
             retainedRawData = nil
         }
 
-        // `oriented` mirrors the historical naming used by the metadata
-        // and dimension extraction below — for non-RAW this is the
-        // full-resolution lazy recipe, for RAW it's the CIRAWFilter
-        // output (already orientation-corrected internally).
         let oriented = originalImage
-        // Avoid falling back to `workingImage.properties` — on a RAW that access
-        // can drive CIRAWFilter to run file-level metadata/decoding synchronously.
+        // Avoid `workingImage.properties` — on a RAW it can drive
+        // CIRAWFilter to run file-level metadata decode synchronously.
         var metadata = ImageMetadata.extract(from: sourceProperties ?? [:], source: source)
 
-        // Use CIRAWFilter's neutral temperature when DNG metadata extraction missed it
+        // Backfill WB from CIRAWFilter when DNG metadata didn't carry it.
         if metadata.whiteBalanceKelvin == nil, let rawTemp = rawNeutralTemperature {
             metadata.whiteBalanceKelvin = rawTemp
         }
@@ -308,6 +289,10 @@ final class ImageDocument {
             sourceMetadata: sourceMetadata,
             rawData: retainedRawData,
             persistentID: makePersistentID(from: data, sourceIdentifier: sourceIdentifier),
+            // Source bytes survive long enough for the depth pipeline
+            // to pull auxiliary planes during `install`; EditorSession
+            // drops them once depth resolution completes.
+            assetData: data,
             supportsLensCorrection: rawCapabilities.lens,
             supportsMoireReduction: rawCapabilities.moire,
             supportsRawContrast: rawCapabilities.contrast,
@@ -330,9 +315,9 @@ final class ImageDocument {
         rawData = payload.rawData
         rawNeutralTemperature = payload.rawNeutralTemperature
         rawNeutralTint = payload.rawNeutralTint
-        // For RAW documents the initial `previewImage` is the camera-supplied
-        // embedded JPEG thumbnail (see `makeLoadPayload`). Track that so the
-        // toolbar toggle starts in the "Fast Preview" state.
+        // RAW preview ships as the embedded JPEG thumbnail — see
+        // `makeLoadPayload`. Track it so the toolbar toggle starts on
+        // "Fast Preview".
         isShowingEmbeddedPreview = payload.rawData != nil
         asset = PhotoAsset(
             persistentID: payload.persistentID,
@@ -354,16 +339,17 @@ final class ImageDocument {
         parameters.configureSourceHDR(payload.metadata.hasHDRData)
         if let sourceKelvin = payload.metadata.whiteBalanceKelvin {
             parameters.configureSourceTemperature(sourceKelvin)
-            // Set user temperature to match source so default state = no color shift.
-            // Without this, TemperatureEffect would be active on load (source != 6500K default)
-            // producing an unwanted Bradford adaptation.
+            // Seed `temperature` from the source so default state
+            // produces no Bradford adaptation. Without this,
+            // `TemperatureEffect` would be active on load whenever the
+            // source ≠ 6500 K.
             parameters.temperature = sourceKelvin
         }
 
-        // Pre-seed the custom-WB sliders from the decoder's neutral state so
-        // the "Custom White Balance" toggle is visually neutral when flipped on.
-        // The toggle itself remains off; `buildRAWSettings()` only sends these
-        // through to CIRAWFilter when enabled.
+        // Seed custom-WB sliders from the decoder's neutral state so
+        // toggling "Custom White Balance" is visually neutral. The
+        // toggle stays off; `buildRAWSettings()` only forwards these
+        // when it's enabled.
         if let neutralKelvin = payload.rawNeutralTemperature {
             parameters.rawTemperature = neutralKelvin
         }
@@ -371,23 +357,20 @@ final class ImageDocument {
             parameters.rawTint = neutralTint
         }
 
-        // Capture the per-photo baseline once parameters have been seeded with
-        // all photo-derived neutrals. Reset operations resolve against this.
+        // Baseline captured after photo-derived neutrals are seeded so
+        // resets return here, not to app defaults.
         baselineSnapshot = EditSnapshot(from: parameters)
     }
 
-    /// Re-captures the baseline from the current parameters.
-    ///
-    /// Use after any
-    /// flow that intentionally redefines the neutral starting state (e.g. a
-    /// future RAW reload that changes the decoder's neutral WB).
+    /// Re-capture the baseline from the current parameters. Use after
+    /// flows that intentionally redefine the neutral starting state
+    /// (e.g. a RAW reload that changes the decoder's neutral WB).
     func captureBaseline() {
         baselineSnapshot = EditSnapshot(from: parameters)
     }
 
-    /// Re-decodes a RAW image with updated ProRAW settings.
-    ///
-    /// CIRAWFilter applies EXIF orientation internally — no manual orientation needed.
+    /// Re-decodes a RAW with updated ProRAW settings. `CIRAWFilter`
+    /// applies EXIF orientation internally.
     func reloadRAW(proRAWEnabled: Bool) {
         guard let data = rawData,
             let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: proRAWEnabled)
@@ -403,17 +386,16 @@ final class ImageDocument {
         isShowingEmbeddedPreview = false
     }
 
-    /// Re-decodes a RAW image with the current `rawSettings`.
-    ///
-    /// Use `draft: true` during slider dragging for faster preview.
+    /// Re-decodes with the current `rawSettings`. `draft: true` during
+    /// slider drag for faster preview.
     func redecodeRAW(draft: Bool = false) {
         guard let data = rawData,
             let rawImage = RAWProcessor.decode(from: data, settings: rawSettings, draft: draft)
         else { return }
 
-        // Decode a separate pre-scaled CIRAWFilter for the interactive
-        // preview so rendering never forces a full-resolution demosaic.
-        // The full-res `rawImage` stays a lazy recipe for export.
+        // Separate pre-scaled decode for the preview so rendering
+        // never forces the full demosaic. The full-res `rawImage`
+        // stays a lazy recipe for export.
         let scaledPreview: CIImage?
         if let scale = Self.previewScaleFactor(for: rawImage.extent) {
             scaledPreview = RAWProcessor.decode(
@@ -428,27 +410,19 @@ final class ImageDocument {
         isShowingEmbeddedPreview = false
     }
 
-    /// Re-extracts the camera-supplied embedded JPEG thumbnail from `rawData`.
-    ///
-    /// and installs it as the current preview. Used by the Fast Preview
-    /// toolbar toggle to revert from a `CIRAWFilter` decode back to the
-    /// embedded thumbnail. No-op for non-RAW documents or if the source
-    /// doesn't carry a thumbnail.
+    /// Reverts the preview to the embedded JPEG thumbnail. No-op for
+    /// non-RAW or sources without a thumbnail. `originalImage` keeps
+    /// the lazy CIRAWFilter recipe — only the preview surface swaps.
     func loadEmbeddedPreview() {
         guard let data = rawData,
             let thumbnail = Self.makeEmbeddedThumbnail(from: data)
         else { return }
-        // `originalImage` stays as the lazy CIRAWFilter recipe so export
-        // still uses the real decode — we only swap the preview surface.
         previewImage = thumbnail
         isShowingEmbeddedPreview = true
     }
 
-    /// Builds a `CIImage` from the embedded JPEG thumbnail in RAW data, sized.
-    ///
-    /// to `maxPreviewDimension`. Mirrors the thumbnail path in
-    /// `makeLoadPayload` so the toggle produces a byte-identical preview to
-    /// the one shown at initial load.
+    /// Mirrors the thumbnail path in `makeLoadPayload` so the toggle
+    /// produces a byte-identical preview to the initial load.
     nonisolated static func makeEmbeddedThumbnail(from data: Data) -> CIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
@@ -476,33 +450,25 @@ final class ImageDocument {
         pixelHeight = Int(originalImage.extent.height)
     }
 
-    /// Returns a scale factor to shrink `extent` down to `maxPreviewDimension`,
-    /// or `nil` if the image is already small enough.
+    /// Scale factor to fit `extent` within `maxPreviewDimension`; `nil`
+    /// when already small enough.
     nonisolated private static func previewScaleFactor(for extent: CGRect) -> Float? {
         let maxDim = max(extent.width, extent.height)
         guard maxDim > Self.maxPreviewDimension else { return nil }
         return Float(Self.maxPreviewDimension / maxDim)
     }
 
-    /// Maximum side length for the interactive fit-view preview image.
+    /// Fit-view preview side length. Resolved once per app lifetime
+    /// from installed RAM so the CIRAWFilter demosaic working set
+    /// stays under jetsam on a 48 MP ProRAW. Higher zoom levels are
+    /// served by the viewport ROI renderer.
     ///
-    /// Resolved once per app lifetime based on installed RAM. The ceiling
-    /// is chosen to keep the CIRAWFilter demosaic working set comfortably
-    /// below the platform's jetsam / memory ceiling when a 48 MP ProRAW is
-    /// loaded — the full-resolution recipe is re-decoded at export time.
-    ///
-    /// High-quality rendering beyond this cap is served by the on-demand
-    /// viewport ROI renderer when the user zooms in, so this value only
-    /// needs to look good at fit-to-view and modest pinch zoom levels.
-    ///
-    /// Tiers (by `ProcessInfo.processInfo.physicalMemory`):
-    ///
-    /// | RAM         | Dim    | Pixels (3:2) | Typical device                  |
-    /// | ----------- | ------ | ------------ | ------------------------------- |
-    /// | < 6 GB      | 1536   |  ~1.8 MP     | iPhone 13 / 14, older iPads     |
-    /// | < 8 GB      | 2048   |  ~3.1 MP     | iPhone 14 Pro, iPhone 15        |
-    /// | < 12 GB     | 3072   |  ~7.0 MP     | iPhone 15/16 Pro Max, iPad Pro  |
-    /// | ≥ 12 GB     | 4096   | ~12.6 MP     | Mac Catalyst, iPad Pro M4      |
+    /// | RAM     | Dim  | Pixels (3:2) | Typical device                  |
+    /// | ------- | ---- | ------------ | ------------------------------- |
+    /// | < 6 GB  | 1536 |  ~1.8 MP     | iPhone 13 / 14, older iPads     |
+    /// | < 8 GB  | 2048 |  ~3.1 MP     | iPhone 14 Pro, iPhone 15        |
+    /// | < 12 GB | 3072 |  ~7.0 MP     | iPhone 15/16 Pro Max, iPad Pro  |
+    /// | ≥ 12 GB | 4096 | ~12.6 MP     | Mac Catalyst, iPad Pro M4       |
     nonisolated static let maxPreviewDimension: CGFloat = {
         let gb = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824.0
         switch gb {
@@ -527,10 +493,9 @@ final class ImageDocument {
 
     // MARK: - Orientation
 
-    /// Reads the EXIF orientation from image data using CGImageSource.
-    ///
-    /// This is the authoritative source — CIImage.properties and CIRAWFilter
-    /// do not reliably report or apply orientation for all formats.
+    /// The authoritative orientation source — `CIImage.properties` and
+    /// `CIRAWFilter` don't reliably report/apply orientation for every
+    /// format.
     nonisolated private static func readOrientation(from source: CGImageSource)
         -> CGImagePropertyOrientation?
     {
@@ -572,15 +537,11 @@ final class ImageDocument {
 
     // MARK: - ProRAW Detection
 
-    /// Detects whether the image is Apple ProRAW by checking metadata.
-    ///
-    /// Apple ProRAW is a DNG carrying an Apple maker-note (`{MakerApple}`)
-    /// dictionary. Standard DNGs (Lightroom, Camera Raw) carry `{DNG}` but
-    /// never `{MakerApple}`, so the combination is a reliable discriminator.
-    ///
-    /// MakerApple uses numeric string keys ("33", "46", etc.) rather than
-    /// named keys, so we check for the dictionary's presence rather than
-    /// a specific named entry like "SemanticsVersion".
+    /// Apple ProRAW = DNG container + `{MakerApple}` dict. Standard
+    /// DNGs (Lightroom, Camera Raw) never carry `{MakerApple}`, so the
+    /// combination is a reliable discriminator. `{MakerApple}` keys are
+    /// numeric strings ("33", "46", …), so we check for the dictionary
+    /// itself rather than a specific entry.
     nonisolated private static func detectProRAW(from properties: [String: Any]?) -> Bool {
         guard let properties else { return false }
 
@@ -590,8 +551,7 @@ final class ImageDocument {
             return false
         }
 
-        // Require DNG container — ProRAW is always DNG-based.
-        // Check both the {DNG} sub-dictionary and {TIFF} for DNGVersion.
+        // ProRAW is always DNG-based — check {DNG} and {TIFF} for DNGVersion.
         if let dngDict = properties["{DNG}"] as? [String: Any],
             dngDict["DNGVersion"] != nil
         {

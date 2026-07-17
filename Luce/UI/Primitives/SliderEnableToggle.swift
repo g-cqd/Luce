@@ -19,8 +19,7 @@ import SwiftUI
 /// designer workflow stays intact.
 struct SliderEnableToggle: View {
     @Binding var isEnabled: Bool
-    /// `true` when the associated slider has been moved away from its.
-    ///
+    /// `true` when the associated slider has been moved away from its
     /// baseline. When `false` the toggle is latent — visually present
     /// but non-interactive, because there's nothing yet to bypass.
     let isInteractive: Bool

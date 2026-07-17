@@ -18,7 +18,6 @@ nonisolated struct LocalContrastEffect: MultiPassEffect {
     }
 
     func makeParameters(for snapshot: EditSnapshot) -> LocalContrastParams {
-        // Radii are set to 0 here; actual radii computed in apply() using context.imageDiagonal
         LocalContrastParams(
             clarity: snapshot.clarity,
             texture: snapshot.texture,
@@ -32,7 +31,7 @@ nonisolated struct LocalContrastEffect: MultiPassEffect {
         snapshot: EditSnapshot,
         context: borrowing EffectContext
     ) throws -> MTLTexture {
-        // Resolution-independent radii: ~50px clarity, ~5px texture on a 2000px diagonal
+        // ~50 px clarity, ~5 px texture on a 2000 px diagonal.
         var params = makeParameters(for: snapshot)
         params.clarityRadius = 0.025 * context.imageDiagonal
         params.textureRadius = 0.0025 * context.imageDiagonal
@@ -47,7 +46,6 @@ nonisolated struct LocalContrastEffect: MultiPassEffect {
         let cmd = context.commandBuffer
         let m = context.metal
 
-        // Clarity blur chain (large radius)
         try m.dispatch(
             functionName: "clarity_blur_h", input: input, output: clarityTemp, params: params,
             commandBuffer: cmd)
@@ -56,7 +54,6 @@ nonisolated struct LocalContrastEffect: MultiPassEffect {
             params: params,
             commandBuffer: cmd)
 
-        // Texture blur chain (small radius)
         try m.dispatch(
             functionName: "texture_blur_h", input: input, output: textureTemp, params: params,
             commandBuffer: cmd)
@@ -65,11 +62,10 @@ nonisolated struct LocalContrastEffect: MultiPassEffect {
             params: params,
             commandBuffer: cmd)
 
-        // Edge mask (Sobel gradient magnitude)
+        // Sobel gradient magnitude into the edge mask.
         try m.dispatch(
             functionName: "texture_edge_mask", input: input, output: edgeMask, commandBuffer: cmd)
 
-        // Composite: [original, clarityBlurred, textureBlurred, edgeMask] → output
         try m.dispatch(
             functionName: "local_contrast_apply",
             inputs: [input, clarityBlurred, textureBlurred, edgeMask],

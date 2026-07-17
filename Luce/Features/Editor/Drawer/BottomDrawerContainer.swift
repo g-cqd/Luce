@@ -2,29 +2,25 @@ import SwiftUI
 
 // MARK: - Bottom Drawer (Portrait Compact)
 
-/// Edge-to-edge bottom panel with no glass container.
+/// Edge-to-edge bottom panel with no glass container. Collapses to a
+/// compact action bar at the minimum detent.
 ///
-/// At the minimum detent it collapses to a compact action bar.
-/// The image receives subtle bottom corner rounding and a gap from the panel.
+/// Drag uses `@State` (not `@GestureState`) so the live position is
+/// the single source of truth during the drag — `withAnimation` in
+/// `.onEnded` then animates from the released position without the
+/// one-frame snap-back that `@GestureState` causes when it resets to
+/// its initial value before the animation registers.
 ///
-/// Drag uses `@State` (not `@GestureState`) so the live position commits to a
-/// single source of truth during the drag — `withAnimation` in `.onEnded`
-/// then animates from the released position to the target detent without the
-/// one-frame snap-back that `@GestureState` causes when it resets to its
-/// initial value before the animation registers.
+/// The drawer's visible body is pinned at the maximum-detent height
+/// and translated via `.offset(y:)` during drag, never resized via
+/// `.frame(height:)`. Resizing every drag event would re-invoke layout
+/// on the ~15-slider subtree at 120 Hz; `.offset` is applied
+/// post-layout at the compositor level. Only a lightweight
+/// `Color.clear` spacer changes size to shrink the canvas area.
 ///
-/// The drawer's visible body is pinned at the maximum detent height and
-/// translated via `.offset(y:)` during drag, rather than resized with
-/// `.frame(height:)`. Resizing the frame every drag event would re-invoke
-/// layout on the entire ~15-slider subtree at 120 Hz; offset is applied
-/// post-layout at the compositor level and skips layout entirely. Only a
-/// lightweight `Color.clear` spacer changes size to shrink the canvas area.
-///
-/// Visual chrome (backdrop color, image corner rounding, drawer internal
-/// arrangement, compact-bar crossfade) is delegated to the ambient
-/// `BottomDrawerContainerStyle`. Drag physics, detent math, library-open
-/// auto-expand, and the performance-critical `.offset(y:)` translation are
-/// **shell-owned invariants** — no style can compromise them.
+/// Drag physics, detent math, library-open auto-expand, and the
+/// performance-critical `.offset(y:)` translation are shell-owned
+/// invariants — no style can compromise them.
 struct BottomDrawerContainer<
     ActionBar: View, CompactBar: View, LibrarySection: View, Panel: View, Canvas: View
 >: View {
@@ -44,33 +40,25 @@ struct BottomDrawerContainer<
     @ScaledMetric(relativeTo: .body) private var handleThickness: CGFloat = 5
     @ScaledMetric(relativeTo: .body) private var handleHitArea: CGFloat = 28
 
-    /// Currently displayed fraction of the geometry height.
-    ///
-    /// Mutated live
-    /// during drag and animated on release.
+    /// Displayed fraction of the geometry height. Mutated live during
+    /// drag and animated on release.
     @State private var fraction: CGFloat = 0.28
-    /// The fraction at the moment the drag started, used by the settle logic
-    /// to apply directional bias.
+    /// Fraction at the moment the drag started — settle logic uses
+    /// this to apply directional bias.
     @State private var dragStartFraction: CGFloat?
-    /// Previous-frame fraction during an active drag — drives the.
-    ///
-    /// mid-drag detent-crossing haptic tick. Cleared on drag end.
+    /// Previous-frame fraction during an active drag — drives the
+    /// detent-crossing haptic tick. Cleared on drag end.
     @State private var lastDragFraction: CGFloat?
-    /// The last settled detent.
-    ///
-    /// Drives the compact-bar swap so it doesn't
+    /// Last settled detent. Drives the compact-bar swap so it doesn't
     /// flicker mid-drag near the minimum.
     @State private var settledDetent: CGFloat = 0.28
-    /// Settled detent at the moment the library started to open, so that
-    /// closing the library can restore the drawer to where it was rather
-    /// than stranding it at the forced library-open minimum.
+    /// Settled detent at the moment the library started to open, so
+    /// closing the library can restore the drawer to its previous
+    /// position rather than stranding it at the library-open minimum.
     @State private var preLibraryDetent: CGFloat?
-    /// Container height cached from `onGeometryChange`.
-    ///
-    /// Updated only when
-    /// the actual geometry changes (rotation, size class flip), never on
-    /// drag-induced body re-evaluation — that is the whole point of using
-    /// `onGeometryChange` over `GeometryReader` here.
+    /// Cached container height. Updated only on actual geometry change
+    /// (rotation, size class flip), never on drag-induced re-evaluation
+    /// — the point of `onGeometryChange` over `GeometryReader`.
     @State private var containerHeight: CGFloat = 0
     @State private var safeBottomInset: CGFloat = 0
 
@@ -123,16 +111,16 @@ struct BottomDrawerContainer<
             } action: { newValue in
                 safeBottomInset = newValue
             }
-            // Smooths initial mount (0 → real values on first onGeometryChange
-            // fire) and any spurious safe-area / container republishes the
-            // layout cascade may emit during drag. `fraction` is not in this
-            // value, so drag-induced fraction changes stay instantaneous.
+            // Smooths the 0 → real value transition on first
+            // onGeometryChange fire and any spurious safe-area /
+            // container republishes during drag. `fraction` is
+            // excluded so drag remains instantaneous.
             .animation(.smooth, value: containerHeight + safeBottomInset)
             .onChange(of: libraryOpen) { _, isOpen in
                 if isOpen {
-                    // Only auto-expand if the drawer is below the library's
-                    // comfortable minimum. Remember the current settled
-                    // detent so we can restore it on close.
+                    // Auto-expand only when below the library's
+                    // comfortable minimum; remember the current detent
+                    // so we can restore on close.
                     guard fraction < Self.libraryOpenMinDetent else { return }
                     preLibraryDetent = settledDetent
                     let target = Self.libraryOpenMinDetent
@@ -141,7 +129,7 @@ struct BottomDrawerContainer<
                         fraction = target
                     }
                 } else if let previous = preLibraryDetent {
-                    // Only restore if the drawer hasn't been manually moved
+                    // Restore only if the user hasn't manually moved
                     // past the library-open minimum since auto-expand.
                     let snappedToLibraryMin = abs(fraction - Self.libraryOpenMinDetent) < 0.001
                     preLibraryDetent = nil
@@ -155,8 +143,8 @@ struct BottomDrawerContainer<
     }
 
     /// `true` when the drawer is parked at either extremum and no drag
-    /// is in progress — used to dim the handle as the HIG-recommended
-    /// "indicate when a gesture isn't available" cue.
+    /// is in progress — dims the handle as the HIG "indicate when a
+    /// gesture isn't available" cue.
     private var handleIsAtExtremum: Bool {
         guard let lo = Self.detents.first, let hi = Self.detents.last,
             dragStartFraction == nil
@@ -188,8 +176,7 @@ struct BottomDrawerContainer<
                     let delta = -value.translation.height / geoHeight
                     let next = clamped(baseline + delta)
 
-                    // Light tick when the drag crosses a detent. Fires
-                    // once per crossing because `lastDragFraction`
+                    // Tick once per detent crossing — `lastDragFraction`
                     // advances in lockstep with the assignment below.
                     if let last = lastDragFraction,
                         DrawerMath.didCrossDetent(from: last, to: next, detents: Self.detents)
@@ -198,9 +185,9 @@ struct BottomDrawerContainer<
                     }
                     lastDragFraction = next
 
-                    // Disable implicit animations during drag so any ambient
-                    // `.animation(value:)` in the tree can't interpolate the
-                    // per-frame fraction update into visible stutter.
+                    // Disable implicit animations during drag so any
+                    // ambient `.animation(value:)` can't interpolate
+                    // per-frame fraction updates into visible stutter.
                     var t = Transaction()
                     t.disablesAnimations = true
                     withTransaction(t) {
@@ -224,8 +211,8 @@ struct BottomDrawerContainer<
                     // target — the user has chosen their own resting place.
                     preLibraryDetent = nil
 
-                    // Snap haptic only when the release actually commits to
-                    // a new detent. A tap-release at the resting position
+                    // Snap haptic only when the release commits to a
+                    // new detent. A tap-release at the resting position
                     // shouldn't buzz.
                     if target != previousSettled {
                         haptics.snap()
@@ -255,5 +242,5 @@ struct BottomDrawerContainer<
     }
 }
 
-// Drawer math (`rubberBand`, `nearestDetent`) lives in `DrawerMath` so the
-// bottom and side drawers share one tested implementation.
+// Drawer math (`rubberBand`, `nearestDetent`) lives in `DrawerMath`
+// so the bottom and side drawers share one tested implementation.

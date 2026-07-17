@@ -1,36 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      AdjustmentPanel
-// Path:           Luce/Features/Editor/Adjustments/AdjustmentPanel.swift
-// Style kind:     container (slot-composed: tabBar + section)
-// Configuration semantic fields:
-//   - tabBar: AnyView   (CategoryTabBar bound to selection state)
-//   - section: AnyView  (selected *Section decorated with .id + .transition)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: per-child (tabBar items + section rows)
-// Tokens used in default style (before/after):
-//   - VStack spacing 0         → literal (load-bearing: tab-bar flush)
-//   - section .padding.h 16    → tokens.spacing.l
-//   - section .padding.top 12  → tokens.spacing.m
-//   - section .padding.bot 20  → literal (awaiting token between l and xl)
-// Invariants not to move into styles:
-//   - VStack spacing 0 is load-bearing — tab-bar and section share no gap.
-//   - `.id(selection)` + `.transition(.opacity)` on section are shell-
-//     owned for cross-fade; do not strip.
-//   - Tab selection + capability-driven visibility = shell-owned state.
-// Variants to author (Phase 5):
-//   - .stickyHairline  # USER: sticky tab bar + bottom stroke
-//   - .sidebar         # USER: leading tab bar, inline section
-//   - .floatingPill    # USER: elevated "pill" tab bar
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [Light, Color, RAW] (per section selection)
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `AdjustmentPanel` variant.
 ///
 /// # USER: craft your design here

@@ -1,26 +1,23 @@
 import Foundation
 
-/// A modal destination presented on top of the navigation stack — sheet or.
-///
-/// full-screen cover. Exists as a single enum so the router can express
+/// A modal destination presented on top of the navigation stack —
+/// sheet or full-screen cover. Single enum so the router can express
 /// "at most one modal visible" as a single `Modal?` field bound to
-/// `.sheet(item:)`, replacing the fleet of ad-hoc `@State` booleans that
-/// previously drove each sheet independently.
+/// `.sheet(item:)`.
 ///
-/// Every case carries exactly the identity needed to reconstruct the
-/// screen from a deep link or App Intent. Associated values are kept
-/// minimal: ids, not models. Presenters look the model up on appear.
+/// Cases carry only the identity needed to reconstruct the screen
+/// from a deep link or App Intent — ids, not models. Presenters look
+/// the model up on appear.
 ///
 /// Conformances:
-/// - `Identifiable` — required by `.sheet(item:)`. `id: Self` is fine
-///   because the enum is already `Hashable`; two `.presets(focus: nil)`
-///   values are intentionally the same identity (re-presenting would
-///   no-op), while `.presets(focus: "abc")` and `.presets(focus: "xyz")`
-///   are distinct.
+/// - `Identifiable` (required by `.sheet(item:)`) via `id: Self` —
+///   structurally equal values are intentionally the same identity
+///   (re-presenting no-ops), while distinct focus parameters produce
+///   distinct identities.
 /// - `Codable` — so the router can persist `sheet` alongside the
 ///   navigation path for scene restoration.
-/// - `Sendable` — so App Intents running off the main actor can build a
-///   `Modal` value before hopping to `@MainActor` to apply it.
+/// - `Sendable` — so App Intents running off the main actor can build
+///   a `Modal` value before hopping to `@MainActor` to apply it.
 enum Modal: Hashable, Codable, Sendable, Identifiable {
     /// Export the current document. No focus — the editor provides the
     /// image + settings from its presenter.
@@ -53,11 +50,9 @@ enum Modal: Hashable, Codable, Sendable, Identifiable {
     // regular layout. Its open/closed + focus state lives on `Router` as
     // `isCompactLibraryOpen` + `compactLibraryFocus`, not here.
 
-    /// `.sheet(item:)` uses this to decide when to re-present vs.
-    ///
-    /// update.
-    /// Returning `self` means two structurally equal values are the same
-    /// sheet identity — which matches user intent (re-issuing the same
-    /// deep link shouldn't flicker the sheet).
+    /// `.sheet(item:)` uses this to decide re-present vs. update.
+    /// Returning `self` makes structurally-equal values the same
+    /// sheet identity — re-issuing the same deep link doesn't flicker
+    /// the sheet.
     var id: Self { self }
 }

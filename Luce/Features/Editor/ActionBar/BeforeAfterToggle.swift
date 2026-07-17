@@ -1,17 +1,11 @@
 import SwiftUI
 
-/// Toolbar toggle that flips the canvas between the user's edited.
-///
-/// result and the unedited baseline. Provides a persistent,
-/// discoverable complement to the canvas long-press-to-peek gesture
-/// — the same `EditorViewMode` state, driven either way.
-///
-/// The shell is a thin semantic surface — two inputs
-/// (`isShowingBefore`, `action`) — and delegates the entire visual
-/// (glyph, pill background, press feedback, accessibility metadata)
-/// to the ambient `BeforeAfterToggleStyle`.
-/// `DefaultBeforeAfterToggleStyle` matches `FastPreviewToggle`'s
-/// dimensions so the two toolbar toggles read as a set.
+/// Toolbar toggle that flips the canvas between the edited result and
+/// the unedited baseline — a persistent, discoverable complement to
+/// the canvas's long-press-to-peek gesture. Both drive the same
+/// `EditorViewMode`. Visual chrome is delegated to the ambient
+/// `BeforeAfterToggleStyle`, whose default sizes match
+/// `FastPreviewToggle` so the two read as a set.
 struct BeforeAfterToggle: View {
     let isShowingBefore: Bool
     let action: () -> Void

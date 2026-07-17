@@ -17,14 +17,10 @@ struct CategoryTabBarStyleConfiguration {
         let systemImage: String
         /// Localized title shown alongside the glyph.
         let title: String
-        /// `true` when this item is currently active.
-        ///
-        /// Styles drive their
+        /// `true` when this item is currently active. Styles drive their
         /// "selected" chrome from this flag.
         let isSelected: Bool
-        /// Fires when the user taps the item.
-        ///
-        /// Pre-wired by the shell to
+        /// Fires when the user taps the item. Pre-wired by the shell to
         /// mutate the `selection` binding and emit the selection haptic.
         let select: () -> Void
     }

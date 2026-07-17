@@ -1,4 +1,5 @@
 import SwiftUI
+import simd
 
 /// Zoomable, pannable image canvas for the photo editor.
 ///
@@ -28,30 +29,46 @@ struct ImageCanvas: View {
     let image: CGImage?
     let isProcessing: Bool
     var hqOverlay: HQOverlay? = nil
-    /// `true` when the rendered images carry extended-range (HDR) pixel.
-    ///
-    /// data and the display can show it. Forwarded to the canvas style
-    /// configuration so the style attaches `.allowedDynamicRange(.high)`.
+    /// `true` when the rendered images carry extended-range (HDR)
+    /// pixel data and the display can show it. Forwarded to the canvas
+    /// style so it attaches `.allowedDynamicRange(.high)`.
     var isHDR: Bool = false
     var onSingleTap: (() -> Void)? = nil
     var onOpenPhotoPicker: (() -> Void)? = nil
-    /// Called whenever the viewport comes to rest (gesture end, zoom reset,
-    /// or initial layout after a photo loads) with the visible normalized
-    /// rect and the target pixel size the overlay should be rendered at.
+    /// Called whenever the viewport comes to rest (gesture end, zoom
+    /// reset, or initial layout after a photo loads) with the visible
+    /// normalized rect and the target pixel size the overlay should
+    /// be rendered at.
     var onViewportSettled: ((_ normalizedRect: CGRect, _ pixelSize: CGSize) -> Void)? = nil
-    /// Called when the user's hold-to-preview-before gesture transitions.
-    ///
-    /// Fires `true` when the long-press threshold is crossed, `false` when
-    /// the finger lifts or the gesture is cancelled. Host views typically
-    /// flip an `EditorViewMode` (edited ↔ showingBefore).
+    /// Hold-to-preview-before transitions: `true` when the long-press
+    /// threshold is crossed, `false` when the finger lifts or the
+    /// gesture cancels. Host views typically flip an `EditorViewMode`.
     var onPreviewBefore: ((Bool) -> Void)? = nil
-    /// VoiceOver equivalent for the long-press peek.
-    ///
-    /// A named accessibility
-    /// action is surfaced on the canvas that host views wire to the same
-    /// before/after toggle the toolbar button uses — users with press-and-
-    /// hold inaccessible get parity through the rotor.
+    /// VoiceOver equivalent for the long-press peek. The canvas
+    /// surfaces a named accessibility action that host views wire to
+    /// the same before/after toggle the toolbar button uses, so users
+    /// without press-and-hold get parity through the rotor.
     var onToggleBeforeAfter: (() -> Void)? = nil
+
+    /// Tap-to-focus callback for depth-aware bokeh effects. Receives
+    /// the tap location as a top-left origin normalised UV inside the
+    /// *image* content rect — letterboxing, zoom, and pan are already
+    /// corrected. `(0, 0)` is the top-left pixel of the source image;
+    /// `(1, 1)` is the bottom-right.
+    ///
+    /// `nil` (the default) suppresses the gesture entirely so the
+    /// canvas behaves as it did before tap-to-focus existed. Host
+    /// views set this only while at least one depth-aware bokeh effect
+    /// is on; otherwise the single-tap surface stays available for the
+    /// existing fullscreen-chrome toggle.
+    var onFocusTap: ((SIMD2<Float>) -> Void)? = nil
+
+    /// Transient reticle anchor in top-left normalised image UV. When
+    /// non-nil, the canvas renders a small focus indicator at the
+    /// point in image space, transformed through the same zoom / pan
+    /// chain as the image itself so the reticle tracks the pixel the
+    /// user actually picked.
+    var focusReticle: SIMD2<Float>? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
@@ -95,10 +112,9 @@ struct ImageCanvas: View {
         return CanvasTransform.clampOffset(proposed, scaledContent: scaled, viewport: viewport)
     }
 
-    /// Frame (in viewport coords) that the base image is drawn into —.
-    ///
-    /// before `scaleEffect` and `offset` are applied. Used to position the
-    /// HQ overlay at the same content-space rect.
+    /// Frame (in viewport coords) that the base image is drawn into,
+    /// before `scaleEffect` and `offset` are applied. Used to position
+    /// the HQ overlay at the same content-space rect.
     private func baseContentFrame(viewport: CGSize, image: CGImage) -> CGRect {
         let fitted = CanvasTransform.fittedSize(content: intrinsicSize(for: image), in: viewport)
         let origin = CGPoint(
@@ -106,6 +122,92 @@ struct ImageCanvas: View {
             y: (viewport.height - fitted.height) / 2
         )
         return CGRect(origin: origin, size: fitted)
+    }
+
+    /// Inverts the canvas's aspect-fit / zoom / pan transform to map a
+    /// view-space tap to a top-left origin normalised UV inside the
+    /// source image. Returns `nil` when the tap landed in the
+    /// letterbox region (outside the image's visible bounds).
+    ///
+    /// The image is rendered as `baseContentFrame * effectiveZoom` and
+    /// then translated by `displayedOffset`. Mirroring that pipeline
+    /// in reverse keeps the UV math symmetric with the display path —
+    /// if a tap lines up visually with the centre of an apple in the
+    /// photo, the UV we hand the resolver picks the centre of that
+    /// apple in image space at every zoom level.
+    private func imageUV(
+        for location: CGPoint,
+        viewport: CGSize,
+        image: CGImage
+    ) -> SIMD2<Float>? {
+        let baseFrame = baseContentFrame(viewport: viewport, image: image)
+        guard baseFrame.width > 0, baseFrame.height > 0 else { return nil }
+
+        let zoomCenter = CGPoint(x: viewport.width / 2, y: viewport.height / 2)
+        let displayed = displayedOffset(viewport: viewport)
+
+        // Undo `offset` and `scaleEffect(anchor: .center)`. The scale
+        // anchor is the viewport centre; subtract the offset, recentre,
+        // divide by zoom, then recentre again to project back into
+        // base (un-zoomed) viewport space.
+        let scale = effectiveZoom
+        guard scale > 0 else { return nil }
+        let unTranslatedX = location.x - displayed.width
+        let unTranslatedY = location.y - displayed.height
+        let unZoomedX = (unTranslatedX - zoomCenter.x) / scale + zoomCenter.x
+        let unZoomedY = (unTranslatedY - zoomCenter.y) / scale + zoomCenter.y
+
+        // Now in the same coord space `baseFrame` lives in. Convert
+        // to fraction-of-image and reject anything outside [0, 1] — a
+        // tap on the letterbox is not a focus pull.
+        let u = (unZoomedX - baseFrame.minX) / baseFrame.width
+        let v = (unZoomedY - baseFrame.minY) / baseFrame.height
+        guard (0...1).contains(u), (0...1).contains(v) else { return nil }
+        return SIMD2<Float>(Float(u), Float(v))
+    }
+
+    /// Forward map: UV in image space → viewport coords under the
+    /// active zoom / pan. Used by the focus reticle overlay so the
+    /// indicator tracks the pixel the user actually picked as they
+    /// pan or zoom afterwards.
+    private func viewportPoint(
+        forUV uv: SIMD2<Float>,
+        viewport: CGSize,
+        image: CGImage,
+        displayed: CGSize
+    ) -> CGPoint {
+        let baseFrame = baseContentFrame(viewport: viewport, image: image)
+        let baseX = baseFrame.minX + CGFloat(uv.x) * baseFrame.width
+        let baseY = baseFrame.minY + CGFloat(uv.y) * baseFrame.height
+        let zoomCenter = CGPoint(x: viewport.width / 2, y: viewport.height / 2)
+        let scale = effectiveZoom
+        let zoomedX = (baseX - zoomCenter.x) * scale + zoomCenter.x
+        let zoomedY = (baseY - zoomCenter.y) * scale + zoomCenter.y
+        return CGPoint(x: zoomedX + displayed.width, y: zoomedY + displayed.height)
+    }
+
+    /// Renders the small focus indicator at the tapped UV. Composited
+    /// over the canvas, hit-testing disabled so it never swallows a
+    /// follow-up gesture.
+    @ViewBuilder
+    private func focusReticleOverlay(
+        uv: SIMD2<Float>,
+        viewport: CGSize,
+        image: CGImage,
+        displayed: CGSize
+    ) -> some View {
+        let point = viewportPoint(
+            forUV: uv,
+            viewport: viewport,
+            image: image,
+            displayed: displayed
+        )
+        Circle()
+            .stroke(Color.white, lineWidth: 1.5)
+            .frame(width: 44, height: 44)
+            .shadow(color: .black.opacity(0.4), radius: 1)
+            .position(point)
+            .accessibilityHidden(true)
     }
 
     var body: some View {
@@ -133,9 +235,33 @@ struct ImageCanvas: View {
                 .onTapGesture(count: 2) {
                     resetTransform(viewport: geo.size)
                 }
-                .onTapGesture(count: 1) {
-                    onSingleTap?()
+                // Mutually exclusive on purpose: focus-pull wins when
+                // installed (depth-aware bokeh is on), otherwise the
+                // chrome toggle fires. Letting both fire on the same
+                // tap would toggle chrome every time the user picked
+                // a focus point in fullscreen.
+                .onTapGesture(count: 1, coordinateSpace: .local) { location in
+                    if let onFocusTap, let image,
+                       let uv = imageUV(for: location, viewport: geo.size, image: image) {
+                        haptics.lightImpact()
+                        onFocusTap(uv)
+                    } else {
+                        onSingleTap?()
+                    }
                 }
+                .overlay {
+                    if let focusReticle, let image {
+                        focusReticleOverlay(
+                            uv: focusReticle,
+                            viewport: geo.size,
+                            image: image,
+                            displayed: displayed
+                        )
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                    }
+                }
+                .animation(.easeInOut(duration: 0.15), value: focusReticle)
                 .onChange(of: isPreviewingBefore) { _, isActive in
                     onPreviewBefore?(isActive)
                     if isActive {
@@ -145,9 +271,9 @@ struct ImageCanvas: View {
                 .accessibilityAction(named: Text("Toggle Before and After")) {
                     onToggleBeforeAfter?()
                 }
-                // Fire an initial viewport-settled event once the layout is known
-                // and whenever the photo changes, so the HQ renderer can pre-warm
-                // for the fit-view state even before the user touches anything.
+                // Pre-warm HQ on appear and on every photo swap so the
+                // fit-view state has a renderable target before any
+                // user gesture.
                 .onChange(of: image) { _, _ in
                     publishViewportSettled(viewport: geo.size)
                 }
@@ -155,9 +281,9 @@ struct ImageCanvas: View {
                     publishViewportSettled(viewport: geo.size)
                 }
         }
-        // Respect the top safe area so the canvas content remains visible
-        // below the Dynamic Island in portrait. The drawer/action bar handles
-        // the bottom edge.
+        // Respect the top safe area so the canvas stays visible below
+        // the Dynamic Island in portrait. Bottom edge is owned by the
+        // drawer / action bar.
         .ignoresSafeArea(.container, edges: .bottom)
     }
 
@@ -165,8 +291,8 @@ struct ImageCanvas: View {
 
     private func publishViewportSettled(viewport: CGSize) {
         guard let image, let callback = onViewportSettled else { return }
-        // Skip the HQ path entirely at fit-view — the Tier 0 preview is as
-        // sharp as any HQ crop at that density on most screens.
+        // At fit-view the Tier 0 preview is as sharp as any HQ crop
+        // at that density on most screens — skip HQ entirely.
         guard effectiveZoom > Self.hqZoomThreshold else {
             callback(CGRect(x: 0, y: 0, width: 1, height: 1), .zero)
             return
@@ -179,11 +305,8 @@ struct ImageCanvas: View {
             offset: offset
         )
 
-        // Target pixel size = visible area in viewport points × display scale.
-        // Multiplying by `effectiveZoom` is unnecessary here — the rendered
-        // overlay is displayed at `baseFrame × normalizedRect.size × zoom`,
-        // and we want ~1 device pixel per overlay pixel at the current zoom,
-        // which is `baseFrame × normalizedRect × zoom × displayScale`.
+        // Target ~1 device pixel per overlay pixel at the current zoom:
+        // `baseFrame × normalizedRect × zoom × displayScale`.
         let baseFrame = baseContentFrame(viewport: viewport, image: image)
         let scale = displayScale > 0 ? displayScale : 2
         let pixelSize = CGSize(
@@ -196,13 +319,11 @@ struct ImageCanvas: View {
 
     // MARK: - Gestures
 
-    /// Long-press + hold reveals the unedited baseline.
-    ///
-    /// Tolerates small
-    /// finger movement while held (`maximumDistance: 20`) so the user
-    /// doesn't lose the preview from natural hand tremor. Releasing or
-    /// drifting beyond the tolerance ends the gesture — `@GestureState`
-    /// resets `isPreviewingBefore` to `false` and the `onChange` observer
+    /// Long-press + hold reveals the unedited baseline. Tolerates
+    /// small finger movement while held (`maximumDistance: 20`) so
+    /// natural hand tremor doesn't drop the preview. Release or
+    /// drifting beyond tolerance ends the gesture — `@GestureState`
+    /// resets `isPreviewingBefore` and the `onChange` observer
     /// reports the transition.
     private var previewBeforeGesture: some Gesture {
         LongPressGesture(minimumDuration: 0.3, maximumDistance: 20)
@@ -227,14 +348,11 @@ struct ImageCanvas: View {
                 let newZoom = max(1.0, min(zoom * value.magnification, Self.maxZoom))
                 if newZoom <= 1.0 + Self.zoomEpsilon {
                     haptics.lightImpact()
-                    // Snap synchronously: the on-screen image was already at
-                    // zoom 1 throughout the pinch-out (because effectiveZoom
-                    // clamps to 1). Animating zoom from its committed value
-                    // (e.g. 2.0) back down to 1 would briefly expose the
-                    // un-clamped state for one frame as @GestureState resets,
-                    // which reads as a "flash + jump" before the animation
-                    // catches up. Setting zoom = 1 in the same render pass
-                    // avoids the discontinuity entirely.
+                    // Snap synchronously. Animating from the committed
+                    // value (e.g. 2.0) back to 1 would briefly expose
+                    // the un-clamped state as @GestureState resets,
+                    // reading as a flash + jump before the animation
+                    // catches up.
                     zoom = 1.0
                     offset = .zero
                 } else {
@@ -245,10 +363,9 @@ struct ImageCanvas: View {
     }
 
     private func dragGesture(viewport: CGSize) -> some Gesture {
-        // Live tracking is unconditional so the gesture system always sees
-        // motion. `displayedOffset(viewport:)` clamps the result, so at
-        // zoom == 1 (no slack) the on-screen image stays put while the
-        // gesture continues to track.
+        // Track unconditionally so the gesture system always sees
+        // motion; `displayedOffset(viewport:)` clamps the result, so
+        // at zoom == 1 (no slack) the on-screen image stays put.
         DragGesture()
             .updating($gestureOffset) { value, state, _ in
                 state = value.translation

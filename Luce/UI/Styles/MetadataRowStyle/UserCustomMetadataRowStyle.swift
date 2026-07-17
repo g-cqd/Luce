@@ -1,35 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      MetadataRow
-// Path:           Luce/Features/Inspector/MetadataRow.swift
-// Style kind:     display
-// Configuration semantic fields:
-//   - label: String
-//   - value: String      (pre-formatted — includes units / fallbacks)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: combined children (label + value)
-//   - value: n/a (already in text)
-//   - traits: .staticText
-// Tokens used in default style (before/after):
-//   - HStack spacing 12       → tokens.spacing.m
-//   - label color secondary   → tokens.colors.textSecondary
-// Invariants not to move into styles:
-//   - Shell pre-formats the value including unit suffixes, "Unknown"
-//     fallbacks, and String(format:). Styles must not re-parse.
-//   - Value uses .monospacedDigit() so numeric columns align.
-// Variants to author (Phase 5):
-//   - .stacked       # USER: label-over-value, left-aligned
-//   - .tabular       # USER: fixed-width label column
-//   - .divided       # USER: inline dividers below rows
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [short-value, long-value-wrap]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `MetadataRow` variant.
 ///
 /// # USER: craft your design here

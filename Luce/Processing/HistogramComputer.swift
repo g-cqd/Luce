@@ -33,41 +33,26 @@ nonisolated struct ImageHistogram: Sendable, Equatable {
     }
 }
 
-/// Computes per-channel histograms via `vImage`.
-///
-/// Apple sample:
+/// Computes per-channel histograms via `vImage`. See Apple sample
 /// *Specifying histograms with vImage*.
 ///
-/// The computer downscales the input to `maxDimension` first because:
-///   1. The exact pixel count doesn't matter for a shape — only the
-///      relative distribution does.
-///   2. A 48 MP source histogram would burn ~10 ms per call on the CPU;
-///      a 512×512 sample takes <1 ms and reads identically to the eye.
-///
-/// `nonisolated` because every call is read-only and pure with respect
-/// to the input; callers run it from a background `Task` to keep the
-/// main actor free during scrubs.
+/// Inputs are downscaled to `maxDimension` first — histogram shape is
+/// scale-invariant, and a 48 MP source burns ~10 ms per call versus
+/// <1 ms at 512×512 (visually identical).
 nonisolated enum HistogramComputer {
-    /// Maximum side length the histogram is computed on.
-    ///
-    /// Histogram
-    /// shape is scale-invariant, so this is a pure speed knob.
+    /// Histogram shape is scale-invariant; this is a pure speed knob.
     static let maxDimension: Int = 512
 
-    /// Returns a four-channel histogram for `image`.
-    ///
-    /// Returns
-    /// `ImageHistogram.empty` on any failure rather than throwing —
+    /// Returns `ImageHistogram.empty` on failure rather than throwing —
     /// the overlay is decorative and shouldn't crash the editor.
     static func compute(_ image: CGImage) -> ImageHistogram {
         let downscaled = downscale(image, maxDimension: maxDimension) ?? image
         return computeRGBA(downscaled) ?? .empty
     }
 
-    /// Down-sample to keep the histogram computation O(few×10⁵) pixels.
-    ///
-    /// instead of O(few×10⁷) for high-res sources. Linear interpolation
-    /// is sufficient because we discard the spatial information anyway.
+    /// Keeps the histogram pass at O(few×10⁵) pixels instead of
+    /// O(few×10⁷). Linear interpolation is sufficient because the
+    /// spatial information is discarded anyway.
     private static func downscale(_ image: CGImage, maxDimension: Int) -> CGImage? {
         let w = image.width
         let h = image.height

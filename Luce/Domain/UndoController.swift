@@ -1,33 +1,25 @@
 import Foundation
 
-/// Owns the undo/redo surface for the editor: `EditHistory` stack,
+/// Owns the editor's undo/redo surface: `EditHistory` stack,
 /// `UndoManager` bridge, the "applying history" and "undo in flight"
 /// re-entry guards, and the debounced commit scheduler.
 ///
-/// Extracted from `EditorPresenter` so presenters can forward
-/// toolbar intents into a focused, testable controller. The controller
-/// only carries state the undo flow depends on; applying a snapshot
-/// (re-rendering the pipeline / swapping the document) is delegated
-/// back to the caller through the `applyHandler` closure.
+/// Applying a snapshot (re-rendering the pipeline, swapping the
+/// document) is delegated to the caller through `applyHandler` — the
+/// controller carries only undo-flow state.
 ///
-/// Threading: `@MainActor` — all state mutation happens on the main
-/// queue, mirroring the call sites in SwiftUI views and the legacy
-/// `EditorPresenter`.
+/// Threading: `@MainActor`. All state mutation runs on the main queue.
 @MainActor
 final class UndoController {
     // MARK: - Observable / UI-facing state
 
-    /// True while an `undo()` / `redo()` call is in flight.
-    ///
-    /// The UI
-    /// disables toolbar buttons on this flag so rapid taps cannot
+    /// True while an `undo()` / `redo()` call is in flight. The UI
+    /// disables toolbar buttons on this flag so rapid taps can't
     /// re-enter the `UndoManager` callback path and underflow its
     /// internal group stack.
     private(set) var isApplyingUndoRedo: Bool = false
 
-    /// True while an undo/redo apply is running.
-    ///
-    /// Suppresses the
+    /// True while an undo/redo apply is running. Suppresses the
     /// self-triggered `commit(current:onCommit:)` that would otherwise
     /// push an extra history entry as the pipeline re-renders.
     private(set) var isApplyingHistory: Bool = false
@@ -46,25 +38,19 @@ final class UndoController {
     /// Clock used by ``scheduleCommit(delayMilliseconds:onFire:)`` for
     /// its debounce sleep. Production passes `ContinuousClock()`
     /// (default); tests inject a `TestClock` and advance time with
-    /// `clock.advance(by:)` for fully deterministic settling — no
-    /// wall-clock dependency, no executor-quiescence guessing.
+    /// `clock.advance(by:)` for deterministic settling — no wall-clock
+    /// dependency, no executor-quiescence guessing.
     private let clock: any Clock<Duration>
 
     /// Called with the snapshot to reinstate on `undo()` / `redo()`.
-    ///
     /// Set lazily after init because the closure typically captures
-    /// the owning `EditorPresenter` weakly.
+    /// the owning presenter weakly.
     private var applyHandler: (@MainActor (EditSnapshot) -> Void)?
 
-    /// Test-only hook fired after every successful `commit(current:onCommit:)`
-    /// push to the history stack — *including* commits invoked via the
-    /// debounced `scheduleCommit(...)` path. Receives the pushed
-    /// snapshot.
-    ///
-    /// Tests use this to drop wall-clock `Task.sleep` waits in favour
-    /// of `LuceTests/Helpers/AsyncTest.swift`'s typed primitives
-    /// (`TaskGate`, `AsyncSemaphore`, `AsyncProbe`). Production leaves
-    /// it `nil`.
+    /// Test-only hook fired after every successful commit push
+    /// (including the debounced `scheduleCommit(...)` path), with the
+    /// pushed snapshot. Lets tests synchronise on the commit instead
+    /// of polling with `Task.sleep`. Production leaves it `nil`.
     var onDidCommit: (@MainActor (EditSnapshot) -> Void)?
 
     init(clock: any Clock<Duration> = ContinuousClock()) {
@@ -73,18 +59,15 @@ final class UndoController {
 
     // MARK: - Wiring
 
-    /// Installs the closure used to reinstate a snapshot when the user.
-    ///
-    /// undoes or redoes. Safe to set multiple times; the most recent
-    /// handler wins.
+    /// Installs the closure used to reinstate a snapshot on undo/redo.
+    /// Safe to set multiple times; the most recent handler wins.
     func setApplyHandler(_ handler: @escaping @MainActor (EditSnapshot) -> Void) {
         self.applyHandler = handler
     }
 
-    /// Binds a platform `UndoManager` so the app-level undo / redo.
-    ///
-    /// menu items route through the same history stack. Pass `nil`
-    /// to fall back to the in-memory stack.
+    /// Binds a platform `UndoManager` so app-level menu items route
+    /// through the same history stack. Pass `nil` to fall back to the
+    /// in-memory stack.
     func setUndoManager(_ undoManager: UndoManager?) {
         self.undoManager = undoManager
     }
@@ -94,21 +77,16 @@ final class UndoController {
     var canUndo: Bool { undoManager?.canUndo ?? history.canUndo }
     var canRedo: Bool { undoManager?.canRedo ?? history.canRedo }
 
-    /// The current HEAD snapshot in the in-memory stack.
-    ///
-    /// Exposed so
-    /// tests can assert the stack moves as expected.
+    /// Current HEAD of the in-memory stack. Exposed so tests can
+    /// assert the stack moves as expected.
     var currentSnapshot: EditSnapshot { history.current }
 
     // MARK: - Commit
 
-    /// Immediately commit `current` to history if it differs from HEAD.
-    ///
+    /// Immediately commits `current` to history if it differs from HEAD.
     /// On a successful push, `onCommit` fires with the previous and
-    /// current snapshots (the caller typically updates edited badges
-    /// and schedules persistence here).
-    ///
-    /// Returns `true` if a push happened.
+    /// current snapshots — callers typically update edited badges and
+    /// schedule persistence here. Returns `true` if a push happened.
     @discardableResult
     func commit(
         current: EditSnapshot,
@@ -128,9 +106,7 @@ final class UndoController {
         return true
     }
 
-    /// Schedules a commit after `delayMilliseconds`.
-    ///
-    /// A subsequent call
+    /// Schedules a commit after `delayMilliseconds`. A subsequent call
     /// cancels and replaces the pending task. Dropped silently while
     /// `isApplyingHistory` is true so re-renders don't re-enter.
     func scheduleCommit(
@@ -158,9 +134,7 @@ final class UndoController {
 
     // MARK: - Undo / Redo
 
-    /// Step backwards in history.
-    ///
-    /// No-op if `!canUndo` or if an undo is
+    /// Step backwards in history. No-op if `!canUndo` or if an undo is
     /// already in flight.
     func undo() {
         guard !isApplyingUndoRedo else { return }
@@ -178,9 +152,7 @@ final class UndoController {
         applyUnderHistoryGuard(snapshot)
     }
 
-    /// Step forwards in history.
-    ///
-    /// No-op if `!canRedo` or if a redo is
+    /// Step forwards in history. No-op if `!canRedo` or if a redo is
     /// already in flight.
     func redo() {
         guard !isApplyingUndoRedo else { return }
@@ -200,9 +172,7 @@ final class UndoController {
 
     // MARK: - Maintenance
 
-    /// Resets the history stack.
-    ///
-    /// Use `clear(to:)` to seed with a
+    /// Resets the history stack. Use `clear(to:)` to seed with a
     /// specific baseline snapshot (e.g. after loading a new photo).
     func clear() {
         history.clear()
@@ -214,8 +184,7 @@ final class UndoController {
         pendingKeyPath = nil
     }
 
-    /// Removes every `UndoManager` action registered through this.
-    ///
+    /// Removes every `UndoManager` action registered through this
     /// controller. Called by the editor when switching photos.
     func removeAllUndoActions() {
         undoManager?.removeAllActions(withTarget: self)

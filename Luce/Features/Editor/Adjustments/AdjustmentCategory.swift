@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Adjustment Category
 
 enum AdjustmentCategory: String, CaseIterable, Identifiable {
-    case raw, light, color, effects, optics, film
+    case raw, light, color, effects, optics, film, depth, frames
 
     var id: String { rawValue }
 
@@ -15,6 +15,8 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable {
             case .effects: "Effects"
             case .optics: "Optics"
             case .film: "Film"
+            case .depth: "Depth"
+            case .frames: "Frames"
         }
     }
 
@@ -26,6 +28,8 @@ enum AdjustmentCategory: String, CaseIterable, Identifiable {
             case .effects: "sparkles"
             case .optics: "camera.filters"
             case .film: "film.stack"
+            case .depth: "cube.transparent"
+            case .frames: "photo.artframe"
         }
     }
 }

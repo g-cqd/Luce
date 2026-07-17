@@ -36,22 +36,15 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
     var step: Value? = nil
     /// `printf`-style format used for the accessibility value string.
     var format: String = "%.2f"
-    /// Fractional digits for the inline text field.
-    ///
-    /// Does not affect slider
+    /// Fractional digits for the inline text field. Does not affect slider
     /// snapping — use `step` for that.
     var fractionDigits: Int = 2
     var onEditingChanged: ((Bool) -> Void)? = nil
-    /// Optional per-parameter bypass binding (F4).
-    ///
-    /// When supplied, a
-    /// `SliderEnableToggle` is composed into the configuration; when
-    /// `nil`, the enable slot is `nil` and styles render pre-F4 layouts
-    /// unchanged.
+    /// Optional per-parameter bypass binding. When supplied, a
+    /// `SliderEnableToggle` is composed into the configuration; when `nil`
+    /// the enable slot is absent and styles render the no-toggle layout.
     var enabled: Binding<Bool>? = nil
-    /// Drives the toggle's latent-vs-interactive state.
-    ///
-    /// Typically the
+    /// Drives the toggle's latent-vs-interactive state. Typically the
     /// caller passes `true` iff `value != baseline` — latent when the
     /// slider is at rest, interactive after the user has moved it.
     var isToggleInteractive: Bool = false
@@ -81,8 +74,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         return Double(step)
     }
 
-    /// Bridge between the generic `Value` binding and the `Double`-typed.
-    ///
+    /// Bridge between the generic `Value` binding and the `Double`-typed
     /// `Slider`. Clamps, snaps to `step`, and emits a haptic tick when drag
     /// crosses `baseline`.
     ///
@@ -165,7 +157,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
 
     /// Pre-composed bypass toggle surfaced to the style as `configuration.enable`.
     /// `nil` when the caller did not supply an `enabled:` binding — styles
-    /// must treat the slot as absent and preserve the pre-F4 layout.
+    /// must treat the slot as absent and render the no-toggle layout.
     private var composedEnableToggle: AnyView? {
         guard let enabled else { return nil }
         return AnyView(
@@ -203,8 +195,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         )
     }
 
-    /// Native `Slider` with the `Double` binding and editing handler.
-    ///
+    /// Native `Slider` with the `Double` binding and editing handler
     /// pre-wired. No visual chrome — the style applies `.tint(...)`.
     @ViewBuilder
     private var composedSlider: some View {
@@ -235,8 +226,7 @@ struct ValueSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryF
         value = Value(clamped)
     }
 
-    /// Snaps the binding to `baseline` *and* clears any pending bypass so a.
-    ///
+    /// Snaps the binding to `baseline` *and* clears any pending bypass so a
     /// subsequent drag resumes normal (non-bypassed) behavior. Used by the
     /// two reset entry points — the double-tap title gesture and the
     /// context-menu "Reset to Default" item — so either path wipes both

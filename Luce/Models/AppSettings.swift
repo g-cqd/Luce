@@ -3,10 +3,9 @@ import Foundation
 import ImageIO
 import Synchronization
 
-/// Color space the on-screen preview is rendered into.
-///
-/// The processing pipeline always works in Extended Linear Display P3 — this
-/// only affects the final CGImage handed to SwiftUI for display.
+/// Color space the on-screen preview is rendered into. The pipeline
+/// always works in Extended Linear Display P3; this only affects the
+/// final CGImage handed to SwiftUI.
 enum PreviewColorSpace: String, CaseIterable, Identifiable, Sendable {
     case displayP3
     case sRGB
@@ -28,28 +27,17 @@ enum PreviewColorSpace: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// User-facing app preferences.
+/// User-facing app preferences, persisted via `UserDefaults`.
 ///
-/// Persisted via `UserDefaults` so settings
-/// survive app launches.
+/// Read through `@Dependency(\.appSettings)` from `EditorPresenter` and
+/// `EditorSession`. State lives behind a `Mutex` so reads/writes are
+/// safe from any actor (the rendering pipeline reads off the main
+/// actor).
 ///
-/// Currently exposed:
-/// - **Preview color space** — switch the on-screen render target between
-///   Display P3 (default, wide-gamut) and sRGB (for users on legacy panels
-///   or who explicitly want a constrained preview).
-/// - **Disable HDR rendering** — force `hdrEnabled = false` for the render
-///   pipeline regardless of the per-photo edit. The slider value is still
-///   preserved in the edit so re-enabling brings it back.
-///
-/// Read via `@Dependency(\.appSettings)` from `EditorPresenter` and
-/// `EditorSession`. The class is `nonisolated Sendable`: stored state lives
-/// behind a `Mutex` so reads and writes are safe from any actor (the
-/// rendering pipeline performs reads off the main actor).
-///
-/// `@Observable` was removed in Phase 2 of the DI refactor — no view binds
-/// to `AppSettings` today, and a future settings UI should wrap this store
-/// in a `@MainActor @Observable` view-model rather than re-attach
-/// observation here. See `Docs/ADR-001-DependencyInjection.md`.
+/// Not `@Observable`: no view binds to this store directly today. A
+/// future settings UI should wrap it in a `@MainActor @Observable`
+/// view-model rather than re-attach observation here.
+/// See `Docs/ADR-001-DependencyInjection.md`.
 nonisolated final class AppSettings: Sendable {
     private struct State: Sendable {
         var previewColorSpace: PreviewColorSpace
@@ -57,6 +45,7 @@ nonisolated final class AppSettings: Sendable {
         var hapticsEnabled: Bool
         var showHistogram: Bool
         var hslImplementation: HSLImplementation
+        var allowDepthAIFallback: Bool
     }
 
     private enum Keys {
@@ -65,15 +54,14 @@ nonisolated final class AppSettings: Sendable {
         static let hapticsEnabled = "settings.feedback.hapticsEnabled"
         static let showHistogram = "settings.canvas.showHistogram"
         static let hslImplementation = "settings.pipeline.hslImplementation"
+        static let allowDepthAIFallback = "settings.depth.allowAIFallback"
     }
 
     private let state: Mutex<State>
 
-    /// `UserDefaults` is documented thread-safe but not formally
-    /// `Sendable` in the SDK. `nonisolated(unsafe)` reflects the runtime
-    /// guarantee without leaking `@unchecked Sendable` onto the whole
-    /// class — every other member is genuinely Sendable through the
-    /// `Mutex`.
+    /// `UserDefaults` is documented thread-safe but lacks a `Sendable`
+    /// annotation; `nonisolated(unsafe)` keeps the rest of the class
+    /// genuinely `Sendable` through the `Mutex`.
     nonisolated(unsafe) private let defaults: UserDefaults
 
     var previewColorSpace: PreviewColorSpace {
@@ -104,14 +92,9 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
-    /// Master switch for tactile feedback.
-    ///
-    /// When `false`, the `SystemHaptics`
-    /// implementation no-ops every call so the editor stays silent — useful
-    /// in libraries, classrooms, and for users who find the per-frame
-    /// slider ticks distracting. Default `true`, matching HIG's "feedback
-    /// helps people know what's happening" guidance while still honoring
-    /// the HIG's parallel "make haptics optional" rule.
+    /// `false` makes `SystemHaptics` no-op every call (silent editor
+    /// for libraries, classrooms, or users who find slider ticks
+    /// distracting). Default `true`.
     var hapticsEnabled: Bool {
         get { state.withLock { $0.hapticsEnabled } }
         set {
@@ -126,10 +109,8 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
-    /// Whether the canvas chrome shows the live RGB histogram overlay.
-    ///
-    /// Off by default — most users don't want a histogram on by default;
-    /// power users toggle it via the canvas chrome.
+    /// Live RGB histogram overlay on the canvas. Off by default; power
+    /// users toggle it from canvas chrome.
     var showHistogram: Bool {
         get { state.withLock { $0.showHistogram } }
         set {
@@ -144,13 +125,9 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
-    /// Which HSL rendering strategy `HSLEffect` dispatches to.
-    ///
-    /// Changing
-    /// this requires re-enqueuing the current snapshot for the new
-    /// implementation to take effect — `EditorPresenter` observes and
-    /// re-enqueues via the Pipeline Settings sheet's `onChange`.
-    /// Default `.colorCube`.
+    /// HSL rendering strategy. Changes require re-enqueuing the
+    /// current snapshot — `EditorPresenter` does this from the Pipeline
+    /// Settings sheet's `onChange`. Default `.colorCube`.
     var hslImplementation: HSLImplementation {
         get { state.withLock { $0.hslImplementation } }
         set {
@@ -161,6 +138,32 @@ nonisolated final class AppSettings: Sendable {
             }
             if didChange {
                 defaults.set(newValue.rawValue, forKey: Keys.hslImplementation)
+            }
+        }
+    }
+
+    /// Synthesise a foreground mask via Vision on photos without
+    /// captured depth. Adds ~100-300 ms first-use latency per photo;
+    /// off by default.
+    ///
+    /// Resolved at install time in
+    /// `EditorSession.loadDepthDataForCurrentDocument` — flipping the
+    /// toggle does not retro-fit in-flight payloads. Re-opening the
+    /// photo runs the resolver again.
+    ///
+    /// TODO: Surface a Toggle in Settings once a screen exists.
+    /// Currently only reachable via UserDefaults
+    /// (`settings.depth.allowAIFallback`).
+    var allowDepthAIFallback: Bool {
+        get { state.withLock { $0.allowDepthAIFallback } }
+        set {
+            let didChange = state.withLock { current -> Bool in
+                guard current.allowDepthAIFallback != newValue else { return false }
+                current.allowDepthAIFallback = newValue
+                return true
+            }
+            if didChange {
+                defaults.set(newValue, forKey: Keys.allowDepthAIFallback)
             }
         }
     }
@@ -177,8 +180,8 @@ nonisolated final class AppSettings: Sendable {
             return .displayP3
         }()
 
-        // `bool(forKey:)` returns `false` for absent keys; we want
-        // haptics enabled by default, so flip the default when absent.
+        // `bool(forKey:)` returns `false` for absent keys, but haptics
+        // default to `true` — branch on `object(forKey:)` to detect.
         let initialHaptics: Bool = {
             if defaults.object(forKey: Keys.hapticsEnabled) == nil { return true }
             return defaults.bool(forKey: Keys.hapticsEnabled)
@@ -199,7 +202,8 @@ nonisolated final class AppSettings: Sendable {
                 disableHDRRendering: defaults.bool(forKey: Keys.disableHDRRendering),
                 hapticsEnabled: initialHaptics,
                 showHistogram: defaults.bool(forKey: Keys.showHistogram),
-                hslImplementation: initialHSL
+                hslImplementation: initialHSL,
+                allowDepthAIFallback: defaults.bool(forKey: Keys.allowDepthAIFallback)
             )
         )
     }

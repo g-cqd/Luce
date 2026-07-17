@@ -4,21 +4,11 @@ import SwiftUI
 /// between absolute vs. diff storage and cherry-pick which adjustments
 /// to include in the preset.
 ///
-/// Presented as a sheet on top of `PresetsScreen`. State lives on
-/// `PresetsPresenter` (`saveMode` + `includedMask`) so Cancel discards,
-/// Save forwards to `onSavePreset`, and both dismissing paths restore a
-/// clean initial state after the save completes.
-///
-/// Field groupings mirror the editor's adjustment sections verbatim —
-/// RAW, Light, Color, Effects (with Halation / HDR subgroups), Optics
-/// (with Vignette / Chromatic Aberration subgroups), Film. The
-/// `showRAWSection` flag from the host hides the RAW section for
-/// non-RAW photos since those parameters wouldn't apply.
-///
-/// Visual treatment for the save-mode picker and the per-section
-/// disclosure groups is delegated to `PresetSaveModeSelectorStyle` and
-/// `PresetFieldGroupStyle`; this screen owns only the presenter-bound
-/// state and the overall Form / toolbar chrome.
+/// State lives on `PresetsPresenter` (`saveMode` + `includedMask`) so
+/// Cancel discards, Save forwards to `onSavePreset`, and both dismiss
+/// paths restore a clean initial state after the save completes. Field
+/// groupings mirror the editor's adjustment sections; `showRAWSection`
+/// is `false` for non-RAW photos so the RAW group disappears.
 struct SavePresetOptionsScreen: View {
     @Bindable var presenter: PresetsPresenter
     let showRAWSection: Bool
@@ -65,14 +55,15 @@ struct SavePresetOptionsScreen: View {
 // MARK: - Field catalog
 
 /// Static description of the adjustment groups surfaced in the save UI.
-///
-/// Mirrors the editor's section structure (`RAWSection`, `LightSection`,
-/// `ColorSection`, `EffectsSection`, `OpticsSection`, `FilmSection`) so
-/// the save sheet feels like a checkboxed mirror of the left rail.
+/// Mirrors the editor's section structure so the save sheet reads as a
+/// checkboxed mirror of the left rail.
 ///
 /// Each entry pairs a user-facing title with the mask bits it covers.
-/// A subgroup (Halation, HDR, Vignette, Chromatic Aberration) is a
-/// leading toggle + one or more child entries with `indent == 1`.
+/// Compound entries (Halation, Vignette, Chromatic Aberration, the
+/// procedural effects) carry every per-slider alias for the effect so
+/// flipping the toggle includes/excludes the whole effect atomically.
+/// Depth-gating sub-rows (Halation, Grain, CA) sit directly under their
+/// parent effect with `indent == 1`.
 enum FieldCatalog {
     struct Group: Identifiable, Sendable {
         let id: String
@@ -83,7 +74,7 @@ enum FieldCatalog {
     static func sections(showRAWSection: Bool) -> [Group] {
         var result: [Group] = []
         if showRAWSection { result.append(raw) }
-        result.append(contentsOf: [light, color, effects, optics, film])
+        result.append(contentsOf: [light, color, effects, optics, film, depth, frames])
         return result
     }
 
@@ -149,7 +140,39 @@ enum FieldCatalog {
             .init(bits: .clarity, title: "Clarity", indent: 0),
             .init(bits: .texture, title: "Texture", indent: 0),
             .init(bits: [.halationEnabled, .halation], title: "Halation", indent: 0),
+            .init(bits: .halationDepth, title: "• Depth Gate", indent: 1),
             .init(bits: [.hdrEnabled, .hdrIntensity], title: "HDR", indent: 0),
+            .init(
+                bits: [.anamorphicEnabled, .anamorphic, .anamorphicStreakRatio],
+                title: "Anamorphic Flare",
+                indent: 0
+            ),
+            .init(
+                bits: [
+                    .lightLeaksEnabled, .lightLeaksIntensity, .lightLeaksFalloff,
+                    .lightLeaksNoiseScale,
+                ],
+                title: "Light Leaks",
+                indent: 0
+            ),
+            .init(
+                bits: [
+                    .veilingGlareEnabled, .veilingGlareBlurRatio, .veilingGlareContrastReduction,
+                ],
+                title: "Veiling Glare",
+                indent: 0
+            ),
+            .init(
+                bits: [
+                    .dustHairScratchesEnabled, .dustDensity, .hairCount, .scratchCount,
+                    .artifactPolarity,
+                ],
+                title: "Dust / Hair / Scratches",
+                indent: 0
+            ),
+            .init(bits: .sabattier, title: "Sabattier", indent: 0),
+            .init(bits: .reticulation, title: "Reticulation", indent: 0),
+            .init(bits: .newtonRings, title: "Newton Rings", indent: 0),
         ]
     )
 
@@ -182,6 +205,15 @@ enum FieldCatalog {
             .init(bits: .chromaticAberrationIntensity, title: "• Intensity", indent: 1),
             .init(bits: .chromaticAberrationRedShift, title: "• Red Shift", indent: 1),
             .init(bits: .chromaticAberrationBlueShift, title: "• Blue Shift", indent: 1),
+            .init(bits: .chromaticAberrationDepth, title: "• Depth Gate", indent: 1),
+            .init(
+                bits: [
+                    .petzvalSwirlEnabled, .petzvalSwirlStrength, .petzvalFocusRadius,
+                    .petzvalBokehSize,
+                ],
+                title: "Petzval Swirl",
+                indent: 0
+            ),
         ]
     )
 
@@ -195,6 +227,42 @@ enum FieldCatalog {
             .init(bits: .grainRoughness, title: "Roughness", indent: 0),
             .init(bits: .grainColorAmount, title: "Color Amount", indent: 0),
             .init(bits: .grainLuminanceBias, title: "Luminance Bias", indent: 0),
+            .init(bits: .grainDepth, title: "• Depth Gate", indent: 1),
+            .init(
+                bits: [
+                    .crossProcessEnabled, .crossProcessSaturationBoost, .crossProcessContrastBoost,
+                ],
+                title: "Cross-Process",
+                indent: 0
+            ),
+            .init(
+                bits: [
+                    .shoulderRolloffEnabled, .shoulderKneePoint, .shoulderStrength, .shoulderWarmth,
+                ],
+                title: "Shoulder Rolloff",
+                indent: 0
+            ),
+            .init(bits: .irAerochrome, title: "IR / Aerochrome", indent: 0),
+        ]
+    )
+
+    private static let depth = Group(
+        id: "depth",
+        title: "Depth",
+        entries: [
+            .init(bits: .depthBokeh, title: "Depth Bokeh", indent: 0),
+            .init(bits: .subjectIsolation, title: "Subject Isolation", indent: 0),
+            .init(bits: .depthAtmosphere, title: "Depth Atmosphere", indent: 0),
+            .init(bits: .tiltShift, title: "Tilt-Shift", indent: 0),
+        ]
+    )
+
+    private static let frames = Group(
+        id: "frames",
+        title: "Frames",
+        entries: [
+            .init(bits: .polaroidBorder, title: "Polaroid Border", indent: 0),
+            .init(bits: .sprocketHole, title: "Sprocket Holes", indent: 0),
         ]
     )
 }

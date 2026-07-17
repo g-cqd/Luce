@@ -1,39 +1,28 @@
 import SwiftUI
 
-/// Environment plumbing for `SliderEnableToggleStyle`.
+/// # Why the type erasure is non-trivial (reference for all style domains)
 ///
-/// Defaults to `DefaultSliderEnableToggleStyle` so the initial visual
-/// contract ships without call-site changes. Override at any scope
-/// with `.sliderEnableToggleStyle(.automatic)` or
-/// `.sliderEnableToggleStyle(MyStyle())`.
+/// Storing the style as `any SliderEnableToggleStyle` in the environment
+/// boxes it as an existential. SwiftUI's graph walker can't reach through
+/// the existential to install the style's own `@Environment` / `@State` /
+/// `@Observable` wrappers — so any `DynamicProperty` inside a style struct
+/// would silently read default values and trigger runtime warnings.
 ///
-/// ## Why the type erasure is non-trivial
-///
-/// Storing the style as `any SliderEnableToggleStyle` in the
-/// environment boxes it as an existential. SwiftUI's graph walker
-/// can't reach through the existential to install the style's own
-/// `@Environment` / `@State` / `@Observable` wrappers — so any
-/// `DynamicProperty` inside a style struct would silently read default
-/// values and trigger runtime warnings.
-///
-/// The fix is a concrete-typed wrapper (`AnySliderEnableToggleStyle`)
-/// that routes every `makeBody(configuration:)` call through a
-/// generic host view (`_SliderEnableToggleStyleHost<S>`). Because `S`
-/// is a concrete generic parameter inside the host, SwiftUI's
-/// reflection-based installer sees the style's DynamicProperty fields
-/// and installs them on the view graph — same mechanism Apple uses
-/// for built-in style protocols, minus the private `_makeView`
-/// compiler hook.
+/// The fix is a concrete-typed wrapper (`AnySliderEnableToggleStyle`) that
+/// routes every `makeBody(configuration:)` call through a generic host
+/// view (`_SliderEnableToggleStyleHost<S>`). Because `S` is a concrete
+/// generic parameter inside the host, SwiftUI's reflection-based installer
+/// sees the style's DynamicProperty fields and installs them on the view
+/// graph — the same mechanism Apple uses for built-in style protocols,
+/// minus the private `_makeView` compiler hook.
 extension EnvironmentValues {
     @Entry var sliderEnableToggleStyle: AnySliderEnableToggleStyle = AnySliderEnableToggleStyle(
         DefaultSliderEnableToggleStyle())
 }
 
 extension View {
-    /// Apply a `SliderEnableToggleStyle` to every `SliderEnableToggle`.
-    ///
-    /// in this subtree. Usage mirrors
-    /// `.buttonStyle(.borderedProminent)`.
+    /// Apply a `SliderEnableToggleStyle` to every `SliderEnableToggle`
+    /// in this subtree.
     func sliderEnableToggleStyle(_ style: some SliderEnableToggleStyle) -> some View {
         environment(\.sliderEnableToggleStyle, AnySliderEnableToggleStyle(style))
     }
@@ -47,12 +36,10 @@ extension SliderEnableToggleStyle where Self == DefaultSliderEnableToggleStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Stored as a `let` (not a property
-/// wrapper) because `DynamicProperty` installation recurses into any
-/// field whose type conforms to `DynamicProperty`, and
-/// `SliderEnableToggleStyle` inherits that conformance.
+/// Concrete generic host so SwiftUI's graph installer reflects through
+/// `S`. `style` is a plain `let` because `DynamicProperty` installation
+/// recurses into any field whose type conforms to `DynamicProperty`,
+/// and `SliderEnableToggleStyle` inherits that conformance.
 private struct _SliderEnableToggleStyleHost<S: SliderEnableToggleStyle>: View {
     let style: S
     let configuration: SliderEnableToggleStyleConfiguration
@@ -62,11 +49,9 @@ private struct _SliderEnableToggleStyleHost<S: SliderEnableToggleStyle>: View {
     }
 }
 
-/// Type-erased `SliderEnableToggleStyle` that preserves.
-///
-/// DynamicProperty installation for the underlying style. Construct
-/// by wrapping any concrete style; the environment and modifier both
-/// do this automatically.
+/// Type-erased `SliderEnableToggleStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnySliderEnableToggleStyle: SliderEnableToggleStyle {
     private let _body: @MainActor (SliderEnableToggleStyleConfiguration) -> AnyView
 

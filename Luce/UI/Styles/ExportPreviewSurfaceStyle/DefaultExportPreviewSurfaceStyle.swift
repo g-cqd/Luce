@@ -1,13 +1,9 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor.
-///
-/// `ExportPreviewSurface.body` verbatim: a resizable preview image
-/// clipped to `tokens.radius.s` (10pt) with a 220pt max height, or a
-/// tinted rounded-rect placeholder at 160pt with a centered
-/// `ProgressView`. The whole thing is embedded inside a `Form` section
-/// via `listRowInsets(tokens.spacing.s)` + `listRowBackground(.clear)`
-/// so the preview sits flush without the usual cell chrome.
+/// Resizable preview image clipped to `tokens.radius.s` (220pt max),
+/// or a tinted rounded-rect placeholder with a `ProgressView` while the
+/// preview renders. Wrapped in a `Form` section with cleared list-row
+/// chrome so the surface sits flush instead of inside the usual cell.
 struct DefaultExportPreviewSurfaceStyle: ExportPreviewSurfaceStyle {
     @Environment(\.designTokens) private var tokens
 

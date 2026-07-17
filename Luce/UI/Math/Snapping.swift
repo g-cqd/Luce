@@ -67,9 +67,7 @@ where Value: Sendable {
 
     // MARK: - Snapping
 
-    /// Snap `value` to the nearest snap target on this strategy.
-    ///
-    /// The
+    /// Snap `value` to the nearest snap target on this strategy. The
     /// result is always inside `range`. When the strategy is ``none``
     /// or has no usable targets, returns `value` clamped to `range`.
     func snapped(_ value: Value, in range: ClosedRange<Value>) -> Value {
@@ -80,8 +78,7 @@ where Value: Sendable {
         return target
     }
 
-    /// Like ``snapped(_:in:)`` but only snaps when the input is within.
-    ///
+    /// Like ``snapped(_:in:)`` but only snaps when the input is within
     /// `tolerance` (in value-space) of a snap target. Outside that band
     /// the input is returned (clamped). Use this for "magnetic" sliders
     /// where the thumb glides freely until it gets near a snap point.
@@ -155,8 +152,7 @@ where Value: Sendable {
         return value
     }
 
-    /// Nearest snap target to `value` inside `range`, or `nil` when the.
-    ///
+    /// Nearest snap target to `value` inside `range`, or `nil` when the
     /// strategy yields no targets. Out-of-range frequency multiples are
     /// clamped to the bound; out-of-range fixed positions are filtered.
     private func nearestTarget(

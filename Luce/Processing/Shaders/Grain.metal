@@ -12,6 +12,10 @@ struct GrainParams {
     uint  seed;            // random seed for spatial noise variation
     float imageDiagonal;   // resolution normalization
     uint  noiseMode;       // 0=organic (gradient), 1=classic (value), 2=gaussian
+    uint  useDepth;        // 0 = ignore disparity binding (legacy behavior)
+    float focusDisparity;     // [0, 1] disparity treated as in-focus
+    float focusGrainScale;    // multiplier on grain size at focus plane
+    float defocusGrainScale;  // multiplier on grain size away from focus
 };
 
 // MARK: - Hash Utilities
@@ -37,20 +41,17 @@ static inline float noise2D(int2 pos, uint seed) {
     return hashToFloat(h) * 2.0 - 1.0;
 }
 
-// MARK: - Quintic Smoothstep (eliminates grid artifacts)
-
+// Quintic smoothstep — C² continuous, eliminates the grid artifacts
+// that the standard Hermite cubic produces at low frequencies.
 static inline float2 quintic(float2 t) {
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
-// MARK: - Noise Mode 0: Organic (Perlin-style Gradient Noise)
-//
-// Uses gradient noise with quintic interpolation and domain rotation
-// to eliminate the square grid artifacts of value noise. Produces
-// isotropic, film-like grain at all sizes.
-
+// Noise mode 0: organic Perlin-style gradient noise. Quintic
+// interpolation + domain rotation eliminate the square-grid artifacts
+// of value noise. Isotropic, film-like at all sizes.
 static inline float gradientNoise(float2 pos, float scale, uint seed) {
-    // Domain rotation (~26.6 degrees) breaks axis-aligned artifacts
+    // ~26.6° rotation breaks axis-aligned artifacts.
     const float2x2 rot = float2x2(0.8944, 0.4472, -0.4472, 0.8944);
     float2 p = (rot * pos) / scale;
 
@@ -86,8 +87,7 @@ static inline float organicNoise(float2 pos, float baseScale, int octaves, float
     return value / totalAmplitude;
 }
 
-// MARK: - Noise Mode 1: Classic (Value Noise — original grid-based)
-
+// Noise mode 1: classic grid-based value noise (the original).
 static inline float classicNoise(float2 pos, float baseScale, int octaves, float persistence, uint seed) {
     float value = 0.0;
     float amplitude = 1.0;
@@ -114,11 +114,8 @@ static inline float classicNoise(float2 pos, float baseScale, int octaves, float
     return value / totalAmplitude;
 }
 
-// MARK: - Noise Mode 2: Gaussian (per-pixel white noise)
-//
-// No spatial correlation — each pixel is independent. Approximates
-// Gaussian distribution via Box-Muller transform for natural density.
-
+// Noise mode 2: per-pixel Gaussian white noise (Box-Muller). No spatial
+// correlation; each pixel independent. Natural density distribution.
 static inline float gaussianNoise(float2 pos, uint seed) {
     uint h1 = pcgHash(uint(pos.x) + pcgHash(uint(pos.y) + pcgHash(seed)));
     uint h2 = pcgHash(h1 + seed + 59u);
@@ -129,8 +126,6 @@ static inline float gaussianNoise(float2 pos, uint seed) {
     return clamp(g / 3.0, -1.0, 1.0);
 }
 
-// MARK: - Unified Noise Dispatch
-
 static inline float grainNoise(float2 pos, float baseScale, int octaves, float persistence, uint seed, uint mode) {
     switch (mode) {
         case 1:  return classicNoise(pos, baseScale, octaves, persistence, seed);
@@ -139,21 +134,33 @@ static inline float grainNoise(float2 pos, float baseScale, int octaves, float p
     }
 }
 
-// MARK: - Kernel
-
 kernel void grain_kernel(
-    texture2d<half, access::read>  inTexture  [[texture(0)]],
-    texture2d<half, access::write> outTexture [[texture(1)]],
-    constant GrainParams&          params     [[buffer(0)]],
-    uint2                          gid        [[thread_position_in_grid]]
+    texture2d<half, access::read>   inTexture   [[texture(0)]],
+    texture2d<float, access::sample> disparityTex [[texture(1)]],
+    texture2d<half, access::write>  outTexture  [[texture(2)]],
+    constant GrainParams&           params      [[buffer(0)]],
+    uint2                           gid         [[thread_position_in_grid]]
 ) {
     if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) return;
 
     half4 pixel = inTexture.read(gid);
     float3 rgb = float3(pixel.rgb);
 
-    // Grain scale: resolution-independent via imageDiagonal normalization
-    float baseScale = mix(1.0, 5.0, params.size) * (params.imageDiagonal / 3000.0);
+    // Grain scale: resolution-independent via imageDiagonal normalization.
+    // When useDepth==1, modulate by abs distance from the focus plane:
+    // in-focus pixels keep `focusGrainScale` (typically 1.0), defocused
+    // pixels widen toward `defocusGrainScale` to mimic the optical-vs-
+    // emulsion grain perception.
+    float depthSizeMult = 1.0;
+    if (params.useDepth == 1u) {
+        constexpr sampler depthSampler(filter::linear, address::clamp_to_edge, coord::normalized);
+        float2 uv = (float2(gid) + 0.5) /
+                    float2(float(outTexture.get_width()), float(outTexture.get_height()));
+        float disp = disparityTex.sample(depthSampler, uv).r;
+        float t = saturate(abs(disp - params.focusDisparity));
+        depthSizeMult = mix(params.focusGrainScale, params.defocusGrainScale, t);
+    }
+    float baseScale = mix(1.0, 5.0, params.size) * (params.imageDiagonal / 3000.0) * depthSizeMult;
 
     // Octaves and persistence from roughness
     int octaves = int(mix(1.0, 4.0, params.roughness));

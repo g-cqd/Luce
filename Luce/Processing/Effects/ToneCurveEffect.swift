@@ -54,12 +54,10 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
         return result
     }
 
-    /// `CIToneCurve` takes five `CIVector(x:y:)` anchor points and.
-    ///
-    /// interpolates between them with a smooth spline. We feed the
-    /// channel's existing 5 (input, output) pairs directly — no
-    /// polynomial fit needed for the CI path. The polynomial step
-    /// lives in `Self.lut(...)` for future Metal use.
+    /// `CIToneCurve` takes five anchor points and interpolates with a
+    /// smooth spline. The 5 (input, output) pairs feed in directly — no
+    /// polynomial fit needed for the CI path. The polynomial step lives
+    /// in `Self.lut(...)` for future Metal use.
     private func applyChannel(
         _ channel: ToneCurveChannel, to image: CIImage, channelMode: ChannelMode
     ) -> CIImage {
@@ -94,12 +92,11 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
 
     // MARK: - Polynomial LUT (kept for future Metal LUT path)
 
-    /// Samples a 256-entry lookup table from the 5 control points by.
-    ///
-    /// fitting a 4th-degree polynomial (Vandermonde method, as in
-    /// Apple's *Applying tone curve adjustments to images* sample).
-    /// Currently unused by the CI path; reserved for a future Metal
-    /// shader that samples a `R8Unorm` LUT texture directly.
+    /// Samples a 256-entry LUT by fitting a 4th-degree polynomial through
+    /// the 5 control points (Vandermonde method, as in Apple's *Applying
+    /// tone curve adjustments to images* sample). Currently unused by the
+    /// CI path; reserved for a future Metal shader that samples a
+    /// `R8Unorm` LUT texture directly.
     nonisolated static func lut(for channel: ToneCurveChannel) -> [Float] {
         let coefficients = vandermondeCoefficients(
             xs: ToneCurveChannel.inputs,
@@ -116,42 +113,76 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
 
     /// Vandermonde-method polynomial fit.
     ///
-    /// The 5×5 Vandermonde matrix
-    /// is inverted analytically by `vDSP_solve` (lapack under the hood)
-    /// — equivalent to the technique called out in Apple's sample.
+    /// Hand-rolled Gaussian elimination with partial pivoting on the n×n
+    /// Vandermonde matrix. The tone curve has a fixed n = 5, so the cost
+    /// is trivially small (≤ 75 mul-adds, single allocation) and the math
+    /// is independent of the CLAPACK / LAPACK interface — which avoids
+    /// the iOS 16.4 `sgesv_` deprecation and the `ACCELERATE_NEW_LAPACK`
+    /// build-flag migration that the modern Accelerate LAPACK requires.
+    ///
+    /// Returns `[Float](repeating: 0, count: n)` if the system is
+    /// singular (would only happen with duplicate xs); callers should
+    /// ensure distinct control-point x-values.
     nonisolated private static func vandermondeCoefficients(
         xs: [Float], ys: [Float]
     ) -> [Float] {
         let n = xs.count
-        var matrix = [Float](repeating: 0, count: n * n)
+        // Augmented matrix [V | y], row-major, n × (n + 1).
+        var a = [Float](repeating: 0, count: n * (n + 1))
         for row in 0..<n {
             var power: Float = 1
             for col in 0..<n {
-                matrix[row * n + col] = power
+                a[row * (n + 1) + col] = power
                 power *= xs[row]
             }
+            a[row * (n + 1) + n] = ys[row]
         }
-        var b = ys
-        var ipiv = [__CLPK_integer](repeating: 0, count: n)
-        var nrhs: __CLPK_integer = 1
-        var info: __CLPK_integer = 0
-        var nn: __CLPK_integer = __CLPK_integer(n)
-        var lda = nn
-        var ldb = nn
-        // LAPACK is column-major; transpose our row-major matrix in place.
-        var col = transpose(matrix, n: n)
-        sgesv_(&nn, &nrhs, &col, &lda, &ipiv, &b, &ldb, &info)
-        return b
-    }
 
-    nonisolated private static func transpose(_ m: [Float], n: Int) -> [Float] {
-        var out = [Float](repeating: 0, count: n * n)
-        for r in 0..<n {
-            for c in 0..<n {
-                out[c * n + r] = m[r * n + c]
+        // Forward elimination with partial pivoting.
+        for col in 0..<n {
+            // Find the pivot row (largest absolute value in this column,
+            // at or below the diagonal).
+            var pivotRow = col
+            var pivotMag = abs(a[col * (n + 1) + col])
+            for r in (col + 1)..<n {
+                let mag = abs(a[r * (n + 1) + col])
+                if mag > pivotMag {
+                    pivotMag = mag
+                    pivotRow = r
+                }
+            }
+            guard pivotMag > 1e-9 else {
+                // Singular system — duplicate xs or degenerate fit.
+                return [Float](repeating: 0, count: n)
+            }
+            if pivotRow != col {
+                for c in col...n {
+                    let tmp = a[col * (n + 1) + c]
+                    a[col * (n + 1) + c] = a[pivotRow * (n + 1) + c]
+                    a[pivotRow * (n + 1) + c] = tmp
+                }
+            }
+            // Eliminate the pivot column from every row below.
+            let pivot = a[col * (n + 1) + col]
+            for r in (col + 1)..<n {
+                let factor = a[r * (n + 1) + col] / pivot
+                guard factor != 0 else { continue }
+                for c in col...n {
+                    a[r * (n + 1) + c] -= factor * a[col * (n + 1) + c]
+                }
             }
         }
-        return out
+
+        // Back substitution.
+        var coefficients = [Float](repeating: 0, count: n)
+        for row in stride(from: n - 1, through: 0, by: -1) {
+            var value = a[row * (n + 1) + n]
+            for col in (row + 1)..<n {
+                value -= a[row * (n + 1) + col] * coefficients[col]
+            }
+            coefficients[row] = value / a[row * (n + 1) + row]
+        }
+        return coefficients
     }
 
     nonisolated private static func evaluatePolynomial(

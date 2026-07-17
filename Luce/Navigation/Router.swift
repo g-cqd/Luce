@@ -2,37 +2,30 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Single source of truth for programmatic navigation in Luce.
+/// Single source of truth for programmatic navigation in Luce. Every
+/// entry point — button tap, `luce://` URL from `onOpenURL`, web URL
+/// from `onContinueUserActivity`, `AppIntent.perform()` — funnels
+/// through here. Views read it from the environment.
 ///
-/// Replaces the former fleet of `@State` booleans in `EditorScreen` and
-/// `EditorPresenter.showExportSheet`. Every entry point — a button tap, a
-/// `luce://` URL from `onOpenURL`, a web URL from `onContinueUserActivity`,
-/// an `AppIntent.perform()` — funnels through this one object. Views read
-/// it from the environment; third-party callers reach it via the App
-/// Intents layer (Phase 4).
-///
-/// Threading: `@MainActor` isolated. All mutation happens on the main actor.
-/// App Intents (which run on an arbitrary executor) hop onto `@MainActor`
-/// inside their `perform()` before touching the router.
+/// Threading: `@MainActor`. App Intents (running on an arbitrary
+/// executor) hop onto `@MainActor` inside `perform()` before touching
+/// the router.
 ///
 /// State shape:
-/// - `path`: the root `NavigationStack`'s `NavigationPath`. Heterogeneous,
-///   but in practice we only push `Route` values. Persisted via
-///   `NavigationPath.CodableRepresentation` (Phase 5).
-/// - `sheet`: the single currently-presented modal, bound to a
-///   `.sheet(item:)` modifier that switches on the `Modal` enum. Exactly
-///   one modal is visible at a time — attempting to open another simply
-///   replaces it, which matches intent when a deep link arrives while a
-///   sheet is up.
-/// - `isFullscreen` / `isInspectorVisible`: layout flags formerly hosted
-///   in `EditorScreen` as `@State`. Lifted here so they're controllable
-///   from URLs and intents (e.g. `luce://editor?fullscreen=1`).
+/// - `path`: the root `NavigationStack`'s `NavigationPath`.
+///   Heterogeneous, but in practice we only push `Route` values.
+///   Persisted via `NavigationPath.CodableRepresentation`.
+/// - `sheet`: the single presented modal, bound to a `.sheet(item:)`
+///   that switches on the `Modal` enum. At most one modal visible;
+///   opening another replaces it, which matches intent when a deep
+///   link arrives while a sheet is up.
+/// - `isFullscreen` / `isInspectorVisible`: layout flags exposed here
+///   so URLs and intents can drive them (e.g.
+///   `luce://editor?fullscreen=1`).
 @MainActor
 @Observable
 final class Router {
-    /// Stack path for the root `NavigationStack`.
-    ///
-    /// Empty = editor root.
+    /// Root `NavigationStack`'s path. Empty = editor root.
     var path = NavigationPath()
 
     /// Currently presented sheet, if any.
@@ -42,12 +35,10 @@ final class Router {
     var isFullscreen: Bool = false
     var isInspectorVisible: Bool = true
 
-    /// Compact-layout photo library drawer.
-    ///
-    /// Not a modal — it renders as
-    /// `BottomDrawerContainer` / `SideDrawerContainer`, so it can't live in
-    /// `Modal`. Kept here so URLs / intents can still toggle it
-    /// (`luce://editor/library?assetID=…`).
+    /// Compact-layout photo library drawer. Not a modal — it renders
+    /// as `BottomDrawerContainer` / `SideDrawerContainer`, so it can't
+    /// live in `Modal`. Kept here so URLs / intents can still toggle
+    /// it (`luce://editor/library?assetID=…`).
     var isCompactLibraryOpen: Bool = false
     var compactLibraryFocus: String?
 
@@ -55,12 +46,9 @@ final class Router {
 
     // MARK: - Stack
 
-    // NOTE: `push(_ route: Route)` is intentionally absent until `Route`
-    // gains its first case. Adding the method while `Route` is empty
-    // produces an unreachable-body warning (no values of type `Route`
-    // exist, so `path.append(route)` can never execute). Phase 5 of the
-    // navigation plan re-introduces it alongside the first real case.
-    // See `Luce/Navigation/Route.swift`.
+    // `push(_ route: Route)` is intentionally absent until `Route`
+    // gains its first case — adding it now produces an unreachable-body
+    // warning since no values of type `Route` exist.
 
     func popToRoot() {
         path = NavigationPath()
@@ -133,10 +121,9 @@ final class Router {
 
     // MARK: - Global
 
-    /// Returns the router to its initial state: empty stack, no sheet, chrome.
-    ///
-    /// visible, inspector visible. Used by `OpenEditorIntent` and by the
-    /// `luce://editor` deep link.
+    /// Returns the router to its initial state: empty stack, no sheet,
+    /// chrome visible, inspector visible. Used by `OpenEditorIntent`
+    /// and the `luce://editor` deep link.
     func reset() {
         popToRoot()
         sheet = nil

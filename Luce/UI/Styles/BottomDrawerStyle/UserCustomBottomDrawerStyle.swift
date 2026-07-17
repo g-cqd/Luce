@@ -1,34 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      BottomDrawer (primitive)
-// Path:           Luce/UI/Primitives/BottomDrawer.swift
-// Style kind:     container (dragHandle + content slots)
-// Configuration semantic fields:
-//   - dragHandle: AnyView   (DrawerHandle + highPriorityGesture attached)
-//   - content: AnyView
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: "Drawer handle" on dragHandle; content provides its own
-//   - traits: dragHandle is the resize affordance; style MUST keep it
-// Tokens used in default style (before/after):
-//   - VStack spacing 0  → literal (handle provides its own vertical pad)
-// Invariants not to move into styles:
-//   - Drag physics, rubber-band, settle, snap haptic, preference
-//     propagation — ALL shell-owned. Never add .offset or .frame(height:).
-//   - Dropping dragHandle from output removes the only resize path.
-// Variants to author (Phase 5):
-//   - .card       # USER: top-rounded surface + shadow + horizontal inset
-//   - .hairline   # USER: subtle top-stroke separator
-//   - .glass      # USER: glass/blurred backdrop
-//   - .invertedHandle # USER: handle at bottom edge of sheet
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [chromeless, card, glass]  (by variant — default only: chromeless)
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `BottomDrawer` variant.
 ///
 /// # USER: craft your design here

@@ -26,6 +26,22 @@ struct HeapAliasingTests {
         #expect(metal.makeHeap(width: 256, height: 256, capacity: 0) == nil)
     }
 
+    /// Regression: 12 MP RGBA16F × capacity 8 used to request a ~780 MB
+    /// heap and bust the Simulator's 256 MiB `MTLDebugHeap` assertion.
+    /// The cap should silently reduce capacity so the heap fits the
+    /// 192 MiB ceiling, returning a non-nil (smaller) heap rather than
+    /// crashing or returning nil.
+    @Test
+    func makeHeapCapsRequestForOversizedFullResolution() {
+        @Dependency(\.metalContext) var metal
+        // 12 MP-equivalent dimensions — one RGBA16F texture is ~98 MB,
+        // so capacity 8 naive sizing would be ~780 MB.
+        let heap = metal.makeHeap(width: 4032, height: 3024, capacity: 8)
+        #expect(heap != nil, "Heap should be capped, not refused")
+        #expect((heap?.size ?? .max) <= 192 * 1024 * 1024,
+            "Heap must fit under the 192 MiB cap")
+    }
+
     // MARK: - HeapTextureAllocator behavior
 
     @Test

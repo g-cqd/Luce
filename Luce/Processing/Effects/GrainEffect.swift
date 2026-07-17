@@ -27,8 +27,12 @@ nonisolated struct GrainEffect: ImageEffect {
             colorAmount: snapshot.grainColorAmount,
             luminanceBias: snapshot.grainLuminanceBias,
             seed: 42,
-            imageDiagonal: 0,  // Set in apply()
-            noiseMode: UInt32(snapshot.grainNoiseMode.rawValue)
+            imageDiagonal: 0,
+            noiseMode: UInt32(snapshot.grainNoiseMode.rawValue),
+            useDepth: 0,
+            focusDisparity: snapshot.grainFocusDisparity,
+            focusGrainScale: snapshot.grainFocusGrainScale,
+            defocusGrainScale: snapshot.grainDefocusGrainScale
         )
     }
 
@@ -40,10 +44,19 @@ nonisolated struct GrainEffect: ImageEffect {
         var params = makeParameters(for: snapshot)
         params.imageDiagonal = context.imageDiagonal
 
+        // Sentinel disparity binding — see HalationEffect.apply for the pattern.
+        let disparityBinding: MTLTexture
+        if snapshot.grainUseDepth, let disparity = context.depthData?.disparity {
+            params.useDepth = 1
+            disparityBinding = disparity
+        } else {
+            disparityBinding = input
+        }
+
         let output = try context.makeTemp()
         try context.metal.dispatch(
             functionName: "grain_kernel",
-            input: input,
+            inputs: [input, disparityBinding],
             output: output,
             params: params,
             commandBuffer: context.commandBuffer

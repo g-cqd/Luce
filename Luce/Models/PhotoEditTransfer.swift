@@ -50,18 +50,13 @@ nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable, Transferable
     }
 }
 
-/// How a preset's values apply to a target photo.
-///
-/// * `.absolute` — the preset stores the edit as the user set it, and
-///   applying it overwrites the target's parameters verbatim. This is
-///   the legacy behavior and the default for all presets saved before
-///   this mode was introduced.
-/// * `.diff` — the preset stores its edit alongside the baseline
-///   snapshot that was captured from the source photo at save time
-///   (white balance, HDR metadata, etc.). When applied, the delta
-///   between the preset's edit and its baseline is re-anchored onto
-///   the target's own baseline, so "+200 K warmer than the source" is
-///   preserved across photos with different native white balances.
+/// How a preset applies to a target photo.
+/// - `.absolute`: overwrites the target's parameters verbatim. Default
+///   for presets saved before this mode existed.
+/// - `.diff`: stores the edit alongside the source photo's baseline at
+///   save time. On apply, the delta between preset and baseline is
+///   re-anchored onto the target's baseline so a "+200 K warmer than
+///   source" intent survives across photos with different native WB.
 nonisolated enum PresetMode: String, Sendable, Equatable, Codable {
     case absolute
     case diff
@@ -72,25 +67,16 @@ nonisolated struct PhotoEditPreset: Sendable, Equatable, Codable, Identifiable, 
     var name: String
     var transfer: PhotoEditTransfer
 
-    /// How this preset applies to target photos.
-    ///
-    /// Defaults to `.absolute`
-    /// for backwards compatibility with presets saved before this field
-    /// existed.
+    /// Defaults to `.absolute` for backwards compatibility.
     var mode: PresetMode = .absolute
 
-    /// The source photo's baseline snapshot at the moment this preset.
-    ///
-    /// was saved. Populated only when `mode == .diff`; nil otherwise.
-    /// Decoding a legacy preset produces `nil`, and diff apply falls
-    /// back to absolute behavior if this is missing.
+    /// Source baseline at save time. Populated only when `mode ==
+    /// .diff`; nil for legacy presets and from absolute saves. Diff
+    /// apply falls back to absolute when this is missing.
     var baselineSnapshot: EditSnapshot?
 
-    /// Which parameters are included in this preset.
-    ///
-    /// Nil means "every
-    /// field" (legacy behavior). When set, apply skips any field whose
-    /// bit is clear — the target's value for that field is preserved.
+    /// Parameter selection mask. Nil = include every field (legacy);
+    /// when set, fields whose bit is clear keep the target's value.
     var includedMask: EditSnapshot.ParameterMask?
 
     init(

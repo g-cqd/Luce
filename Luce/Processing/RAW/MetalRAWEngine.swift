@@ -1,0 +1,422 @@
+import Foundation
+@preconcurrency import Metal
+
+nonisolated enum MetalRAWEngineError: Error, CustomStringConvertible, Sendable {
+    case metalUnavailable
+    case commandQueueCreationFailed
+    case libraryUnavailable
+    case functionUnavailable(String)
+    case pipelineCreationFailed(String)
+    case bufferCreationFailed
+    case textureCreationFailed
+    case commandEncodingFailed
+    case commandExecutionFailed(String)
+    case invalidCanvasSize
+
+    nonisolated var description: String {
+        switch self {
+            case .metalUnavailable:
+                "Metal is unavailable on this device."
+            case .commandQueueCreationFailed:
+                "The RAW engine could not create its Metal command queues."
+            case .libraryUnavailable:
+                "The app's default Metal library is unavailable."
+            case .functionUnavailable(let name):
+                "The Metal RAW kernel '\(name)' is unavailable."
+            case .pipelineCreationFailed(let name):
+                "The Metal RAW kernel '\(name)' could not be compiled."
+            case .bufferCreationFailed:
+                "The RAW engine could not allocate a sensor buffer."
+            case .textureCreationFailed:
+                "The RAW engine could not allocate an output texture."
+            case .commandEncodingFailed:
+                "The RAW engine could not encode a Metal command pass."
+            case .commandExecutionFailed(let reason):
+                "The Metal RAW command failed: \(reason)"
+            case .invalidCanvasSize:
+                "The preview canvas must have positive, finite dimensions."
+        }
+    }
+}
+
+/// Immutable decoded sensor data uploaded once and shared by preview/export renders.
+nonisolated struct MetalRAWAsset: Sendable {
+    let image: DNGImage
+    fileprivate let sampleBuffer: MTLBuffer
+    fileprivate let linearizationBuffer: MTLBuffer
+}
+
+/// A from-scratch DNG development engine whose image processing runs entirely in Metal.
+///
+/// `prepare` performs the bounds-checked CPU entropy/unpacking stage once. Both render
+/// APIs then use the same scene-linear kernel recipe: previews aspect-fit the canvas;
+/// exports render every cropped sensor pixel in bounded dispatch tiles.
+nonisolated final class MetalRAWEngine: Sendable {
+    private let device: MTLDevice
+    private let previewQueue: MTLCommandQueue
+    private let exportQueue: MTLCommandQueue
+    private let developPipeline: MTLComputePipelineState
+
+    nonisolated init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) throws {
+        guard let device else { throw MetalRAWEngineError.metalUnavailable }
+        guard let previewQueue = device.makeCommandQueue(), let exportQueue = device.makeCommandQueue() else {
+            throw MetalRAWEngineError.commandQueueCreationFailed
+        }
+        guard let library = device.makeDefaultLibrary() else {
+            throw MetalRAWEngineError.libraryUnavailable
+        }
+        let functionName = "raw_develop"
+        guard let function = library.makeFunction(name: functionName) else {
+            throw MetalRAWEngineError.functionUnavailable(functionName)
+        }
+        let pipeline: MTLComputePipelineState
+        do {
+            pipeline = try device.makeComputePipelineState(function: function)
+        } catch {
+            throw MetalRAWEngineError.pipelineCreationFailed(functionName)
+        }
+
+        self.device = device
+        self.previewQueue = previewQueue
+        self.exportQueue = exportQueue
+        developPipeline = pipeline
+        previewQueue.label = "com.luce.raw.preview"
+        exportQueue.label = "com.luce.raw.export"
+    }
+
+    /// Validates and unpacks a DNG, then uploads immutable samples into unified memory.
+    nonisolated func prepare(_ data: Data) throws -> MetalRAWAsset {
+        let image = try DNGParser.parse(data)
+        let sampleByteCount = image.samples.count * MemoryLayout<UInt16>.stride
+        let sampleBuffer: MTLBuffer? = image.samples.withUnsafeBytes { bytes -> MTLBuffer? in
+            guard let baseAddress = bytes.baseAddress else { return nil }
+            return device.makeBuffer(bytes: baseAddress, length: sampleByteCount, options: .storageModeShared)
+        }
+        guard let sampleBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
+        sampleBuffer.label = "RAW sensor samples"
+
+        let table = image.linearizationTable.isEmpty ? [UInt16(0)] : image.linearizationTable
+        let tableByteCount = table.count * MemoryLayout<UInt16>.stride
+        let linearizationBuffer: MTLBuffer? = table.withUnsafeBytes { bytes -> MTLBuffer? in
+            guard let baseAddress = bytes.baseAddress else { return nil }
+            return device.makeBuffer(bytes: baseAddress, length: tableByteCount, options: .storageModeShared)
+        }
+        guard let linearizationBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
+        linearizationBuffer.label = "DNG linearization table"
+
+        return MetalRAWAsset(
+            image: image,
+            sampleBuffer: sampleBuffer,
+            linearizationBuffer: linearizationBuffer
+        )
+    }
+
+    /// Renders a scene-linear Display P3 preview at the largest size that fits the canvas.
+    nonisolated func renderPreview(
+        _ asset: MetalRAWAsset,
+        canvasWidth: Double,
+        canvasHeight: Double,
+        settings: MetalRAWDevelopSettings = .identity
+    ) async throws -> MTLTexture {
+        try Task.checkCancellation()
+        guard canvasWidth.isFinite, canvasHeight.isFinite, canvasWidth > 0, canvasHeight > 0 else {
+            throw MetalRAWEngineError.invalidCanvasSize
+        }
+        let image = asset.image
+        let dimensions = Self.previewDimensions(
+            sourceWidth: max(1, Int(image.cropWidth.rounded())),
+            sourceHeight: max(1, Int(image.cropHeight.rounded())),
+            orientation: image.orientation,
+            canvasWidth: Int(canvasWidth.rounded(.down)),
+            canvasHeight: Int(canvasHeight.rounded(.down))
+        )
+        let output = try makeOutputTexture(dimensions: dimensions, label: "RAW canvas preview")
+        try await render(
+            asset,
+            output: output,
+            dimensions: dimensions,
+            queue: previewQueue,
+            settings: settings,
+            tileSize: max(dimensions.width, dimensions.height)
+        )
+        return output
+    }
+
+    /// Renders every cropped sensor pixel, using tiled dispatches to bound scheduling overhead.
+    ///
+    /// The returned `rgba16Float` texture is scene-linear Display P3 and is suitable for the
+    /// editor's Metal effect graph or a future Metal-native encoder. No display tone curve is
+    /// baked into this texture.
+    nonisolated func renderFullResolution(
+        _ asset: MetalRAWAsset,
+        settings: MetalRAWDevelopSettings = .identity,
+        tileSize: Int = 1_024
+    ) async throws -> MTLTexture {
+        try Task.checkCancellation()
+        let image = asset.image
+        let dimensions = Self.orientedDimensions(
+            width: max(1, Int(image.cropWidth.rounded())),
+            height: max(1, Int(image.cropHeight.rounded())),
+            orientation: image.orientation
+        )
+        let output = try makeOutputTexture(dimensions: dimensions, label: "RAW full resolution")
+        try await render(
+            asset,
+            output: output,
+            dimensions: dimensions,
+            queue: exportQueue,
+            settings: settings,
+            tileSize: max(64, tileSize)
+        )
+        return output
+    }
+
+    nonisolated static func previewDimensions(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        orientation: UInt32,
+        canvasWidth: Int,
+        canvasHeight: Int
+    ) -> RAWDimensions {
+        let source = orientedDimensions(
+            width: max(1, sourceWidth),
+            height: max(1, sourceHeight),
+            orientation: orientation
+        )
+        let safeCanvasWidth = max(1, canvasWidth)
+        let safeCanvasHeight = max(1, canvasHeight)
+        let scale = min(
+            Double(safeCanvasWidth) / Double(source.width),
+            Double(safeCanvasHeight) / Double(source.height)
+        )
+        return RAWDimensions(
+            width: max(1, Int((Double(source.width) * scale).rounded())),
+            height: max(1, Int((Double(source.height) * scale).rounded()))
+        )
+    }
+
+    nonisolated private static func orientedDimensions(
+        width: Int,
+        height: Int,
+        orientation: UInt32
+    ) -> RAWDimensions {
+        if (5...8).contains(orientation) {
+            return RAWDimensions(width: height, height: width)
+        }
+        return RAWDimensions(width: width, height: height)
+    }
+
+    nonisolated private func makeOutputTexture(
+        dimensions: RAWDimensions,
+        label: String
+    ) throws -> MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba16Float,
+            width: dimensions.width,
+            height: dimensions.height,
+            mipmapped: false
+        )
+        descriptor.storageMode = .private
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            throw MetalRAWEngineError.textureCreationFailed
+        }
+        texture.label = label
+        return texture
+    }
+
+    nonisolated private func render(
+        _ asset: MetalRAWAsset,
+        output: MTLTexture,
+        dimensions: RAWDimensions,
+        queue: MTLCommandQueue,
+        settings: MetalRAWDevelopSettings,
+        tileSize: Int
+    ) async throws {
+        guard let commandBuffer = queue.makeCommandBuffer(),
+            let encoder = commandBuffer.makeComputeCommandEncoder()
+        else {
+            throw MetalRAWEngineError.commandEncodingFailed
+        }
+        encoder.label = "RAW develop"
+        encoder.setComputePipelineState(developPipeline)
+        encoder.setBuffer(asset.sampleBuffer, offset: 0, index: 0)
+        encoder.setBuffer(asset.linearizationBuffer, offset: 0, index: 1)
+        encoder.setTexture(output, index: 0)
+
+        let threadgroup = threadgroupSize(for: developPipeline)
+        var y = 0
+        while y < dimensions.height {
+            if Task.isCancelled {
+                encoder.endEncoding()
+                throw CancellationError()
+            }
+            let tileHeight = min(tileSize, dimensions.height - y)
+            var x = 0
+            while x < dimensions.width {
+                let tileWidth = min(tileSize, dimensions.width - x)
+                var parameters = RawDevelopParameters(
+                    image: asset.image,
+                    outputWidth: dimensions.width,
+                    outputHeight: dimensions.height,
+                    tileOriginX: x,
+                    tileOriginY: y,
+                    tileWidth: tileWidth,
+                    tileHeight: tileHeight,
+                    settings: settings
+                )
+                encoder.setBytes(
+                    &parameters,
+                    length: MemoryLayout<RawDevelopParameters>.stride,
+                    index: 2
+                )
+                encoder.dispatchThreads(
+                    MTLSize(width: tileWidth, height: tileHeight, depth: 1),
+                    threadsPerThreadgroup: threadgroup
+                )
+                x += tileWidth
+            }
+            y += tileHeight
+        }
+        encoder.endEncoding()
+        try Task.checkCancellation()
+        try await commitAndWait(commandBuffer)
+    }
+
+    nonisolated private func threadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
+        let width = max(1, min(pipeline.threadExecutionWidth, pipeline.maxTotalThreadsPerThreadgroup))
+        let height = max(1, min(8, pipeline.maxTotalThreadsPerThreadgroup / width))
+        return MTLSize(width: width, height: height, depth: 1)
+    }
+
+    nonisolated private func commitAndWait(_ commandBuffer: MTLCommandBuffer) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            commandBuffer.addCompletedHandler { completed in
+                if completed.status == .completed {
+                    continuation.resume()
+                } else {
+                    continuation.resume(
+                        throwing: MetalRAWEngineError.commandExecutionFailed(
+                            completed.error?.localizedDescription ?? "unknown Metal error"
+                        )
+                    )
+                }
+            }
+            commandBuffer.commit()
+        }
+    }
+}
+
+/// Must match `RawDevelopParameters` in `RawDevelop.metal` byte-for-byte.
+nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
+    var sourceWidth: UInt32
+    var sourceHeight: UInt32
+    var activeOriginX: UInt32
+    var activeOriginY: UInt32
+    var activeWidth: UInt32
+    var activeHeight: UInt32
+    var outputWidth: UInt32
+    var outputHeight: UInt32
+    var samplesPerPixel: UInt32
+    var layout: UInt32
+    var orientation: UInt32
+    var cfa00: UInt32
+    var cfa01: UInt32
+    var cfa10: UInt32
+    var cfa11: UInt32
+    var linearizationCount: UInt32
+    var tileOriginX: UInt32
+    var tileOriginY: UInt32
+    var tileWidth: UInt32
+    var tileHeight: UInt32
+    var cropOriginX: Float
+    var cropOriginY: Float
+    var cropWidth: Float
+    var cropHeight: Float
+    var black0: Float
+    var black1: Float
+    var black2: Float
+    var black3: Float
+    var white0: Float
+    var white1: Float
+    var white2: Float
+    var white3: Float
+    var exposureScale: Float
+    var m00: Float
+    var m01: Float
+    var m02: Float
+    var m10: Float
+    var m11: Float
+    var m12: Float
+    var m20: Float
+    var m21: Float
+    var m22: Float
+
+    nonisolated init(
+        image: DNGImage,
+        outputWidth: Int,
+        outputHeight: Int,
+        tileOriginX: Int,
+        tileOriginY: Int,
+        tileWidth: Int,
+        tileHeight: Int,
+        settings: MetalRAWDevelopSettings
+    ) {
+        let cfa = Self.padded(image.colorFilterPattern, count: 4, defaultValue: 1)
+        let black = Self.padded(image.blackLevels, count: 4, defaultValue: 0)
+        let white = Self.padded(image.whiteLevels, count: 4, defaultValue: Float(UInt16.max))
+        let matrix = image.cameraToWorkingRGB
+
+        sourceWidth = UInt32(image.width)
+        sourceHeight = UInt32(image.height)
+        activeOriginX = UInt32(image.activeOriginX)
+        activeOriginY = UInt32(image.activeOriginY)
+        activeWidth = UInt32(image.activeWidth)
+        activeHeight = UInt32(image.activeHeight)
+        self.outputWidth = UInt32(outputWidth)
+        self.outputHeight = UInt32(outputHeight)
+        samplesPerPixel = UInt32(image.samplesPerPixel)
+        layout = image.layout.rawValue
+        orientation = image.orientation
+        cfa00 = cfa[0]
+        cfa01 = cfa[1]
+        cfa10 = cfa[2]
+        cfa11 = cfa[3]
+        linearizationCount = UInt32(image.linearizationTable.count)
+        self.tileOriginX = UInt32(tileOriginX)
+        self.tileOriginY = UInt32(tileOriginY)
+        self.tileWidth = UInt32(tileWidth)
+        self.tileHeight = UInt32(tileHeight)
+        cropOriginX = image.cropOriginX
+        cropOriginY = image.cropOriginY
+        cropWidth = image.cropWidth
+        cropHeight = image.cropHeight
+        black0 = black[0]
+        black1 = black[1]
+        black2 = black[2]
+        black3 = black[3]
+        white0 = white[0]
+        white1 = white[1]
+        white2 = white[2]
+        white3 = white[3]
+        exposureScale = exp2(image.baselineExposure + settings.exposureEV)
+        m00 = matrix.m00
+        m01 = matrix.m01
+        m02 = matrix.m02
+        m10 = matrix.m10
+        m11 = matrix.m11
+        m12 = matrix.m12
+        m20 = matrix.m20
+        m21 = matrix.m21
+        m22 = matrix.m22
+    }
+
+    nonisolated private static func padded<T>(
+        _ values: [T],
+        count: Int,
+        defaultValue: T
+    ) -> [T] {
+        guard values.count < count else { return Array(values.prefix(count)) }
+        return values + Array(repeating: values.last ?? defaultValue, count: count - values.count)
+    }
+}

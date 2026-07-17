@@ -1,21 +1,13 @@
 import SwiftUI
 
-/// Baseline `BeforeAfterToggle` visual — an icon-only pill matching the.
+/// Icon-only pill matching `DefaultFastPreviewToggleStyle`'s 28×28 tap
+/// target and tinted rounded-rect fill so the two toolbar toggles read
+/// as a matched set. Press feedback rides on a nested `ButtonStyle`
+/// where the `isPressed` bit is available.
 ///
-/// `FastPreviewToggle` 28×28 tap target, tokenized insets, and tinted
-/// rounded-rect fill when active. The nested `ButtonStyle` surfaces the
-/// `isPressed` bit so press feedback (darker fill + 0.7 alpha label)
-/// reads on tap.
-///
-/// Glyphs:
-/// - `showingBefore == true`  → `eye.fill`   (eye open, you're seeing
-///   the untouched source)
-/// - `showingBefore == false` → `eye`        (eye outline, edits visible)
-///
-/// Literals not yet in `DesignTokens` (corner radius 8pt, 28pt tap
-/// target, 0.22 / 0.32 tint opacity, 0.12s press animation, 0.7 press
-/// alpha) match `DefaultFastPreviewToggleStyle` verbatim so the two
-/// toolbar toggles read as a set.
+/// Glyph semantics: `eye.fill` (open eye) when showing the untouched
+/// source — the user is seeing the unedited photo; `eye` (outline) when
+/// edits are visible. The fill weight matches the meaning.
 struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
     @Environment(\.designTokens) private var tokens
 
@@ -40,9 +32,7 @@ struct DefaultBeforeAfterToggleStyle: BeforeAfterToggleStyle {
                 : "Double-tap to preview the unedited photo")
     }
 
-    /// Press-feedback `ButtonStyle`.
-    ///
-    /// Kept nested so unrelated call sites
+    /// Press-feedback `ButtonStyle`. Nested so unrelated call sites
     /// can't reuse it.
     private struct PressStyle: ButtonStyle {
         let isActive: Bool

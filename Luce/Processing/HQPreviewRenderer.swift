@@ -35,33 +35,49 @@ actor HQPreviewRenderer {
     // MARK: - Types
 
     /// A request to render a high-quality viewport tile.
+    ///
+    /// `depthData` is intentionally excluded from `Equatable`:
+    /// `DepthData` carries `MTLTexture` references that don't have a
+    /// useful `==`, and depth swaps mid-render are rare enough that
+    /// the rare extra re-render under equality-by-other-fields is
+    /// acceptable. Use `==` on requests for stale-detection, not
+    /// for "would render identically" comparisons.
     struct Request: Sendable, Equatable {
-        /// Crop rect in the source image's extent coordinates (bottom-left.
-        ///
-        /// origin, matching CIImage convention). Must lie inside
-        /// `source.extent`.
+        static func == (lhs: Request, rhs: Request) -> Bool {
+            lhs.sourceRect == rhs.sourceRect
+                && lhs.pixelSize == rhs.pixelSize
+                && lhs.snapshot == rhs.snapshot
+                && lhs.sourceGeneration == rhs.sourceGeneration
+                && lhs.isHDR == rhs.isHDR
+                && lhs.targetHeadroom == rhs.targetHeadroom
+        }
+
+        /// Crop rect in source-extent coordinates (CIImage convention,
+        /// bottom-left origin). Must lie inside `source.extent`.
         let sourceRect: CGRect
         /// Target output size in device pixels.
         let pixelSize: CGSize
         /// Edit parameters to apply.
         let snapshot: EditSnapshot
-        /// Monotonically-increasing token bumped by the owning session.
-        ///
-        /// whenever the source CIImage is materially replaced (photo
-        /// install, RAW redecode). Used as the source-texture cache key.
+        /// Bumped by the owning session whenever the source CIImage is
+        /// materially replaced (photo install, RAW redecode). Doubles
+        /// as the source-texture cache key.
         let sourceGeneration: UInt64
-        /// `true` when the rendered CGImage should carry extended-range
-        /// pixel data (`extendedLinearDisplayP3`) so the SwiftUI canvas
-        /// can display HDR headroom. `false` clamps to the SDR Display
-        /// P3 working color space.
+        /// `true` to emit `extendedLinearDisplayP3` pixel data so the
+        /// SwiftUI canvas can display HDR headroom. `false` clamps to
+        /// SDR Display P3.
         let isHDR: Bool
 
-        /// Display headroom to clamp HDR output into via.
-        ///
-        /// `CIFilter.toneMapHeadroom()` immediately before
-        /// `createCGImage`. Sourced from `UIScreen.currentEDRHeadroom`
-        /// at request time. `1.0` (SDR) means no tone map is applied.
+        /// Display headroom passed to `CIFilter.toneMapHeadroom()` right
+        /// before `createCGImage`. Sourced from `UIScreen.currentEDRHeadroom`
+        /// at request time. `1.0` (SDR) skips the tone map.
         let targetHeadroom: CGFloat
+
+        /// Depth/matte payload for the current document, threaded
+        /// through to depth-aware effects via `EffectContext.depthData`.
+        /// `nil` when the asset carries no depth and AI fallback is
+        /// off or pending — depth-aware effects then no-op.
+        let depthData: DepthData?
 
         init(
             sourceRect: CGRect,
@@ -69,7 +85,8 @@ actor HQPreviewRenderer {
             snapshot: EditSnapshot,
             sourceGeneration: UInt64,
             isHDR: Bool = false,
-            targetHeadroom: CGFloat = 1.0
+            targetHeadroom: CGFloat = 1.0,
+            depthData: DepthData? = nil
         ) {
             self.sourceRect = sourceRect
             self.pixelSize = pixelSize
@@ -77,6 +94,7 @@ actor HQPreviewRenderer {
             self.sourceGeneration = sourceGeneration
             self.isHDR = isHDR
             self.targetHeadroom = targetHeadroom
+            self.depthData = depthData
         }
     }
 
@@ -94,11 +112,8 @@ actor HQPreviewRenderer {
     private let ciContext: CIContext
     private var generation: Int = 0
 
-    /// 1-entry cache for the demosaic'd source texture.
-    ///
-    /// Keyed by
-    /// `(sourceGeneration, sourceRect)`. Replaced whenever a render
-    /// asks for a different rect or a fresh generation.
+    /// Single-entry cache keyed by `(sourceGeneration, sourceRect)`.
+    /// Replaced whenever a render asks for a different rect or generation.
     private struct CachedSource {
         let generation: UInt64
         let sourceRect: CGRect
@@ -130,13 +145,9 @@ actor HQPreviewRenderer {
 
     // MARK: - Rendering
 
-    /// Renders the requested viewport at full quality.
-    ///
-    /// Returns `nil` if the
-    /// request was superseded by a newer one before the render completed.
-    ///
-    /// Callers should treat `nil` as "keep the current overlay, my request
-    /// was stale." Actual rendering errors are rethrown.
+    /// Renders the requested viewport at full quality. Returns `nil`
+    /// when the request was superseded mid-render — callers treat that
+    /// as "keep the current overlay". Actual errors are rethrown.
     func render(source: CIImage, request: Request) async throws -> Result? {
         generation &+= 1
         let myGeneration = generation
@@ -176,7 +187,8 @@ actor HQPreviewRenderer {
         // typically a fraction of the full image at any zoom level.
         let processed = try await pipeline.process(
             inputTexture: inputTexture,
-            snapshot: request.snapshot
+            snapshot: request.snapshot,
+            depthData: request.depthData
         )
 
         // Drop the result if a newer request arrived while we were rendering.
@@ -227,25 +239,17 @@ actor HQPreviewRenderer {
         )
     }
 
-    /// Invalidates all in-flight requests.
-    ///
-    /// Useful when the source image
-    /// changes (new photo, RAW re-decode, etc.) so a late-arriving result
-    /// from the old source doesn't surface as an overlay on the new photo.
-    ///
-    /// Does *not* drop the source-texture cache — that is keyed by
-    /// `sourceGeneration` and replaced lazily on the next render with a
-    /// matching key. This lets `EditorPresenter` invalidate during a
-    /// scrub (to defer HQ work) without throwing away the demosaic
-    /// when the scrub ends.
+    /// Invalidates in-flight requests so late-arriving results from a
+    /// stale source don't surface as overlays. Source-texture cache is
+    /// kept — it's keyed by `sourceGeneration` and replaced lazily — so
+    /// the editor can invalidate mid-scrub without throwing away the
+    /// demosaic.
     func invalidate() {
         generation &+= 1
     }
 
-    /// Test hook: peek at the cached texture descriptor without.
-    ///
-    /// triggering a render. Returns `nil` if no source texture is
-    /// currently cached.
+    /// Test hook: peek at the cached descriptor without rendering.
+    /// Returns `nil` when nothing is cached.
     func peekCachedSource() -> (generation: UInt64, sourceRect: CGRect)? {
         guard let cached = cachedSource else { return nil }
         return (cached.generation, cached.sourceRect)

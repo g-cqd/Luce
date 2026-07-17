@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Hosts the `LibraryPresenter` for the drawer's inline photo carousel.
-///
-/// The presenter is stored in `@State` so it survives the parent's body
-/// recomputations while the drawer is open. It delegates asset loading
-/// back to the editor presenter via the injected `onSelect` handler —
-/// the pipeline-side work of switching photos still lives on
-/// `EditorPresenter.selectAsset`.
+/// Hosts the `LibraryPresenter` for the drawer's inline photo
+/// carousel. The presenter sits in `@State` so it survives parent
+/// body recomputations while the drawer is open; the pipeline-side
+/// work of switching photos stays on `EditorPresenter.selectAsset`
+/// via the injected `onSelect` handler.
 struct CompactLibrarySection: View {
     @Bindable var presenter: EditorPresenter
     @State private var libraryPresenter: LibraryPresenter

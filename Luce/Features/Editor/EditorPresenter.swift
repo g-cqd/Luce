@@ -26,15 +26,10 @@ final class EditorPresenter {
     let hqViewportController: HQViewportController
     let undoController: UndoController
     let adjustments: AdjustmentPresenter
+    let focusPullCoordinator: FocusPullCoordinator
 
     // MARK: - Published State owned by the Presenter
 
-    // NOTE: `showExportSheet` used to live here as a `Bool` flag that
-    // `.sheet(isPresented:)` read off the presenter. Export presentation
-    // moved to `Router.openExport()` / `router.sheet == .export` so third-
-    // party callers (URLs, App Intents) can open it without reaching into
-    // the presenter. `exportSettings` stays because it's the actual model
-    // consumed by `ExportSheetContent`, not a UI flag.
     var exportSettings = ExportSettings()
     var errorMessage: String?
     var presets: [PhotoEditPreset] = []
@@ -66,32 +61,24 @@ final class EditorPresenter {
     }
     var editedPhotoIDs: Set<String> { session.editedPhotoIDs }
     var pipeline: ImagePipeline { session.pipeline }
-    /// Live four-channel histogram of the latest processed frame.
-    ///
-    /// Decorative read-through; the canvas chrome's overlay binds to it
-    /// when the user enables the histogram toggle.
+    /// Live four-channel histogram of the latest processed frame. The
+    /// canvas chrome's overlay binds to it when the histogram toggle is on.
     var histogram: ImageHistogram { session.histogram }
     var showHistogram: Bool {
         get { appSettings.showHistogram }
         set { appSettings.showHistogram = newValue }
     }
 
-    /// High-quality overlay for the currently-zoomed viewport.
-    ///
-    /// `nil` at
+    /// High-quality overlay for the currently-zoomed viewport. `nil` at
     /// fit-view, while a zoom/pan gesture is in flight, or until the
-    /// first HQ render completes. Computed read-through to
-    /// `HQViewportController.overlay`; both presenter and controller are
-    /// `@Observable` so SwiftUI's tracker observes both.
+    /// first HQ render completes.
     var hqOverlay: ImageCanvas.HQOverlay? { hqViewportController.overlay }
 
-    /// `true` when the active document is rendered with HDR headroom.
-    ///
-    /// True when the source has gain-map / extended-range data, the user
-    /// hasn't opted out, the display reports usable EDR headroom, and the
-    /// per-photo HDR toggle is on. Used by the canvas to flip
-    /// `Image.allowedDynamicRange(.high)` and by the HQ renderer to
-    /// pick the extended-range output color space.
+    /// `true` when the source has gain-map / extended-range data, the
+    /// user hasn't opted out, the display reports usable EDR headroom,
+    /// and the per-photo HDR toggle is on. Drives the canvas's
+    /// `Image.allowedDynamicRange(.high)` and the HQ renderer's
+    /// extended-range output color space.
     var isCanvasHDR: Bool {
         document.parameters.sourceHasHDRData
             && document.photoEdit.snapshot.hdrEnabled
@@ -99,28 +86,30 @@ final class EditorPresenter {
             && !EDRDisplay.lacksHeadroom
     }
 
-    /// True while an undo or redo is in flight.
-    ///
-    /// Used by the UI to
-    /// disable toolbar buttons during settlement so a burst of rapid
-    /// taps can't re-enter the UndoManager callback.
+    /// True while an undo or redo is in flight. The UI disables toolbar
+    /// buttons during settlement so a burst of taps can't re-enter the
+    /// UndoManager callback.
     var isApplyingUndoRedo: Bool { undoController.isApplyingUndoRedo }
 
     var canUndo: Bool { undoController.canUndo }
     var canRedo: Bool { undoController.canRedo }
     var canPasteEdits: Bool { editClipboard.hasContents() }
 
+    /// `true` whenever a depth-aware bokeh effect is on and is asking
+    /// the focus plane to come from real depth (not the synthetic matte
+    /// fallback). Gates the tap-to-focus gesture on the canvas — without
+    /// this, the gesture would steal the single-tap handler from the
+    /// chrome / before-after toggle.
+    var isFocusPullGestureActive: Bool {
+        let parameters = document.parameters
+        let aperture = parameters.apertureEnabled && parameters.apertureUseDepth
+        let quickBokeh = parameters.quickBokehEnabled && parameters.quickBokehUseDepth
+        return aperture || quickBokeh
+    }
+
     // MARK: - Private
 
     private var loadTask: Task<Void, Never>?
-
-    // Ambient services (`presetService`, `photoImport`, `editClipboard`,
-    // `appSettings`) are synthesized by the `@Dependencies(...)` macro on
-    // the class — each becomes a `@ObservationIgnored @Dependency(\.foo)
-    // private var foo`. `@ObservationIgnored` is intentional: a
-    // dependency witness is a resolution port, not view-model state, so
-    // it must never trigger `Observation` re-renders if the value ever
-    // changes (it doesn't in production, but the wrapper has a `set`).
 
     // MARK: - Init
 
@@ -134,9 +123,16 @@ final class EditorPresenter {
         self.session = session
         self.hqViewportController = HQViewportController(pipeline: session.pipeline)
         self.undoController = undoController
-        self.adjustments = AdjustmentPresenter(
+        let adjustments = AdjustmentPresenter(
             session: session,
             undoController: undoController
+        )
+        self.adjustments = adjustments
+        self.focusPullCoordinator = FocusPullCoordinator(
+            session: session,
+            adjustments: adjustments,
+            metal: session.metal,
+            depthSource: session.depthSource
         )
 
         // Apply-history callback — the undo controller drives this on
@@ -271,10 +267,8 @@ final class EditorPresenter {
 
     // MARK: - Fast Preview toggle
 
-    /// Swaps the displayed preview between the camera-supplied embedded.
-    ///
-    /// JPEG thumbnail and a `CIRAWFilter` decode of the real RAW sensor
-    /// data. Only meaningful for RAW documents; no-op otherwise.
+    /// Swap between the camera-supplied embedded JPEG thumbnail and a
+    /// real `CIRAWFilter` decode. RAW-only; no-op otherwise.
     func toggleFastPreview() {
         guard session.document.hasRAWData else { return }
         if session.document.isShowingEmbeddedPreview {
@@ -371,10 +365,8 @@ final class EditorPresenter {
 
     // MARK: - Lifecycle / photo switch
 
-    /// Synchronously commits any pending in-flight edit to history and.
-    ///
-    /// persists it before we move on to a different photo. The
-    /// debounced history commit / persistence chain (~400ms total)
+    /// Synchronously commit and persist any pending in-flight edit before
+    /// switching photos. The debounced commit / persist chain (~400 ms)
     /// would otherwise lose edits made within that window.
     func flushPendingEditPersistence() async {
         undoController.cancelScheduledCommit()
@@ -392,21 +384,16 @@ final class EditorPresenter {
 
     // MARK: - HQ Viewport
 
-    /// The canvas reports its visible area here when a zoom/pan.
+    /// Called when the canvas's zoom/pan gesture settles. Builds the
+    /// snapshot (honoring the global HDR toggle) and hands it to
+    /// `HQViewportController`, which owns the renderer, the render-task
+    /// lifecycle, and the stale-result drop.
     ///
-    /// gesture settles. Builds the snapshot (honoring the global HDR
-    /// toggle) and hands it to `HQViewportController`, which owns the
-    /// renderer, the render-task lifecycle, and the stale-result drop.
-    ///
-    /// During an active slider scrub (`session.isScrubbing == true`)
-    /// the HQ pipeline is bypassed: the preview updates at display
-    /// rate via `ImageCanvas.onChange(of: image)` → this method; the
-    /// full-res HQ render would only waste GPU work that's cancelled
-    /// and superseded on the next frame. The overlay is cleared so a
-    /// stale HQ crop from before the drag doesn't ghost the preview.
-    /// When `isScrubbing` flips back to false, the next
-    /// `processedImage` update triggers an `onChange` here and HQ
-    /// rendering resumes.
+    /// While `session.isScrubbing` is true the HQ pipeline is bypassed
+    /// and the overlay is cleared — the full-res render would only do
+    /// GPU work that's cancelled on the next frame, and a stale crop
+    /// would otherwise ghost the preview. The next `processedImage`
+    /// update after scrub-end re-triggers an `onChange` here.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
         if session.isScrubbing {
             hqViewportController.invalidate()
@@ -426,7 +413,8 @@ final class EditorPresenter {
             snapshot: snapshot,
             sourceGeneration: session.sourceGeneration,
             isHDR: isHDR,
-            targetHeadroom: isHDR ? EDRDisplay.currentHeadroom : 1.0
+            targetHeadroom: isHDR ? EDRDisplay.currentHeadroom : 1.0,
+            depthData: session.currentDepthData
         )
     }
 
@@ -475,15 +463,10 @@ final class EditorPresenter {
 
     // MARK: - Export naming
 
-    /// Filename stem (no extension) used when building an export.
-    ///
-    /// `ExportRequest`. Derived from the source identifier (file URL last
-    /// component, camera model fallback, "Luce" as last resort) plus a
-    /// sortable timestamp.
-    ///
-    /// Kept on the presenter because `ExportSheetContent.requestProvider`
-    /// reads it from outside the `\.exportService` flow — it's a per-photo
-    /// derivation, not pipeline work.
+    /// Filename stem (no extension) used when building an `ExportRequest`.
+    /// Derived from the source identifier (file URL last component,
+    /// camera model fallback, "Luce" as last resort) plus a sortable
+    /// timestamp.
     var exportBaseName: String {
         let timestamp = Self.exportTimestampFormatter.string(from: Date())
         let source = session.document.asset.persistentID

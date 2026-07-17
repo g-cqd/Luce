@@ -38,8 +38,7 @@ extension PresenterFixtures {
         )
     }
 
-    /// Export presenter whose `onTapExport` will produce an alert (service.
-    ///
+    /// Export presenter whose `onTapExport` will produce an alert (service
     /// throws). Useful for previewing the alert state.
     static func exportPresenterFailing(
         error: any Error = ExportServiceError.missingImage
@@ -70,8 +69,7 @@ extension PresenterFixtures {
 
 @MainActor
 extension PresenterFixtures {
-    /// Adjustment presenter backed by a fresh EditorSession + UndoController —.
-    ///
+    /// Adjustment presenter backed by a fresh EditorSession + UndoController —
     /// identity document, no RAW data. Previews of individual sections should
     /// write starting values onto `presenter.document.parameters` directly
     /// before passing into a section.

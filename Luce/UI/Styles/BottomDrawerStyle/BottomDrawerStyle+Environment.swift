@@ -6,9 +6,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Apply a `BottomDrawerStyle` to every `BottomDrawer` in this.
-    ///
-    /// subtree. Usage mirrors `.buttonStyle(.borderedProminent)`.
+    /// Apply a `BottomDrawerStyle` to every `BottomDrawer` in this subtree.
     func bottomDrawerStyle(_ style: some BottomDrawerStyle) -> some View {
         environment(\.bottomDrawerStyle, AnyBottomDrawerStyle(style))
     }
@@ -21,11 +19,9 @@ extension BottomDrawerStyle where Self == DefaultBottomDrawerStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any BottomDrawerStyle` alone would hide them.
 private struct _BottomDrawerStyleHost<S: BottomDrawerStyle>: View {
     let style: S
     let configuration: BottomDrawerStyleConfiguration
@@ -35,11 +31,9 @@ private struct _BottomDrawerStyleHost<S: BottomDrawerStyle>: View {
     }
 }
 
-/// Type-erased `BottomDrawerStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `BottomDrawerStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyBottomDrawerStyle: BottomDrawerStyle {
     private let _body: @MainActor (BottomDrawerStyleConfiguration) -> AnyView
 

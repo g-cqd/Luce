@@ -1,18 +1,11 @@
 import SwiftUI
 
-/// Environment plumbing for `StatusChipStyle`.
-///
-/// Default resolves to `DefaultStatusChipStyle` so the Phase-0 pixels
-/// ship unchanged. Call sites can override at any scope with
-/// `.statusChipStyle(.automatic)` or `.statusChipStyle(MyStyle())`.
 extension EnvironmentValues {
     @Entry var statusChipStyle: AnyStatusChipStyle = AnyStatusChipStyle(DefaultStatusChipStyle())
 }
 
 extension View {
     /// Apply a `StatusChipStyle` to every `StatusChip` in this subtree.
-    ///
-    /// Usage mirrors `.buttonStyle(.borderedProminent)`.
     func statusChipStyle(_ style: some StatusChipStyle) -> some View {
         environment(\.statusChipStyle, AnyStatusChipStyle(style))
     }
@@ -26,11 +19,9 @@ extension StatusChipStyle where Self == DefaultStatusChipStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any StatusChipStyle` alone would hide them.
 private struct _StatusChipStyleHost<S: StatusChipStyle>: View {
     let style: S
     let configuration: StatusChipStyleConfiguration
@@ -40,11 +31,9 @@ private struct _StatusChipStyleHost<S: StatusChipStyle>: View {
     }
 }
 
-/// Type-erased `StatusChipStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `StatusChipStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyStatusChipStyle: StatusChipStyle {
     private let _body: @MainActor (StatusChipStyleConfiguration) -> AnyView
 

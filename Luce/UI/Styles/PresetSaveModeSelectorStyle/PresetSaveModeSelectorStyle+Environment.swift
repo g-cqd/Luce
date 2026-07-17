@@ -1,21 +1,13 @@
 import SwiftUI
 
-/// Environment plumbing for `PresetSaveModeSelectorStyle`.
-///
-/// Defaults to `DefaultPresetSaveModeSelectorStyle` so the initial
-/// visual contract ships without call-site changes. Override at any
-/// scope with `.presetSaveModeSelectorStyle(.automatic)` or
-/// `.presetSaveModeSelectorStyle(MyStyle())`.
 extension EnvironmentValues {
     @Entry var presetSaveModeSelectorStyle: AnyPresetSaveModeSelectorStyle =
         AnyPresetSaveModeSelectorStyle(DefaultPresetSaveModeSelectorStyle())
 }
 
 extension View {
-    /// Apply a `PresetSaveModeSelectorStyle` to every.
-    ///
-    /// `PresetSaveModeSelector` in this subtree. Usage mirrors
-    /// `.buttonStyle(.borderedProminent)`.
+    /// Apply a `PresetSaveModeSelectorStyle` to every `PresetSaveModeSelector`
+    /// in this subtree.
     func presetSaveModeSelectorStyle(_ style: some PresetSaveModeSelectorStyle) -> some View {
         environment(\.presetSaveModeSelectorStyle, AnyPresetSaveModeSelectorStyle(style))
     }
@@ -29,11 +21,9 @@ extension PresetSaveModeSelectorStyle where Self == DefaultPresetSaveModeSelecto
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any PresetSaveModeSelectorStyle` alone would hide them.
 private struct _PresetSaveModeSelectorStyleHost<S: PresetSaveModeSelectorStyle>: View {
     let style: S
     let configuration: PresetSaveModeSelectorStyleConfiguration
@@ -43,11 +33,9 @@ private struct _PresetSaveModeSelectorStyleHost<S: PresetSaveModeSelectorStyle>:
     }
 }
 
-/// Type-erased `PresetSaveModeSelectorStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `PresetSaveModeSelectorStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyPresetSaveModeSelectorStyle: PresetSaveModeSelectorStyle {
     private let _body: @MainActor (PresetSaveModeSelectorStyleConfiguration) -> AnyView
 

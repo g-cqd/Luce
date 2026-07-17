@@ -1,20 +1,21 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor `GuideEntry.body`.
-///
-/// and `GlossaryRow.body` verbatim: headline title, subheadline body
-/// in secondary foreground, optional caption range chip in tertiary
-/// foreground, optional italic footnote note in secondary foreground.
-/// The two flavours share this body; `.glossary` simply ignores
-/// `range` and `note` (the shell guarantees they're `nil`).
+/// Headline title over a secondary subheadline body, with optional
+/// tertiary range and italic-footnote note rows. A single body covers
+/// both flavours; `.glossary` simply has `range` and `note` `nil`
+/// (the shell enforces this).
 struct DefaultGuideRowStyle: GuideRowStyle {
     @Environment(\.designTokens) private var tokens
 
     func makeBody(configuration: Configuration) -> some View {
+        // Body and note are authored as inline Markdown so backticks
+        // render `code` in monospaced font and `**bold**` / `*italic*`
+        // resolve their emphasis. Title and range are short labels —
+        // no markdown semantics expected, plain `Text(_:)` is fine.
         VStack(alignment: .leading, spacing: tokens.spacing.xs) {
             Text(configuration.title)
                 .font(.headline)
-            Text(configuration.body)
+            Text(markdown: configuration.body)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -24,7 +25,7 @@ struct DefaultGuideRowStyle: GuideRowStyle {
                     .foregroundStyle(.tertiary)
             }
             if let note = configuration.note {
-                Text(note)
+                Text(markdown: note)
                     .font(.footnote)
                     .italic()
                     .foregroundStyle(.secondary)

@@ -77,16 +77,13 @@ final class MetalContext: Sendable {
 
     // MARK: - Initialization
 
-    /// `internal` (was `private`) so tests can construct an isolated.
+    /// `internal` so tests can construct isolated instances and so the
+    /// `DependencyKey.liveValue` factory can build the production
+    /// singleton (it converts the throw into `fatalError` —
+    /// see `MetalContext+DependencyKey.swift`).
     ///
-    /// instance and the `DependencyKey` `liveValue` factory can build the
-    /// production singleton. The constructor throws on Metal init failure;
-    /// `liveValue` converts the throw into the long-standing `fatalError`
-    /// — see `MetalContext+DependencyKey.swift`.
-    ///
-    /// `nonisolated` so the dependency machinery can build `liveValue`
-    /// from any actor — every other member of the class is already
-    /// `nonisolated`, so MainActor isolation here was vestigial.
+    /// `nonisolated` because every other member is too; MainActor
+    /// isolation here was vestigial.
     nonisolated init() throws {
         guard let device = MTLCreateSystemDefaultDevice() else {
             throw MetalContextError.deviceNotFound
@@ -224,16 +221,23 @@ final class MetalContext: Sendable {
 
     // MARK: - Heap-Backed Intermediates
 
-    /// Provisions a private-storage heap sized to hold `capacity` working-format.
+    /// Soft cap on a single heap allocation. The iOS Simulator's
+    /// `MTLDebugHeap` asserts when an individual allocation exceeds 256
+    /// MiB (the same limit Apple documents for A-series buffer/texture
+    /// max). Real devices tolerate more, but claiming hundreds of MB
+    /// upfront has no benefit — the allocator falls back to direct
+    /// `makeTexture` cleanly when the heap is exhausted.
     ///
-    /// textures of the given dimensions. Returns `nil` if the device cannot
-    /// satisfy the request (low memory, oversized capacity); callers must fall
-    /// back to direct `makeTexture` allocation in that case.
-    ///
-    /// Used by `ImagePipeline.process` to pool intermediate texture allocations
-    /// across the effect chain. Aliasing within a single `process()` call cuts
-    /// per-frame allocation overhead and keeps the working set in one
-    /// contiguous VM region rather than scattered allocations.
+    /// 192 MiB leaves ~64 MiB headroom under the Simulator cap for
+    /// per-frame command buffers, CIContext intermediates, and the rest
+    /// of the app's Metal-resident state (RAW caches, HQ preview).
+    private nonisolated static let maxHeapBytes = 192 * 1024 * 1024
+
+    /// Private-storage heap sized to hold `capacity` working-format
+    /// textures of `(width, height)`. Returns `nil` if the device cannot
+    /// satisfy the request — callers fall back to direct `makeTexture`.
+    /// Used by `ImagePipeline` to pool intermediate allocations within
+    /// a single `process()` call.
     nonisolated func makeHeap(width: Int, height: Int, capacity: Int) -> MTLHeap? {
         guard width > 0, height > 0, capacity > 0 else { return nil }
 
@@ -250,8 +254,21 @@ final class MetalContext: Sendable {
         let alignment = max(sizeAndAlign.align, 1)
         let alignedSize = (sizeAndAlign.size + alignment - 1) & ~(alignment - 1)
 
+        // Cap the heap under the 256-MiB Simulator assertion. Naive
+        // `capacity × alignedSize` is ~780 MB for a 12 MP RGBA16F at
+        // capacity = 8; the direct-alloc fallback handles the overflow.
+        let effectiveCapacity = min(capacity, max(1, Self.maxHeapBytes / alignedSize))
+        let effectiveSize = alignedSize * effectiveCapacity
+
+        // A single texture above the cap (e.g. 80 MP astrophotography
+        // RAW) defeats the heap entirely — direct allocation is the
+        // only path that can satisfy the working set.
+        guard effectiveSize <= Self.maxHeapBytes else {
+            return nil
+        }
+
         let heapDescriptor = MTLHeapDescriptor()
-        heapDescriptor.size = alignedSize * capacity
+        heapDescriptor.size = effectiveSize
         heapDescriptor.storageMode = .private
         heapDescriptor.hazardTrackingMode = .tracked
         heapDescriptor.type = .automatic
@@ -400,6 +417,52 @@ final class MetalContext: Sendable {
         encoder.endEncoding()
 
         return buffer
+    }
+
+    /// Dispatch overload for kernels with multiple output textures.
+    /// `aperture_downsample` writes the half-res input color and CoC
+    /// mask in one pass — the single-output overloads can't bind both.
+    /// Binding order: `[inputs..., output0, output1]`.
+    @discardableResult
+    nonisolated func dispatch<P: BitwiseCopyable>(
+        functionName: String,
+        inputs: [MTLTexture],
+        outputs: [MTLTexture],
+        params: P,
+        commandBuffer: MTLCommandBuffer
+    ) throws -> MTLCommandBuffer {
+        let pipeline = try pipelineState(for: functionName)
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalContextError.commandBufferCreationFailed
+        }
+
+        encoder.setComputePipelineState(pipeline)
+
+        for (index, texture) in inputs.enumerated() {
+            encoder.setTexture(texture, index: index)
+        }
+        for (offset, texture) in outputs.enumerated() {
+            encoder.setTexture(texture, index: inputs.count + offset)
+        }
+
+        var mutableParams = params
+        encoder.setBytes(&mutableParams, length: MemoryLayout<P>.stride, index: 0)
+
+        // Both outputs share dimensions by construction — size the
+        // dispatch grid off the first.
+        let primary = outputs[0]
+        let width = pipeline.threadExecutionWidth
+        let height = pipeline.maxTotalThreadsPerThreadgroup / width
+        let threadgroupSize = MTLSize(width: width, height: height, depth: 1)
+        let threadgroups = MTLSize(
+            width: (primary.width + threadgroupSize.width - 1) / threadgroupSize.width,
+            height: (primary.height + threadgroupSize.height - 1) / threadgroupSize.height,
+            depth: 1
+        )
+        encoder.dispatchThreadgroups(threadgroups, threadsPerThreadgroup: threadgroupSize)
+        encoder.endEncoding()
+
+        return commandBuffer
     }
 
     // MARK: - Helpers

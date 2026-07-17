@@ -1,32 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      MetadataSection
-// Path:           Luce/Features/Inspector/PhotoMetadataList.swift
-// Style kind:     container (slot-composed)
-// Configuration semantic fields:
-//   - title: String
-//   - content: AnyView     (caller-supplied VStack of MetadataRows)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: per-row (section header is decorative)
-//   - traits: children are .staticText
-// Tokens used in default style (before/after):
-//   - VStack spacing 12      → tokens.spacing.m
-// Invariants not to move into styles:
-//   - Styles may decorate header and outer container, but must render
-//     configuration.content verbatim — no reordering, no iteration.
-// Variants to author (Phase 5):
-//   - .allCaps        # USER: tracking-wide uppercase header
-//   - .disclosure     # USER: collapsible
-//   - .card           # USER: elevated surface backdrop
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [single-row, multi-row]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `MetadataSection` variant.
 ///
 /// # USER: craft your design here

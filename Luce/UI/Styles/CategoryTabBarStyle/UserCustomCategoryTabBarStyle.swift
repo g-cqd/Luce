@@ -1,37 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      CategoryTabBar
-// Path:           Luce/Features/Editor/Adjustments/CategoryTabBar.swift
-// Style kind:     behavioral (horizontal scroll of Button items)
-// Configuration semantic fields:
-//   - items: [Item]              (id, systemImage, title, isSelected, select)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: per-item from Button label (glyph + title)
-//   - traits: .isButton + .isSelected when item.isSelected
-//   - value: n/a
-// Tokens used in default style (before/after):
-//   - HStack spacing 6           → tokens.spacing.xxs
-//   - inner HStack spacing 4     → tokens.spacing.xs
-//   - pill .padding.h 10 / .v 6  → tokens.spacing.sm / .xxs
-//   - strip .padding.h 16 / .v 4 → tokens.spacing.l / .xs
-//   - 0.12 pill fill opacity     → literal (awaiting opacity.pillSelected)
-// Invariants not to move into styles:
-//   - Selection haptic and binding mutation are pre-wired on item.select;
-//     never re-implement from the style with onTapGesture.
-//   - ScrollView must allow overflow — never wrap items in a FixedLayout.
-// Variants to author (Phase 5):
-//   - .underline     # USER: accent underline indicator
-//   - .segmented     # USER: equal-width segmented treatment
-//   - .iconOnly      # USER: compact landscape mode
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [first-selected, middle-selected, last-selected, scrolled]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `CategoryTabBar` variant.
 ///
 /// # USER: craft your design here

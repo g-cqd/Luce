@@ -194,9 +194,35 @@ struct ImageEffectTests {
 
     @Test func defaultPipelineProcessesWithAllEffects() async {
         let effects = ImagePipeline.defaultEffects()
-        // Adjustments + Temperature now run inside one composite Core Image
-        // stage, so the default chain has 8 top-level effects.
-        #expect(effects.count == 8)
+        // The default chain at top level (after Waves 3-6 ship):
+        //   1. Tone composite (Adjustments + ShoulderRolloff + Temperature
+        //      + CrossProcess + ToneCurve + HSL — six CI stages in one
+        //      render)
+        //   2. SubjectIsolation   — matte-driven channel modifier
+        //   3. PetzvalSwirl       — lens-formation bokeh
+        //   4. VeilingGlare       — uncoated-glass haze
+        //   5. Halation           — film light-bleed
+        //   6. Reticulation       — emulsion crackle (Wave 5)
+        //   7. AnamorphicFlare    — cinema flare
+        //   8. LocalContrast      — clarity / texture
+        //   9. IRAerochrome       — false-colour infrared (Wave 5)
+        //  10. QuickBokeh         — CI-backed Apple SDOF
+        //  11. HDREffect          — HDR midtone shape
+        //  12. ChromaticAberration
+        //  13. Aperture           — HDR-correct Metal depth bokeh
+        //  14. TiltShift          — gradient + depth defocus
+        //  15. DepthAtmosphere    — Beer-Lambert haze
+        //  16. LightLeaks         — vintage seal leak
+        //  17. Vignette
+        //  18. Grain
+        //  19. BlackAndWhite
+        //  20. Sabattier          — darkroom partial tone reversal (Wave 5)
+        //  21. DustHairScratches  — post-scan artifacts
+        //  22. NewtonRings        — scanner thin-film interference (Wave 5)
+        //
+        // Wave 6 frames (Polaroid border, sprocket holes) run AFTER the
+        // effect chain via a separate `frames` array on the pipeline.
+        #expect(effects.count == 22)
 
         let pipeline = ImagePipeline()
         let testImage = CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))

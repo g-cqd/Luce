@@ -1,21 +1,10 @@
 import SwiftUI
 
-/// Presenter-driven replacement for the legacy `ExportSheet`.
-///
-/// Reads and writes state exclusively through `ExportPresenter`, which is
-/// responsible for:
-///
-/// * persisting settings on successful export (`persistSettings` closure
-///   passed by the caller)
-/// * producing the `ExportRequest` at the moment the user taps Export
-///   (`requestProvider` closure)
-/// * orchestrating the service call, alert, and share-sheet URLs.
-///
-/// The view itself is a thin composer: it wires six decomposed section
-/// components (see `Components/`) into a `Form` inside a `NavigationStack`
-/// and owns the toolbar, alert, and share-sheet presentation. When the
-/// share-sheet URLs become non-empty, the view presents a
-/// `UIActivityViewController`; when `alertMessage` is non-nil, an alert.
+/// Composes the six export sections (see `Components/`) into a `Form`
+/// inside a `NavigationStack` and owns the toolbar, alert, and
+/// share-sheet presentation. All state lives on `ExportPresenter`,
+/// which persists settings, builds the `ExportRequest`, and
+/// orchestrates the service call.
 struct ExportScreen: View {
     @Bindable var presenter: ExportPresenter
     @Environment(\.dismiss) private var dismiss

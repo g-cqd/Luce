@@ -13,8 +13,7 @@ enum GuideRowKind: Sendable, Equatable {
     case glossary
 }
 
-/// Inputs supplied by the `GuideEntry` / `GlossaryRow` shells to the.
-///
+/// Inputs supplied by the `GuideEntry` / `GlossaryRow` shells to the
 /// shared `GuideRowStyle`. The shell is responsible for resolving the
 /// active `GuideLevel` against its `LeveledText` and handing the style
 /// plain `String`s — styles never see the level enum.
@@ -29,11 +28,11 @@ struct GuideRowStyleConfiguration {
     /// Level-resolved body copy for this row.
     let body: String
 
-    /// Optional caption chip describing the slider's range.
-    /// `nil` for glossary rows and for entries without a declared range.
+    /// Optional caption chip describing the slider's range. `nil` for
+    /// glossary rows and for entries without a declared range.
     let range: String?
 
-    /// Optional level-resolved italic footnote below the body.
-    /// `nil` for glossary rows and for entries without a note.
+    /// Optional level-resolved italic footnote below the body. `nil` for
+    /// glossary rows and for entries without a note.
     let note: String?
 }

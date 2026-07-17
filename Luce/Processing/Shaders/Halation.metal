@@ -7,6 +7,10 @@ struct HalationParams {
     float intensity;     // [0, 1]
     float threshold;     // luminance threshold (~0.7)
     float radius;        // blur radius in pixels
+    uint  useDepth;      // 0 = ignore disparity binding (legacy behavior)
+    float depthGateMin;  // [0, 1] disparity below which gate is closed
+    float depthGateMax;  // [0, 1] disparity above which gate is closed
+    float depthFeather;  // [0, 1] smoothstep window width on each edge
     float3 tint;         // spectral tint color (warm red default, e.g., (1.0, 0.4, 0.2))
 };
 
@@ -137,22 +141,47 @@ kernel void halation_blur_v(
 }
 
 // MARK: - Kernel 4: Composite
-// Blends the blurred halation with the original image.
+// Blends the blurred halation with the original image. Disparity at index 2
+// is bound by the Swift side regardless of `useDepth`; when `useDepth == 0`
+// the texture is unread (the Swift binding may be a sentinel — see
+// HalationEffect.apply). When `useDepth == 1`, a smoothstep window over
+// disparity gates the halation contribution to a depth range, so halation
+// only blooms on subjects within `[depthGateMin, depthGateMax]`.
 
 kernel void halation_composite(
-    texture2d<half, access::read>  originalTexture [[texture(0)]],
-    texture2d<half, access::read>  halationTexture [[texture(1)]],
-    texture2d<half, access::write> outTexture      [[texture(2)]],
-    constant HalationParams&       params          [[buffer(0)]],
-    uint2                          gid             [[thread_position_in_grid]]
+    texture2d<half, access::read>   originalTexture [[texture(0)]],
+    texture2d<half, access::read>   halationTexture [[texture(1)]],
+    texture2d<float, access::sample> disparityTex   [[texture(2)]],
+    texture2d<half, access::write>  outTexture      [[texture(3)]],
+    constant HalationParams&        params          [[buffer(0)]],
+    uint2                           gid             [[thread_position_in_grid]]
 ) {
     if (gid.x >= outTexture.get_width() || gid.y >= outTexture.get_height()) return;
 
     half4 original = originalTexture.read(gid);
     half4 halation = halationTexture.read(gid);
 
-    // Additive blend: output = original + intensity * halation
-    float3 result = float3(original.rgb) + params.intensity * float3(halation.rgb);
+    // Depth gate. Sampling at the original-image pixel via normalized UVs
+    // tolerates a disparity texture of any resolution — bilinear filter is
+    // requested in the sampler so a sub-resolution depth map upscales
+    // smoothly to the working texture's grid.
+    float gate = 1.0;
+    if (params.useDepth == 1u) {
+        constexpr sampler depthSampler(filter::linear, address::clamp_to_edge, coord::normalized);
+        float2 uv = (float2(gid) + 0.5) /
+                    float2(float(outTexture.get_width()), float(outTexture.get_height()));
+        float disp = disparityTex.sample(depthSampler, uv).r;
+
+        float half_feather = max(params.depthFeather, 1e-4) * 0.5;
+        float openEdge  = smoothstep(params.depthGateMin - half_feather,
+                                     params.depthGateMin + half_feather, disp);
+        float closeEdge = 1.0 - smoothstep(params.depthGateMax - half_feather,
+                                           params.depthGateMax + half_feather, disp);
+        gate = saturate(openEdge * closeEdge);
+    }
+
+    // Additive blend: output = original + intensity * gate * halation
+    float3 result = float3(original.rgb) + (params.intensity * gate) * float3(halation.rgb);
 
     outTexture.write(half4(half3(result), original.a), gid);
 }

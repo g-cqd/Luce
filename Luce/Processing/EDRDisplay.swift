@@ -4,32 +4,24 @@ import SwiftUI
     import UIKit
 #endif
 
-/// Live EDR (Extended Dynamic Range) headroom reading for the active.
+/// Live EDR headroom reading for the active scene. Gates HDR rendering:
+/// when the display has no headroom beyond SDR (`headroom <= 1.0`), HDR
+/// adjustments are invisible or misleading and the pipeline forces them
+/// off regardless of `AppSettings.disableHDRRendering`.
 ///
-/// scene. Used to gate HDR rendering: when the display has no headroom
-/// beyond SDR (`headroom <= 1.0`), HDR-flagged adjustments would be
-/// invisible or actively misleading, so the pipeline forces them off
-/// regardless of the user's `disableHDRRendering` preference.
-///
-/// Apple sample-code reference: *Determining support for EDR values*
-/// (Metal). The HIG color article makes this case explicitly: *"Test
-/// your app on different devices."*
+/// Apple sample: *Determining support for EDR values* (Metal).
 ///
 /// `@MainActor` because `UIApplication.connectedScenes` and the
-/// `UIScreen` properties it transitively reaches all require it.
+/// `UIScreen` properties it reaches all require it.
 @MainActor
 enum EDRDisplay {
-    /// Current potential EDR headroom for the foreground scene. `1.0`
-    /// means SDR; anything above means the display can drive brighter
-    /// pixels than the SDR white point.
+    /// `1.0` = SDR; anything above means the display can drive brighter
+    /// pixels than the SDR white point. Returns `1.0` when no
+    /// `UIWindowScene` is reachable (background, extension contexts,
+    /// non-iOS unit tests) — the safe SDR fallback.
     ///
-    /// Returns `1.0` when no `UIWindowScene` is reachable (background,
-    /// extension contexts, unit tests on non-iOS hosts) — the safe
-    /// SDR fallback that gates `lacksHeadroom` to `true`.
-    ///
-    /// Apple explicitly discourages `UIScreen.main` (multi-display +
-    /// Catalyst incorrectness), so we resolve the screen through the
-    /// active window scene only.
+    /// Resolves through the active window scene rather than the
+    /// discouraged `UIScreen.main` (multi-display / Catalyst correctness).
     static var potentialHeadroom: CGFloat {
         #if canImport(UIKit)
             let scenes = UIApplication.shared.connectedScenes
@@ -49,13 +41,11 @@ enum EDRDisplay {
         potentialHeadroom <= 1.0 + 0.001
     }
 
-    /// Live EDR headroom for the foreground scene — the ceiling the.
-    ///
-    /// renderer can drive *right now*. Lower than `potentialHeadroom`
-    /// when the system is throttling (thermals, ambient brightness,
-    /// content power). Read at render time as the `targetHeadroom`
-    /// argument to `CIFilter.toneMapHeadroom()` so HDR output never
-    /// overshoots what the display can show.
+    /// Ceiling the renderer can drive *right now*. Lower than
+    /// `potentialHeadroom` when the system is throttling (thermals,
+    /// ambient brightness, content power). Read at render time as
+    /// `CIFilter.toneMapHeadroom()`'s `targetHeadroom` so HDR output
+    /// never overshoots what the display can show.
     ///
     /// Returns `1.0` when no `UIWindowScene` is reachable.
     static var currentHeadroom: CGFloat {

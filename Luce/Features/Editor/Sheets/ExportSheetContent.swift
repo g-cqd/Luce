@@ -1,13 +1,11 @@
 import SwiftUI
 
 /// Hosts the `ExportPresenter` for the lifetime of a single sheet
-/// presentation.
-///
-/// The presenter is constructed once in `init` and stored in `@State`, so it
-/// survives the parent's body recomputations but resets every time the sheet
-/// is re-presented. The presenter's `previewImage` is kept in sync with
-/// `presenter.processedImage` by a small `onChange` bridge — the presenter
-/// itself has no dependency on `EditorPresenter`.
+/// presentation. The presenter is constructed once in `init` and
+/// stored in `@State`, so it survives body recomputations but resets
+/// on each re-presentation. An `onChange` bridge keeps the presenter's
+/// `previewImage` in sync with `processedImage` — the presenter itself
+/// has no dependency on `EditorPresenter`.
 struct ExportSheetContent: View {
     @Bindable var presenter: EditorPresenter
     @State private var exportPresenter: ExportPresenter
@@ -30,11 +28,9 @@ struct ExportSheetContent: View {
     }
 
     private static func makePresenter(presenter: EditorPresenter) -> ExportPresenter {
-        // No `service:` — `ExportPresenter` resolves `\.exportService`
-        // from the ambient dependency container. The live key registers
-        // a single `ExportService` instance whose pipeline reuses the
-        // app's `\.metalContext`, so behaviour matches the previous
-        // `ExportService(pipeline: presenter.pipeline)` wiring.
+        // `ExportPresenter` resolves `\.exportService` from the ambient
+        // container — a single `ExportService` whose pipeline reuses
+        // the app's `\.metalContext`.
         ExportPresenter(
             settings: presenter.exportSettings,
             capabilities: ExportCapabilities(
@@ -50,7 +46,8 @@ struct ExportSheetContent: View {
                     snapshot: presenter.document.photoEdit.snapshot,
                     metadata: presenter.document.sourceMetadata,
                     settings: currentSettings,
-                    baseName: presenter.exportBaseName
+                    baseName: presenter.exportBaseName,
+                    depthData: presenter.session.currentDepthData
                 )
             },
             persistSettings: { [weak presenter] settings in

@@ -1,12 +1,10 @@
 import SwiftUI
+import simd
 
-/// Top-level editor shell.
-///
-/// Owns chrome, fullscreen state, import
+/// Top-level editor shell. Owns chrome, fullscreen state, import
 /// coordinator, sheet presentation, the undo manager hookup, and error
 /// alerts. Layout branching lives in `EditorLayout`; action wiring lives
-/// in `EditorActionModelBuilder`. The screen itself just composes the
-/// pieces and decides what each layout slot contains.
+/// in `EditorActionModelBuilder`.
 struct EditorScreen: View {
     @Bindable var presenter: EditorPresenter
     @Environment(Router.self) private var router
@@ -15,16 +13,12 @@ struct EditorScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.undoManager) private var undoManager
 
-    /// Transient chrome / import state kept local. `chrome` is a tiny
-    /// per-screen UIKit-adjacent controller; `importCoordinator` owns
-    /// the PhotosPicker / file-importer flags that have no external
-    /// entry points.
     @State private var chrome = ChromeController()
     @State private var importCoordinator = EditorImportCoordinator()
 
     // Sheets, fullscreen, inspector visibility, and the compact-library
     // drawer all live on `Router` so they can be driven from deep links
-    // and App Intents. See `Luce/Navigation/Router.swift`.
+    // and App Intents.
 
     private var hasImage: Bool { presenter.document.originalImage != nil }
     private var isCompact: Bool { hSizeClass == .compact }
@@ -62,10 +56,10 @@ struct EditorScreen: View {
                     }
                 }
             }
-            // NOTE: Intentionally no ToolbarItemGroup(placement: .keyboard).
-            // Inserting it on iOS 26 triggers a UIKit observation feedback
-            // loop on _UIFloatingBarContainerView / ScrollPocketCollectorModel
-            // that bleeds memory until jetsam. Keyboard dismisses via
+            // No ToolbarItemGroup(placement: .keyboard) — on iOS 26 it
+            // triggers a UIKit observation feedback loop on
+            // _UIFloatingBarContainerView / ScrollPocketCollectorModel that
+            // bleeds memory until jetsam. Keyboard dismisses via
             // scrollDismissesKeyboard(.interactively) on the inspector scroll
             // and tap-outside on the canvas.
         }
@@ -108,12 +102,8 @@ struct EditorScreen: View {
 
     // MARK: - Action models
 
-    /// Single source of truth for the action models.
-    ///
-    /// Recomputed per
-    /// render — the cost is just seven small struct allocations and a
-    /// handful of trailing closures, and recomputing avoids drift
-    /// between the regular bar and the compact bar.
+    /// Recomputed per render so the regular and compact bars can't drift —
+    /// the cost is seven small struct allocations plus trailing closures.
     private var actionModels: EditorActionModels {
         EditorActionModelBuilder.build(
             presenter: presenter,
@@ -138,6 +128,13 @@ struct EditorScreen: View {
                     return presenter.baselineProcessedImage ?? presenter.processedImage
             }
         }()
+        // Passing `nil` (rather than an always-installed closure that
+        // bails internally) lets `ImageCanvas` fall through to its
+        // single-tap path so chrome / fullscreen behaviour is unchanged
+        // on every photo where no depth-aware effect is engaged.
+        let focusTap: ((SIMD2<Float>) -> Void)? = presenter.isFocusPullGestureActive
+            ? { [coordinator = presenter.focusPullCoordinator] uv in coordinator.handleTap(uv: uv) }
+            : nil
         return ImageCanvas(
             image: displayedImage,
             isProcessing: presenter.isProcessing,
@@ -150,7 +147,9 @@ struct EditorScreen: View {
             onPreviewBefore: { isHolding in
                 presenter.viewMode = isHolding ? .showingBefore : .edited
             },
-            onToggleBeforeAfter: toggleBeforeAfter
+            onToggleBeforeAfter: toggleBeforeAfter,
+            onFocusTap: focusTap,
+            focusReticle: presenter.focusPullCoordinator.reticle?.uv
         )
         // Drop target is attached at the body root via `.editorImportSources`.
         .overlay(alignment: .topLeading) {
@@ -162,11 +161,9 @@ struct EditorScreen: View {
         }
     }
 
-    /// `.inspector(isPresented:)` wants a `Binding<Bool>`, not a keypath.
-    ///
-    /// into `@Bindable var router`. Route it through a computed binding
-    /// that reads from / writes to `router.isInspectorVisible`. The
-    /// router is `@Observable` so SwiftUI's tracker still picks up
+    /// `.inspector(isPresented:)` wants a `Binding<Bool>`, not a keypath
+    /// into `@Bindable var router` — bridge through a computed binding.
+    /// The router is `@Observable` so SwiftUI's tracker still picks up
     /// changes.
     private var inspectorBinding: Binding<Bool> {
         Binding(
@@ -177,12 +174,10 @@ struct EditorScreen: View {
 
     // MARK: - Compact library shelf
 
-    /// Inline carousel rendered inside the drawer body, just above the.
-    ///
-    /// action bar. No glass — the drawer itself is on a black surface
-    /// so the carousel reads as part of it. The Library toolbar button
-    /// doubles as the close affordance via a symbol-replace morph, so
-    /// no in-carousel close button.
+    /// Inline carousel rendered above the action bar inside the drawer.
+    /// No glass — the drawer's black surface reads through. The Library
+    /// toolbar button doubles as the close affordance via a symbol-replace
+    /// morph, so no in-carousel close button.
     @ViewBuilder
     private var compactLibrarySectionContent: some View {
         if router.isCompactLibraryOpen {
@@ -203,6 +198,13 @@ struct EditorScreen: View {
                     return presenter.baselineProcessedImage ?? presenter.processedImage
             }
         }()
+        // Forwarding focus-pull through FullscreenCanvasChrome (rather
+        // than only the windowed path) keeps tap-to-focus available
+        // while chrome is hidden — taps on the photo move the focus
+        // plane instead of just toggling chrome.
+        let focusTap: ((SIMD2<Float>) -> Void)? = presenter.isFocusPullGestureActive
+            ? { [coordinator = presenter.focusPullCoordinator] uv in coordinator.handleTap(uv: uv) }
+            : nil
         return FullscreenCanvasChrome(
             image: displayedImage,
             isProcessing: presenter.isProcessing,
@@ -212,7 +214,9 @@ struct EditorScreen: View {
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
             },
             onExitFullscreen: toggleFullscreen,
-            chrome: chrome
+            chrome: chrome,
+            onFocusTap: focusTap,
+            focusReticle: presenter.focusPullCoordinator.reticle?.uv
         )
     }
 

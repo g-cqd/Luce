@@ -1,16 +1,12 @@
 import SwiftUI
 
-/// Baseline `CustomSliderStyle`.
+/// Capsule track + filled progress + circular thumb with optional tick
+/// marks at snap targets. Intentionally close to UIKit's `UISlider`
+/// muscle memory so the control reads as a slider at first glance.
 ///
-/// Renders a Capsule track + filled
-/// progress + circular thumb, with optional tick marks at snap targets.
-///
-/// The default is intentionally close to UIKit's `UISlider` /
-/// `Slider` muscle memory: capsule track, accent-coloured fill, white
-/// thumb with a subtle shadow. It works on both axes — the only
-/// branching is shape rotation; positioning is driven by the shell's
-/// pre-computed `thumbOffset`, so the same painting logic flips with
-/// the configuration.
+/// Single painting path covers both axes — positioning rides on the
+/// shell's pre-computed `thumbOffset`, so axis only affects shape
+/// rotation, not branching layout logic.
 struct DefaultCustomSliderStyle: CustomSliderStyle {
     @Environment(\.designTokens) private var tokens
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast

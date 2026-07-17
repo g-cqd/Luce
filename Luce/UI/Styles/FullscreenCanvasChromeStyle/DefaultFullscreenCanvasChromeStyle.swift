@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// Phase-2 baseline — reproduces the pre-refactor `FullscreenCanvasChrome`
-/// body verbatim: top-trailing exit button with a `.title3` glyph in a
-/// 44×44 tap target, Liquid Glass circle background, default-padded from
-/// the safe-area edge, crossfading on visibility changes over
-/// `tokens.duration.medium` (0.20s), with a full-bleed black backdrop.
+/// Top-trailing exit button (44pt tap target, Liquid Glass circle
+/// backing) over a full-bleed black canvas. Visibility changes
+/// crossfade over `tokens.duration.medium`; Reduce Motion disables
+/// the transition.
 struct DefaultFullscreenCanvasChromeStyle: FullscreenCanvasChromeStyle {
     @Environment(\.designTokens) private var tokens
 

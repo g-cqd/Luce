@@ -1,0 +1,230 @@
+import Foundation
+
+/// Produces tiny, deterministic DNG files without relying on Image I/O or bundled camera assets.
+nonisolated enum DNGTestFixture {
+    nonisolated struct Entry {
+        let tag: UInt16
+        let type: UInt16
+        let count: UInt32
+        let payload: [UInt8]
+    }
+
+    nonisolated static func colorFilterArray(
+        width: Int = 4,
+        height: Int = 4,
+        bitsPerSample: UInt16 = 12,
+        compression: UInt16 = 1
+    ) -> Data {
+        let samples = (0..<(width * height)).map { UInt16(64 + $0 * 128) }
+        let pixels = packedRows(
+            samples: samples,
+            samplesPerRow: width,
+            bitsPerSample: Int(bitsPerSample)
+        )
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: bitsPerSample,
+            compression: compression,
+            photometricInterpretation: 32_803,
+            samplesPerPixel: 1,
+            extraEntries: [
+                Entry(tag: 33_421, type: 3, count: 2, payload: shorts([2, 2])),
+                Entry(tag: 33_422, type: 1, count: 4, payload: [0, 1, 1, 2]),
+                Entry(tag: 50_710, type: 1, count: 3, payload: [0, 1, 2]),
+                Entry(tag: 50_711, type: 3, count: 1, payload: shorts([1])),
+            ],
+            pixels: pixels
+        )
+    }
+
+    nonisolated static func linearRaw(width: Int = 2, height: Int = 2) -> Data {
+        let samples: [UInt16] = [
+            1_024, 2_048, 3_072,
+            4_096, 5_120, 6_144,
+            7_168, 8_192, 9_216,
+            10_240, 11_264, 12_288,
+        ]
+        let pixels = samples.flatMap(littleEndianBytes)
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: 1,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            extraEntries: [],
+            pixels: pixels
+        )
+    }
+
+    nonisolated static func replacingStripOffset(in data: Data, with value: UInt32) -> Data {
+        var bytes = [UInt8](data)
+        let entryCount = Int(readUInt16(bytes, at: 8))
+        for index in 0..<entryCount {
+            let entryOffset = 10 + index * 12
+            guard readUInt16(bytes, at: entryOffset) == 273 else { continue }
+            writeUInt32(value, to: &bytes, at: entryOffset + 8)
+            break
+        }
+        return Data(bytes)
+    }
+
+    nonisolated private static func makeDNG(
+        width: Int,
+        height: Int,
+        bitsPerSample: UInt16,
+        compression: UInt16,
+        photometricInterpretation: UInt16,
+        samplesPerPixel: UInt16,
+        extraEntries: [Entry],
+        pixels: [UInt8]
+    ) -> Data {
+        let identityMatrix = signedRationals([
+            1, 0, 0,
+            0, 1, 0,
+            0, 0, 1,
+        ])
+        let blackLevelValues = Array(repeating: UInt32(64), count: Int(samplesPerPixel))
+        let whiteLevelValues = Array(repeating: UInt16.max, count: Int(samplesPerPixel))
+        var entries: [Entry] = [
+            Entry(tag: 256, type: 4, count: 1, payload: longs([UInt32(width)])),
+            Entry(tag: 257, type: 4, count: 1, payload: longs([UInt32(height)])),
+            Entry(tag: 258, type: 3, count: 1, payload: shorts([bitsPerSample])),
+            Entry(tag: 259, type: 3, count: 1, payload: shorts([compression])),
+            Entry(tag: 262, type: 3, count: 1, payload: shorts([photometricInterpretation])),
+            Entry(tag: 273, type: 4, count: 1, payload: []),
+            Entry(tag: 274, type: 3, count: 1, payload: shorts([1])),
+            Entry(tag: 277, type: 3, count: 1, payload: shorts([samplesPerPixel])),
+            Entry(tag: 278, type: 4, count: 1, payload: longs([UInt32(height)])),
+            Entry(tag: 279, type: 4, count: 1, payload: longs([UInt32(pixels.count)])),
+            Entry(tag: 284, type: 3, count: 1, payload: shorts([1])),
+            Entry(tag: 317, type: 3, count: 1, payload: shorts([1])),
+            Entry(tag: 50_706, type: 1, count: 4, payload: [1, 7, 1, 0]),
+            Entry(
+                tag: 50_714,
+                type: 5,
+                count: UInt32(blackLevelValues.count),
+                payload: rationals(blackLevelValues)
+            ),
+            Entry(
+                tag: 50_717,
+                type: 3,
+                count: UInt32(whiteLevelValues.count),
+                payload: shorts(whiteLevelValues)
+            ),
+            Entry(tag: 50_719, type: 5, count: 2, payload: rationals([0, 0])),
+            Entry(
+                tag: 50_720,
+                type: 5,
+                count: 2,
+                payload: rationals([UInt32(width), UInt32(height)])
+            ),
+            Entry(tag: 50_728, type: 5, count: 3, payload: rationals([1, 1, 1])),
+            Entry(tag: 50_964, type: 10, count: 9, payload: identityMatrix),
+        ]
+        entries.append(contentsOf: extraEntries)
+        entries.sort { $0.tag < $1.tag }
+
+        let ifdByteCount = 2 + entries.count * 12 + 4
+        var nextPayloadOffset = 8 + ifdByteCount
+        var externalOffsets: [Int: Int] = [:]
+        for (index, entry) in entries.enumerated() where entry.payload.count > 4 {
+            externalOffsets[index] = nextPayloadOffset
+            nextPayloadOffset += entry.payload.count
+        }
+        let imageOffset = nextPayloadOffset
+
+        var result: [UInt8] = [0x49, 0x49, 0x2A, 0x00]
+        result.append(contentsOf: littleEndianBytes(UInt32(8)))
+        result.append(contentsOf: littleEndianBytes(UInt16(entries.count)))
+
+        for (index, entry) in entries.enumerated() {
+            result.append(contentsOf: littleEndianBytes(entry.tag))
+            result.append(contentsOf: littleEndianBytes(entry.type))
+            result.append(contentsOf: littleEndianBytes(entry.count))
+
+            if entry.tag == 273 {
+                result.append(contentsOf: littleEndianBytes(UInt32(imageOffset)))
+            } else if let offset = externalOffsets[index] {
+                result.append(contentsOf: littleEndianBytes(UInt32(offset)))
+            } else {
+                result.append(contentsOf: entry.payload)
+                result.append(contentsOf: repeatElement(0, count: 4 - entry.payload.count))
+            }
+        }
+        result.append(contentsOf: littleEndianBytes(UInt32(0)))
+
+        for (index, entry) in entries.enumerated() where externalOffsets[index] != nil {
+            result.append(contentsOf: entry.payload)
+        }
+        result.append(contentsOf: pixels)
+        return Data(result)
+    }
+
+    nonisolated private static func packedRows(
+        samples: [UInt16],
+        samplesPerRow: Int,
+        bitsPerSample: Int
+    ) -> [UInt8] {
+        var result: [UInt8] = []
+        for rowStart in stride(from: 0, to: samples.count, by: samplesPerRow) {
+            var accumulator: UInt64 = 0
+            var bitCount = 0
+            for sample in samples[rowStart..<(rowStart + samplesPerRow)] {
+                accumulator = (accumulator << bitsPerSample) | UInt64(sample)
+                bitCount += bitsPerSample
+                while bitCount >= 8 {
+                    let shift = bitCount - 8
+                    result.append(UInt8((accumulator >> shift) & 0xFF))
+                    bitCount -= 8
+                    accumulator &= bitCount == 0 ? 0 : (1 << bitCount) - 1
+                }
+            }
+            if bitCount > 0 {
+                result.append(UInt8((accumulator << (8 - bitCount)) & 0xFF))
+            }
+        }
+        return result
+    }
+
+    nonisolated private static func shorts(_ values: [UInt16]) -> [UInt8] {
+        values.flatMap(littleEndianBytes)
+    }
+
+    nonisolated private static func longs(_ values: [UInt32]) -> [UInt8] {
+        values.flatMap(littleEndianBytes)
+    }
+
+    nonisolated private static func rationals(_ values: [UInt32]) -> [UInt8] {
+        values.flatMap { littleEndianBytes($0) + littleEndianBytes(UInt32(1)) }
+    }
+
+    nonisolated private static func signedRationals(_ values: [Int32]) -> [UInt8] {
+        values.flatMap { littleEndianBytes(UInt32(bitPattern: $0)) + littleEndianBytes(UInt32(1)) }
+    }
+
+    nonisolated private static func littleEndianBytes(_ value: UInt16) -> [UInt8] {
+        [UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)]
+    }
+
+    nonisolated private static func littleEndianBytes(_ value: UInt32) -> [UInt8] {
+        [
+            UInt8(value & 0xFF),
+            UInt8((value >> 8) & 0xFF),
+            UInt8((value >> 16) & 0xFF),
+            UInt8((value >> 24) & 0xFF),
+        ]
+    }
+
+    nonisolated private static func readUInt16(_ bytes: [UInt8], at offset: Int) -> UInt16 {
+        UInt16(bytes[offset]) | UInt16(bytes[offset + 1]) << 8
+    }
+
+    nonisolated private static func writeUInt32(_ value: UInt32, to bytes: inout [UInt8], at offset: Int) {
+        let encoded = littleEndianBytes(value)
+        bytes.replaceSubrange(offset..<(offset + 4), with: encoded)
+    }
+}

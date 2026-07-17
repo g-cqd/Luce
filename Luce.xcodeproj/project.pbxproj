@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
+		465F76932FB9F08100CBC129 /* AemiTesting in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000031 /* AemiTesting */; };
 		AA0000000000000000000006 /* Dependence in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000005 /* Dependence */; };
 		AA000000000000000000000B /* DependenceTesting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000A /* DependenceTesting */; };
 		AA000000000000000000000F /* ConcurrencyExtras in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000E /* ConcurrencyExtras */; };
@@ -68,6 +69,7 @@
 		460935212F734E1600AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				465F76932FB9F08100CBC129 /* AemiTesting in Frameworks */,
 				460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */,
 				AA000000000000000000000B /* DependenceTesting in Frameworks */,
 				AA000000000000000000000F /* ConcurrencyExtras in Frameworks */,

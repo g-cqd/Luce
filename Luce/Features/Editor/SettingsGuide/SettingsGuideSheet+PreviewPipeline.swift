@@ -54,6 +54,30 @@ extension SettingsGuideSheet {
                         "`EditorPresenter.updateHQViewport(normalizedRect:pixelSize:)` drives the HQ overlay. It renders a crop of `document.originalImage` (the full-res recipe) through `ImagePipeline.defaultEffects()` at the on-screen pixel size, matching what `Export` would produce."
                 )
             )
+            GuideEntry(
+                level: level,
+                title: "AI Depth Fallback",
+                description: LeveledText(
+                    simple:
+                        "Lets the app figure out where the subject is on photos without real depth data, so depth effects can still work.",
+                    photo:
+                        "Portrait-mode photos carry captured depth that powers the depth-aware effects. Other photos normally leave those effects inactive. Turning this setting on runs an on-device subject detector when a photo opens and produces a fallback mask, so effects like **Subject Isolation** and **Quick Bokeh** apply on any photo.",
+                    expert:
+                        "Toggles `AppSettings.allowDepthAIFallback`. When on and the asset lacks both captured disparity and the portrait-effects matte, `EditorSession.loadDepthDataForCurrentDocument` runs `VNGenerateForegroundInstanceMaskRequest` once at install and exposes the synthesised matte via `EffectContext.depthData?.matte`.",
+                    full:
+                        "Default off. Synthesis is one-shot per photo (cached); subsequent slider ticks consume the cached matte. Effects needing a true disparity *gradient* (`ApertureEffect` variable-radius CoC, `DepthAtmosphereEffect` Beer-Lambert extinction) cannot use the binary matte and stay inactive. Effects that consume a matte directly (`SubjectIsolationEffect`, `QuickBokehEffect`) work fully."
+                ),
+                note: LeveledText(
+                    simple:
+                        "First time you use a depth effect on a normal photo, there's a small delay while the app inspects it.",
+                    photo:
+                        "First use on a non-Portrait photo adds ~100–300 ms of latency while Vision detects the subject. After that, toggling effects on and off is instant.",
+                    expert:
+                        "Vision request cost is paid once per `EditorSession.install`. The synthesised matte stays in `currentDepthData` for the life of the document. Off by default to avoid implicit on-device ML behaviour surprising the user.",
+                    full:
+                        "Setting is reachable via `UserDefaults` key `settings.depth.allowAIFallback` until a dedicated Settings screen ships. The synthesised matte is binary by construction — there is no synthetic disparity gradient and no path to recover one from a single RGB image without depth estimation, which Luce does not bundle."
+                )
+            )
         } header: {
             Text("Preview Pipeline")
         } footer: {

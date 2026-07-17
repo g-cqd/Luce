@@ -75,6 +75,7 @@ struct EditorPresenterBaselineTests {
             sourceMetadata: nil,
             rawData: nil,
             persistentID: "test:baseline",
+            assetData: nil,
             supportsLensCorrection: false,
             supportsMoireReduction: false,
             supportsRawContrast: false,

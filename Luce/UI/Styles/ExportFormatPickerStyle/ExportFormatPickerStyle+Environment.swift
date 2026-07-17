@@ -20,11 +20,9 @@ extension ExportFormatPickerStyle where Self == DefaultExportFormatPickerStyle {
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any ExportFormatPickerStyle` alone would hide them.
 private struct _ExportFormatPickerStyleHost<S: ExportFormatPickerStyle>: View {
     let style: S
     let configuration: ExportFormatPickerStyleConfiguration
@@ -34,11 +32,9 @@ private struct _ExportFormatPickerStyleHost<S: ExportFormatPickerStyle>: View {
     }
 }
 
-/// Type-erased `ExportFormatPickerStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `ExportFormatPickerStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyExportFormatPickerStyle: ExportFormatPickerStyle {
     private let _body: @MainActor (ExportFormatPickerStyleConfiguration) -> AnyView
 

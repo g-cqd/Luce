@@ -1,17 +1,9 @@
 import SwiftUI
 
-/// Phase-0 baseline — verbatim port of the pre-refactor `ValueSlider`
-/// chrome.
-///
-/// | Original literal                          | Token path              | Value |
-/// |-------------------------------------------|-------------------------|-------|
-/// | `VStack(spacing: 6)`                      | `tokens.spacing.xxs`    | 6     |
-/// | `HStack(spacing: 8)`                      | `tokens.spacing.s`      | 8     |
-/// | `Spacer(minLength: 4)`                    | `tokens.spacing.xs`     | 4     |
-/// | `.tint(.accentColor)`                     | `tokens.colors.accent`  | —     |
-///
-/// Title font (`.subheadline`) stays literal — typographic scale is
-/// governed by dynamic type, not a design-token dimension.
+/// Title row (label + optional enable toggle + numeric field) above
+/// the slider, with consistent `tokens.colors.accent` tint so the
+/// fill matches the surrounding accent. Title is `.subheadline` —
+/// typographic scale belongs to Dynamic Type, not a design token.
 struct DefaultValueSliderStyle: ValueSliderStyle {
     @Environment(\.designTokens) private var tokens
 

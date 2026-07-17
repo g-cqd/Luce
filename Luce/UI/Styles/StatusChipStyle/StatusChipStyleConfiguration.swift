@@ -7,9 +7,7 @@ import SwiftUI
 /// `.tint.opacity(...)`, matching the call-site idiom
 /// `StatusChip("…").tint(.orange)`.
 struct StatusChipStyleConfiguration {
-    /// User-visible text.
-    ///
-    /// The default style uppercases this for display
+    /// User-visible text. The default style uppercases this for display
     /// but callers pass it in natural case.
     let text: String
     /// Optional SF Symbol placed on the leading edge.

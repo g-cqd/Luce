@@ -23,11 +23,9 @@ protocol Haptics: Sendable {
     func prepare()
 }
 
-/// Production implementation — forwards to the existing `HapticEngine`.
-///
-/// when the user-facing `AppSettings.hapticsEnabled` toggle is on. When
-/// the user has muted haptics, every call no-ops so the editor stays
-/// silent.
+/// Production implementation — forwards to `HapticEngine` when the
+/// user-facing `AppSettings.hapticsEnabled` toggle is on. When the user
+/// has muted haptics, every call no-ops so the editor stays silent.
 ///
 /// HIG `Playing haptics`: *"Make haptics optional. Let people turn off
 /// or mute haptics, and make sure people can still enjoy your app or

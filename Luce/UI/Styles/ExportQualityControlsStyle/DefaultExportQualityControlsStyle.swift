@@ -1,12 +1,9 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor.
-///
-/// `ExportQualityControls.body` verbatim: a `Form` section titled
-/// "Quality" with a conditional VStack-wrapped labeled slider
-/// (quality) and a conditional bit-depth menu picker. Inapplicable
-/// sub-controls collapse; the section still renders so the caller can
-/// rely on stable section ordering.
+/// `Form` "Quality" section: conditional labeled quality slider plus a
+/// conditional bit-depth picker. Inapplicable sub-controls collapse,
+/// but the section itself always renders so callers can rely on stable
+/// section ordering across format changes.
 struct DefaultExportQualityControlsStyle: ExportQualityControlsStyle {
     @Environment(\.designTokens) private var tokens
 

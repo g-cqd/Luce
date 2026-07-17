@@ -10,6 +10,9 @@ struct ChromaticAberrationParams {
     float centerX;         // [0, 1] normalized optical center X
     float centerY;         // [0, 1] normalized optical center Y
     float maxShiftPixels;  // maximum displacement in pixels at r=1
+    uint  useDepth;        // 0 = ignore disparity binding (legacy behavior)
+    float focusDisparity;  // [0, 1] disparity treated as in-focus
+    float outOfFocusBoost; // multiplier on CA when far from focus plane
 };
 
 // MARK: - Kernel
@@ -29,10 +32,11 @@ struct ChromaticAberrationParams {
 /// sampling demands single-precision UV math. The pixel-data path
 /// runs in fp16, matching RGBA16F storage.
 kernel void chromatic_aberration_kernel(
-    texture2d<half, access::sample> inTexture  [[texture(0)]],
-    texture2d<half, access::write>  outTexture [[texture(1)]],
-    constant ChromaticAberrationParams& params [[buffer(0)]],
-    uint2                           gid        [[thread_position_in_grid]]
+    texture2d<half, access::sample>  inTexture    [[texture(0)]],
+    texture2d<float, access::sample> disparityTex [[texture(1)]],
+    texture2d<half, access::write>   outTexture   [[texture(2)]],
+    constant ChromaticAberrationParams& params    [[buffer(0)]],
+    uint2                           gid           [[thread_position_in_grid]]
 ) {
     uint width = outTexture.get_width();
     uint height = outTexture.get_height();
@@ -52,10 +56,22 @@ kernel void chromatic_aberration_kernel(
     ));
     float r = length(delta) / (maxDist + 1e-6);
 
-    // Seidel r^2 displacement for each channel
+    // Optional depth boost: scale the wavelength-dispersion magnitude by
+    // distance from the focus plane. `1 + boost * |disp - focus|` keeps
+    // the in-focus magnitude identical to the legacy path (multiplier 1)
+    // while defocused pixels receive `1 + boost` at the far end.
+    float depthMult = 1.0;
+    if (params.useDepth == 1u) {
+        constexpr sampler depthSampler(filter::linear, address::clamp_to_edge, coord::normalized);
+        float2 uv = (float2(gid) + 0.5) / float2(float(width), float(height));
+        float disp = disparityTex.sample(depthSampler, uv).r;
+        depthMult = 1.0 + params.outOfFocusBoost * saturate(abs(disp - params.focusDisparity));
+    }
+
+    // Seidel r^2 displacement for each channel, depth-scaled when active.
     float r2 = r * r;
-    float redDisp  = params.intensity * params.redShift  * r2 * params.maxShiftPixels;
-    float blueDisp = params.intensity * params.blueShift * r2 * params.maxShiftPixels;
+    float redDisp  = params.intensity * params.redShift  * r2 * params.maxShiftPixels * depthMult;
+    float blueDisp = params.intensity * params.blueShift * r2 * params.maxShiftPixels * depthMult;
 
     // Radial direction vector
     float2 dir = delta / (length(delta) + 1e-6);

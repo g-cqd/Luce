@@ -27,7 +27,10 @@ nonisolated struct ChromaticAberrationEffect: ImageEffect {
             blueShift: snapshot.chromaticAberrationBlueShift,
             centerX: 0.5,
             centerY: 0.5,
-            maxShiftPixels: 0  // Set in apply()
+            maxShiftPixels: 0,
+            useDepth: 0,
+            focusDisparity: snapshot.chromaticAberrationFocusDisparity,
+            outOfFocusBoost: snapshot.chromaticAberrationOutOfFocusBoost
         )
     }
 
@@ -37,13 +40,22 @@ nonisolated struct ChromaticAberrationEffect: ImageEffect {
         context: borrowing EffectContext
     ) throws -> MTLTexture {
         var params = makeParameters(for: snapshot)
-        // ~20px max displacement on a 3000px diagonal at intensity=1
+        // ~20 px max displacement on a 3000 px diagonal at intensity = 1.
         params.maxShiftPixels = context.imageDiagonal * 0.007
+
+        // Sentinel disparity binding — see HalationEffect.apply for the pattern.
+        let disparityBinding: MTLTexture
+        if snapshot.chromaticAberrationUseDepth, let disparity = context.depthData?.disparity {
+            params.useDepth = 1
+            disparityBinding = disparity
+        } else {
+            disparityBinding = input
+        }
 
         let output = try context.makeTemp()
         try context.metal.dispatch(
             functionName: "chromatic_aberration_kernel",
-            input: input,
+            inputs: [input, disparityBinding],
             output: output,
             params: params,
             commandBuffer: context.commandBuffer

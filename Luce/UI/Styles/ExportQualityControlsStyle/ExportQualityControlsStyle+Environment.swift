@@ -20,11 +20,9 @@ extension ExportQualityControlsStyle where Self == DefaultExportQualityControlsS
 
 // MARK: - Type erasure with DynamicProperty installation
 
-/// Generic host that keeps the style's concrete type visible to.
-///
-/// SwiftUI's graph installer. Because `S` is concrete here (not
-/// `any`), SwiftUI reflects through this view and installs every
-/// `@Environment` / `@State` wrapper declared on the style.
+/// Concrete generic host so SwiftUI's graph installer can reflect
+/// through `S` and install the style's `@Environment` / `@State`
+/// wrappers — `any ExportQualityControlsStyle` alone would hide them.
 private struct _ExportQualityControlsStyleHost<S: ExportQualityControlsStyle>: View {
     let style: S
     let configuration: ExportQualityControlsStyleConfiguration
@@ -34,11 +32,9 @@ private struct _ExportQualityControlsStyleHost<S: ExportQualityControlsStyle>: V
     }
 }
 
-/// Type-erased `ExportQualityControlsStyle` that preserves DynamicProperty installation.
-///
-/// for the underlying style. The environment and modifier both wrap
-/// concrete styles in this automatically; call sites never construct
-/// it directly.
+/// Type-erased `ExportQualityControlsStyle` that preserves DynamicProperty
+/// installation for the underlying style. Constructed automatically by
+/// the environment plumbing; not intended for direct use at call sites.
 struct AnyExportQualityControlsStyle: ExportQualityControlsStyle {
     private let _body: @MainActor (ExportQualityControlsStyleConfiguration) -> AnyView
 

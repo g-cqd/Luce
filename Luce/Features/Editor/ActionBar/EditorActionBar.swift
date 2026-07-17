@@ -1,15 +1,12 @@
 import SwiftUI
 
-/// Primary editor action bar.
+/// Primary editor action bar. Adapts between compact (single Import
+/// menu, promoted Fullscreen button) and regular (separate Photo
+/// Library / Open File buttons, Inspector + window-level Fullscreen
+/// controls).
 ///
-/// Adapts between compact (single Import menu,
-/// promoted Fullscreen button) and regular (separate Photo Library / Open
-/// File buttons, Inspector + window-level Fullscreen controls).
-///
-/// Phase C (Editor UI Decomposition): collapses the previous 14-prop
-/// surface into a single `EditorActionModels`. Composes group atoms via
-/// `ActionBar { leading; trailing }`; each group encapsulates its own
-/// compact-vs-regular variation.
+/// Composes group atoms via `ActionBar { leading; trailing }`; each
+/// group encapsulates its own compact-vs-regular variation.
 struct EditorActionBar: View {
     let models: EditorActionModels
 
@@ -29,7 +26,7 @@ struct EditorActionBar: View {
         ImportGroup(actions: models.imports)
 
         if models.hasImage {
-            // Inter-group separator: tighter on compact to keep more
+            // Tighter inter-group spacing on compact keeps more
             // affordances visible inside the bar's pill.
             Spacer().frame(width: models.isCompact ? 4 : 8)
 
@@ -44,10 +41,9 @@ struct EditorActionBar: View {
         if models.hasImage {
             ContentDiscoveryGroup(actions: models.contentDiscovery)
 
-            // Visual breath between the discovery cluster and the
-            // view-mode toggles on regular layouts; compact already
-            // collapses the cluster to a single icon so the spacer
-            // reads as wasted space.
+            // Regular layouts get visual breath between discovery and
+            // view-mode; on compact the cluster collapses to a single
+            // icon and the spacer would read as wasted space.
             if !models.isCompact {
                 Spacer().frame(width: 8)
             }

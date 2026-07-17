@@ -1,43 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      CustomSlider (generic over BinaryFloatingPoint)
-// Path:           Luce/UI/Primitives/CustomSlider.swift
-// Style kind:     visual (geometry-resolved configuration)
-// Configuration semantic fields:
-//   - progress: Double           (0…1, axis-independent)
-//   - axis: Axis                 (.horizontal / .vertical)
-//   - isDragging: Bool           (drag-in-flight)
-//   - length: CGFloat            (axis length, points)
-//   - thickness: CGFloat         (perpendicular, points)
-//   - thumbOffset: CGFloat       (already inverted for vertical)
-//   - snapOffsets: [CGFloat]     (tick positions, already inverted)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - .adjustable trait + label / value / increment-decrement live on
-//     the shell. Styles must not add their own AX traits to the thumb.
-// Tokens used in default style (before/after):
-//   - track thickness 4–6 → tokens.spacing.xs
-//   - thumb diameter ~22  → tokens.spacing.xl
-//   - accent fill         → tokens.colors.accent
-//   - track muted         → tokens.colors.textSecondary @ 0.25
-// Invariants not to move into styles:
-//   - Drag gesture, hit-testing, snap math, value clamping, axis
-//     direction inversion: ALL shell-owned. Styles only paint.
-//   - Tick positions are pre-resolved. Don't re-derive from `progress`.
-//   - `isDragging` is shell-driven; styles must read, not write.
-// Variants to author (Phase 5):
-//   - .pillTicked    # USER: tall pill thumb + always-visible ticks
-//   - .gradientFill  # USER: progress fill uses an accent gradient
-//   - .glowingThumb  # USER: thumb glows when isDragging
-//   - .indented      # USER: track is an inset shadow rather than a fill
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - Axis: [horizontal, vertical]
-//   - States: [at-zero, mid-progress, at-max, dragging, with-ticks]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `CustomSlider` variant.
 ///
 /// # USER: craft your design here

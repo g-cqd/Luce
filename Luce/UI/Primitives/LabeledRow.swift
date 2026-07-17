@@ -1,15 +1,9 @@
 import SwiftUI
 
-/// A form-row primitive: a left-aligned label paired with a right-aligned.
-///
+/// A form-row primitive: a left-aligned label paired with a right-aligned
 /// trailing view. Both sides are fully `@ViewBuilder`-generic so the caller
 /// composes arbitrary content — plain `Text`, icons + text, or interactive
 /// controls.
-///
-/// This primitive is the generic scaffolding behind `KeyValueRow`,
-/// metadata rows in the inspector, and any settings-style layout where a
-/// label sits on the leading edge and a value / control sits on the trailing
-/// edge.
 ///
 /// Layout semantics
 /// ----------------

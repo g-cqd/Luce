@@ -19,7 +19,6 @@ nonisolated struct HDREffect: MultiPassEffect {
     }
 
     func makeParameters(for snapshot: EditSnapshot) -> HDREffectParams {
-        // sigma_s is set to 0 here; actual value computed in apply() using context.imageDiagonal
         HDREffectParams(
             intensity: snapshot.hdrIntensity,
             detailBoost: 1.0 + snapshot.hdrIntensity,
@@ -33,7 +32,7 @@ nonisolated struct HDREffect: MultiPassEffect {
         snapshot: EditSnapshot,
         context: borrowing EffectContext
     ) throws -> MTLTexture {
-        // Resolution-independent sigma_s: ~20px on a 2000px diagonal
+        // ~20 px sigma_s on a 2000 px diagonal.
         var params = makeParameters(for: snapshot)
         params.sigma_s = 0.01 * context.imageDiagonal
 
@@ -45,11 +44,10 @@ nonisolated struct HDREffect: MultiPassEffect {
         let cmd = context.commandBuffer
         let m = context.metal
 
-        // 1. Log luminance
         try m.dispatch(
             functionName: "hdr_log_luminance", input: input, output: logLum, commandBuffer: cmd)
 
-        // 2-3. Bilateral filter (separable approximation)
+        // Bilateral filter, separable H+V approximation.
         try m.dispatch(
             functionName: "hdr_bilateral_h", input: logLum, output: bilateralTemp, params: params,
             commandBuffer: cmd)
@@ -57,7 +55,6 @@ nonisolated struct HDREffect: MultiPassEffect {
             functionName: "hdr_bilateral_v", input: bilateralTemp, output: bilateralResult,
             params: params, commandBuffer: cmd)
 
-        // 4. Reconstruct: [original, logLum, bilateralResult] → output
         try m.dispatch(
             functionName: "hdr_reconstruct",
             inputs: [input, logLum, bilateralResult],

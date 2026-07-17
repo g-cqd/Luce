@@ -1,23 +1,13 @@
 import SwiftUI
 
-/// Phase-0 baseline — verbatim port of the pre-refactor `DrawerHandle`
-/// body. Literals are kept as-is because the Phase-0 token scale does
-/// not yet include these specific values:
-///
-/// * `38` / `5` — capsule length / thickness, Dynamic-Type-scaled.
-///   No matching token; the pair is a single design unit.
-/// * `6` — perpendicular padding bumping the hit area beyond the
-///   visible capsule. Close to `spacing.xxs` (6) — migrated to that
-///   token.
-///
-/// Opacity comes from the configuration so a single call site can
-/// nudge visibility without authoring a whole custom style.
+/// Capsule handle whose length/thickness scale with Dynamic Type as a
+/// single design unit (no matching `spacing` token covers the 38/5
+/// pair). Opacity is configuration-driven so a call site can nudge
+/// visibility without authoring a full custom style.
 struct DefaultDrawerHandleStyle: DrawerHandleStyle {
     @Environment(\.designTokens) private var tokens
 
-    /// Capsule long-axis length at default Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var capsuleLength: CGFloat = 38
-    /// Capsule short-axis thickness.
     @ScaledMetric(relativeTo: .body) private var capsuleThickness: CGFloat = 5
 
     func makeBody(configuration: Configuration) -> some View {

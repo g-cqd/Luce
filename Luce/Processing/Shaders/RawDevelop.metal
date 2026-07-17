@@ -1,0 +1,347 @@
+#include <metal_stdlib>
+using namespace metal;
+
+// Layout MUST match RawDevelopParameters in MetalRAWEngine.swift.
+struct RawDevelopParameters {
+    uint sourceWidth;
+    uint sourceHeight;
+    uint activeOriginX;
+    uint activeOriginY;
+    uint activeWidth;
+    uint activeHeight;
+    uint outputWidth;
+    uint outputHeight;
+    uint samplesPerPixel;
+    uint layout;
+    uint orientation;
+    uint cfa00;
+    uint cfa01;
+    uint cfa10;
+    uint cfa11;
+    uint linearizationCount;
+    uint tileOriginX;
+    uint tileOriginY;
+    uint tileWidth;
+    uint tileHeight;
+    float cropOriginX;
+    float cropOriginY;
+    float cropWidth;
+    float cropHeight;
+    float black0;
+    float black1;
+    float black2;
+    float black3;
+    float white0;
+    float white1;
+    float white2;
+    float white3;
+    float exposureScale;
+    float m00;
+    float m01;
+    float m02;
+    float m10;
+    float m11;
+    float m12;
+    float m20;
+    float m21;
+    float m22;
+};
+
+static inline int2 clampSensor(int2 point, constant RawDevelopParameters& p) {
+    int2 low = int2(int(p.activeOriginX), int(p.activeOriginY));
+    int2 high = low + int2(int(p.activeWidth) - 1, int(p.activeHeight) - 1);
+    return clamp(point, low, high);
+}
+
+static inline uint cfaColor(int2 point, constant RawDevelopParameters& p) {
+    uint phaseY = uint(point.y - int(p.activeOriginY)) & 1u;
+    uint phaseX = uint(point.x - int(p.activeOriginX)) & 1u;
+    uint phase = phaseY * 2u + phaseX;
+    if (phase == 0u) return p.cfa00;
+    if (phase == 1u) return p.cfa01;
+    if (phase == 2u) return p.cfa10;
+    return p.cfa11;
+}
+
+static inline float blackLevel(uint channel, constant RawDevelopParameters& p) {
+    if (channel == 0u) return p.black0;
+    if (channel == 1u) return p.black1;
+    if (channel == 2u) return p.black2;
+    return p.black3;
+}
+
+static inline float whiteLevel(uint channel, constant RawDevelopParameters& p) {
+    if (channel == 0u) return p.white0;
+    if (channel == 1u) return p.white1;
+    if (channel == 2u) return p.white2;
+    return p.white3;
+}
+
+static inline float normalizedCode(
+    device const ushort* samples,
+    device const ushort* linearization,
+    uint sampleIndex,
+    uint levelIndex,
+    constant RawDevelopParameters& p
+) {
+    uint encoded = uint(samples[sampleIndex]);
+    float code = p.linearizationCount > 0u
+        ? float(linearization[min(encoded, p.linearizationCount - 1u)])
+        : float(encoded);
+    float black = blackLevel(levelIndex, p);
+    float white = whiteLevel(levelIndex, p);
+    // DNG recommends preserving negative values for early denoise. Upper sensor
+    // overflow is clipped before color conversion; transformed HDR remains free
+    // to exceed 1.0 afterward.
+    return min((code - black) / max(white - black, 1e-6f), 1.0f);
+}
+
+static inline float mosaic(
+    device const ushort* samples,
+    device const ushort* linearization,
+    int2 point,
+    constant RawDevelopParameters& p
+) {
+    int2 location = clampSensor(point, p);
+    uint sampleIndex = uint(location.y) * p.sourceWidth + uint(location.x);
+    uint phaseY = uint(location.y - int(p.activeOriginY)) & 1u;
+    uint phaseX = uint(location.x - int(p.activeOriginX)) & 1u;
+    uint phase = phaseY * 2u + phaseX;
+    return normalizedCode(samples, linearization, sampleIndex, phase, p);
+}
+
+static inline float linearChannel(
+    device const ushort* samples,
+    device const ushort* linearization,
+    int2 point,
+    uint channel,
+    constant RawDevelopParameters& p
+) {
+    int2 location = clampSensor(point, p);
+    uint sampleIndex = (uint(location.y) * p.sourceWidth + uint(location.x)) * p.samplesPerPixel + channel;
+    return normalizedCode(samples, linearization, sampleIndex, channel, p);
+}
+
+// Malvar-He-Cutler 5x5 linear demosaicing. The three stencils are the
+// cross-channel correction filters from ICASSP 2004, evaluated in fp32.
+static inline float greenAtRedBlue(
+    device const ushort* samples,
+    device const ushort* linearization,
+    int2 q,
+    constant RawDevelopParameters& p
+) {
+    float sum = 4.0f * mosaic(samples, linearization, q, p);
+    sum += 2.0f * (
+        mosaic(samples, linearization, q + int2(-1, 0), p)
+        + mosaic(samples, linearization, q + int2(1, 0), p)
+        + mosaic(samples, linearization, q + int2(0, -1), p)
+        + mosaic(samples, linearization, q + int2(0, 1), p)
+    );
+    sum -= mosaic(samples, linearization, q + int2(-2, 0), p)
+        + mosaic(samples, linearization, q + int2(2, 0), p)
+        + mosaic(samples, linearization, q + int2(0, -2), p)
+        + mosaic(samples, linearization, q + int2(0, 2), p);
+    return sum * 0.125f;
+}
+
+static inline float redBlueAtGreen(
+    device const ushort* samples,
+    device const ushort* linearization,
+    int2 q,
+    bool targetIsHorizontal,
+    constant RawDevelopParameters& p
+) {
+    int2 along = targetIsHorizontal ? int2(1, 0) : int2(0, 1);
+    int2 across = targetIsHorizontal ? int2(0, 1) : int2(1, 0);
+    float sum = 5.0f * mosaic(samples, linearization, q, p);
+    sum += 4.0f * (
+        mosaic(samples, linearization, q - along, p)
+        + mosaic(samples, linearization, q + along, p)
+    );
+    sum -= mosaic(samples, linearization, q - 2 * along, p)
+        + mosaic(samples, linearization, q + 2 * along, p);
+    sum -= mosaic(samples, linearization, q - along - across, p)
+        + mosaic(samples, linearization, q + along - across, p)
+        + mosaic(samples, linearization, q - along + across, p)
+        + mosaic(samples, linearization, q + along + across, p);
+    sum += 0.5f * (
+        mosaic(samples, linearization, q - 2 * across, p)
+        + mosaic(samples, linearization, q + 2 * across, p)
+    );
+    return sum * 0.125f;
+}
+
+static inline float redAtBlueOrBlueAtRed(
+    device const ushort* samples,
+    device const ushort* linearization,
+    int2 q,
+    constant RawDevelopParameters& p
+) {
+    float sum = 6.0f * mosaic(samples, linearization, q, p);
+    sum += 2.0f * (
+        mosaic(samples, linearization, q + int2(-1, -1), p)
+        + mosaic(samples, linearization, q + int2(1, -1), p)
+        + mosaic(samples, linearization, q + int2(-1, 1), p)
+        + mosaic(samples, linearization, q + int2(1, 1), p)
+    );
+    sum -= 1.5f * (
+        mosaic(samples, linearization, q + int2(-2, 0), p)
+        + mosaic(samples, linearization, q + int2(2, 0), p)
+        + mosaic(samples, linearization, q + int2(0, -2), p)
+        + mosaic(samples, linearization, q + int2(0, 2), p)
+    );
+    return sum * 0.125f;
+}
+
+static inline float interpolatedCFAChannel(
+    device const ushort* samples,
+    device const ushort* linearization,
+    int2 q,
+    uint target,
+    constant RawDevelopParameters& p
+) {
+    uint native = cfaColor(q, p);
+    if (native == target) return mosaic(samples, linearization, q, p);
+    if (target == 1u) return greenAtRedBlue(samples, linearization, q, p);
+    if (native == 1u) {
+        bool horizontal = cfaColor(q + int2(1, 0), p) == target;
+        return redBlueAtGreen(samples, linearization, q, horizontal, p);
+    }
+    return redAtBlueOrBlueAtRed(samples, linearization, q, p);
+}
+
+static inline float3 demosaicMHC(
+    device const ushort* samples,
+    device const ushort* linearization,
+    float2 sourcePoint,
+    constant RawDevelopParameters& p
+) {
+    int2 q = int2(round(sourcePoint));
+    return float3(
+        interpolatedCFAChannel(samples, linearization, q, 0u, p),
+        interpolatedCFAChannel(samples, linearization, q, 1u, p),
+        interpolatedCFAChannel(samples, linearization, q, 2u, p)
+    );
+}
+
+// A 2x2 Bayer cell contains one R, two G, and one B sample. Averaging
+// complete cells during strong downsampling is phase-preserving and avoids
+// demosaicing high-frequency detail that the canvas cannot display.
+static inline float3 cfaCell(
+    device const ushort* samples,
+    device const ushort* linearization,
+    float2 sourcePoint,
+    constant RawDevelopParameters& p
+) {
+    int2 activeOrigin = int2(int(p.activeOriginX), int(p.activeOriginY));
+    int2 base = activeOrigin + int2(floor((sourcePoint - float2(activeOrigin)) * 0.5f)) * 2;
+    float3 sum = float3(0.0f);
+    float greenCount = 0.0f;
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            int2 q = clampSensor(base + int2(x, y), p);
+            uint channel = cfaColor(q, p);
+            float value = mosaic(samples, linearization, q, p);
+            if (channel == 0u) sum.r = value;
+            else if (channel == 2u) sum.b = value;
+            else {
+                sum.g += value;
+                greenCount += 1.0f;
+            }
+        }
+    }
+    sum.g /= max(greenCount, 1.0f);
+    return sum;
+}
+
+static inline float3 linearRGB(
+    device const ushort* samples,
+    device const ushort* linearization,
+    float2 sourcePoint,
+    constant RawDevelopParameters& p
+) {
+    int2 q0 = int2(floor(sourcePoint));
+    float2 fraction = fract(sourcePoint);
+    float3 rows[2];
+    for (int row = 0; row < 2; ++row) {
+        float3 left = float3(
+            linearChannel(samples, linearization, q0 + int2(0, row), 0u, p),
+            linearChannel(samples, linearization, q0 + int2(0, row), 1u, p),
+            linearChannel(samples, linearization, q0 + int2(0, row), 2u, p)
+        );
+        float3 right = float3(
+            linearChannel(samples, linearization, q0 + int2(1, row), 0u, p),
+            linearChannel(samples, linearization, q0 + int2(1, row), 1u, p),
+            linearChannel(samples, linearization, q0 + int2(1, row), 2u, p)
+        );
+        rows[row] = mix(left, right, fraction.x);
+    }
+    return mix(rows[0], rows[1], fraction.y);
+}
+
+static inline float2 orientedToSensorUV(float2 uv, uint orientation) {
+    if (orientation == 2u) return float2(1.0f - uv.x, uv.y);
+    if (orientation == 3u) return 1.0f - uv;
+    if (orientation == 4u) return float2(uv.x, 1.0f - uv.y);
+    if (orientation == 5u) return uv.yx;
+    if (orientation == 6u) return float2(uv.y, 1.0f - uv.x);
+    if (orientation == 7u) return 1.0f - uv.yx;
+    if (orientation == 8u) return float2(1.0f - uv.y, uv.x);
+    return uv;
+}
+
+static inline float3 developAt(
+    device const ushort* samples,
+    device const ushort* linearization,
+    float2 sourcePoint,
+    constant RawDevelopParameters& p
+) {
+    float orientedCropWidth = p.orientation >= 5u ? p.cropHeight : p.cropWidth;
+    float orientedCropHeight = p.orientation >= 5u ? p.cropWidth : p.cropHeight;
+    float scale = max(
+        orientedCropWidth / float(p.outputWidth),
+        orientedCropHeight / float(p.outputHeight)
+    );
+    if (scale < 2.0f) {
+        return p.layout == 0u
+            ? demosaicMHC(samples, linearization, sourcePoint, p)
+            : linearRGB(samples, linearization, sourcePoint, p);
+    }
+
+    int taps = clamp(int(ceil(scale * 0.25f)), 2, 4);
+    float3 sum = float3(0.0f);
+    for (int y = 0; y < taps; ++y) {
+        for (int x = 0; x < taps; ++x) {
+            float2 offset = (float2(float(x) + 0.5f, float(y) + 0.5f) / float(taps) - 0.5f) * scale;
+            sum += p.layout == 0u
+                ? cfaCell(samples, linearization, sourcePoint + offset, p)
+                : linearRGB(samples, linearization, sourcePoint + offset, p);
+        }
+    }
+    return sum / float(taps * taps);
+}
+
+kernel void raw_develop(
+    device const ushort* samples [[buffer(0)]],
+    device const ushort* linearization [[buffer(1)]],
+    constant RawDevelopParameters& p [[buffer(2)]],
+    texture2d<float, access::write> output [[texture(0)]],
+    uint2 localID [[thread_position_in_grid]]
+) {
+    if (localID.x >= p.tileWidth || localID.y >= p.tileHeight) return;
+    uint2 outputPosition = localID + uint2(p.tileOriginX, p.tileOriginY);
+    if (outputPosition.x >= p.outputWidth || outputPosition.y >= p.outputHeight) return;
+
+    float2 displayUV = (float2(outputPosition) + 0.5f) / float2(p.outputWidth, p.outputHeight);
+    float2 sensorUV = orientedToSensorUV(displayUV, p.orientation);
+    float2 sourcePoint = float2(p.cropOriginX, p.cropOriginY)
+        + sensorUV * float2(p.cropWidth, p.cropHeight) - 0.5f;
+
+    float3 cameraRGB = developAt(samples, linearization, sourcePoint, p);
+    float3 workingRGB = float3(
+        dot(float3(p.m00, p.m01, p.m02), cameraRGB),
+        dot(float3(p.m10, p.m11, p.m12), cameraRGB),
+        dot(float3(p.m20, p.m21, p.m22), cameraRGB)
+    ) * p.exposureScale;
+    output.write(float4(workingRGB, 1.0f), outputPosition);
+}

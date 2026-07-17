@@ -1,20 +1,19 @@
 import SwiftUI
 
-/// Carries the dismiss action of the currently-focused adjustment text field.
+/// Carries the focused state of the currently-focused adjustment text
+/// field. `.focusedValue` propagates only the modifier on the actively
+/// focused view, so attaching on every `ValueSlider` is safe — the
+/// reader sees a non-nil value only while one of those fields is focused.
 ///
-/// `.focusedValue` only propagates the value of the modifier on the actively
-/// focused view, so attaching it on every `ValueSlider` is safe — the
-/// reader sees a non-nil action only while one of those fields is focused.
+/// Lets a single ancestor attach one keyboard toolbar instead of every
+/// slider attaching its own (SwiftUI accumulates them, producing one
+/// Done button per text field).
 ///
-/// This lets a single ancestor view attach one keyboard toolbar instead of
-/// every slider attaching its own (which SwiftUI accumulates, producing one
-/// Done button per text field in the panel).
-/// Value is `Bool` (Equatable) — NOT `() -> Void`. Publishing a fresh closure
-/// from every body eval creates a `@FocusedValue` change storm: SwiftUI can't
-/// diff closures, so the observer re-renders on every CA commit, which
-/// re-publishes, and memory (MALLOC_SMALL) bleeds linearly until jetsam.
-/// Dismissal is dispatched via `UIResponder.resignFirstResponder` instead of
-/// calling a per-field closure.
+/// Value is `Bool` (Equatable), NOT `() -> Void`. Publishing a fresh
+/// closure from every body eval creates a `@FocusedValue` change storm
+/// (closures don't diff), the observer re-renders on every CA commit,
+/// MALLOC_SMALL bleeds linearly until jetsam. Dismissal is dispatched
+/// via `UIResponder.resignFirstResponder` instead.
 extension FocusedValues {
     @Entry var adjustmentFieldFocused: Bool?
 }

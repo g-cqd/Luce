@@ -2,21 +2,19 @@ import AppIntents
 import Foundation
 
 /// App Intents that **only navigate** — every `perform()` ends in a
-/// `Router` mutation and immediately returns. Work intents (apply a
-/// preset, run an export) are explicitly out of scope per the navigation
-/// plan; they belong to a later milestone.
+/// `Router` mutation and returns. Work intents (apply a preset, run an
+/// export) are out of scope.
 ///
-/// Concurrency: each intent is `@MainActor`-isolated on `perform()` so
-/// mutating the `@MainActor`-bound `Router` is safe. The intent value
-/// itself is `Sendable` (it owns no shared mutable state — only the
-/// dependency, which is read on the main actor).
+/// Concurrency: each intent is `@MainActor` on `perform()` so mutating
+/// the `@MainActor`-bound `Router` is safe. The intent value itself is
+/// `Sendable` — it owns no shared mutable state, only the dependency
+/// which is read on the main actor.
 
 // MARK: - Open editor (root)
 
-/// "Open Luce" / "Open Luce Editor" — clears any pending modal/path and.
-///
-/// foregrounds the canvas. Used by Siri voice phrase and as the default
-/// quick action when no parameter is provided.
+/// "Open Luce" / "Open Luce Editor" — clears any pending modal/path
+/// and foregrounds the canvas. Default quick action when no parameter
+/// is provided.
 struct OpenEditorIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Luce Editor"
     static let description = IntentDescription(
@@ -25,12 +23,11 @@ struct OpenEditorIntent: AppIntent {
     static let openAppWhenRun: Bool = true
 
     /// Resolved through `AppDependencyManager.shared` in production.
-    ///
-    /// Exposed
-    /// (not `private`) so tests can inject a router directly via
-    /// `intent.$router.wrappedValue = router` — the framework's documented
-    /// "manually set prior to access" escape hatch — bypassing the
-    /// system-only bootstrap that doesn't fire under XCTest/Swift Testing.
+    /// Exposed (not `private`) so tests can inject via
+    /// `intent.$router.wrappedValue = router` — the framework's
+    /// documented "manually set prior to access" escape hatch — which
+    /// bypasses the system-only bootstrap that doesn't fire under
+    /// XCTest / Swift Testing.
     @Dependency var router: Router
 
     init() {}
@@ -44,11 +41,9 @@ struct OpenEditorIntent: AppIntent {
 
 // MARK: - Open presets
 
-/// "Open Presets" with an optional preset focus.
-///
-/// When `preset` is set the
-/// list sheet opens scrolled to that preset; without it the sheet opens
-/// at the top of the list.
+/// "Open Presets" with an optional preset focus. When `preset` is set
+/// the list sheet opens scrolled to that preset; without it the sheet
+/// opens at the top of the list.
 struct OpenPresetsIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Presets"
     static let description = IntentDescription(
@@ -72,12 +67,9 @@ struct OpenPresetsIntent: AppIntent {
 
 // MARK: - Open export
 
-/// "Open Export" — launches the export sheet for whatever is currently.
-///
-/// loaded. If no document is loaded the sheet still presents (the export
-/// flow has its own empty-state handling); a future iteration could gate
-/// this on `presenter.document.originalImage != nil` once that signal is
-/// reachable from the dependency layer.
+/// "Open Export" — launches the export sheet for whatever is currently
+/// loaded. With no document loaded the sheet still presents; the
+/// export flow has its own empty-state handling.
 struct OpenExportIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Export"
     static let description = IntentDescription(
@@ -98,11 +90,9 @@ struct OpenExportIntent: AppIntent {
 
 // MARK: - Open settings guide
 
-/// "Open Settings Guide" with an optional starting level.
-///
-/// Without a
-/// level the sheet opens at its default ("Photo"); with a level it opens
-/// pre-selected on that vocabulary tier.
+/// "Open Settings Guide" with an optional starting level. Without a
+/// level the sheet opens at its default ("Photo"); with a level it
+/// opens pre-selected on that vocabulary tier.
 struct OpenSettingsGuideIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Settings Guide"
     static let description = IntentDescription(
@@ -126,12 +116,10 @@ struct OpenSettingsGuideIntent: AppIntent {
 
 // MARK: - GuideLevel ↔ AppEnum bridge
 
-/// `GuideLevel` lives in the editor module and conforms to plain Swift.
-///
-/// `Codable + Sendable`; App Intents needs an `AppEnum` for parameter
-/// resolution, which adds display-representation requirements that
-/// shouldn't leak into the model layer. This wrapper keeps the bridge
-/// localised to the intents file.
+/// `GuideLevel` conforms only to `Codable + Sendable`. App Intents
+/// needs an `AppEnum` for parameter resolution, which adds display-
+/// representation requirements that shouldn't leak into the model
+/// layer — this wrapper localises the bridge to the intents file.
 enum GuideLevelAppEnum: String, AppEnum {
     case simple
     case photo

@@ -3,16 +3,13 @@ import CoreImage
 import Dependence
 import Foundation
 
-/// Owns the high-quality viewport overlay surface: wraps
-/// `HQPreviewRenderer` (actor), the render-task lifecycle, generation
+/// Owns the high-quality viewport overlay surface: wraps the
+/// `HQPreviewRenderer` actor, the render-task lifecycle, generation
 /// bookkeeping, and the observable `overlay` state.
 ///
-/// Extracted from `EditorPresenter` so the canvas pipeline has a
-/// focused collaborator and the VM no longer carries CoreImage
-/// viewport math. The VM wires a snapshot-provider closure at
-/// construction time; this lets the controller drop late-arriving
-/// results whose snapshot has been superseded by a fresh edit while
-/// the render was in flight.
+/// The VM wires a snapshot-provider closure at construction time so
+/// the controller can drop late-arriving results whose snapshot has
+/// been superseded by a fresh edit while the render was in flight.
 ///
 /// Threading: `@MainActor`. The renderer is an actor and is awaited
 /// from a child task.
@@ -30,33 +27,28 @@ final class HQViewportController {
     private let renderer: HQPreviewRenderer
     private var renderTask: Task<Void, Never>?
 
-    /// Returns the current live edit snapshot.
-    ///
-    /// Used as a stale-drop
-    /// oracle at result time. Set via `setCurrentSnapshotProvider(_:)`
-    /// after init so the closure can weakly capture the owning VM.
+    /// Live edit-snapshot oracle used at result time to drop stale
+    /// renders. Set via `setCurrentSnapshotProvider(_:)` after init so
+    /// the closure can weakly capture the owning VM.
     private var currentSnapshotProvider: (@MainActor () -> EditSnapshot)?
 
     // MARK: - Init
 
     init(pipeline: ImagePipeline) {
-        // Reuse the pipeline's already-resolved `MetalContext` instead of
-        // resolving `@Dependency(\.metalContext)` again — both refer to
-        // the same process-wide singleton after `prepareDependencies`.
+        // Reuse the pipeline's `MetalContext` — both refer to the
+        // process-wide singleton after `prepareDependencies`.
         self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: pipeline.metal)
     }
 
-    /// Test / preview hook: inject a pre-built renderer (e.g. one wired
-    /// to a stub pipeline) instead of owning one.
+    /// Test / preview hook: inject a pre-built renderer wired to a
+    /// stub pipeline instead of owning one.
     init(renderer: HQPreviewRenderer) {
         self.renderer = renderer
     }
 
     // MARK: - Wiring
 
-    /// Installs the live-snapshot oracle.
-    ///
-    /// Results whose snapshot does
+    /// Installs the live-snapshot oracle. Results whose snapshot does
     /// not match the provider's current value at completion are dropped.
     func setCurrentSnapshotProvider(_ provider: @escaping @MainActor () -> EditSnapshot) {
         self.currentSnapshotProvider = provider
@@ -64,12 +56,10 @@ final class HQViewportController {
 
     // MARK: - Intents
 
-    /// Entry point from the canvas.
-    ///
-    /// Handles the fit-view sentinel,
-    /// degenerate pixel sizes, and an empty source image by clearing
-    /// the overlay. Otherwise maps the normalized rect into source
-    /// extent coordinates and kicks off a latest-wins render.
+    /// Entry point from the canvas. Clears the overlay on the fit-view
+    /// sentinel, degenerate pixel sizes, or an empty source image;
+    /// otherwise maps the normalized rect into source extent coordinates
+    /// and kicks off a latest-wins render.
     func updateViewport(
         normalizedRect: CGRect,
         pixelSize: CGSize,
@@ -77,7 +67,8 @@ final class HQViewportController {
         snapshot: EditSnapshot,
         sourceGeneration: UInt64 = 0,
         isHDR: Bool = false,
-        targetHeadroom: CGFloat = 1.0
+        targetHeadroom: CGFloat = 1.0,
+        depthData: DepthData? = nil
     ) {
         // Fit-view sentinel → clear any overlay, don't render.
         if normalizedRect.width >= 0.9999, normalizedRect.height >= 0.9999 {
@@ -113,7 +104,8 @@ final class HQViewportController {
             snapshot: snapshot,
             sourceGeneration: sourceGeneration,
             isHDR: isHDR,
-            targetHeadroom: targetHeadroom
+            targetHeadroom: targetHeadroom,
+            depthData: depthData
         )
 
         renderTask?.cancel()
@@ -147,10 +139,8 @@ final class HQViewportController {
     }
 
     #if DEBUG
-        /// Test-only hook.
-        ///
-        /// Seeds `overlay` with a sentinel value so unit
-        /// tests can assert that the short-circuit paths clear a prior
+        /// Test-only hook. Seeds `overlay` with a sentinel so unit
+        /// tests can assert that short-circuit paths clear a prior
         /// overlay, rather than merely leaving nil unchanged from init.
         func setOverlayForTesting(_ overlay: ImageCanvas.HQOverlay?) {
             self.overlay = overlay

@@ -33,15 +33,11 @@ import os.log
 /// get logged at `.info` level. The caller is expected to silently drop
 /// the event.
 enum DeepLink {
-    /// Accepted URL schemes.
-    ///
-    /// Custom scheme for dev, https for Universal Links.
+    /// Accepted URL schemes — custom for dev, https for Universal Links.
     static let schemes: Set<String> = ["luce", "https"]
 
-    /// Accepted hosts.
-    ///
-    /// For `luce://` we ignore host (treat the first path
-    /// component as the root); for `https://` the host must match.
+    /// `https://` requires this host; `luce://` ignores host and
+    /// treats the first path component as the root.
     static let universalLinkHost = "luce.app"
 
     private static let logger = Logger(subsystem: "app.luce", category: "DeepLink")
@@ -137,12 +133,10 @@ enum DeepLink {
 
     // MARK: - Inverse (for tests, share sheets, diagnostics)
 
-    /// Build a URL that round-trips back through `resolve(_:)`.
-    ///
-    /// Used for
-    /// round-trip tests and for any future share/copy-link affordance.
-    /// Always emits the custom scheme; swap to `https://luce.app` in
-    /// Phase 6 once the domain is wired.
+    /// Build a URL that round-trips back through `resolve(_:)`. Used
+    /// for tests and any future share/copy-link affordance. Defaults
+    /// to the custom scheme; pass `"https"` once the universal-link
+    /// domain is wired.
     static func url(
         for modal: Modal?,
         scheme: String = "luce"

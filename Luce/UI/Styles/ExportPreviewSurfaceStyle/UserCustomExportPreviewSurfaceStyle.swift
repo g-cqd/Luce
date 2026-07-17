@@ -1,35 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      ExportPreviewSurface
-// Path:           Luce/Features/Export/Components/ExportPreviewSurface.swift
-// Style kind:     display (Form-embedded preview / placeholder)
-// Configuration semantic fields:
-//   - previewImage: CGImage?    (nil while pipeline produces first frame)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: "Export preview" | "Preparing export preview"
-//   - traits: .image / .updatesFrequently (while loading)
-// Tokens used in default style (before/after):
-//   - cornerRadius 10         → tokens.radius.s
-//   - chipFill placeholder    → tokens.opacity.chipFill × colors.textSecondary
-//   - listRowInsets 8/8/8/8   → tokens.spacing.s
-//   - 220pt max height / 160pt placeholder — literal (aspect-ratio deps)
-// Invariants not to move into styles:
-//   - The Form/listRow chrome MUST be preserved so the preview sits
-//     flush in its enclosing Section without cell chrome.
-// Variants to author (Phase 5):
-//   - .gallery       # USER: full-width, no rounding
-//   - .shadowRing    # USER: drop-shadow around image
-//   - .shimmer       # USER: shimmering placeholder
-//   - .checker       # USER: checkerboard for transparent PNG
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [loading-placeholder, image-present]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `ExportPreviewSurface` variant.
 ///
 /// # USER: craft your design here

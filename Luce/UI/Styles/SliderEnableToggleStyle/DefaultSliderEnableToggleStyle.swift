@@ -61,9 +61,7 @@ struct DefaultSliderEnableToggleStyle: SliderEnableToggleStyle {
         }
     }
 
-    /// Press-feedback `ButtonStyle`.
-    ///
-    /// Nested so unrelated call sites
+    /// Press-feedback `ButtonStyle`. Nested so unrelated call sites
     /// can't reuse it.
     private struct PressStyle: ButtonStyle {
         let state: SliderEnableToggleStyleConfiguration.State

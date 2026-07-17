@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// Phase-3 baseline — reproduces the pre-refactor
-/// `ExportFormatPicker.body` verbatim: a `Form` section titled
-/// "Format" wrapping a menu-style `Picker` whose options enumerate the
-/// supplied `formats`. `onChange` is forwarded so the presenter can
-/// reconcile dependent settings.
+/// `Form` "Format" section wrapping a menu-style `Picker`. `onChange`
+/// is forwarded so the presenter can reconcile dependent settings
+/// (e.g. JPEG → enable quality slider, DNG → disable color picker).
 struct DefaultExportFormatPickerStyle: ExportFormatPickerStyle {
     func makeBody(configuration: Configuration) -> some View {
         Section("Format") {

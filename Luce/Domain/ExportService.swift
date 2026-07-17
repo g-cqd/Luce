@@ -2,14 +2,8 @@ import CoreImage
 import Dependence
 import Foundation
 
-/// Live implementation of `ExportServicing`.
-///
-/// Owns an `ImagePipeline` and
-/// delegates encoding / file-writing to `ImageExporter`.
-///
-/// Faithfully mirrors the current `EditorPresenter.shareImage` / `exportImage`
-/// flow so the strangler-fig migration can switch call sites without any
-/// behavior change. See `EditorPresenter.swift` (Views/) for the original.
+/// Live implementation of `ExportServicing`. Owns an `ImagePipeline`
+/// and delegates encoding / file-writing to `ImageExporter`.
 final class ExportService: ExportServicing {
     private let pipeline: ImagePipeline
 
@@ -17,9 +11,8 @@ final class ExportService: ExportServicing {
         if let pipeline {
             self.pipeline = pipeline
         } else {
-            // Read the live `MetalContext` via DI so production wiring
-            // and tests (which can override `\.metalContext`) share the
-            // same composition root.
+            // Resolve via DI so tests overriding `\.metalContext` and
+            // production share one composition root.
             @Dependency(\.metalContext) var metalContext
             self.pipeline = ImagePipeline(metal: metalContext)
         }
@@ -30,15 +23,16 @@ final class ExportService: ExportServicing {
             throw ExportServiceError.missingImage
         }
 
-        // `sending` transfers ownership of the request across the actor
-        // boundary, honoring the struct's `@unchecked Sendable` promise even
-        // though individual fields (`CGImageMetadata`, `CIImage`) are not
-        // `Sendable`.
+        // `sending` lets the `@unchecked Sendable` ExportRequest cross
+        // the actor boundary even though its CIImage / CGImageMetadata
+        // fields are not themselves Sendable.
         let pipeline = self.pipeline
+        let depthData = request.depthData
         return try await Task.detached(priority: .userInitiated) {
             let processed = try await pipeline.process(
                 image: sourceImage,
-                snapshot: request.snapshot
+                snapshot: request.snapshot,
+                depthData: depthData
             )
             return try ImageExporter.export(
                 image: processed,

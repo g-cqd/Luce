@@ -1,36 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      ExportColorControls
-// Path:           Luce/Features/Export/Components/ExportColorControls.swift
-// Style kind:     behavioral (capability-gated picker + toggle / fallback)
-// Configuration semantic fields:
-//   - colorSpace: Binding<ExportColorSpace>
-//   - embedColorProfile: Binding<Bool>
-//   - colorSpaces: [ExportColorSpace]
-//   - supportsColorSpaceSelection: Bool
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: "Color Space" / "Embed Color Profile"
-//   - value: selected space / toggle state
-//   - traits: .isButton / .toggle
-// Tokens used in default style (before/after):
-//   - (none — pure semantic Section + Picker/Toggle/LabeledContent)
-// Invariants not to move into styles:
-//   - Shell decides which branch to render via supportsColorSpaceSelection.
-//   - RAW-preserving formats (e.g. DNG) MUST render the fallback row —
-//     styles can restyle the fallback but must not hide it.
-// Variants to author (Phase 5):
-//   - .segmentedWithSwatch   # USER: space chip + swatch
-//   - .rawInfoCard           # USER: tinted info card for RAW fallback
-//   - .plainLanguage         # USER: descriptive caption under toggle
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [picker-srgb, picker-p3, raw-fallback]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `ExportColorControls` variant.
 ///
 /// # USER: craft your design here

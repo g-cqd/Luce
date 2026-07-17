@@ -4,11 +4,9 @@ import SwiftUI
 /// Horizontal, lazily-loaded strip of `AssetThumbnailButton`s for the
 /// library assets exposed by a `PhotoLibraryProvider`.
 ///
-/// The shell owns asset-to-thumbnail wiring (isActive/isEdited
-/// resolution, onSelect callback); the ambient `PhotoCarouselStyle`
-/// decides the container arrangement (linear strip, paged, grid) and
-/// the padding around it. The default style reproduces the pre-refactor
-/// `ScrollView` + `LazyHStack` with tokens-scale spacing.
+/// The shell owns asset-to-thumbnail wiring (isActive/isEdited,
+/// onSelect); `PhotoCarouselStyle` decides container arrangement
+/// (linear strip, paged, grid) and surrounding padding.
 struct PhotoCarousel: View {
     let library: PhotoLibraryProvider
     let activePhotoID: String?

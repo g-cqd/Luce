@@ -1,19 +1,10 @@
 import SwiftUI
 import UIKit
 
-/// Phase-3 baseline — reproduces the pre-refactor `AssetThumbnailButton.body`.
-///
-/// verbatim: a plain `Button` whose label is the thumbnail clipped to a
-/// rounded rect (radius `tokens.radius.s`), topTrailing pencil glyph when
-/// edited, and a 2pt accent stroke on the same shape when active. The
-/// placeholder is a tinted rounded rect with a dimmed `photo` glyph at
-/// its center.
-///
-/// Literals still outside the token scale (edited-glyph padding `3`,
-/// placeholder corner radius `14`, placeholder fill `0.08`, stroke width
-/// `tokens.stroke.selection`) stay inline or route to tokens where a
-/// matching entry exists. Promoting the remaining literals is a Tier-1
-/// cleanup.
+/// Plain `Button` whose label is a rounded-rect-clipped thumbnail.
+/// Active state is communicated by a tinted stroke on the same clip
+/// shape rather than an outer ring, so the row's vertical rhythm
+/// doesn't shift between selected/unselected states.
 struct DefaultAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
     @Environment(\.designTokens) private var tokens
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -27,10 +18,6 @@ struct DefaultAssetThumbnailButtonStyle: AssetThumbnailButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        // No outer container or background — the thumbnail itself is the
-        // entire button surface. Active state is communicated by a tinted
-        // ring on the same shape as the thumbnail clip, so nothing extra
-        // is added vertically.
         Button(action: configuration.action) {
             thumbnailContent(for: configuration)
                 .frame(width: configuration.thumbnailEdge, height: configuration.thumbnailEdge)

@@ -39,9 +39,7 @@ struct PlatformCapabilities: Sendable, Equatable {
         horizontalSizeClass == .regular || horizontalSizeClass == nil
     }
 
-    /// Default value for bootstrapping.
-    ///
-    /// The root view overrides this from
+    /// Default value for bootstrapping. The root view overrides this from
     /// the live environment via `.trackPlatformCapabilities()`.
     static let unknown = PlatformCapabilities(horizontalSizeClass: nil, verticalSizeClass: nil)
 }
@@ -50,10 +48,9 @@ extension EnvironmentValues {
     @Entry var platformCapabilities: PlatformCapabilities = .unknown
 }
 
-/// View modifier that reads live size classes from the environment and.
-///
-/// republishes them as a single `PlatformCapabilities` value. Apply once at
-/// the root of the view hierarchy.
+/// View modifier that reads live size classes from the environment and
+/// republishes them as a single `PlatformCapabilities` value. Apply once
+/// at the root of the view hierarchy.
 private struct TrackPlatformCapabilitiesModifier: ViewModifier {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -70,9 +67,8 @@ private struct TrackPlatformCapabilitiesModifier: ViewModifier {
 }
 
 extension View {
-    /// Derives `PlatformCapabilities` from the live size-class environment and.
-    ///
-    /// publishes it downstream. Apply once at the root of the scene.
+    /// Derives `PlatformCapabilities` from the live size-class environment
+    /// and publishes it downstream. Apply once at the root of the scene.
     func trackPlatformCapabilities() -> some View {
         modifier(TrackPlatformCapabilitiesModifier())
     }

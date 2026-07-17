@@ -9,9 +9,7 @@ import SwiftUI
 struct PresetRowStyleConfiguration {
     /// User-supplied preset name.
     let name: String
-    /// Fired when the user taps the row.
-    ///
-    /// The shell's tap handler applies
+    /// Fired when the user taps the row. The shell's tap handler applies
     /// the preset and dismisses the enclosing sheet.
     let action: () -> Void
 }

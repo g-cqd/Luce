@@ -23,15 +23,11 @@ import Synchronization
 final class ProcessingCoordinator: Sendable {
     // MARK: - Streams
 
-    /// Send edit snapshots here from the UI.
-    ///
-    /// Latest-wins buffering.
+    /// UI -> coordinator: latest-wins buffering.
     let editContinuation: AsyncStream<EditSnapshot>.Continuation
     private let editStream: AsyncStream<EditSnapshot>
 
-    /// Consume rendered frames here for display.
-    ///
-    /// Latest-wins buffering.
+    /// Coordinator -> UI: latest-wins buffering.
     let renderStream: AsyncStream<CIImage>
     private let renderContinuation: AsyncStream<CIImage>.Continuation
 
@@ -42,6 +38,13 @@ final class ProcessingCoordinator: Sendable {
 
     /// The last snapshot that was processed, for deduplication.
     private let lastProcessedSnapshot = Mutex<EditSnapshot?>(nil)
+
+    /// Depth/matte payload threaded into every snapshot processed from
+    /// `editStream`. `nil` until `EditorSession.setDepthData(_:)` lands
+    /// the per-document depth load (possibly including an AI matte from
+    /// `DepthFallback`). `Mutex`-guarded so a late completion never
+    /// races the in-flight render.
+    private let currentDepthData = Mutex<DepthData?>(nil)
 
     // MARK: - Pipeline
 
@@ -72,20 +75,14 @@ final class ProcessingCoordinator: Sendable {
 
     // MARK: - Processing Loop
 
-    /// Starts the processing loop.
-    ///
-    /// Call once; runs until the coordinator is deallocated.
-    ///
-    /// Consumes snapshots from the edit stream, runs the effect pipeline,
-    /// and yields results to the render stream. Automatically deduplicates
-    /// identical consecutive snapshots.
+    /// Drives the edit -> render loop. Call once; runs until the
+    /// coordinator is deallocated. Deduplicates identical consecutive
+    /// snapshots.
     func start(with sourceImage: CIImage) async {
-        // Materialize the source texture once for the life of this pipeline
-        // session. Previously `processSnapshot` re-materialized it from the
-        // CIImage on every snapshot, allocating a fresh preview-sized MTLTexture
-        // (~32 MB RGBA16F at 2048px) plus an extra committed command buffer per
-        // slider frame. The source pixels never change between snapshots, so the
-        // upload is hoisted here and reused.
+        // Hoist the source-texture upload out of the per-snapshot loop:
+        // a preview-sized RGBA16F (~32 MB at 2048 px) plus an extra
+        // command buffer per slider frame is the dominant scrub cost,
+        // and the source pixels never change between snapshots.
         let inputTexture: MTLTexture?
         do {
             inputTexture = try await metal.makeTexture(from: sourceImage)
@@ -95,11 +92,9 @@ final class ProcessingCoordinator: Sendable {
         }
 
         for await rawSnapshot in editStream {
-            // Collapse bypassed parameters (F4 enabled-mask) to their
-            // neutral values *before* dedup. This way, toggling bypass on
-            // a slider that's already at its neutral produces no render
-            // churn, and effects consume a fully-effective snapshot
-            // without mask awareness.
+            // `masked()` before dedup so toggling bypass on a slider
+            // already at its neutral value produces no render churn and
+            // effects consume a fully-effective snapshot.
             let snapshot = rawSnapshot.masked()
 
             // Deduplicate: skip if identical to last processed snapshot
@@ -127,11 +122,22 @@ final class ProcessingCoordinator: Sendable {
         }
     }
 
-    /// Enqueue a snapshot for processing.
-    ///
-    /// Non-blocking, always returns immediately.
+    /// Non-blocking enqueue.
     func enqueue(_ snapshot: EditSnapshot) {
         editContinuation.yield(snapshot)
+    }
+
+    /// Updates the depth payload for subsequent renders. Nil clears
+    /// the slot so depth-aware effects no-op.
+    ///
+    /// Also clears dedup memory: depth is a render input, so the same
+    /// `EditSnapshot` against new depth must re-render. Without this,
+    /// the caller's mandatory re-enqueue would be swallowed by
+    /// snapshot-equality dedup and the new payload would only surface
+    /// on the next slider tick.
+    func setDepthData(_ depth: DepthData?) {
+        currentDepthData.withLock { $0 = depth }
+        lastProcessedSnapshot.withLock { $0 = nil }
     }
 
     /// Stop the processing loop.
@@ -142,23 +148,21 @@ final class ProcessingCoordinator: Sendable {
 
     // MARK: - Pipeline Execution
 
-    /// Execute all active effects on the source image with the given snapshot.
+    /// Run every active effect against the snapshot.
     private func processSnapshot(
         _ snapshot: EditSnapshot,
         image: CIImage,
         cachedInput: MTLTexture?
     ) async throws -> CIImage {
-        // Fast path: when the snapshot is fully neutral (e.g. right after
-        // loading a photo, before any slider moves) skip texture upload and
-        // GPU work entirely. The UI needs the source image to display, so
-        // yield it directly without materializing any intermediate texture.
+        // Identity-snapshot fast path (just-loaded photo, no slider
+        // moves yet): hand back the source CIImage so the UI has
+        // something to render without paying for any GPU work.
         if !effects.contains(where: { $0.isActive(for: snapshot) }) {
             return image
         }
 
-        // Reuse the pipeline-scoped texture uploaded at `start(with:)` time
-        // whenever available. Only re-upload if the cached one is missing
-        // (initial upload failed) or stale.
+        // Reuse the pipeline-scoped texture from `start(with:)`; only
+        // re-upload when the cache is missing (initial upload failed).
         let inputTexture: MTLTexture
         if let cachedInput {
             inputTexture = cachedInput
@@ -170,22 +174,23 @@ final class ProcessingCoordinator: Sendable {
 
         let commandBuffer = try metal.makeCommandBuffer()
 
-        // Per-process heap pools intermediate temps across the chain.
-        // Capacity matches `ImagePipeline.heapCapacity` (worst-case live
-        // set across the chain). Allocator falls back to direct
-        // `makeTexture` per allocation when the heap is unavailable.
+        // Capacity mirrors `ImagePipeline.heapCapacity` (worst-case
+        // live set). Allocator falls back to direct `makeTexture` when
+        // the heap is unavailable.
         let heap = metal.makeHeap(width: width, height: height, capacity: 8)
         let allocator = HeapTextureAllocator(
             metal: metal, heap: heap, width: width, height: height
         )
 
+        let depthData = currentDepthData.withLock { $0 }
         let context = EffectContext(
             metal: metal,
             commandBuffer: commandBuffer,
             width: width,
             height: height,
             imageDiagonal: sqrtf(Float(width * width + height * height)),
-            allocator: allocator
+            allocator: allocator,
+            depthData: depthData
         )
 
         var current = inputTexture
@@ -193,8 +198,8 @@ final class ProcessingCoordinator: Sendable {
         for effect in effects {
             guard effect.isActive(for: snapshot) else { continue }
             current = try effect.apply(input: current, snapshot: snapshot, context: context)
-            // Mark consumed intermediates aliasable so the next effect's
-            // allocations can reuse their heap slots.
+            // Consumed intermediates become aliasable for the next
+            // effect's allocations.
             allocator.releaseAll(except: current)
         }
 

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Paints the interior of the photo-editor canvas: background, base.
-///
+/// Paints the interior of the photo-editor canvas: background, base
 /// image (at shell-computed frame/zoom/offset), optional HQ overlay
 /// (at shell-computed position with a style-owned transition), and
 /// the empty-state prompt. Zoom/pan math, gesture attachment, and

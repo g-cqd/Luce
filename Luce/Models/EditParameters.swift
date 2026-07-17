@@ -504,30 +504,1205 @@ final class EditParameters {
         }
     }
 
+    // MARK: - AnamorphicFlare
+
+    var anamorphicEnabled: Bool = false
+
+    @ObservationIgnored private var _anamorphic: Float = 0
+    var anamorphic: Float {
+        get {
+            access(keyPath: \.anamorphic)
+            return _anamorphic
+        }
+        set { setIfChanged(\.anamorphic, &_anamorphic, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _anamorphicStreakRatio: Float = 0.05
+    var anamorphicStreakRatio: Float {
+        get {
+            access(keyPath: \.anamorphicStreakRatio)
+            return _anamorphicStreakRatio
+        }
+        set {
+            setIfChanged(
+                \.anamorphicStreakRatio, &_anamorphicStreakRatio, newValue,
+                range: Self.anamorphicStreakRatioRange)
+        }
+    }
+
+    /// Cyan-leaning anamorphic streak tint. SIMD3 not range-clamped — UI
+    /// surfaces a color picker in a future polish pass; for now the default
+    /// matches the iconic blue-cyan cinema flare.
+    var anamorphicTint: SIMD3<Float> = SIMD3<Float>(0.4, 0.7, 1.0)
+
+    // MARK: - LightLeaks
+
+    var lightLeaksEnabled: Bool = false
+
+    @ObservationIgnored private var _lightLeaksIntensity: Float = 0
+    var lightLeaksIntensity: Float {
+        get {
+            access(keyPath: \.lightLeaksIntensity)
+            return _lightLeaksIntensity
+        }
+        set {
+            setIfChanged(
+                \.lightLeaksIntensity, &_lightLeaksIntensity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var lightLeaksEdge: LightLeakEdge = .topLeftCorner
+
+    var lightLeaksColor: SIMD3<Float> = SIMD3<Float>(1.0, 0.4, 0.3)
+
+    @ObservationIgnored private var _lightLeaksFalloff: Float = 0.5
+    var lightLeaksFalloff: Float {
+        get {
+            access(keyPath: \.lightLeaksFalloff)
+            return _lightLeaksFalloff
+        }
+        set {
+            setIfChanged(
+                \.lightLeaksFalloff, &_lightLeaksFalloff, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _lightLeaksNoiseScale: Float = 1.5
+    var lightLeaksNoiseScale: Float {
+        get {
+            access(keyPath: \.lightLeaksNoiseScale)
+            return _lightLeaksNoiseScale
+        }
+        set {
+            setIfChanged(
+                \.lightLeaksNoiseScale, &_lightLeaksNoiseScale, newValue,
+                range: Self.lightLeaksNoiseScaleRange)
+        }
+    }
+
+    /// Seed for the deterministic value-noise pattern. Re-rolled by the
+    /// "Reseed" button in the UI (incremented to produce a different mask).
+    var lightLeaksSeed: UInt32 = 1234
+
+    // MARK: - PetzvalSwirl
+
+    var petzvalSwirlEnabled: Bool = false
+
+    @ObservationIgnored private var _petzvalSwirl: Float = 0
+    var petzvalSwirl: Float {
+        get {
+            access(keyPath: \.petzvalSwirl)
+            return _petzvalSwirl
+        }
+        set {
+            setIfChanged(\.petzvalSwirl, &_petzvalSwirl, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _petzvalSwirlStrength: Float = 0.6
+    var petzvalSwirlStrength: Float {
+        get {
+            access(keyPath: \.petzvalSwirlStrength)
+            return _petzvalSwirlStrength
+        }
+        set {
+            setIfChanged(
+                \.petzvalSwirlStrength, &_petzvalSwirlStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _petzvalFocusRadius: Float = 0.3
+    var petzvalFocusRadius: Float {
+        get {
+            access(keyPath: \.petzvalFocusRadius)
+            return _petzvalFocusRadius
+        }
+        set {
+            setIfChanged(
+                \.petzvalFocusRadius, &_petzvalFocusRadius, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _petzvalBokehSize: Float = 24
+    var petzvalBokehSize: Float {
+        get {
+            access(keyPath: \.petzvalBokehSize)
+            return _petzvalBokehSize
+        }
+        set {
+            setIfChanged(
+                \.petzvalBokehSize, &_petzvalBokehSize, newValue,
+                range: Self.petzvalBokehSizeRange)
+        }
+    }
+
+    // MARK: - DustHairScratches
+
+    var dustHairScratchesEnabled: Bool = false
+
+    @ObservationIgnored private var _dustHairScratches: Float = 0
+    var dustHairScratches: Float {
+        get {
+            access(keyPath: \.dustHairScratches)
+            return _dustHairScratches
+        }
+        set {
+            setIfChanged(
+                \.dustHairScratches, &_dustHairScratches, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _dustDensity: Float = 0.3
+    var dustDensity: Float {
+        get {
+            access(keyPath: \.dustDensity)
+            return _dustDensity
+        }
+        set { setIfChanged(\.dustDensity, &_dustDensity, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _hairCount: Float = 0.2
+    var hairCount: Float {
+        get {
+            access(keyPath: \.hairCount)
+            return _hairCount
+        }
+        set { setIfChanged(\.hairCount, &_hairCount, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _scratchCount: Float = 0.1
+    var scratchCount: Float {
+        get {
+            access(keyPath: \.scratchCount)
+            return _scratchCount
+        }
+        set {
+            setIfChanged(\.scratchCount, &_scratchCount, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _artifactPolarity: Float = -1.0
+    var artifactPolarity: Float {
+        get {
+            access(keyPath: \.artifactPolarity)
+            return _artifactPolarity
+        }
+        set {
+            setIfChanged(
+                \.artifactPolarity, &_artifactPolarity, newValue,
+                range: Self.artifactPolarityRange)
+        }
+    }
+
+    var dustHairScratchesSeed: UInt32 = 5678
+
+    // MARK: - CrossProcess
+
+    var crossProcessEnabled: Bool = false
+
+    @ObservationIgnored private var _crossProcess: Float = 0
+    var crossProcess: Float {
+        get {
+            access(keyPath: \.crossProcess)
+            return _crossProcess
+        }
+        set {
+            setIfChanged(\.crossProcess, &_crossProcess, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    /// Per-channel shadow bias (R, G, B). Defaults bias toward green-cyan
+    /// shadows — the C-41-in-E-6 signature.
+    var crossProcessShadowBias: SIMD3<Float> = SIMD3<Float>(-0.05, 0.03, 0.08)
+
+    /// Per-channel highlight bias. Defaults push highlights warm-magenta.
+    var crossProcessHighlightBias: SIMD3<Float> = SIMD3<Float>(0.06, 0.02, -0.04)
+
+    @ObservationIgnored private var _crossProcessSaturationBoost: Float = 1.4
+    var crossProcessSaturationBoost: Float {
+        get {
+            access(keyPath: \.crossProcessSaturationBoost)
+            return _crossProcessSaturationBoost
+        }
+        set {
+            setIfChanged(
+                \.crossProcessSaturationBoost, &_crossProcessSaturationBoost, newValue,
+                range: Self.crossProcessSaturationRange)
+        }
+    }
+
+    @ObservationIgnored private var _crossProcessContrastBoost: Float = 1.2
+    var crossProcessContrastBoost: Float {
+        get {
+            access(keyPath: \.crossProcessContrastBoost)
+            return _crossProcessContrastBoost
+        }
+        set {
+            setIfChanged(
+                \.crossProcessContrastBoost, &_crossProcessContrastBoost, newValue,
+                range: Self.crossProcessContrastRange)
+        }
+    }
+
+    // MARK: - ShoulderRolloff
+
+    var shoulderRolloffEnabled: Bool = false
+
+    @ObservationIgnored private var _shoulderRolloff: Float = 0
+    var shoulderRolloff: Float {
+        get {
+            access(keyPath: \.shoulderRolloff)
+            return _shoulderRolloff
+        }
+        set {
+            setIfChanged(
+                \.shoulderRolloff, &_shoulderRolloff, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _shoulderKneePoint: Float = 0.6
+    var shoulderKneePoint: Float {
+        get {
+            access(keyPath: \.shoulderKneePoint)
+            return _shoulderKneePoint
+        }
+        set {
+            setIfChanged(
+                \.shoulderKneePoint, &_shoulderKneePoint, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _shoulderStrength: Float = 0.5
+    var shoulderStrength: Float {
+        get {
+            access(keyPath: \.shoulderStrength)
+            return _shoulderStrength
+        }
+        set {
+            setIfChanged(
+                \.shoulderStrength, &_shoulderStrength, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _shoulderWarmth: Float = 0.3
+    var shoulderWarmth: Float {
+        get {
+            access(keyPath: \.shoulderWarmth)
+            return _shoulderWarmth
+        }
+        set {
+            setIfChanged(
+                \.shoulderWarmth, &_shoulderWarmth, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - VeilingGlare
+
+    var veilingGlareEnabled: Bool = false
+
+    @ObservationIgnored private var _veilingGlare: Float = 0
+    var veilingGlare: Float {
+        get {
+            access(keyPath: \.veilingGlare)
+            return _veilingGlare
+        }
+        set {
+            setIfChanged(\.veilingGlare, &_veilingGlare, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _veilingGlareBlurRatio: Float = 0.03
+    var veilingGlareBlurRatio: Float {
+        get {
+            access(keyPath: \.veilingGlareBlurRatio)
+            return _veilingGlareBlurRatio
+        }
+        set {
+            setIfChanged(
+                \.veilingGlareBlurRatio, &_veilingGlareBlurRatio, newValue,
+                range: Self.veilingGlareBlurRange)
+        }
+    }
+
+    var veilingGlareTint: SIMD3<Float> = SIMD3<Float>(1.0, 0.95, 0.85)
+
+    @ObservationIgnored private var _veilingGlareContrastReduction: Float = 0.5
+    var veilingGlareContrastReduction: Float {
+        get {
+            access(keyPath: \.veilingGlareContrastReduction)
+            return _veilingGlareContrastReduction
+        }
+        set {
+            setIfChanged(
+                \.veilingGlareContrastReduction, &_veilingGlareContrastReduction, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - QuickBokeh
+
+    var quickBokehEnabled: Bool = false
+
+    @ObservationIgnored private var _quickBokeh: Float = 0
+    var quickBokeh: Float {
+        get {
+            access(keyPath: \.quickBokeh)
+            return _quickBokeh
+        }
+        set {
+            setIfChanged(\.quickBokeh, &_quickBokeh, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _quickBokehAperture: Float = 0.5
+    var quickBokehAperture: Float {
+        get {
+            access(keyPath: \.quickBokehAperture)
+            return _quickBokehAperture
+        }
+        set {
+            setIfChanged(
+                \.quickBokehAperture, &_quickBokehAperture, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var quickBokehFocusPoint: SIMD2<Float> = SIMD2<Float>(0.5, 0.5)
+
+    var quickBokehUseDepth: Bool = true
+
+    // MARK: - Aperture
+
+    var apertureEnabled: Bool = false
+
+    @ObservationIgnored private var _aperture: Float = 0
+    var aperture: Float {
+        get {
+            access(keyPath: \.aperture)
+            return _aperture
+        }
+        set { setIfChanged(\.aperture, &_aperture, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _apertureValue: Float = 0.5
+    var apertureValue: Float {
+        get {
+            access(keyPath: \.apertureValue)
+            return _apertureValue
+        }
+        set {
+            setIfChanged(\.apertureValue, &_apertureValue, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _apertureFocusDisparity: Float = 0.5
+    var apertureFocusDisparity: Float {
+        get {
+            access(keyPath: \.apertureFocusDisparity)
+            return _apertureFocusDisparity
+        }
+        set {
+            setIfChanged(
+                \.apertureFocusDisparity, &_apertureFocusDisparity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _apertureTransitionRange: Float = 0.15
+    var apertureTransitionRange: Float {
+        get {
+            access(keyPath: \.apertureTransitionRange)
+            return _apertureTransitionRange
+        }
+        set {
+            setIfChanged(
+                \.apertureTransitionRange, &_apertureTransitionRange, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var apertureShape: BokehShape = .circular
+
+    @ObservationIgnored private var _apertureHighlightBoost: Float = 1.5
+    var apertureHighlightBoost: Float {
+        get {
+            access(keyPath: \.apertureHighlightBoost)
+            return _apertureHighlightBoost
+        }
+        set {
+            setIfChanged(
+                \.apertureHighlightBoost, &_apertureHighlightBoost, newValue,
+                range: Self.apertureHighlightBoostRange)
+        }
+    }
+
+    @ObservationIgnored private var _apertureSwirlAmount: Float = 0.5
+    var apertureSwirlAmount: Float {
+        get {
+            access(keyPath: \.apertureSwirlAmount)
+            return _apertureSwirlAmount
+        }
+        set {
+            setIfChanged(
+                \.apertureSwirlAmount, &_apertureSwirlAmount, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var apertureUseDepth: Bool = true
+
+    // MARK: - SubjectIsolation
+
+    var subjectIsolationEnabled: Bool = false
+
+    @ObservationIgnored private var _subjectIsolation: Float = 0
+    var subjectIsolation: Float {
+        get {
+            access(keyPath: \.subjectIsolation)
+            return _subjectIsolation
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolation, &_subjectIsolation, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationSubjectSat: Float = 0
+    var subjectIsolationSubjectSat: Float {
+        get {
+            access(keyPath: \.subjectIsolationSubjectSat)
+            return _subjectIsolationSubjectSat
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationSubjectSat, &_subjectIsolationSubjectSat, newValue,
+                range: Self.unitRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationBackgroundSat: Float = -0.5
+    var subjectIsolationBackgroundSat: Float {
+        get {
+            access(keyPath: \.subjectIsolationBackgroundSat)
+            return _subjectIsolationBackgroundSat
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationBackgroundSat, &_subjectIsolationBackgroundSat, newValue,
+                range: Self.unitRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationSubjectExp: Float = 0
+    var subjectIsolationSubjectExp: Float {
+        get {
+            access(keyPath: \.subjectIsolationSubjectExp)
+            return _subjectIsolationSubjectExp
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationSubjectExp, &_subjectIsolationSubjectExp, newValue,
+                range: Self.exposureRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationBackgroundExp: Float = 0
+    var subjectIsolationBackgroundExp: Float {
+        get {
+            access(keyPath: \.subjectIsolationBackgroundExp)
+            return _subjectIsolationBackgroundExp
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationBackgroundExp, &_subjectIsolationBackgroundExp, newValue,
+                range: Self.exposureRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationSubjectHue: Float = 0
+    var subjectIsolationSubjectHue: Float {
+        get {
+            access(keyPath: \.subjectIsolationSubjectHue)
+            return _subjectIsolationSubjectHue
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationSubjectHue, &_subjectIsolationSubjectHue, newValue,
+                range: Self.unitRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationBackgroundHue: Float = 0
+    var subjectIsolationBackgroundHue: Float {
+        get {
+            access(keyPath: \.subjectIsolationBackgroundHue)
+            return _subjectIsolationBackgroundHue
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationBackgroundHue, &_subjectIsolationBackgroundHue, newValue,
+                range: Self.unitRange)
+        }
+    }
+
+    @ObservationIgnored private var _subjectIsolationFeather: Float = 0.1
+    var subjectIsolationFeather: Float {
+        get {
+            access(keyPath: \.subjectIsolationFeather)
+            return _subjectIsolationFeather
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationFeather, &_subjectIsolationFeather, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    /// Stored as a `Float` 0/1 (matches snapshot field) — the UI surfaces a
+    /// boolean toggle that writes 0/1 here.
+    @ObservationIgnored private var _subjectIsolationInvert: Float = 0
+    var subjectIsolationInvert: Float {
+        get {
+            access(keyPath: \.subjectIsolationInvert)
+            return _subjectIsolationInvert
+        }
+        set {
+            setIfChanged(
+                \.subjectIsolationInvert, &_subjectIsolationInvert, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var subjectIsolationUseDepth: Bool = true
+
+    // MARK: - DepthAtmosphere
+
+    var depthAtmosphereEnabled: Bool = false
+
+    @ObservationIgnored private var _depthAtmosphere: Float = 0
+    var depthAtmosphere: Float {
+        get {
+            access(keyPath: \.depthAtmosphere)
+            return _depthAtmosphere
+        }
+        set {
+            setIfChanged(
+                \.depthAtmosphere, &_depthAtmosphere, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _depthAtmosphereDensity: Float = 2.0
+    var depthAtmosphereDensity: Float {
+        get {
+            access(keyPath: \.depthAtmosphereDensity)
+            return _depthAtmosphereDensity
+        }
+        set {
+            setIfChanged(
+                \.depthAtmosphereDensity, &_depthAtmosphereDensity, newValue,
+                range: Self.depthAtmosphereDensityRange)
+        }
+    }
+
+    var depthAtmosphereHazeColor: SIMD3<Float> = SIMD3<Float>(0.85, 0.9, 1.0)
+
+    @ObservationIgnored private var _depthAtmosphereNearDisparity: Float = 0.8
+    var depthAtmosphereNearDisparity: Float {
+        get {
+            access(keyPath: \.depthAtmosphereNearDisparity)
+            return _depthAtmosphereNearDisparity
+        }
+        set {
+            setIfChanged(
+                \.depthAtmosphereNearDisparity, &_depthAtmosphereNearDisparity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _depthAtmosphereFarDisparity: Float = 0.1
+    var depthAtmosphereFarDisparity: Float {
+        get {
+            access(keyPath: \.depthAtmosphereFarDisparity)
+            return _depthAtmosphereFarDisparity
+        }
+        set {
+            setIfChanged(
+                \.depthAtmosphereFarDisparity, &_depthAtmosphereFarDisparity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var depthAtmosphereUseDepth: Bool = true
+
+    // MARK: - TiltShift
+
+    var tiltShiftEnabled: Bool = false
+
+    @ObservationIgnored private var _tiltShift: Float = 0
+    var tiltShift: Float {
+        get {
+            access(keyPath: \.tiltShift)
+            return _tiltShift
+        }
+        set { setIfChanged(\.tiltShift, &_tiltShift, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _tiltShiftFocusBandY: Float = 0.5
+    var tiltShiftFocusBandY: Float {
+        get {
+            access(keyPath: \.tiltShiftFocusBandY)
+            return _tiltShiftFocusBandY
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftFocusBandY, &_tiltShiftFocusBandY, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _tiltShiftBandWidth: Float = 0.15
+    var tiltShiftBandWidth: Float {
+        get {
+            access(keyPath: \.tiltShiftBandWidth)
+            return _tiltShiftBandWidth
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftBandWidth, &_tiltShiftBandWidth, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _tiltShiftTransitionWidth: Float = 0.1
+    var tiltShiftTransitionWidth: Float {
+        get {
+            access(keyPath: \.tiltShiftTransitionWidth)
+            return _tiltShiftTransitionWidth
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftTransitionWidth, &_tiltShiftTransitionWidth, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _tiltShiftTiltAngle: Float = 0
+    var tiltShiftTiltAngle: Float {
+        get {
+            access(keyPath: \.tiltShiftTiltAngle)
+            return _tiltShiftTiltAngle
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftTiltAngle, &_tiltShiftTiltAngle, newValue,
+                range: Self.tiltShiftAngleRange)
+        }
+    }
+
+    @ObservationIgnored private var _tiltShiftMaxBlurRadius: Float = 24
+    var tiltShiftMaxBlurRadius: Float {
+        get {
+            access(keyPath: \.tiltShiftMaxBlurRadius)
+            return _tiltShiftMaxBlurRadius
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftMaxBlurRadius, &_tiltShiftMaxBlurRadius, newValue,
+                range: Self.tiltShiftMaxBlurRange)
+        }
+    }
+
+    var tiltShiftUseDepth: Bool = false
+
+    @ObservationIgnored private var _tiltShiftDepthBlendStrength: Float = 0.5
+    var tiltShiftDepthBlendStrength: Float {
+        get {
+            access(keyPath: \.tiltShiftDepthBlendStrength)
+            return _tiltShiftDepthBlendStrength
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftDepthBlendStrength, &_tiltShiftDepthBlendStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _tiltShiftFocusDisparity: Float = 0.5
+    var tiltShiftFocusDisparity: Float {
+        get {
+            access(keyPath: \.tiltShiftFocusDisparity)
+            return _tiltShiftFocusDisparity
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftFocusDisparity, &_tiltShiftFocusDisparity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _tiltShiftDepthTransitionRange: Float = 0.15
+    var tiltShiftDepthTransitionRange: Float {
+        get {
+            access(keyPath: \.tiltShiftDepthTransitionRange)
+            return _tiltShiftDepthTransitionRange
+        }
+        set {
+            setIfChanged(
+                \.tiltShiftDepthTransitionRange, &_tiltShiftDepthTransitionRange, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - Halation depth gating
+
+    var halationUseDepth: Bool = false
+
+    @ObservationIgnored private var _halationDepthGateMin: Float = 0.0
+    var halationDepthGateMin: Float {
+        get {
+            access(keyPath: \.halationDepthGateMin)
+            return _halationDepthGateMin
+        }
+        set {
+            setIfChanged(
+                \.halationDepthGateMin, &_halationDepthGateMin, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _halationDepthGateMax: Float = 1.0
+    var halationDepthGateMax: Float {
+        get {
+            access(keyPath: \.halationDepthGateMax)
+            return _halationDepthGateMax
+        }
+        set {
+            setIfChanged(
+                \.halationDepthGateMax, &_halationDepthGateMax, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _halationDepthFeather: Float = 0.1
+    var halationDepthFeather: Float {
+        get {
+            access(keyPath: \.halationDepthFeather)
+            return _halationDepthFeather
+        }
+        set {
+            setIfChanged(
+                \.halationDepthFeather, &_halationDepthFeather, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - Grain depth gating
+
+    var grainUseDepth: Bool = false
+
+    @ObservationIgnored private var _grainFocusDisparity: Float = 0.5
+    var grainFocusDisparity: Float {
+        get {
+            access(keyPath: \.grainFocusDisparity)
+            return _grainFocusDisparity
+        }
+        set {
+            setIfChanged(
+                \.grainFocusDisparity, &_grainFocusDisparity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _grainFocusGrainScale: Float = 1.0
+    var grainFocusGrainScale: Float {
+        get {
+            access(keyPath: \.grainFocusGrainScale)
+            return _grainFocusGrainScale
+        }
+        set {
+            setIfChanged(
+                \.grainFocusGrainScale, &_grainFocusGrainScale, newValue,
+                range: Self.grainScaleRange)
+        }
+    }
+
+    @ObservationIgnored private var _grainDefocusGrainScale: Float = 1.5
+    var grainDefocusGrainScale: Float {
+        get {
+            access(keyPath: \.grainDefocusGrainScale)
+            return _grainDefocusGrainScale
+        }
+        set {
+            setIfChanged(
+                \.grainDefocusGrainScale, &_grainDefocusGrainScale, newValue,
+                range: Self.grainScaleRange)
+        }
+    }
+
+    // MARK: - ChromaticAberration depth gating
+
+    var chromaticAberrationUseDepth: Bool = false
+
+    @ObservationIgnored private var _chromaticAberrationFocusDisparity: Float = 0.5
+    var chromaticAberrationFocusDisparity: Float {
+        get {
+            access(keyPath: \.chromaticAberrationFocusDisparity)
+            return _chromaticAberrationFocusDisparity
+        }
+        set {
+            setIfChanged(
+                \.chromaticAberrationFocusDisparity, &_chromaticAberrationFocusDisparity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _chromaticAberrationOutOfFocusBoost: Float = 1.5
+    var chromaticAberrationOutOfFocusBoost: Float {
+        get {
+            access(keyPath: \.chromaticAberrationOutOfFocusBoost)
+            return _chromaticAberrationOutOfFocusBoost
+        }
+        set {
+            setIfChanged(
+                \.chromaticAberrationOutOfFocusBoost, &_chromaticAberrationOutOfFocusBoost,
+                newValue, range: Self.caBoostRange)
+        }
+    }
+
+    // MARK: - Sabattier
+
+    var sabattierEnabled: Bool = false
+
+    @ObservationIgnored private var _sabattier: Float = 0
+    var sabattier: Float {
+        get {
+            access(keyPath: \.sabattier)
+            return _sabattier
+        }
+        set { setIfChanged(\.sabattier, &_sabattier, newValue, range: Self.positiveUnitRange) }
+    }
+
+    @ObservationIgnored private var _sabattierReverseThreshold: Float = 0.6
+    var sabattierReverseThreshold: Float {
+        get {
+            access(keyPath: \.sabattierReverseThreshold)
+            return _sabattierReverseThreshold
+        }
+        set {
+            setIfChanged(
+                \.sabattierReverseThreshold, &_sabattierReverseThreshold, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _sabattierReverseStrength: Float = 0.7
+    var sabattierReverseStrength: Float {
+        get {
+            access(keyPath: \.sabattierReverseStrength)
+            return _sabattierReverseStrength
+        }
+        set {
+            setIfChanged(
+                \.sabattierReverseStrength, &_sabattierReverseStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _sabattierEdgeThreshold: Float = 0.05
+    var sabattierEdgeThreshold: Float {
+        get {
+            access(keyPath: \.sabattierEdgeThreshold)
+            return _sabattierEdgeThreshold
+        }
+        set {
+            setIfChanged(
+                \.sabattierEdgeThreshold, &_sabattierEdgeThreshold, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _sabattierEdgeBoost: Float = 0.5
+    var sabattierEdgeBoost: Float {
+        get {
+            access(keyPath: \.sabattierEdgeBoost)
+            return _sabattierEdgeBoost
+        }
+        set {
+            setIfChanged(
+                \.sabattierEdgeBoost, &_sabattierEdgeBoost, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - Reticulation
+
+    var reticulationEnabled: Bool = false
+
+    @ObservationIgnored private var _reticulation: Float = 0
+    var reticulation: Float {
+        get {
+            access(keyPath: \.reticulation)
+            return _reticulation
+        }
+        set {
+            setIfChanged(\.reticulation, &_reticulation, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _reticulationCellSize: Float = 0.02
+    var reticulationCellSize: Float {
+        get {
+            access(keyPath: \.reticulationCellSize)
+            return _reticulationCellSize
+        }
+        set {
+            setIfChanged(
+                \.reticulationCellSize, &_reticulationCellSize, newValue,
+                range: Self.reticulationCellRange)
+        }
+    }
+
+    @ObservationIgnored private var _reticulationEdgeWidth: Float = 0.05
+    var reticulationEdgeWidth: Float {
+        get {
+            access(keyPath: \.reticulationEdgeWidth)
+            return _reticulationEdgeWidth
+        }
+        set {
+            setIfChanged(
+                \.reticulationEdgeWidth, &_reticulationEdgeWidth, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _reticulationBumpStrength: Float = 0.01
+    var reticulationBumpStrength: Float {
+        get {
+            access(keyPath: \.reticulationBumpStrength)
+            return _reticulationBumpStrength
+        }
+        set {
+            setIfChanged(
+                \.reticulationBumpStrength, &_reticulationBumpStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _reticulationDarkAmount: Float = 0.4
+    var reticulationDarkAmount: Float {
+        get {
+            access(keyPath: \.reticulationDarkAmount)
+            return _reticulationDarkAmount
+        }
+        set {
+            setIfChanged(
+                \.reticulationDarkAmount, &_reticulationDarkAmount, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var reticulationSeed: UInt32 = 9012
+
+    // MARK: - NewtonRings
+
+    var newtonRingsEnabled: Bool = false
+
+    @ObservationIgnored private var _newtonRings: Float = 0
+    var newtonRings: Float {
+        get {
+            access(keyPath: \.newtonRings)
+            return _newtonRings
+        }
+        set {
+            setIfChanged(\.newtonRings, &_newtonRings, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _newtonRingsCenterX: Float = 0.5
+    var newtonRingsCenterX: Float {
+        get {
+            access(keyPath: \.newtonRingsCenterX)
+            return _newtonRingsCenterX
+        }
+        set {
+            setIfChanged(
+                \.newtonRingsCenterX, &_newtonRingsCenterX, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _newtonRingsCenterY: Float = 0.5
+    var newtonRingsCenterY: Float {
+        get {
+            access(keyPath: \.newtonRingsCenterY)
+            return _newtonRingsCenterY
+        }
+        set {
+            setIfChanged(
+                \.newtonRingsCenterY, &_newtonRingsCenterY, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _newtonRingsSpacing: Float = 0.08
+    var newtonRingsSpacing: Float {
+        get {
+            access(keyPath: \.newtonRingsSpacing)
+            return _newtonRingsSpacing
+        }
+        set {
+            setIfChanged(
+                \.newtonRingsSpacing, &_newtonRingsSpacing, newValue,
+                range: Self.newtonRingsSpacingRange)
+        }
+    }
+
+    @ObservationIgnored private var _newtonRingsStrength: Float = 0.5
+    var newtonRingsStrength: Float {
+        get {
+            access(keyPath: \.newtonRingsStrength)
+            return _newtonRingsStrength
+        }
+        set {
+            setIfChanged(
+                \.newtonRingsStrength, &_newtonRingsStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _newtonRingsFlatRegionSensitivity: Float = 0.7
+    var newtonRingsFlatRegionSensitivity: Float {
+        get {
+            access(keyPath: \.newtonRingsFlatRegionSensitivity)
+            return _newtonRingsFlatRegionSensitivity
+        }
+        set {
+            setIfChanged(
+                \.newtonRingsFlatRegionSensitivity, &_newtonRingsFlatRegionSensitivity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - IRAerochrome
+
+    var irAerochromeEnabled: Bool = false
+
+    @ObservationIgnored private var _irAerochrome: Float = 0
+    var irAerochrome: Float {
+        get {
+            access(keyPath: \.irAerochrome)
+            return _irAerochrome
+        }
+        set {
+            setIfChanged(\.irAerochrome, &_irAerochrome, newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _irAerochromeFoliageStrength: Float = 1.0
+    var irAerochromeFoliageStrength: Float {
+        get {
+            access(keyPath: \.irAerochromeFoliageStrength)
+            return _irAerochromeFoliageStrength
+        }
+        set {
+            setIfChanged(
+                \.irAerochromeFoliageStrength, &_irAerochromeFoliageStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _irAerochromeSkyStrength: Float = 0.7
+    var irAerochromeSkyStrength: Float {
+        get {
+            access(keyPath: \.irAerochromeSkyStrength)
+            return _irAerochromeSkyStrength
+        }
+        set {
+            setIfChanged(
+                \.irAerochromeSkyStrength, &_irAerochromeSkyStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _irAerochromeSkinStrength: Float = 0.5
+    var irAerochromeSkinStrength: Float {
+        get {
+            access(keyPath: \.irAerochromeSkinStrength)
+            return _irAerochromeSkinStrength
+        }
+        set {
+            setIfChanged(
+                \.irAerochromeSkinStrength, &_irAerochromeSkinStrength, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    @ObservationIgnored private var _irAerochromeFoliageDetectThreshold: Float = 0.3
+    var irAerochromeFoliageDetectThreshold: Float {
+        get {
+            access(keyPath: \.irAerochromeFoliageDetectThreshold)
+            return _irAerochromeFoliageDetectThreshold
+        }
+        set {
+            setIfChanged(
+                \.irAerochromeFoliageDetectThreshold, &_irAerochromeFoliageDetectThreshold,
+                newValue, range: Self.positiveUnitRange)
+        }
+    }
+
+    // MARK: - Frames
+
+    var polaroidBorderEnabled: Bool = false
+
+    @ObservationIgnored private var _polaroidBorderAgedness: Float = 0.2
+    var polaroidBorderAgedness: Float {
+        get {
+            access(keyPath: \.polaroidBorderAgedness)
+            return _polaroidBorderAgedness
+        }
+        set {
+            setIfChanged(
+                \.polaroidBorderAgedness, &_polaroidBorderAgedness, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
+    var sprocketHoleEnabled: Bool = false
+
+    @ObservationIgnored private var _sprocketHoleIntensity: Float = 0.5
+    var sprocketHoleIntensity: Float {
+        get {
+            access(keyPath: \.sprocketHoleIntensity)
+            return _sprocketHoleIntensity
+        }
+        set {
+            setIfChanged(
+                \.sprocketHoleIntensity, &_sprocketHoleIntensity, newValue,
+                range: Self.positiveUnitRange)
+        }
+    }
+
     // MARK: - Tone curve & Color Mix
 
-    /// Composite + per-channel tone curve.
-    ///
-    /// Identity = linear 0→1 per
-    /// channel; the future Tone Curve section binds to this directly.
-    /// The pipeline gate (`ToneCurveEffect.isActive`) short-circuits on
-    /// identity, so leaving this at the default costs nothing.
+    /// Composite + per-channel tone curve. Identity = linear 0→1 ramps;
+    /// `ToneCurveEffect.isActive` short-circuits on identity so leaving
+    /// the default costs nothing.
     var toneCurve: ToneCurveData = .identity
 
-    /// Per-band HSL adjustments.
-    ///
-    /// Identity = every band at zero; the
-    /// future Color Mix section binds to this.
+    /// Per-band HSL adjustments. Identity = every band at zero;
+    /// `HSLEffect.isActive` short-circuits on identity.
     var hslAdjustments: HSLAdjustments = .identity
 
-    // MARK: - Enable Mask (F4 — per-slider bypass)
+    // MARK: - Enable Mask
 
-    /// Which slider parameters are currently active.
-    ///
-    /// Bits not in this
-    /// mask are bypassed at effect time (the effect substitutes the
-    /// neutral value) while the stored slider value is preserved.
-    /// Default: all bits set — behaves exactly as before this was added.
+    /// Bits clear in this mask cause the effect to substitute the
+    /// neutral value at render time while preserving the stored slider
+    /// value. Default `.all` = no bypass.
     var enabledMask: EditSnapshot.ParameterMask = .all
 
     // MARK: - Ranges
@@ -541,6 +1716,39 @@ final class EditParameters {
     static let grainIntensityRange: ClosedRange<Float> = 0...3
     static let temperatureRange: ClosedRange<Float> = 2000...12000
     static let tintRange: ClosedRange<Float> = -150...150
+    /// 0…1 streak ratio for `AnamorphicFlare` — fraction of `imageDiagonal`
+    /// the horizontal blur covers. Defaults to ~0.05 (5% of diagonal).
+    static let anamorphicStreakRatioRange: ClosedRange<Float> = 0...1
+    /// 0…3 noise scale for `LightLeaks`. 1 ≈ source-image-sized cells.
+    static let lightLeaksNoiseScaleRange: ClosedRange<Float> = 0...3
+    /// 4…64 px bokeh radius for `PetzvalSwirl`. Resolution-agnostic;
+    /// scaled to `imageDiagonal` inside the kernel.
+    static let petzvalBokehSizeRange: ClosedRange<Float> = 4...64
+    /// -1…1 polarity for `DustHairScratches`. -1 = pure dark artifacts,
+    /// +1 = pure light, 0 = mixed.
+    static let artifactPolarityRange: ClosedRange<Float> = -1...1
+    /// 0…3 saturation multiplier for `CrossProcess` (1 = neutral).
+    static let crossProcessSaturationRange: ClosedRange<Float> = 0...3
+    /// 0…3 contrast multiplier for `CrossProcess` (1 = neutral).
+    static let crossProcessContrastRange: ClosedRange<Float> = 0...3
+    /// 0…0.2 low-pass blur radius (fraction of diagonal) for `VeilingGlare`.
+    static let veilingGlareBlurRange: ClosedRange<Float> = 0...0.2
+    /// 1…8 EV bokeh highlight boost for `Aperture`.
+    static let apertureHighlightBoostRange: ClosedRange<Float> = 1...8
+    /// 24…64 px tilt-shift maximum blur radius.
+    static let tiltShiftMaxBlurRange: ClosedRange<Float> = 8...64
+    /// -180…180 degrees tilt-shift band rotation.
+    static let tiltShiftAngleRange: ClosedRange<Float> = -180...180
+    /// 0…8 Beer-Lambert extinction density for `DepthAtmosphere`.
+    static let depthAtmosphereDensityRange: ClosedRange<Float> = 0...8
+    /// 0…3 grain-scale multiplier (focus / defocus) for grain depth gating.
+    static let grainScaleRange: ClosedRange<Float> = 0...3
+    /// 1…8 chromatic-aberration boost multiplier for the out-of-focus zone.
+    static let caBoostRange: ClosedRange<Float> = 1...8
+    /// 4…64 Newton-rings spacing in units of `imageDiagonal × 0.01`.
+    static let newtonRingsSpacingRange: ClosedRange<Float> = 0.01...0.3
+    /// 0.005…0.1 Reticulation cell size, in fraction of `imageDiagonal`.
+    static let reticulationCellRange: ClosedRange<Float> = 0.005...0.1
 
     // MARK: - Defaults
 
@@ -639,6 +1847,27 @@ final class EditParameters {
             || chromaticAberrationIntensity != Self.defaultChromaticAberrationIntensity
             || chromaticAberrationRedShift != Self.defaultChromaticAberrationRedShift
             || chromaticAberrationBlueShift != Self.defaultChromaticAberrationBlueShift
+            || anamorphicEnabled
+            || lightLeaksEnabled
+            || petzvalSwirlEnabled
+            || dustHairScratchesEnabled
+            || crossProcessEnabled
+            || shoulderRolloffEnabled
+            || veilingGlareEnabled
+            || quickBokehEnabled
+            || apertureEnabled
+            || subjectIsolationEnabled
+            || depthAtmosphereEnabled
+            || tiltShiftEnabled
+            || halationUseDepth
+            || grainUseDepth
+            || chromaticAberrationUseDepth
+            || sabattierEnabled
+            || reticulationEnabled
+            || newtonRingsEnabled
+            || irAerochromeEnabled
+            || polaroidBorderEnabled
+            || sprocketHoleEnabled
             || !toneCurve.isIdentity
             || !hslAdjustments.isIdentity
             || proRAWEnabled != true
@@ -698,6 +1927,131 @@ final class EditParameters {
         chromaticAberrationIntensity = Self.defaultChromaticAberrationIntensity
         chromaticAberrationRedShift = Self.defaultChromaticAberrationRedShift
         chromaticAberrationBlueShift = Self.defaultChromaticAberrationBlueShift
+        // Mirrors `EditSnapshot.init(from:)` defaults bit-for-bit so that
+        // reset → snapshot → init round-trips to an identity snapshot.
+        anamorphicEnabled = false
+        anamorphic = 0
+        anamorphicStreakRatio = 0.05
+        anamorphicTint = SIMD3<Float>(0.4, 0.7, 1.0)
+        lightLeaksEnabled = false
+        lightLeaksIntensity = 0
+        lightLeaksEdge = .topLeftCorner
+        lightLeaksColor = SIMD3<Float>(1.0, 0.4, 0.3)
+        lightLeaksFalloff = 0.5
+        lightLeaksNoiseScale = 1.5
+        lightLeaksSeed = 1234
+        petzvalSwirlEnabled = false
+        petzvalSwirl = 0
+        petzvalSwirlStrength = 0.6
+        petzvalFocusRadius = 0.3
+        petzvalBokehSize = 24
+        dustHairScratchesEnabled = false
+        dustHairScratches = 0
+        dustDensity = 0.3
+        hairCount = 0.2
+        scratchCount = 0.1
+        artifactPolarity = -1.0
+        dustHairScratchesSeed = 5678
+        crossProcessEnabled = false
+        crossProcess = 0
+        crossProcessShadowBias = SIMD3<Float>(-0.05, 0.03, 0.08)
+        crossProcessHighlightBias = SIMD3<Float>(0.06, 0.02, -0.04)
+        crossProcessSaturationBoost = 1.4
+        crossProcessContrastBoost = 1.2
+        shoulderRolloffEnabled = false
+        shoulderRolloff = 0
+        shoulderKneePoint = 0.6
+        shoulderStrength = 0.5
+        shoulderWarmth = 0.3
+        veilingGlareEnabled = false
+        veilingGlare = 0
+        veilingGlareBlurRatio = 0.03
+        veilingGlareTint = SIMD3<Float>(1.0, 0.95, 0.85)
+        veilingGlareContrastReduction = 0.5
+        quickBokehEnabled = false
+        quickBokeh = 0
+        quickBokehAperture = 0.5
+        quickBokehFocusPoint = SIMD2<Float>(0.5, 0.5)
+        quickBokehUseDepth = true
+        apertureEnabled = false
+        aperture = 0
+        apertureValue = 0.5
+        apertureFocusDisparity = 0.5
+        apertureTransitionRange = 0.15
+        apertureShape = .circular
+        apertureHighlightBoost = 1.5
+        apertureSwirlAmount = 0.5
+        apertureUseDepth = true
+        subjectIsolationEnabled = false
+        subjectIsolation = 0
+        subjectIsolationSubjectSat = 0
+        subjectIsolationBackgroundSat = -0.5
+        subjectIsolationSubjectExp = 0
+        subjectIsolationBackgroundExp = 0
+        subjectIsolationSubjectHue = 0
+        subjectIsolationBackgroundHue = 0
+        subjectIsolationFeather = 0.1
+        subjectIsolationInvert = 0
+        subjectIsolationUseDepth = true
+        depthAtmosphereEnabled = false
+        depthAtmosphere = 0
+        depthAtmosphereDensity = 2.0
+        depthAtmosphereHazeColor = SIMD3<Float>(0.85, 0.9, 1.0)
+        depthAtmosphereNearDisparity = 0.8
+        depthAtmosphereFarDisparity = 0.1
+        depthAtmosphereUseDepth = true
+        tiltShiftEnabled = false
+        tiltShift = 0
+        tiltShiftFocusBandY = 0.5
+        tiltShiftBandWidth = 0.15
+        tiltShiftTransitionWidth = 0.1
+        tiltShiftTiltAngle = 0
+        tiltShiftMaxBlurRadius = 24
+        tiltShiftUseDepth = false
+        tiltShiftDepthBlendStrength = 0.5
+        tiltShiftFocusDisparity = 0.5
+        tiltShiftDepthTransitionRange = 0.15
+        halationUseDepth = false
+        halationDepthGateMin = 0.0
+        halationDepthGateMax = 1.0
+        halationDepthFeather = 0.1
+        grainUseDepth = false
+        grainFocusDisparity = 0.5
+        grainFocusGrainScale = 1.0
+        grainDefocusGrainScale = 1.5
+        chromaticAberrationUseDepth = false
+        chromaticAberrationFocusDisparity = 0.5
+        chromaticAberrationOutOfFocusBoost = 1.5
+        sabattierEnabled = false
+        sabattier = 0
+        sabattierReverseThreshold = 0.6
+        sabattierReverseStrength = 0.7
+        sabattierEdgeThreshold = 0.05
+        sabattierEdgeBoost = 0.5
+        reticulationEnabled = false
+        reticulation = 0
+        reticulationCellSize = 0.02
+        reticulationEdgeWidth = 0.05
+        reticulationBumpStrength = 0.01
+        reticulationDarkAmount = 0.4
+        reticulationSeed = 9012
+        newtonRingsEnabled = false
+        newtonRings = 0
+        newtonRingsCenterX = 0.5
+        newtonRingsCenterY = 0.5
+        newtonRingsSpacing = 0.08
+        newtonRingsStrength = 0.5
+        newtonRingsFlatRegionSensitivity = 0.7
+        irAerochromeEnabled = false
+        irAerochrome = 0
+        irAerochromeFoliageStrength = 1.0
+        irAerochromeSkyStrength = 0.7
+        irAerochromeSkinStrength = 0.5
+        irAerochromeFoliageDetectThreshold = 0.3
+        polaroidBorderEnabled = false
+        polaroidBorderAgedness = 0.2
+        sprocketHoleEnabled = false
+        sprocketHoleIntensity = 0.5
         toneCurve = .identity
         hslAdjustments = .identity
         enabledMask = .all

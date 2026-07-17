@@ -4,11 +4,10 @@ import Photos
     import UIKit
 #endif
 
-/// Provides access to the device photo library via PhotoKit.
-///
-/// Fetches all image assets sorted by creation date (newest first),
-/// serves thumbnails through `PHCachingImageManager`, and observes
-/// library changes to keep the fetch result current.
+/// Device photo-library access via PhotoKit. Fetches images sorted by
+/// creation date (newest first), serves thumbnails through
+/// `PHCachingImageManager`, and observes library changes to keep the
+/// fetch result current.
 @MainActor
 @Observable
 final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
@@ -67,8 +66,6 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
     // MARK: - Thumbnail Loading
 
     #if canImport(UIKit)
-        /// Loads a thumbnail for the given asset.
-        ///
         /// Returns `nil` on failure.
         nonisolated func thumbnail(for asset: PHAsset, targetSize: CGSize) async -> UIImage? {
             await withCheckedContinuation { continuation in
@@ -90,14 +87,11 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
         }
     #endif
 
-    /// Loads full-resolution original image data for editing.
-    ///
-    /// Prefers the RAW resource (DNG, CR2, etc.) when available so that
-    /// `RAWProcessor` and ProRAW detection work correctly. Falls back to
-    /// `requestImageDataAndOrientation(.original)` for non-RAW assets.
+    /// Prefers the RAW resource (DNG, CR2, …) so `RAWProcessor` and
+    /// ProRAW detection see the original bytes, not a processed
+    /// representation. Falls back to
+    /// `requestImageDataAndOrientation(.original)`.
     nonisolated func imageData(for asset: PHAsset) async throws -> Data {
-        // Check for a RAW resource first — PHAssetResource gives us the
-        // actual file bytes, not a processed representation.
         let resources = PHAssetResource.assetResources(for: asset)
         let rawUTIs: Set<String> = [
             "com.adobe.raw-image",  // DNG
@@ -118,7 +112,6 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
             return try await loadResourceData(rawResource)
         }
 
-        // Fallback: request original (unedited) image data via PHImageManager.
         return try await withCheckedThrowingContinuation { continuation in
             let options = PHImageRequestOptions()
             options.version = .original
@@ -141,7 +134,6 @@ final class PhotoLibraryProvider: NSObject, PHPhotoLibraryChangeObserver {
         }
     }
 
-    /// Loads raw bytes from a specific PHAssetResource.
     private nonisolated func loadResourceData(_ resource: PHAssetResource) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             var buffer = Data()

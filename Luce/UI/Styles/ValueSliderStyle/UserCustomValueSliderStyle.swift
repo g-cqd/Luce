@@ -1,42 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      ValueSlider (generic over BinaryFloatingPoint)
-// Path:           Luce/UI/Primitives/ValueSlider.swift
-// Style kind:     behavioral (slot-composed)
-// Configuration semantic fields:
-//   - title: String
-//   - isModified: Bool          (value ≠ baseline by epsilon)
-//   - titleLabel: AnyView       (Text + reset gesture attached)
-//   - field: AnyView            (FormattedNumberField pre-wired)
-//   - slider: AnyView           (native Slider + baseline-cross haptics)
-// Env reads needed in styles:
-//   \.designTokens
-// Accessibility contract (shell-owned):
-//   - label: title (applied on native Slider via system)
-//   - value: formatted value string ("%.2f")
-//   - traits: .adjustable (native Slider)
-// Tokens used in default style (before/after):
-//   - VStack spacing 6        → tokens.spacing.xxs
-//   - HStack spacing 8        → tokens.spacing.s
-//   - Spacer minLength 4      → tokens.spacing.xs
-//   - .tint(.accentColor)     → tokens.colors.accent
-// Invariants not to move into styles:
-//   - Double-tap-to-reset is baked into titleLabel; styles must not
-//     rebuild or replace it.
-//   - Baseline-cross haptics live on slider's onEditingChanged; styles
-//     must render the AnyView verbatim.
-//   - Clamping / snapping / @FocusState all shell-owned.
-// Variants to author (Phase 5):
-//   - .compact       # USER: single-row title/slider/field
-//   - .accented      # USER: prominent modified container
-//   - .ticked        # USER: tick underlay on track
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - ControlSize: [regular]
-//   - States: [at-baseline, modified]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `ValueSlider` variant.
 ///
 /// # USER: craft your design here

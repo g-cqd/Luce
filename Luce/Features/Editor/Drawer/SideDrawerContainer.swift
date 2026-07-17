@@ -2,19 +2,13 @@ import SwiftUI
 
 // MARK: - Side Drawer (Landscape Compact)
 
-/// Side drawer for landscape.
+/// Side drawer for landscape. All corners use an explicit radius
+/// since neither edge sits flush with the device screen corners.
 ///
-/// All corners use explicit radius since neither
-/// edge is flush with the device screen corners.
-///
-/// Same drag-state pattern as `BottomDrawerContainer`: live `@State` fraction
-/// committed during `.onChanged` so the release animation has no snap-back.
-///
-/// Visual chrome (outer inset, corner radius, glass backdrop, handle
-/// placement, divider look, internal padding) is delegated to the ambient
-/// `SideDrawerContainerStyle`. Drag physics, detent math, library-open
-/// auto-expand, and the `.offset(x:)` translation are **shell-owned
-/// invariants** — no style can compromise them.
+/// Same drag-state pattern as `BottomDrawerContainer`: live `@State`
+/// fraction committed during `.onChanged` so the release animation has
+/// no snap-back. Drag physics, detent math, library-open auto-expand,
+/// and the `.offset(x:)` translation are shell-owned invariants.
 struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, Canvas: View>: View {
     let libraryOpen: Bool
     @ViewBuilder let actionBar: () -> ActionBar
@@ -32,17 +26,14 @@ struct SideDrawerContainer<ActionBar: View, LibrarySection: View, Panel: View, C
 
     @State private var fraction: CGFloat = 0.28
     @State private var dragStartFraction: CGFloat?
-    /// Previous-frame fraction during an active drag — drives mid-drag.
-    ///
+    /// Previous-frame fraction during an active drag — drives the
     /// detent-crossing haptic tick. Cleared on drag end.
     @State private var lastDragFraction: CGFloat?
-    /// Last settled detent for the snap-haptic gate (no buzz if release
-    /// commits to the same resting position).
+    /// Last settled detent for the snap-haptic gate (no buzz when a
+    /// release commits to the same resting position).
     @State private var settledFraction: CGFloat = 0.28
-    /// Container width cached from `onGeometryChange`.
-    ///
-    /// Updated only when
-    /// geometry actually changes, not on drag-induced body re-evaluation.
+    /// Cached container width. Updated only when geometry actually
+    /// changes, not on drag-induced body re-evaluation.
     @State private var containerWidth: CGFloat = 0
     @State private var safeBottomInset: CGFloat = 0
 

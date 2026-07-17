@@ -4,20 +4,15 @@ import UniformTypeIdentifiers
 
 // MARK: - Coordinator
 
-/// Observable control surface for the editor's import sources.
+/// Observable control surface for the editor's import sources. Exposes
+/// the three sheet-visibility flags consumed by
+/// `EditorImportSourcesModifier` so action-bar buttons can present the
+/// relevant sheet from anywhere in the view hierarchy without holding
+/// the `@State` themselves.
 ///
-/// Exposes the two sheet-visibility flags consumed by `EditorImportSourcesModifier`
-/// so that action-bar buttons (photos picker / file importer) can present the
-/// relevant sheet from anywhere in the view hierarchy without having to hold
-/// the raw `@State` themselves.
-///
-/// Shape mirrors `ChromeController` landed in Phase 4b: the modifier owns the
-/// transient pieces (selected picker item, async-load `TaskHolder`); the
-/// coordinator owns the outward-facing, observable flags. Note: this currently
-/// takes closures rather than an `EditorPresenter` dependency because the
-/// consolidated presenter is one phase away (4e / 2f). When the presenter
-/// lands, the closures can be replaced by a narrowly-typed `ImportServicing`
-/// protocol without changing callers of `.editorImportSources(...)`.
+/// The modifier owns the transient pieces (selected picker item,
+/// async-load `TaskHolder`); the coordinator owns the outward-facing
+/// observable flags.
 @MainActor
 @Observable
 final class EditorImportCoordinator {
@@ -47,11 +42,9 @@ final class EditorImportCoordinator {
 
 // MARK: - Task holder
 
-/// Holds a cancellable `Task` without participating in SwiftUI's value comparison,
-/// avoiding spurious view updates when the task reference changes.
-///
-/// Scoped to the import modifier — `ChromeController` now owns its own timer
-/// task, so this type only needs to serve the photo-load async bridge.
+/// Holds a cancellable `Task` without participating in SwiftUI's value
+/// comparison, so the reference can change without triggering view
+/// updates. Scoped to the photo-load async bridge in the import modifier.
 @MainActor
 private final class TaskHolder {
     private var generation: UInt = 0
@@ -75,21 +68,13 @@ private final class TaskHolder {
 
 // MARK: - Modifier
 
-/// View modifier that hangs the editor's three import entry points — photos
-/// picker, file importer, and drop target — off a single attachment site.
+/// View modifier that hangs the editor's import entry points — photos
+/// picker, file importer, XMP sidecar importer, and drop target — off a
+/// single attachment site.
 ///
-/// Behavior is a verbatim port of the original inline attachments previously
-/// scattered across `EditorView.body`:
-/// - `.photosPicker(isPresented:selection:matching:)` bound to the coordinator.
-/// - `.onChange(of: selectedPhotoItem)` bridges the picker selection onto the
-///   caller-supplied async loader through a `TaskHolder` so the picker handoff
-///   isn't wedged by clearing the selection before the dismiss animation
-///   completes.
-/// - `.fileImporter(...)` bound to the coordinator.
-/// - `.onDrop(of:[.image,.rawImage]...)` matches the first NSItemProvider
-///   conforming to any supported UTType and dispatches a loaded URL back on
-///   the main actor.
-/// - `.onDisappear` cancels the in-flight photo-load task.
+/// `.onChange(of: selectedPhotoItem)` bridges the picker selection
+/// through a `TaskHolder` so the picker handoff isn't wedged by
+/// clearing the selection before the dismiss animation completes.
 struct EditorImportSourcesModifier: ViewModifier {
     @Bindable var coordinator: EditorImportCoordinator
     let onLoadPhotoItem: (PhotosPickerItem) async -> Void
@@ -165,11 +150,10 @@ struct EditorImportSourcesModifier: ViewModifier {
     ]
 
     /// XMP sidecars are plain XML files (Camera Raw / Lightroom-style).
-    ///
-    /// Accepting `.xml` is the broad match; UTI-tagged `.xmp` would be
-    /// preferable but `UTType("com.adobe.xmp")` is not registered in the
-    /// app's `LSItemContentTypes`. Plain `.xml` catches both XMP and
-    /// arbitrary XML — `XMPParser` rejects unparseable input gracefully.
+    /// UTI-tagged `.xmp` would be preferable but `UTType("com.adobe.xmp")`
+    /// is not registered in the app's `LSItemContentTypes`. Plain `.xml`
+    /// catches both XMP and arbitrary XML — `XMPParser` rejects
+    /// unparseable input gracefully.
     static let supportedSidecarTypes: [UTType] = [.xml]
 }
 

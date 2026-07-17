@@ -80,6 +80,28 @@ extension SettingsGuideSheet {
                 ),
                 range: "0 to 1 — default 0.5"
             )
+            GuideEntry(
+                level: level,
+                title: "Grain Use Depth",
+                description: LeveledText(
+                    simple:
+                        "Makes grain look finer on what's in focus and coarser on what's blurred — like real shallow-DoF film does.",
+                    photo:
+                        "Modulates grain size by distance from the focus plane: in-focus regions use `focusGrainScale`, out-of-focus regions use `defocusGrainScale`.",
+                    expert:
+                        "Per-pixel `lerp(focusGrainScale, defocusGrainScale, smoothstep(|disparity − focusDisparity|))` is multiplied into the noise lattice frequency before sampling.",
+                    full:
+                        "Sentinel binding pattern: with no disparity available, `useDepth` stays 0 and the kernel runs the legacy uniform-grain code path verbatim."
+                ),
+                note: LeveledText(
+                    simple: "Needs a Portrait-mode or LiDAR photo for the focus information.",
+                    photo:
+                        "Requires a depth-bearing asset. Without disparity the slider is a no-op and grain is uniform across the frame.",
+                    expert: "No AI fallback — needs a real disparity gradient, not a binary mask.",
+                    full:
+                        "Falls back to uniform grain when `EffectContext.depthData?.disparity` is nil."
+                )
+            )
         } header: {
             Text("Film")
         }

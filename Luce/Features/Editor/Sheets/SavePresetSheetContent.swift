@@ -1,18 +1,14 @@
 import SwiftUI
 
-/// Standalone entry point for the "Save Preset" sub-flow.
+/// Standalone entry point for the "Save Preset" sub-flow. Mounted by
+/// `EditorScreen.sheet(item:)` when the router presents `.savePreset`
+/// — i.e. when a `luce://editor/presets/save` deep link or an
+/// `OpenSavePresetIntent` lands without going through the presets
+/// list. Reuses `PresetsPresenter` so the save persists into the same
+/// on-disk store as `PresetsScreen`.
 ///
-/// Mounted by `EditorScreen.sheet(item:)` when the router presents
-/// `.savePreset` — i.e. when a `luce://editor/presets/save` deep link or
-/// an `OpenSavePresetIntent` lands without going through the presets list
-/// first. Reuses `PresetsPresenter` for state (name + mode + included
-/// mask + service) so the save persists into the same on-disk store as
-/// `PresetsScreen`.
-///
-/// Layout mirrors `SavePresetOptionsScreen` plus a leading name field —
-/// the equivalent of "PresetsScreen.saveSection + SavePresetOptionsScreen"
-/// collapsed into a single screen so the user only sees one sheet for
-/// this entry point.
+/// Layout collapses the equivalent of `PresetsScreen.saveSection +
+/// SavePresetOptionsScreen` into a single sheet for this entry point.
 struct SavePresetSheetContent: View {
     @Bindable var presenter: EditorPresenter
     @State private var presetsPresenter: PresetsPresenter
@@ -68,11 +64,9 @@ struct SavePresetSheetContent: View {
             && !presetsPresenter.includedMask.isDisjoint(with: .all)
     }
 
-    /// Same wiring as ``PresetsSheetContent.makePresenter``: ambient
-    /// `\.presetService`, transfer + baseline snapshotted from the live
-    /// `EditorPresenter.document`. `onApply` is unreachable from this
-    /// entry point (no apply UI) but is required by the presenter init
-    /// — supplied as a no-op for completeness.
+    /// Same wiring as `PresetsSheetContent.makePresenter`. `onApply`
+    /// is unreachable from this entry point (no apply UI) but is
+    /// required by the init — supplied as a no-op.
     private static func makePresenter(presenter: EditorPresenter) -> PresetsPresenter {
         PresetsPresenter(
             transferProvider: { [weak presenter] in

@@ -1,43 +1,5 @@
 import SwiftUI
 
-// ─── Per-component worksheet ─────────────────────────────────────────
-// Component:      PresetFieldGroup
-// Path:           Luce/UI/Primitives/PresetFieldGroup.swift
-// Style kind:     control (group of include/exclude toggles)
-// Configuration semantic fields:
-//   - title: String                                  (group name)
-//   - summary: String                                ("All" / "None" / "N of M")
-//   - includeAll: Binding<Bool>                      (master toggle)
-//   - entries: [Entry]
-//       - id: UInt64
-//       - title: String
-//       - indent: CGFloat                            (0 = top, 1 = subgroup)
-//       - isOn: Binding<Bool>
-// Env reads needed in styles:
-//   (none by default; designers may read \.designTokens for spacing)
-// Accessibility contract (shell-owned):
-//   - Each row toggle is labeled by its entry title.
-//   - The "Include all" toggle must be navigable before the entry rows.
-//   - The summary string is decorative — omit from traits or expose as
-//     an accessibility value on the disclosure label.
-// Tokens used in default style:
-//   - DisclosureGroup chrome
-//   - summary font              → .caption / .secondary
-//   - include-all row           → .semibold
-//   - entry indent              → 16 pt per level
-// Invariants not to move into styles:
-//   - `includeAll` and every `isOn` binding must be driven by the
-//     shell's mask storage; styles must not store toggle state.
-//   - Entry order is fixed by the shell — do not reorder in makeBody.
-// Variants to author (Phase 5):
-//   - .compactChecklist    # USER: dense checklist without disclosure
-//   - .cardsWithIcons      # USER: card rows with leading SF Symbols
-//   - .groupedBadges       # USER: swap summary Text for a capsule badge
-// Snapshot matrix:
-//   - ColorScheme: [light, dark]
-//   - State: [empty, partial, full]
-// ─────────────────────────────────────────────────────────────────────
-
 /// Slot for a designer-authored `PresetFieldGroup` variant.
 ///
 /// Copy `makeBody` from `DefaultPresetFieldGroupStyle` as a starting
