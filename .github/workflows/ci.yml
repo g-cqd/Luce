@@ -52,14 +52,16 @@ jobs:
       - name: Fetch corpus
         run: scripts/fetch-corpus.sh
       - name: Compat + accuracy + robustness suites
-        # Deterministic and fast, so they run per PR. The non-corpus `test`
-        # job stays intact; these suites skip gracefully when the corpus is
-        # absent, so this job is what actually exercises the real images.
+        # Deterministic, so they run per PR. The non-corpus `test` job stays
+        # intact; these suites skip gracefully when the corpus is absent, so
+        # this job is what actually exercises the real images. Serial: the
+        # bounded robustness sweeps otherwise saturate the cooperative pool.
         run: |
           xcodebuild test \
             -project Luce.xcodeproj \
             -scheme Luce \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
+            -parallel-testing-enabled NO \
             -only-testing:LuceTests/CorpusInventoryTests \
             -only-testing:LuceTests/CorpusCompatibilityTests \
             -only-testing:LuceTests/PNGDecodeAccuracyTests \

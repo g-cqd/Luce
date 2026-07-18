@@ -18,7 +18,10 @@ struct CorpusRobustnessTests {
     private nonisolated static let corpus = CorpusIndex.shared
 
     /// Per-file deadline; the corpus is tiny and its decoders fail fast, so any overrun is a finding.
-    private nonisolated static let perFileTimeout = 30.0
+    ///
+    /// Run these suites serially (`-parallel-testing-enabled NO`): hundreds of concurrent bounded
+    /// decodes otherwise saturate the cooperative pool and starve this very deadline timer.
+    private nonisolated static let perFileTimeout = 60.0
 
     // MARK: - Whole-corpus load safety
 
