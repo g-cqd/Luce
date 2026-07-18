@@ -272,6 +272,14 @@ final class EditorSession {
                     )
                 }.value
 
+                // Re-check cancellation after the suspension. A photo swap
+                // (`stopProcessingPipeline`) or `clearActivePhoto` can cancel
+                // us while the detached rasterization runs; without this the
+                // resumed continuation writes a now-stale frame back into
+                // `processedImage`, ghosting the previous photo onto the new
+                // (or cleared) canvas.
+                guard !Task.isCancelled else { break }
+
                 self.processedImage = cgImage
                 self.isProcessing = false
                 if let cgImage {
@@ -587,6 +595,11 @@ final class EditorSession {
         coordinator?.stop()
         processingLoopTask?.cancel()
         renderLoopTask?.cancel()
+        // Cancel the CGImage-conversion loop too: it owns the
+        // `processedImage` write, so leaving it running lets an in-flight
+        // frame land on the cleared canvas (the guard in the loop only
+        // fires once this task is actually cancelled).
+        conversionTask?.cancel()
         baselineRenderTask?.cancel()
         depthLoadTask?.cancel()
         currentDepthData = nil
