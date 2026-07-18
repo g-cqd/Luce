@@ -241,7 +241,7 @@ struct FramesTests {
 
     // MARK: - AnyFrame Type Erasure
 
-    @Test func anyFrameForwardsIsActiveAndAspectAndName() {
+    @Test func anyFrameForwardsIsActiveAndName() {
         let polaroid = PolaroidBorderFrame()
         let wrapped = AnyFrame(polaroid)
 
@@ -251,7 +251,6 @@ struct FramesTests {
         #expect(wrapped.name == "Polaroid Border")
         #expect(wrapped.isActive(for: off) == polaroid.isActive(for: off))
         #expect(wrapped.isActive(for: on) == polaroid.isActive(for: on))
-        #expect(wrapped.aspectMultiplier(for: on) == polaroid.aspectMultiplier(for: on))
     }
 
     // MARK: - Params Layout Sanity

@@ -33,9 +33,6 @@ nonisolated final class ProcessingCoordinator: Sendable {
 
     // MARK: - State
 
-    /// The current processing state, readable from any thread without blocking.
-    let isProcessing = Atomic<Bool>(false)
-
     /// The last snapshot that was processed, for deduplication.
     private let lastProcessedSnapshot = Mutex<EditSnapshot?>(nil)
 
@@ -112,8 +109,6 @@ nonisolated final class ProcessingCoordinator: Sendable {
             }
             if isDuplicate { continue }
 
-            isProcessing.store(true, ordering: .releasing)
-
             do {
                 let result = try await processSnapshot(
                     snapshot,
@@ -125,8 +120,6 @@ nonisolated final class ProcessingCoordinator: Sendable {
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
             }
-
-            isProcessing.store(false, ordering: .releasing)
         }
     }
 

@@ -63,23 +63,16 @@ extension Frame {
 nonisolated struct AnyFrame: Sendable {
     let name: String
     private let _isActive: @Sendable (EditSnapshot) -> Bool
-    private let _aspectMultiplier: @Sendable (EditSnapshot) -> SIMD2<Float>
-    private let _apply:
-        @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
+    private let _apply: @Sendable (MTLTexture, EditSnapshot, borrowing EffectContext) throws -> MTLTexture
 
     init<F: Frame>(_ frame: F) {
         self.name = frame.name
         self._isActive = { frame.isActive(for: $0) }
-        self._aspectMultiplier = { frame.aspectMultiplier(for: $0) }
         self._apply = { try frame.apply(input: $0, snapshot: $1, context: $2) }
     }
 
     nonisolated func isActive(for snapshot: EditSnapshot) -> Bool {
         _isActive(snapshot)
-    }
-
-    nonisolated func aspectMultiplier(for snapshot: EditSnapshot) -> SIMD2<Float> {
-        _aspectMultiplier(snapshot)
     }
 
     nonisolated func apply(
