@@ -14,3 +14,7 @@ build/
 .build/
 Packages/
 .swiftpm/
+
+# Test-image corpus binaries (fetched by scripts/fetch-corpus.sh; NOT committed).
+# The committed manifest LuceTests/CorpusManifest/ is intentionally NOT ignored.
+LuceTests/Corpus/
