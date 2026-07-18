@@ -41,11 +41,40 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
             SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
 
+  corpus:
+    name: Corpus harness (compat/accuracy/robustness)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Fetch corpus
+        run: scripts/fetch-corpus.sh
+      - name: Compat + accuracy + robustness suites
+        # Deterministic and fast, so they run per PR. The non-corpus `test`
+        # job stays intact; these suites skip gracefully when the corpus is
+        # absent, so this job is what actually exercises the real images.
+        run: |
+          xcodebuild test \
+            -project Luce.xcodeproj \
+            -scheme Luce \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
+            -only-testing:LuceTests/CorpusInventoryTests \
+            -only-testing:LuceTests/CorpusCompatibilityTests \
+            -only-testing:LuceTests/PNGDecodeAccuracyTests \
+            -only-testing:LuceTests/RAWAccuracyHarnessTests \
+            -only-testing:LuceTests/CorpusRobustnessTests \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+      - name: Corpus report (compatibility table, accuracy, findings)
+        if: always()
+        run: cat build/luce-corpus-report.txt || true
+
   perf-baseline:
     name: Decoder timing (Release, scheduled)
     if: github.event_name == 'push'
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
@@ -62,6 +91,24 @@ jobs:
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
             -parallel-testing-enabled NO \
             -only-testing:LuceTests/LosslessJPEGDecoderTimingTests
+      - name: Fetch corpus
+        run: scripts/fetch-corpus.sh
+      - name: Corpus perf + memory (Release, serial)
+        # Heavier, non-deterministic lanes: keep them off the per-PR path and
+        # on this scheduled push-only lane alongside the decoder timing.
+        run: |
+          xcodebuild test \
+            -project Luce.xcodeproj \
+            -scheme Luce \
+            -configuration Release \
+            ENABLE_TESTABILITY=YES \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
+            -parallel-testing-enabled NO \
+            -only-testing:LuceTests/CorpusPerformanceTests \
+            -only-testing:LuceTests/CorpusMemoryTests
+      - name: Corpus perf/memory report
+        if: always()
+        run: cat build/luce-corpus-report.txt || true
 
   sanitizers:
     name: TSan + ASan/UBSan (scheduled)
