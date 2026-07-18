@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import os
 
 /// Bounds-checked classic TIFF/DNG parser with uncompressed and SOF3 strip decoding.
@@ -60,6 +61,30 @@ nonisolated enum DNGParser {
         TemperatureTableEntry(r: 575, u: 0.32931, v: 0.36038, slope: -40.770),
         TemperatureTableEntry(r: 600, u: 0.33724, v: 0.36051, slope: -116.45),
     ]
+
+    /// Selects how independent compressed tiles/strips are decoded.
+    ///
+    /// `.automatic` fans the units across a GCD pool sized to the active core count;
+    /// `.serial` forces the single-threaded reference path. Both yield identical
+    /// samples, so `.serial` doubles as the correctness oracle in tests.
+    nonisolated enum DecodeConcurrency: Sendable {
+        case automatic
+        case serial
+
+        /// Number of GCD workers to fan `unitCount` independent units across.
+        ///
+        /// Collapses to 1 for `.serial` and for single-unit inputs, so those keep the
+        /// serial path with zero dispatch overhead; otherwise caps the pool at the
+        /// active core count so we never spawn more workers than there is work.
+        nonisolated func workerCount(unitCount: Int) -> Int {
+            switch self {
+                case .serial:
+                    1
+                case .automatic:
+                    min(unitCount, max(1, ProcessInfo.processInfo.activeProcessorCount))
+            }
+        }
+    }
 
     nonisolated static func inspect(_ data: Data) throws -> DNGCapabilityReport {
         let reader = try TIFFReader(data: data)
@@ -153,6 +178,16 @@ nonisolated enum DNGParser {
     }
 
     nonisolated static func parse(_ data: Data) throws -> DNGImage {
+        try parse(data, concurrency: .automatic)
+    }
+
+    /// Parses a DNG, selecting how the compressed tile/strip streams are decoded.
+    ///
+    /// `concurrency` is a testing seam: `.automatic` fans independent tiles/strips
+    /// across a core-sized pool, while `.serial` forces the proven single-threaded
+    /// path that also serves as the correctness oracle. Both produce identical
+    /// samples; only the wall time differs.
+    nonisolated static func parse(_ data: Data, concurrency: DecodeConcurrency) throws -> DNGImage {
         let parseSignpostID = signposter.makeSignpostID()
         let parseState = signposter.beginInterval("parse", id: parseSignpostID, "\(data.count) bytes")
         defer { signposter.endInterval("parse", parseState) }
@@ -266,7 +301,8 @@ nonisolated enum DNGParser {
                     bitsPerSample: bitsPerSample,
                     fillOrder: Int(fillOrder),
                     compression: compression,
-                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference,
+                    concurrency: concurrency
                 )
             } else {
                 try decodeStrips(
@@ -278,7 +314,8 @@ nonisolated enum DNGParser {
                     bitsPerSample: bitsPerSample,
                     fillOrder: Int(fillOrder),
                     compression: compression,
-                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference,
+                    concurrency: concurrency
                 )
             }
 
@@ -440,7 +477,8 @@ nonisolated enum DNGParser {
         bitsPerSample: Int,
         fillOrder: Int,
         compression: UInt32,
-        usesLegacyDNG16BitDifference: Bool
+        usesLegacyDNG16BitDifference: Bool,
+        concurrency: DecodeConcurrency
     ) throws -> [UInt16] {
         let offsets = try requiredPrimaryEntry(tag: 273, lookup: lookup).unsignedValues(reader: reader)
         let byteCounts = try requiredPrimaryEntry(tag: 279, lookup: lookup).unsignedValues(reader: reader)
@@ -493,6 +531,28 @@ nonisolated enum DNGParser {
         // One zero-filled allocation for the whole image; each strip writes its
         // contiguous range in place, so no per-strip buffer or append copy exists.
         var output = [UInt16](repeating: 0, count: try checkedProduct(width, height, samplesPerPixel))
+
+        // Compression-7 strips are independent SOF3 streams, so a multi-strip file
+        // fans them across a core-sized pool. The uncompressed (compression-1) path
+        // below stays serial: it is memory-bandwidth-bound bit unpacking rather than
+        // CPU-bound entropy decoding, so parallelism buys little for real files (the
+        // 1.5-5.1 s cost this change targets is the compressed tile/strip path).
+        if compression == 7 {
+            let workerCount = concurrency.workerCount(unitCount: strips.count)
+            if workerCount > 1 {
+                try decodeStripsParallel(
+                    reader: reader,
+                    strips: strips,
+                    samplesPerRow: samplesPerRow,
+                    bitsPerSample: bitsPerSample,
+                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference,
+                    workerCount: workerCount,
+                    into: &output
+                )
+                return output
+            }
+        }
+
         var outputIndex = 0
 
         for (stripIndex, strip) in strips.enumerated() {
@@ -543,6 +603,103 @@ nonisolated enum DNGParser {
             }
         }
         return output
+    }
+
+    /// Decodes independent compression-7 strips concurrently into disjoint, contiguous
+    /// ranges of `output`.
+    ///
+    /// A prefix sum over the per-strip sample counts assigns strip `i` exactly
+    /// `output[base ..< base + count]`; those ranges tile the buffer without overlap,
+    /// which is the invariant that makes the shared-buffer writes data-race-free — see
+    /// `UnsafeSampleBuffer`. Cancellation is coarse-grained (once before, once after)
+    /// for the same reasons documented in `decodeTiles`.
+    nonisolated private static func decodeStripsParallel(
+        reader: TIFFReader,
+        strips: [(offset: Int, byteCount: Int, rowCount: Int)],
+        samplesPerRow: Int,
+        bitsPerSample: Int,
+        usesLegacyDNG16BitDifference: Bool,
+        workerCount: Int,
+        into output: inout [UInt16]
+    ) throws {
+        let stripCount = strips.count
+        // Freeze the prefix-sum tables into immutable bindings before the concurrent
+        // section so the worker closure captures `let`s, never a mutable `var`.
+        let baseIndices: [Int]
+        let sampleCounts: [Int]
+        let scratchCapacity: Int
+        do {
+            var bases = [Int](repeating: 0, count: stripCount)
+            var counts = [Int](repeating: 0, count: stripCount)
+            var running = 0
+            var maximum = 0
+            for index in 0..<stripCount {
+                let count = try checkedProduct(samplesPerRow, strips[index].rowCount)
+                bases[index] = running
+                counts[index] = count
+                running += count
+                maximum = Swift.max(maximum, count)
+            }
+            baseIndices = bases
+            sampleCounts = counts
+            scratchCapacity = maximum
+        }
+
+        try Task.checkCancellation()
+        let firstError = Mutex<(any Error)?>(nil)
+        let signpostID = signposter.makeSignpostID()
+        let state = signposter.beginInterval(
+            "decodeStripsParallel",
+            id: signpostID,
+            "\(stripCount) strips, \(workerCount) workers"
+        )
+        output.withUnsafeMutableBufferPointer { buffer in
+            let sink = UnsafeSampleBuffer(buffer: buffer)
+            DispatchQueue.concurrentPerform(iterations: workerCount) { workerIndex in
+                var scratch = [UInt16](repeating: 0, count: scratchCapacity)
+                var stripIndex = workerIndex
+                while stripIndex < stripCount {
+                    if firstError.withLock({ $0 != nil }) { return }
+                    let strip = strips[stripIndex]
+                    let sampleCount = sampleCounts[stripIndex]
+                    let base = baseIndices[stripIndex]
+                    do {
+                        // Private per-worker copy of the strip's compressed bytes; see
+                        // `decodeTile` for why sharing `reader.bytes` across workers
+                        // serialises the decode on one reference count.
+                        let compressed = Array(
+                            try reader.slice(
+                                offset: strip.offset,
+                                count: strip.byteCount,
+                                context: "lossless JPEG strip \(stripIndex)"
+                            ))
+                        try LosslessJPEGDecoder.decode(
+                            compressed[...],
+                            into: &scratch,
+                            at: 0,
+                            expectedSampleCount: sampleCount,
+                            expectedPrecision: bitsPerSample,
+                            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                        )
+                        sink.copy(
+                            from: scratch,
+                            sourceStart: 0,
+                            count: sampleCount,
+                            destinationStart: base
+                        )
+                    } catch {
+                        firstError.withLock { if $0 == nil { $0 = error } }
+                        return
+                    }
+                    stripIndex += workerCount
+                }
+            }
+        }
+        signposter.endInterval("decodeStripsParallel", state)
+        if let error = firstError.withLock({ $0 }) {
+            throw error
+        }
+        try Task.checkCancellation()
     }
 
     nonisolated private static func tileStorage(
@@ -629,69 +786,190 @@ nonisolated enum DNGParser {
         bitsPerSample: Int,
         fillOrder: Int,
         compression: UInt32,
-        usesLegacyDNG16BitDifference: Bool
+        usesLegacyDNG16BitDifference: Bool,
+        concurrency: DecodeConcurrency
     ) throws -> [UInt16] {
+        let tileCount = storage.tiles.count
         var output = [UInt16](repeating: 0, count: try checkedProduct(width, height, samplesPerPixel))
-        var tileSamples = [UInt16](repeating: 0, count: storage.samplesPerTile)
+        let workerCount = concurrency.workerCount(unitCount: tileCount)
 
-        for (index, tile) in storage.tiles.enumerated() {
-            try Task.checkCancellation()
-            let signpostID = signposter.makeSignpostID()
-            let state = signposter.beginInterval(
-                "decodeTile",
-                id: signpostID,
-                "tile \(index): \(tile.byteCount) bytes"
-            )
-            defer { signposter.endInterval("decodeTile", state) }
-
-            switch compression {
-                case 1:
-                    for row in 0..<storage.tileHeight {
-                        let rowOffset = tile.offset + row * storage.bytesPerTileRow
-                        let sampleOffset = row * storage.tileWidth * samplesPerPixel
-                        for sample in 0..<(storage.tileWidth * samplesPerPixel) {
-                            tileSamples[sampleOffset + sample] = try reader.sample(
-                                rowOffset: rowOffset,
-                                sampleIndex: sample,
-                                bitsPerSample: bitsPerSample,
-                                fillOrder: fillOrder
-                            )
-                        }
-                    }
-                case 7:
-                    try LosslessJPEGDecoder.decode(
-                        try reader.slice(
-                            offset: tile.offset,
-                            count: tile.byteCount,
-                            context: "lossless JPEG tile \(index)"
-                        ),
-                        into: &tileSamples,
-                        at: 0,
-                        expectedSampleCount: storage.samplesPerTile,
-                        expectedPrecision: bitsPerSample,
-                        usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+        // Single-worker (serial mode or single-tile file): the proven serial path,
+        // keeping fine-grained per-tile cancellation and per-tile signposts. This is
+        // also the correctness oracle the parallel path is validated against.
+        guard workerCount > 1 else {
+            var scratch = [UInt16](repeating: 0, count: storage.samplesPerTile)
+            try output.withUnsafeMutableBufferPointer { buffer in
+                let sink = UnsafeSampleBuffer(buffer: buffer)
+                for index in 0..<tileCount {
+                    try Task.checkCancellation()
+                    let signpostID = signposter.makeSignpostID()
+                    let state = signposter.beginInterval(
+                        "decodeTile",
+                        id: signpostID,
+                        "tile \(index): \(storage.tiles[index].byteCount) bytes"
                     )
-                default:
-                    throw DNGError.unsupportedCompression(compression)
+                    defer { signposter.endInterval("decodeTile", state) }
+                    try decodeTile(
+                        index: index,
+                        reader: reader,
+                        storage: storage,
+                        width: width,
+                        height: height,
+                        samplesPerPixel: samplesPerPixel,
+                        bitsPerSample: bitsPerSample,
+                        fillOrder: fillOrder,
+                        compression: compression,
+                        usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference,
+                        isolatingInput: false,
+                        scratch: &scratch,
+                        into: sink
+                    )
+                }
             }
+            return output
+        }
 
-            let tileRow = index / storage.tilesAcross
-            let tileColumn = index % storage.tilesAcross
-            let originX = tileColumn * storage.tileWidth
-            let originY = tileRow * storage.tileHeight
-            let visibleWidth = min(storage.tileWidth, width - originX)
-            let visibleHeight = min(storage.tileHeight, height - originY)
-            let visibleSamplesPerRow = visibleWidth * samplesPerPixel
-            let storedSamplesPerRow = storage.tileWidth * samplesPerPixel
-            for row in 0..<visibleHeight {
-                let sourceOffset = row * storedSamplesPerRow
-                let destinationOffset = ((originY + row) * width + originX) * samplesPerPixel
-                for sample in 0..<visibleSamplesPerRow {
-                    output[destinationOffset + sample] = tileSamples[sourceOffset + sample]
+        // Parallel path: every tile is its own independent SOF3/uncompressed stream
+        // scattered into a disjoint rectangle of `output`, so the tiles fan cleanly
+        // across a core-sized GCD pool.
+        //
+        // Cancellation is coarse-grained here (checked once before and once after the
+        // parallel section) rather than per-tile: `Task.isCancelled` does not observe
+        // its task from inside GCD worker blocks, and the parallel section is now fast
+        // enough — often ~min(cores, tiles)× shorter than the old seconds-long serial
+        // decode — that a coarse check is an accepted, documented trade.
+        try Task.checkCancellation()
+        let firstError = Mutex<(any Error)?>(nil)
+        let signpostID = signposter.makeSignpostID()
+        let state = signposter.beginInterval(
+            "decodeTilesParallel",
+            id: signpostID,
+            "\(tileCount) tiles, \(workerCount) workers"
+        )
+        output.withUnsafeMutableBufferPointer { buffer in
+            let sink = UnsafeSampleBuffer(buffer: buffer)
+            // Each worker owns one reusable scratch tile and strides over the tiles it
+            // is responsible for, bounding scratch allocations to `workerCount`.
+            DispatchQueue.concurrentPerform(iterations: workerCount) { workerIndex in
+                var scratch = [UInt16](repeating: 0, count: storage.samplesPerTile)
+                var index = workerIndex
+                while index < tileCount {
+                    // Short-circuit once any worker has failed so a bad tile stops the
+                    // rest of the decode promptly instead of finishing every stream.
+                    if firstError.withLock({ $0 != nil }) { return }
+                    do {
+                        try decodeTile(
+                            index: index,
+                            reader: reader,
+                            storage: storage,
+                            width: width,
+                            height: height,
+                            samplesPerPixel: samplesPerPixel,
+                            bitsPerSample: bitsPerSample,
+                            fillOrder: fillOrder,
+                            compression: compression,
+                            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference,
+                            isolatingInput: true,
+                            scratch: &scratch,
+                            into: sink
+                        )
+                    } catch {
+                        firstError.withLock { if $0 == nil { $0 = error } }
+                        return
+                    }
+                    index += workerCount
                 }
             }
         }
+        signposter.endInterval("decodeTilesParallel", state)
+        if let error = firstError.withLock({ $0 }) {
+            throw error
+        }
+        try Task.checkCancellation()
         return output
+    }
+
+    /// Decodes tile `index` into `scratch`, then scatters its visible rectangle into
+    /// the shared image buffer.
+    ///
+    /// Shared by the serial and parallel paths so the two can never diverge. Every
+    /// tile's destination rectangle is disjoint from every other tile's (the tile grid
+    /// partitions the image), which is the invariant that makes concurrent invocation
+    /// across tiles data-race-free — see `UnsafeSampleBuffer`.
+    nonisolated private static func decodeTile(
+        index: Int,
+        reader: TIFFReader,
+        storage: DNGTileStorage,
+        width: Int,
+        height: Int,
+        samplesPerPixel: Int,
+        bitsPerSample: Int,
+        fillOrder: Int,
+        compression: UInt32,
+        usesLegacyDNG16BitDifference: Bool,
+        isolatingInput: Bool,
+        scratch: inout [UInt16],
+        into output: UnsafeSampleBuffer
+    ) throws {
+        let tile = storage.tiles[index]
+        switch compression {
+            case 1:
+                for row in 0..<storage.tileHeight {
+                    let rowOffset = tile.offset + row * storage.bytesPerTileRow
+                    let sampleOffset = row * storage.tileWidth * samplesPerPixel
+                    for sample in 0..<(storage.tileWidth * samplesPerPixel) {
+                        scratch[sampleOffset + sample] = try reader.sample(
+                            rowOffset: rowOffset,
+                            sampleIndex: sample,
+                            bitsPerSample: bitsPerSample,
+                            fillOrder: fillOrder
+                        )
+                    }
+                }
+            case 7:
+                let slice = try reader.slice(
+                    offset: tile.offset,
+                    count: tile.byteCount,
+                    context: "lossless JPEG tile \(index)"
+                )
+                // Concurrent workers must not share the file's reference-counted byte
+                // buffer: the SOF3 reader borrows its input in its hottest inner loop, so
+                // decoding straight from `reader.bytes` makes every worker bump one shared
+                // retain count across cores. That contention silently dominates the
+                // decode (measured ~3.5x slower than serial at -Onone, where the ARC
+                // traffic is not optimized away). Handing each worker a private copy of
+                // just this tile's compressed bytes removes the shared refcount entirely.
+                let input = isolatingInput ? Array(slice)[...] : slice
+                try LosslessJPEGDecoder.decode(
+                    input,
+                    into: &scratch,
+                    at: 0,
+                    expectedSampleCount: storage.samplesPerTile,
+                    expectedPrecision: bitsPerSample,
+                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                )
+            default:
+                throw DNGError.unsupportedCompression(compression)
+        }
+
+        let tileRow = index / storage.tilesAcross
+        let tileColumn = index % storage.tilesAcross
+        let originX = tileColumn * storage.tileWidth
+        let originY = tileRow * storage.tileHeight
+        let visibleWidth = min(storage.tileWidth, width - originX)
+        let visibleHeight = min(storage.tileHeight, height - originY)
+        let visibleSamplesPerRow = visibleWidth * samplesPerPixel
+        let storedSamplesPerRow = storage.tileWidth * samplesPerPixel
+        for row in 0..<visibleHeight {
+            let sourceOffset = row * storedSamplesPerRow
+            let destinationOffset = ((originY + row) * width + originX) * samplesPerPixel
+            output.copy(
+                from: scratch,
+                sourceStart: sourceOffset,
+                count: visibleSamplesPerRow,
+                destinationStart: destinationOffset
+            )
+        }
     }
 
     nonisolated private static func dngVersion(
@@ -2186,6 +2464,34 @@ nonisolated private struct BlackLevelModel: Sendable {
     let levels: [Float]
     let repeatRows: Int
     let repeatColumns: Int
+}
+
+/// A shared, mutable sample buffer handed to concurrent decode workers.
+///
+/// §unsafe boundary. The decode fans across `DispatchQueue.concurrentPerform`, whose
+/// worker closure is `@Sendable`; a bare `UnsafeMutableBufferPointer` is not `Sendable`,
+/// so this wrapper carries it across the boundary as `@unchecked Sendable`.
+///
+/// The safety contract is external and upheld by every caller: each worker writes only
+/// a range that is disjoint from every other worker's. Tile rectangles partition the
+/// image and per-strip ranges are a prefix-sum partition, so no two workers ever touch
+/// the same element. Under that disjointness invariant the concurrent writes below are
+/// data-race-free even though the underlying buffer is shared, which is what makes the
+/// `@unchecked Sendable` sound. It is exercised directly by the byte-identical and
+/// determinism tests in `TiledParallelDecodeTests`.
+nonisolated private struct UnsafeSampleBuffer: @unchecked Sendable {
+    let buffer: UnsafeMutableBufferPointer<UInt16>
+
+    /// Copies a run of samples into the shared buffer at a destination offset.
+    ///
+    /// `count` samples are read from `source[sourceStart...]` and written starting at
+    /// `destinationStart`. The buffer subscript bounds-checks in debug builds; callers
+    /// pass only ranges validated during tile/strip setup.
+    nonisolated func copy(from source: [UInt16], sourceStart: Int, count: Int, destinationStart: Int) {
+        for offset in 0..<count {
+            buffer[destinationStart + offset] = source[sourceStart + offset]
+        }
+    }
 }
 
 nonisolated private struct DNGTileStorage: Sendable {
