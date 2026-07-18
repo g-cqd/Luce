@@ -219,7 +219,10 @@ final class EditorSession {
 
         let newCoordinator = ProcessingCoordinator(
             effects: ImagePipeline.defaultEffects(),
-            metal: self.metal
+            metal: self.metal,
+            onRenderError: { [weak self] _ in
+                await self?.handleRenderFailure()
+            }
         )
         // Pre-seed in case depth resolved during a no-pipeline window
         // (e.g. between install and the first startProcessingPipeline).
@@ -392,6 +395,14 @@ final class EditorSession {
     /// debounce is needed here.
     func scheduleSnapshotEnqueue() {
         enqueueCurrentSnapshot()
+    }
+
+    /// Wired into `ProcessingCoordinator.onRenderError`. `isProcessing` is
+    /// set true at enqueue and reset in the conversion loop once a frame
+    /// arrives; a render that throws yields no frame, so without this reset
+    /// the flag latches true and the UI spinner never clears.
+    private func handleRenderFailure() {
+        isProcessing = false
     }
 
     // MARK: - Before/after baseline

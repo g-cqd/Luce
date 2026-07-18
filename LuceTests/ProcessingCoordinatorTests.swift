@@ -1,4 +1,5 @@
 import CoreImage
+@preconcurrency import Metal
 import Testing
 
 @testable import Luce
@@ -8,6 +9,46 @@ struct ProcessingCoordinatorTests {
     private var testImage: CIImage {
         CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.1))
             .cropped(to: CGRect(x: 0, y: 0, width: 4, height: 4))
+    }
+
+    /// Always-active effect whose `apply` throws — drives the coordinator's
+    /// error path deterministically.
+    private struct FailingEffect: ImageEffect {
+        struct RenderFailure: Error {}
+        let name = "Failing"
+        func isActive(for snapshot: EditSnapshot) -> Bool { true }
+        func makeParameters(for snapshot: EditSnapshot) -> Int { 0 }
+        func apply(
+            input: MTLTexture,
+            snapshot: EditSnapshot,
+            context: borrowing EffectContext
+        ) throws -> MTLTexture {
+            throw RenderFailure()
+        }
+    }
+
+    @Test func coordinatorSurfacesRenderErrors() async throws {
+        let (errorStream, errorContinuation) = AsyncStream.makeStream(of: Void.self)
+        let coordinator = ProcessingCoordinator(
+            effects: ContiguousArray([AnyImageEffect(FailingEffect())]),
+            onRenderError: { _ in errorContinuation.yield(()) }
+        )
+
+        let processTask = Task { await coordinator.start(with: testImage) }
+        coordinator.enqueue(.identity)
+
+        // The first render throws; `onRenderError` must fire (otherwise the
+        // owner's processing flag would latch true forever). If it never
+        // fires this await hangs and the suite times out — the assertion.
+        var surfaced = false
+        for await _ in errorStream {
+            surfaced = true
+            break
+        }
+        #expect(surfaced)
+
+        coordinator.stop()
+        processTask.cancel()
     }
 
     @Test func coordinatorProcessesSnapshot() async throws {

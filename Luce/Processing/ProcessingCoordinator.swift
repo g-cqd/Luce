@@ -48,10 +48,22 @@ nonisolated final class ProcessingCoordinator: Sendable {
     private let effects: ContiguousArray<AnyImageEffect>
     private let metal: MetalContext
 
+    /// Fired (off the main actor) when `processSnapshot` throws. The success
+    /// path clears the owner's "processing" UI flag when a frame reaches the
+    /// render stream; on failure no frame arrives, so the owner wires this to
+    /// reset that flag and avoid a permanently-stuck spinner. `nil` for the
+    /// direct-construction / test call sites that don't observe failures.
+    private let onRenderError: (@Sendable (any Error) async -> Void)?
+
     // MARK: - Initialization
 
-    init(effects: ContiguousArray<AnyImageEffect>, metal: MetalContext? = nil) {
+    init(
+        effects: ContiguousArray<AnyImageEffect>,
+        metal: MetalContext? = nil,
+        onRenderError: (@Sendable (any Error) async -> Void)? = nil
+    ) {
         self.effects = effects
+        self.onRenderError = onRenderError
         if let metal {
             self.metal = metal
         } else {
@@ -119,6 +131,9 @@ nonisolated final class ProcessingCoordinator: Sendable {
                 renderContinuation.yield(result)
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
+                // Surface the failure so the owner can clear any "processing"
+                // state — no frame will reach `renderStream` to do it.
+                await onRenderError?(error)
             }
         }
     }
