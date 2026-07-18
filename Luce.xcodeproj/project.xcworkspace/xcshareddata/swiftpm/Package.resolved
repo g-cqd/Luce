@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Aemi-Studio/dependence",
       "state" : {
-        "revision" : "dc8378ccb88480a8bea9700cc374b29f8cd7824b",
-        "version" : "1.2.0"
+        "revision" : "53c31d3b0e11c3ad4ae36dfef415e391750a55ec",
+        "version" : "1.2.1"
       }
     },
     {
