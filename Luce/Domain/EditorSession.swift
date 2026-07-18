@@ -1,3 +1,4 @@
+import AemiConcurrency
 import CoreImage
 import CryptoKit
 import Dependence
@@ -98,6 +99,21 @@ final class EditorSession {
 
     private let photoEditStore: PhotoEditStore
 
+    // MARK: - Scheduling seams
+
+    /// Clock used by the debounced RAW-redecode and persistence
+    /// schedulers. Production passes `ContinuousClock()` (default);
+    /// tests inject a `TestClock` and drive time with `advance(by:)`.
+    /// Plain `let` — `@Observable` ignores immutable storage.
+    private let clock: any Clock<Duration>
+
+    /// Spawn seam for every unstructured task this session creates.
+    /// Production passes `DefaultTaskProvider()` (a faithful
+    /// `Task.init` / `Task.detached` forwarder); tests inject a
+    /// `TaskProviderSpy` and await real task completion instead of
+    /// polling.
+    private let taskProvider: any TaskProvider
+
     // MARK: - Dependencies
 
     /// Persisted user preferences (preview color space, HDR override).
@@ -156,8 +172,14 @@ final class EditorSession {
 
     // MARK: - Init / deinit
 
-    init(photoEditStore: PhotoEditStore = PhotoEditStore()) {
+    init(
+        photoEditStore: PhotoEditStore = PhotoEditStore(),
+        clock: any Clock<Duration> = ContinuousClock(),
+        taskProvider: any TaskProvider = DefaultTaskProvider()
+    ) {
         self.photoEditStore = photoEditStore
+        self.clock = clock
+        self.taskProvider = taskProvider
 
         @Dependency(\.metalContext) var metalContext
         self.metal = metalContext
@@ -199,7 +221,7 @@ final class EditorSession {
         newCoordinator.setDepthData(currentDepthData)
         self.coordinator = newCoordinator
 
-        processingLoopTask = Task.detached(priority: .userInitiated) {
+        processingLoopTask = taskProvider.detachedTask(role: .observation, priority: .userInitiated) {
             await newCoordinator.start(with: sourceImage)
         }
 
@@ -211,7 +233,7 @@ final class EditorSession {
             of: CIImage.self,
             bufferingPolicy: .bufferingNewest(1))
 
-        renderLoopTask = Task {
+        renderLoopTask = taskProvider.task(role: .observation) {
             for await processedCIImage in newCoordinator.renderStream {
                 guard !Task.isCancelled else { break }
                 conversionContinuation.yield(processedCIImage)
@@ -219,7 +241,7 @@ final class EditorSession {
             conversionContinuation.finish()
         }
 
-        conversionTask = Task { [weak self] in
+        conversionTask = taskProvider.task(role: .observation) { [weak self] in
             let ctx = Self.renderContext
             for await ciImage in conversionStream {
                 guard let self, !Task.isCancelled else { break }
@@ -259,7 +281,7 @@ final class EditorSession {
     private func scheduleHistogramRecompute(source: CGImage) {
         pendingHistogramSource = source
         guard histogramTask == nil else { return }
-        histogramTask = Task.detached(priority: .utility) { [weak self] in
+        histogramTask = taskProvider.detachedTask(role: .work, priority: .utility) { [weak self] in
             while true {
                 guard let nextSource = await self?.takeNextHistogramSource() else { break }
                 let computed = HistogramComputer.compute(nextSource)
@@ -384,7 +406,7 @@ final class EditorSession {
         // definition a neutral render.
         let depthData = currentDepthData
 
-        baselineRenderTask = Task { [weak self] in
+        baselineRenderTask = taskProvider.task(role: .work) { [weak self] in
             let cgImage: CGImage? = await Task.detached(priority: .utility) {
                 do {
                     let rendered = try await pipeline.process(
@@ -473,7 +495,7 @@ final class EditorSession {
         // works on the SDR pixel grid, so colour fidelity doesn't
         // matter — smaller input keeps the synth fast.
         let candidateCIImage = document.previewImage ?? document.originalImage
-        depthLoadTask = Task { [weak self] in
+        depthLoadTask = taskProvider.task(role: .work) { [weak self] in
             let resolved = try? await source.loadDepth(
                 persistentID: documentUUID, data: assetData
             )
@@ -662,9 +684,12 @@ final class EditorSession {
         onNonDraftCommitted: (@MainActor () -> Void)? = nil
     ) {
         rawDecodeTask?.cancel()
-        rawDecodeTask = Task { [weak self] in
+        // Capture the clock before the `[weak self]` closure — the
+        // debounce sleep must not depend on `self` surviving the wait.
+        let clock = self.clock
+        rawDecodeTask = taskProvider.task(role: .work) { [weak self] in
             if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+                try? await clock.sleep(for: .milliseconds(delayMilliseconds))
             }
             guard let self, !Task.isCancelled else { return }
             self.document.redecodeRAW(draft: draft)
@@ -742,9 +767,10 @@ final class EditorSession {
         let persistentID = document.asset.persistentID
         let edit = document.photoEdit
 
-        persistenceTask = Task { [photoEditStore] in
+        let clock = self.clock
+        persistenceTask = taskProvider.task(role: .work) { [photoEditStore] in
             if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+                try? await clock.sleep(for: .milliseconds(delayMilliseconds))
             }
             guard !Task.isCancelled else { return }
             try? await photoEditStore.save(edit, for: persistentID)

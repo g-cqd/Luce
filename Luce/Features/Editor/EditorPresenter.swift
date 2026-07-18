@@ -1,3 +1,4 @@
+import AemiConcurrency
 import CoreImage
 import Dependence
 import DependenceMacros
@@ -115,11 +116,17 @@ final class EditorPresenter {
 
     init(
         library: PhotoLibraryProvider = PhotoLibraryProvider(),
-        photoEditStore: PhotoEditStore = PhotoEditStore()
+        photoEditStore: PhotoEditStore = PhotoEditStore(),
+        clock: any Clock<Duration> = ContinuousClock(),
+        taskProvider: any TaskProvider = DefaultTaskProvider()
     ) {
         self.library = library
-        let session = EditorSession(photoEditStore: photoEditStore)
-        let undoController = UndoController()
+        let session = EditorSession(
+            photoEditStore: photoEditStore,
+            clock: clock,
+            taskProvider: taskProvider
+        )
+        let undoController = UndoController(clock: clock)
         self.session = session
         self.hqViewportController = HQViewportController(pipeline: session.pipeline)
         self.undoController = undoController
