@@ -127,7 +127,7 @@ struct MetalRAWEngineTests {
         #expect(gainMap.gain(atX: 1, y: 1, plane: 0, imageWidth: 2, imageHeight: 2) == 4)
     }
 
-    @Test func keepsStageTwoGainMapOnCFAAsAnExplicitBlocker() throws {
+    @Test func parsesStageTwoGainMapOnCFA() throws {
         let data = DNGTestFixture.colorFilterArray(extraEntries: [
             DNGTestFixture.opcodeList(
                 stage: 2,
@@ -136,11 +136,10 @@ struct MetalRAWEngineTests {
         ])
 
         let report = try DNGParser.inspect(data)
-        #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)))
-        #expect(report.canRenderNatively == false)
-        #expect(throws: DNGError.self) {
-            try DNGParser.parse(data)
-        }
+        let image = try DNGParser.parse(data)
+
+        #expect(report.canRenderNatively)
+        #expect(image.stageTwoGainMaps.count == 1)
     }
 
     @Test func skipsUnknownOptionalOpcodesButBlocksRequiredOnes() throws {
@@ -653,6 +652,80 @@ struct MetalRAWEngineTests {
             gainAsset,
             canvasWidth: 2,
             canvasHeight: 2
+        )
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)
+
+        try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: 2)
+        try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: 2)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesStageTwoGainMapBeforeCFADemosaicAndPreviewReduction() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.colorFilterArray())
+        let gainAsset = try engine.prepare(
+            DNGTestFixture.colorFilterArray(extraEntries: [
+                DNGTestFixture.opcodeList(
+                    stage: 2,
+                    opcodes: [
+                        DNGTestFixture.gainMapOpcode(
+                            top: 0,
+                            left: 0,
+                            bottom: 4,
+                            right: 4,
+                            plane: 0,
+                            planes: 1,
+                            rowPitch: 2,
+                            columnPitch: 2,
+                            gains: [2]
+                        ),
+                        DNGTestFixture.gainMapOpcode(
+                            top: 0,
+                            left: 1,
+                            bottom: 4,
+                            right: 4,
+                            plane: 0,
+                            planes: 1,
+                            rowPitch: 2,
+                            columnPitch: 2,
+                            gains: [2]
+                        ),
+                        DNGTestFixture.gainMapOpcode(
+                            top: 1,
+                            left: 0,
+                            bottom: 4,
+                            right: 4,
+                            plane: 0,
+                            planes: 1,
+                            rowPitch: 2,
+                            columnPitch: 2,
+                            gains: [2]
+                        ),
+                        DNGTestFixture.gainMapOpcode(
+                            top: 1,
+                            left: 1,
+                            bottom: 4,
+                            right: 4,
+                            plane: 0,
+                            planes: 1,
+                            rowPitch: 2,
+                            columnPitch: 2,
+                            gains: [2]
+                        ),
+                    ]
+                )
+            ]))
+
+        let baselinePreview = try await engine.renderPreview(
+            baselineAsset,
+            canvasWidth: 1,
+            canvasHeight: 1
+        )
+        let gainPreview = try await engine.renderPreview(
+            gainAsset,
+            canvasWidth: 1,
+            canvasHeight: 1
         )
         let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
         let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)

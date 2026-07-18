@@ -215,6 +215,8 @@ static inline float applyStageTwoGainMaps(
 static inline float mosaic(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     int2 point,
     constant RawDevelopParameters& p
 ) {
@@ -223,7 +225,10 @@ static inline float mosaic(
     uint phaseY = uint(location.y - int(p.activeOriginY)) & 1u;
     uint phaseX = uint(location.x - int(p.activeOriginX)) & 1u;
     uint phase = phaseY * 2u + phaseX;
-    return normalizedCode(samples, linearization, sampleIndex, phase, p);
+    float value = normalizedCode(samples, linearization, sampleIndex, phase, p);
+    // A CFA Stage 2 image has one stored plane. Row/column pitches select
+    // mosaic phases when an opcode targets only part of the repeated pattern.
+    return applyStageTwoGainMaps(value, location, 0u, stageTwoGainMaps, stageTwoGains, p);
 }
 
 static inline float linearChannel(
@@ -246,46 +251,50 @@ static inline float linearChannel(
 static inline float greenAtRedBlue(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     int2 q,
     constant RawDevelopParameters& p
 ) {
-    float sum = 4.0f * mosaic(samples, linearization, q, p);
+    float sum = 4.0f * mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
     sum += 2.0f * (
-        mosaic(samples, linearization, q + int2(-1, 0), p)
-        + mosaic(samples, linearization, q + int2(1, 0), p)
-        + mosaic(samples, linearization, q + int2(0, -1), p)
-        + mosaic(samples, linearization, q + int2(0, 1), p)
+        mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(-1, 0), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(1, 0), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(0, -1), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(0, 1), p)
     );
-    sum -= mosaic(samples, linearization, q + int2(-2, 0), p)
-        + mosaic(samples, linearization, q + int2(2, 0), p)
-        + mosaic(samples, linearization, q + int2(0, -2), p)
-        + mosaic(samples, linearization, q + int2(0, 2), p);
+    sum -= mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(-2, 0), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(2, 0), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(0, -2), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(0, 2), p);
     return sum * 0.125f;
 }
 
 static inline float redBlueAtGreen(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     int2 q,
     bool targetIsHorizontal,
     constant RawDevelopParameters& p
 ) {
     int2 along = targetIsHorizontal ? int2(1, 0) : int2(0, 1);
     int2 across = targetIsHorizontal ? int2(0, 1) : int2(1, 0);
-    float sum = 5.0f * mosaic(samples, linearization, q, p);
+    float sum = 5.0f * mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
     sum += 4.0f * (
-        mosaic(samples, linearization, q - along, p)
-        + mosaic(samples, linearization, q + along, p)
+        mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q - along, p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + along, p)
     );
-    sum -= mosaic(samples, linearization, q - 2 * along, p)
-        + mosaic(samples, linearization, q + 2 * along, p);
-    sum -= mosaic(samples, linearization, q - along - across, p)
-        + mosaic(samples, linearization, q + along - across, p)
-        + mosaic(samples, linearization, q - along + across, p)
-        + mosaic(samples, linearization, q + along + across, p);
+    sum -= mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q - 2 * along, p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + 2 * along, p);
+    sum -= mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q - along - across, p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + along - across, p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q - along + across, p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + along + across, p);
     sum += 0.5f * (
-        mosaic(samples, linearization, q - 2 * across, p)
-        + mosaic(samples, linearization, q + 2 * across, p)
+        mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q - 2 * across, p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + 2 * across, p)
     );
     return sum * 0.125f;
 }
@@ -293,21 +302,23 @@ static inline float redBlueAtGreen(
 static inline float redAtBlueOrBlueAtRed(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     int2 q,
     constant RawDevelopParameters& p
 ) {
-    float sum = 6.0f * mosaic(samples, linearization, q, p);
+    float sum = 6.0f * mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
     sum += 2.0f * (
-        mosaic(samples, linearization, q + int2(-1, -1), p)
-        + mosaic(samples, linearization, q + int2(1, -1), p)
-        + mosaic(samples, linearization, q + int2(-1, 1), p)
-        + mosaic(samples, linearization, q + int2(1, 1), p)
+        mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(-1, -1), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(1, -1), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(-1, 1), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(1, 1), p)
     );
     sum -= 1.5f * (
-        mosaic(samples, linearization, q + int2(-2, 0), p)
-        + mosaic(samples, linearization, q + int2(2, 0), p)
-        + mosaic(samples, linearization, q + int2(0, -2), p)
-        + mosaic(samples, linearization, q + int2(0, 2), p)
+        mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(-2, 0), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(2, 0), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(0, -2), p)
+        + mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q + int2(0, 2), p)
     );
     return sum * 0.125f;
 }
@@ -315,31 +326,35 @@ static inline float redAtBlueOrBlueAtRed(
 static inline float interpolatedCFAChannel(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     int2 q,
     uint target,
     constant RawDevelopParameters& p
 ) {
     uint native = cfaColor(q, p);
-    if (native == target) return mosaic(samples, linearization, q, p);
-    if (target == 1u) return greenAtRedBlue(samples, linearization, q, p);
+    if (native == target) return mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
+    if (target == 1u) return greenAtRedBlue(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
     if (native == 1u) {
         bool horizontal = cfaColor(q + int2(1, 0), p) == target;
-        return redBlueAtGreen(samples, linearization, q, horizontal, p);
+        return redBlueAtGreen(samples, linearization, stageTwoGainMaps, stageTwoGains, q, horizontal, p);
     }
-    return redAtBlueOrBlueAtRed(samples, linearization, q, p);
+    return redAtBlueOrBlueAtRed(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
 }
 
 static inline float3 demosaicMHC(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     float2 sourcePoint,
     constant RawDevelopParameters& p
 ) {
     int2 q = int2(round(sourcePoint));
     return float3(
-        interpolatedCFAChannel(samples, linearization, q, 0u, p),
-        interpolatedCFAChannel(samples, linearization, q, 1u, p),
-        interpolatedCFAChannel(samples, linearization, q, 2u, p)
+        interpolatedCFAChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q, 0u, p),
+        interpolatedCFAChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q, 1u, p),
+        interpolatedCFAChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q, 2u, p)
     );
 }
 
@@ -349,6 +364,8 @@ static inline float3 demosaicMHC(
 static inline float3 cfaCell(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     float2 sourcePoint,
     constant RawDevelopParameters& p
 ) {
@@ -360,7 +377,7 @@ static inline float3 cfaCell(
         for (int x = 0; x < 2; ++x) {
             int2 q = clampSensor(base + int2(x, y), p);
             uint channel = cfaColor(q, p);
-            float value = mosaic(samples, linearization, q, p);
+            float value = mosaic(samples, linearization, stageTwoGainMaps, stageTwoGains, q, p);
             if (channel == 0u) sum.r = value;
             else if (channel == 2u) sum.b = value;
             else {
@@ -518,7 +535,14 @@ static inline float3 developAt(
     );
     if (scale < 2.0f) {
         float3 cameraRGB = p.layout == 0u
-            ? demosaicMHC(samples, linearization, sourcePoint, p)
+            ? demosaicMHC(
+                samples,
+                linearization,
+                stageTwoGainMaps,
+                stageTwoGains,
+                sourcePoint,
+                p
+            )
             : linearRGB(samples, linearization, stageTwoGainMaps, stageTwoGains, sourcePoint, p);
         return applyProfileGain(gainTable, sourcePoint, cameraRGB, p);
     }
@@ -530,7 +554,14 @@ static inline float3 developAt(
             float2 offset = (float2(float(x) + 0.5f, float(y) + 0.5f) / float(taps) - 0.5f) * scale;
             float2 tapPoint = sourcePoint + offset;
             float3 cameraRGB = p.layout == 0u
-                ? cfaCell(samples, linearization, sourcePoint + offset, p)
+                ? cfaCell(
+                    samples,
+                    linearization,
+                    stageTwoGainMaps,
+                    stageTwoGains,
+                    sourcePoint + offset,
+                    p
+                )
                 : linearRGB(
                     samples,
                     linearization,

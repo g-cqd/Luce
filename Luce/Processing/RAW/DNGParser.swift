@@ -84,8 +84,7 @@ nonisolated enum DNGParser {
             contentsOf: try nativeMetadataBlockers(
                 metadata: metadata,
                 reader: reader,
-                opcodeAnalysis: opcodeAnalysis,
-                layout: layout
+                opcodeAnalysis: opcodeAnalysis
             )
         )
 
@@ -125,8 +124,7 @@ nonisolated enum DNGParser {
         try rejectUnsupportedMetadata(
             metadata: metadata,
             reader: reader,
-            opcodeAnalysis: opcodeAnalysis,
-            layout: layout
+            opcodeAnalysis: opcodeAnalysis
         )
         let profileGainMapEntry =
             metadata.entry(profileGainTableMap2Tag) ?? metadata.entry(profileGainTableMapTag)
@@ -1152,15 +1150,9 @@ nonisolated enum DNGParser {
     nonisolated private static func nativeMetadataBlockers(
         metadata: MetadataLookup,
         reader: TIFFReader,
-        opcodeAnalysis: OpcodeAnalysis,
-        layout: DNGPixelLayout
+        opcodeAnalysis: OpcodeAnalysis
     ) throws -> [DNGNativeBlocker] {
         var blockers = opcodeAnalysis.unsupportedStages.map(DNGNativeBlocker.opcodeList(stage:))
-        if layout != .linearRaw, opcodeAnalysis.stageTwoGainMaps.isEmpty == false,
-            blockers.contains(.opcodeList(stage: 2)) == false
-        {
-            blockers.append(.opcodeList(stage: 2))
-        }
         if metadata.entry(324) != nil {
             blockers.append(.tiledStorage)
         }
@@ -1211,14 +1203,12 @@ nonisolated enum DNGParser {
     nonisolated private static func rejectUnsupportedMetadata(
         metadata: MetadataLookup,
         reader: TIFFReader,
-        opcodeAnalysis: OpcodeAnalysis,
-        layout: DNGPixelLayout
+        opcodeAnalysis: OpcodeAnalysis
     ) throws {
         if let blocker = try nativeMetadataBlockers(
             metadata: metadata,
             reader: reader,
-            opcodeAnalysis: opcodeAnalysis,
-            layout: layout
+            opcodeAnalysis: opcodeAnalysis
         ).first {
             throw DNGError.unsupportedFeature(blocker.featureDescription)
         }
