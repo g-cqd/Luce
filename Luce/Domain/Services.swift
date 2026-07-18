@@ -56,6 +56,10 @@ nonisolated struct ExportRequest: @unchecked Sendable {
     let nativeRAWSource: RAWNativeSource?
     let rawDevelopSettings: RAWDevelopSettings?
 
+    /// Disables the Core Image rollback path for a RAW request. Non-RAW
+    /// requests remain unaffected by this app-wide diagnostic preference.
+    let requiresNativeRAWEngine: Bool
+
     init(
         image: CIImage?,
         rawData: Data?,
@@ -65,7 +69,8 @@ nonisolated struct ExportRequest: @unchecked Sendable {
         baseName: String,
         depthData: DepthData? = nil,
         nativeRAWSource: RAWNativeSource? = nil,
-        rawDevelopSettings: RAWDevelopSettings? = nil
+        rawDevelopSettings: RAWDevelopSettings? = nil,
+        requiresNativeRAWEngine: Bool = false
     ) {
         self.image = image
         self.rawData = rawData
@@ -76,6 +81,7 @@ nonisolated struct ExportRequest: @unchecked Sendable {
         self.depthData = depthData
         self.nativeRAWSource = nativeRAWSource
         self.rawDevelopSettings = rawDevelopSettings
+        self.requiresNativeRAWEngine = requiresNativeRAWEngine
     }
 }
 
@@ -87,12 +93,18 @@ nonisolated struct ExportRequest: @unchecked Sendable {
 enum ExportServiceError: Error, LocalizedError {
     case missingImage
     case missingRAWData
+    case nativeRAWSourceUnavailable
+    case nativeRAWSettingsUnsupported([RAWNativeUnsupportedFeature])
 
     var errorDescription: String? {
         switch self {
             case .missingImage: "Export source image is missing."
             case .missingRAWData:
                 "Original RAW data is missing — DNG + sidecar export requires the source RAW."
+            case .nativeRAWSourceUnavailable:
+                "The Luce RAW engine is required, but this file could not be prepared natively."
+            case .nativeRAWSettingsUnsupported(let features):
+                "The Luce RAW engine does not yet support the active adjustments: \(features.map(\.rawValue).joined(separator: ", "))."
         }
     }
 }

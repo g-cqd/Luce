@@ -1,3 +1,4 @@
+import Dependence
 import SwiftUI
 
 /// Hosts the `ExportPresenter` for the lifetime of a single sheet
@@ -28,10 +29,11 @@ struct ExportSheetContent: View {
     }
 
     private static func makePresenter(presenter: EditorPresenter) -> ExportPresenter {
+        @Dependency(\.appSettings) var appSettings
         // `ExportPresenter` resolves `\.exportService` from the ambient
         // container — a single `ExportService` whose pipeline reuses
         // the app's `\.metalContext`.
-        ExportPresenter(
+        return ExportPresenter(
             settings: presenter.exportSettings,
             capabilities: ExportCapabilities(
                 hasRAWSource: presenter.document.capabilities.hasRAWSource
@@ -49,7 +51,8 @@ struct ExportSheetContent: View {
                     baseName: presenter.exportBaseName,
                     depthData: presenter.session.currentDepthData,
                     nativeRAWSource: presenter.document.nativeRAWSource,
-                    rawDevelopSettings: presenter.document.rawSettings
+                    rawDevelopSettings: presenter.document.rawSettings,
+                    requiresNativeRAWEngine: appSettings.forceNativeRAWEngine
                 )
             },
             persistSettings: { [weak presenter] settings in

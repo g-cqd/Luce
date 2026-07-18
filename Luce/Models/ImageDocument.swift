@@ -164,18 +164,31 @@ final class ImageDocument {
         apply(payload)
     }
 
-    nonisolated static func makeLoadPayload(from data: Data, sourceIdentifier: String? = nil)
-        -> LoadPayload?
-    {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
-        let sourceMetadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
+    nonisolated static func makeLoadPayload(
+        from data: Data,
+        sourceIdentifier: String? = nil,
+        forceNativeRAWEngine: Bool = false
+    ) -> LoadPayload? {
+        let source = CGImageSourceCreateWithData(data as CFData, nil)
+        let sourceProperties = source.flatMap {
+            CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [String: Any]
+        }
+        let sourceMetadata = source.flatMap { CGImageSourceCopyMetadataAtIndex($0, 0, nil) }
 
-        let isRAW = RAWProcessor.isRAWImageSource(source)
+        let forcedNativeSource: RAWNativeSource? =
+            if forceNativeRAWEngine,
+                case .native(let prepared) = RAWRenderRouter.shared.prepare(data)
+            {
+                prepared
+            } else {
+                nil
+            }
+
+        let isRAW = forcedNativeSource != nil || source.map(RAWProcessor.isRAWImageSource) == true
         let proRAW = Self.detectProRAW(from: sourceProperties)
 
         // Read the authoritative EXIF orientation from CGImageSource
-        let exifOrientation = Self.readOrientation(from: source)
+        let exifOrientation = source.flatMap(Self.readOrientation(from:))
 
         // Decode the working image. The full-resolution `originalImage`
         // remains a lazy CIImage recipe — it only materializes when the
@@ -191,7 +204,21 @@ final class ImageDocument {
         var nativeRAWSource: RAWNativeSource?
         var rawCompatibilityReason: RAWCompatibilityReason?
 
-        if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
+        if isRAW, forceNativeRAWEngine {
+            guard let forcedNativeSource else { return nil }
+            nativeRAWSource = forcedNativeSource
+
+            let fullExtent = CGRect(
+                x: 0,
+                y: 0,
+                width: forcedNativeSource.dimensions.width,
+                height: forcedNativeSource.dimensions.height
+            )
+            originalImage = CIImage(color: .clear).cropped(to: fullExtent)
+            previewImage = Self.makeEmbeddedThumbnail(from: data) ?? originalImage
+            retainedRawData = data
+        } else if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
+            guard let source else { return nil }
             switch RAWRenderRouter.shared.prepare(data) {
                 case .native(let source):
                     nativeRAWSource = source
@@ -253,6 +280,7 @@ final class ImageDocument {
                 result.supportsContrast, result.supportsHighlightRecovery
             )
         } else {
+            guard let source else { return nil }
             // Non-RAW (HEIC / JPEG / PNG …). `CIImage(cgImageSource:)`
             // is lazy, but a `lanczosScaleTransform` would force the
             // full decode at render time — a 48 MP HEIC pushes a 200+ MB
@@ -293,7 +321,12 @@ final class ImageDocument {
         let oriented = originalImage
         // Avoid `workingImage.properties` — on a RAW it can drive
         // CIRAWFilter to run file-level metadata decode synchronously.
-        var metadata = ImageMetadata.extract(from: sourceProperties ?? [:], source: source)
+        var metadata =
+            if let source {
+                ImageMetadata.extract(from: sourceProperties ?? [:], source: source)
+            } else {
+                ImageMetadata()
+            }
 
         // Backfill WB from CIRAWFilter when DNG metadata didn't carry it.
         if metadata.whiteBalanceKelvin == nil, let rawTemp = rawNeutralTemperature {
@@ -451,11 +484,16 @@ final class ImageDocument {
     }
 
     /// Makes a native canvas render authoritative for the interactive pipeline.
-    func installNativePreviewTexture(_ texture: MTLTexture) {
+    /// Automatic mode keeps a lazy compatibility recipe ready for the HQ viewport;
+    /// strict mode disables that preparation so no Apple RAW decoder is invoked.
+    func installNativePreviewTexture(
+        _ texture: MTLTexture,
+        synchronizesCompatibilityRecipe: Bool = true
+    ) {
         nativePreviewTexture = SendableMetalTexture(texture)
         // Keep a lazy compatibility recipe in sync for the HQ viewport rollback
         // path. Creating the recipe does not materialize or demosaic its pixels.
-        if let rawData,
+        if synchronizesCompatibilityRecipe, let rawData,
             let compatibilityRecipe = RAWProcessor.decode(from: rawData, settings: rawSettings)
         {
             originalImage = compatibilityRecipe

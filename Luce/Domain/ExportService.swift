@@ -30,9 +30,30 @@ final class ExportService: ExportServicing {
         let depthData = request.depthData
         let nativeRAWSource = request.nativeRAWSource
         let rawDevelopSettings = request.rawDevelopSettings
+        let requiresNativeRAWEngine = request.requiresNativeRAWEngine
+        let rawData = request.rawData
         return try await Task.detached(priority: .userInitiated) {
             let processed: CIImage
-            if let nativeRAWSource, let rawDevelopSettings,
+            if requiresNativeRAWEngine,
+                nativeRAWSource != nil || request.rawData != nil
+            {
+                guard let nativeRAWSource, let rawDevelopSettings else {
+                    throw ExportServiceError.nativeRAWSourceUnavailable
+                }
+                let plan = RAWRenderRouter.plan(for: rawDevelopSettings)
+                guard plan.canRenderNatively else {
+                    throw ExportServiceError.nativeRAWSettingsUnsupported(plan.unsupportedFeatures)
+                }
+                let texture = try await RAWRenderRouter.shared.renderFullResolution(
+                    nativeRAWSource,
+                    settings: rawDevelopSettings
+                )
+                processed = try await pipeline.process(
+                    inputTexture: texture,
+                    snapshot: request.snapshot,
+                    depthData: depthData
+                )
+            } else if let nativeRAWSource, let rawDevelopSettings,
                 RAWRenderRouter.plan(for: rawDevelopSettings).canRenderNatively
             {
                 do {
@@ -50,14 +71,22 @@ final class ExportService: ExportServicing {
                     // Metal failure occurs after capability/settings preflight.
                     print("[ExportService] Native RAW export fallback: \(error)")
                     processed = try await pipeline.process(
-                        image: sourceImage,
+                        image: Self.compatibilitySourceImage(
+                            rawData: rawData,
+                            settings: rawDevelopSettings,
+                            fallback: sourceImage
+                        ),
                         snapshot: request.snapshot,
                         depthData: depthData
                     )
                 }
             } else {
                 processed = try await pipeline.process(
-                    image: sourceImage,
+                    image: Self.compatibilitySourceImage(
+                        rawData: rawData,
+                        settings: rawDevelopSettings,
+                        fallback: sourceImage
+                    ),
                     snapshot: request.snapshot,
                     depthData: depthData
                 )
@@ -68,6 +97,20 @@ final class ExportService: ExportServicing {
                 metadata: request.metadata
             )
         }.value
+    }
+
+    /// Rebuilds the compatibility recipe only after automatic routing has
+    /// selected fallback. This matters when a document was imported while
+    /// strict mode was enabled: its retained `image` is intentionally a lazy
+    /// placeholder, so switching back to automatic mode must decode from the
+    /// original RAW bytes rather than export that placeholder.
+    nonisolated private static func compatibilitySourceImage(
+        rawData: Data?,
+        settings: RAWDevelopSettings?,
+        fallback: CIImage
+    ) -> CIImage {
+        guard let rawData, let settings else { return fallback }
+        return RAWProcessor.decode(from: rawData, settings: settings) ?? fallback
     }
 
     nonisolated func share(_ request: sending ExportRequest) async throws -> [URL] {

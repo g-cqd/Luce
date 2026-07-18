@@ -160,6 +160,10 @@ final class EditorSession {
     /// to seed the undo baseline.
     var onDocumentInstalled: (@MainActor (EditSnapshot) -> Void)?
 
+    /// Reports a strict native-RAW failure to the owning presenter. Automatic
+    /// mode never calls this because it retains compatibility fallback.
+    var onNativeRAWEngineFailure: (@MainActor (String) -> Void)?
+
     // MARK: - Shared render context
 
     /// Shared CIContext for CGImage rendering. Thread-safe.
@@ -709,10 +713,19 @@ final class EditorSession {
                 try? await clock.sleep(for: .milliseconds(delayMilliseconds))
             }
             guard let self, !Task.isCancelled else { return }
-            let renderedNatively = await self.renderNativeRAWPreviewIfPossible()
+            let nativeAttempt = await self.renderNativeRAWPreviewIfPossible()
             guard !Task.isCancelled else { return }
-            if !renderedNatively {
-                self.document.redecodeRAW(draft: draft)
+            switch nativeAttempt {
+                case .rendered:
+                    break
+                case .compatibilityAllowed:
+                    self.document.redecodeRAW(draft: draft)
+                case .nativeRequiredFailure(let message):
+                    self.isProcessing = false
+                    self.onNativeRAWEngineFailure?(message)
+                    return
+                case .cancelled:
+                    return
             }
             self.startProcessingPipeline()
             if !draft {
@@ -745,17 +758,44 @@ final class EditorSession {
         }
     }
 
-    private func renderNativeRAWPreviewIfPossible() async -> Bool {
-        guard let source = document.nativeRAWSource else { return false }
-        guard !document.isProRAW || document.parameters.proRAWEnabled else { return false }
-        guard RAWRenderRouter.plan(for: document.rawSettings).canRenderNatively else { return false }
+    private enum NativeRAWPreviewAttempt {
+        case rendered
+        case compatibilityAllowed
+        case nativeRequiredFailure(String)
+        case cancelled
+    }
+
+    private func renderNativeRAWPreviewIfPossible() async -> NativeRAWPreviewAttempt {
+        let isRequired = appSettings.forceNativeRAWEngine
+        guard let source = document.nativeRAWSource else {
+            return isRequired
+                ? .nativeRequiredFailure(
+                    "The Luce RAW engine is required, but this file is not supported natively."
+                )
+                : .compatibilityAllowed
+        }
+        guard !document.isProRAW || document.parameters.proRAWEnabled else {
+            return isRequired
+                ? .nativeRequiredFailure(
+                    "The Luce RAW engine is required, but ProRAW processing is disabled for this photo."
+                )
+                : .compatibilityAllowed
+        }
+        let plan = RAWRenderRouter.plan(for: document.rawSettings)
+        guard plan.canRenderNatively else {
+            return isRequired
+                ? .nativeRequiredFailure(
+                    "The Luce RAW engine does not yet support the active adjustments: \(plan.unsupportedFeatures.map(\.rawValue).joined(separator: ", "))."
+                )
+                : .compatibilityAllowed
+        }
 
         let fallbackExtent = document.previewImage?.extent ?? .zero
         let canvas =
             previewCanvasPixelSize.width > 0 && previewCanvasPixelSize.height > 0
             ? previewCanvasPixelSize
             : fallbackExtent.size
-        guard canvas.width > 0, canvas.height > 0 else { return false }
+        guard canvas.width > 0, canvas.height > 0 else { return .cancelled }
 
         do {
             let texture = try await RAWRenderRouter.shared.renderPreview(
@@ -765,13 +805,21 @@ final class EditorSession {
                 settings: document.rawSettings
             )
             try Task.checkCancellation()
-            document.installNativePreviewTexture(texture)
-            return true
+            document.installNativePreviewTexture(
+                texture,
+                synchronizesCompatibilityRecipe: !isRequired
+            )
+            return .rendered
         } catch is CancellationError {
-            return false
+            return .cancelled
         } catch {
+            if isRequired {
+                return .nativeRequiredFailure(
+                    "The Luce RAW engine could not render this preview: \(error.localizedDescription)"
+                )
+            }
             print("[EditorSession] Native RAW preview fallback: \(error)")
-            return false
+            return .compatibilityAllowed
         }
     }
 

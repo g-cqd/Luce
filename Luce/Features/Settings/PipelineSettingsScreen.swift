@@ -15,17 +15,35 @@ struct PipelineSettingsScreen: View {
     @State private var hslImplementation: HSLImplementation
     @State private var disableHDRRendering: Bool
     @State private var previewColorSpace: PreviewColorSpace
+    @State private var forceNativeRAWEngine: Bool
 
     init() {
         @Dependency(\.appSettings) var settings
         _hslImplementation = State(initialValue: settings.hslImplementation)
         _disableHDRRendering = State(initialValue: settings.disableHDRRendering)
         _previewColorSpace = State(initialValue: settings.previewColorSpace)
+        _forceNativeRAWEngine = State(initialValue: settings.forceNativeRAWEngine)
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Toggle("Force Luce RAW Engine", isOn: $forceNativeRAWEngine)
+                        .onChange(of: forceNativeRAWEngine) { _, newValue in
+                            appSettings.forceNativeRAWEngine = newValue
+                        }
+                        .accessibilityHint(
+                            "Prevents fallback to the Apple RAW decoder for DNG and ProRAW images."
+                        )
+                } header: {
+                    Text("RAW Development")
+                } footer: {
+                    Text(
+                        "When enabled, new DNG and ProRAW imports, developed previews, and rendered exports must use Luce's Metal RAW engine. Unsupported files or adjustments show an error instead of falling back. Fast Preview remains the camera thumbnail, and compatibility high-quality zoom is disabled for RAW images."
+                    )
+                }
+
                 Section {
                     Picker("Implementation", selection: $hslImplementation) {
                         ForEach(HSLImplementation.allCases) { impl in

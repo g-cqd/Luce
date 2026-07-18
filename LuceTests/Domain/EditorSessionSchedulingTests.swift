@@ -1,6 +1,7 @@
 import AemiConcurrency
 import AemiTesting
 import CoreImage
+import Dependence
 import Foundation
 import Testing
 
@@ -45,6 +46,46 @@ struct EditorSessionSchedulingTests {
 
         #expect(commits.count == 1)
         #expect(spy.completedTaskCount == 2)
+    }
+
+    @MainActor
+    @Test func forcedNativeRAWFailureStopsBeforeCompatibilityFallback() async throws {
+        let suiteName = "EditorSessionSchedulingTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let settings = AppSettings(defaults: defaults)
+        settings.forceNativeRAWEngine = true
+
+        try await withHostDependencies {
+            $0.appSettings = settings
+        } operation: { @MainActor in
+            let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+            let session = makeSession(clock: TestClock(), taskProvider: spy)
+            let payload = try #require(
+                ImageDocument.makeLoadPayload(
+                    from: DNGTestFixture.linearRaw(),
+                    forceNativeRAWEngine: true
+                )
+            )
+            session.document = ImageDocument(payload: payload)
+            session.document.rawSettings.noiseReduction = 0.75
+            session.isProcessing = true
+            let failure = StringBox()
+            session.onNativeRAWEngineFailure = { failure.value = $0 }
+
+            session.scheduleRAWRedecode(draft: false, delayMilliseconds: 0)
+            try await spy.waitForAllTasks()
+
+            #expect(
+                failure.value?.contains(
+                    RAWNativeUnsupportedFeature.luminanceNoiseReduction.rawValue
+                )
+                    == true
+            )
+            #expect(session.isProcessing == false)
+            #expect(session.document.nativePreviewTexture == nil)
+            #expect(spy.spawnedTaskCount == 1)
+        }
     }
 
     // MARK: - Persistence debounce
@@ -180,4 +221,9 @@ struct EditorSessionSchedulingTests {
 @MainActor
 private final class CountBox {
     var count: Int = 0
+}
+
+@MainActor
+private final class StringBox {
+    var value: String?
 }

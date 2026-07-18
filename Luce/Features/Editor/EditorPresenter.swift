@@ -172,6 +172,10 @@ final class EditorPresenter {
             self?.undoController.clear(to: snapshot)
         }
 
+        session.onNativeRAWEngineFailure = { [weak self] message in
+            self?.errorMessage = message
+        }
+
         // Preset warm-up is presenter-lifetime background work. Photo-library
         // authorization is deliberately NOT requested here: the library UI asks
         // in-context (LibraryPresenter.onAppear), and a test process must never
@@ -420,7 +424,9 @@ final class EditorPresenter {
     /// would otherwise ghost the preview. The next `processedImage`
     /// update after scrub-end re-triggers an `onChange` here.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
-        if session.isScrubbing {
+        if session.isScrubbing
+            || appSettings.forceNativeRAWEngine && session.document.hasRAWData
+        {
             hqViewportController.invalidate()
             return
         }

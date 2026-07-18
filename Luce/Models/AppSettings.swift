@@ -46,6 +46,7 @@ nonisolated final class AppSettings: Sendable {
         var showHistogram: Bool
         var hslImplementation: HSLImplementation
         var allowDepthAIFallback: Bool
+        var forceNativeRAWEngine: Bool
     }
 
     private enum Keys {
@@ -55,6 +56,7 @@ nonisolated final class AppSettings: Sendable {
         static let showHistogram = "settings.canvas.showHistogram"
         static let hslImplementation = "settings.pipeline.hslImplementation"
         static let allowDepthAIFallback = "settings.depth.allowAIFallback"
+        static let forceNativeRAWEngine = "settings.raw.forceNativeEngine"
     }
 
     private let state: Mutex<State>
@@ -168,6 +170,23 @@ nonisolated final class AppSettings: Sendable {
         }
     }
 
+    /// Requires RAW preview and rendered export to use Luce's native DNG engine.
+    /// Unsupported metadata, settings, or Metal failures become explicit errors
+    /// instead of selecting the Core Image compatibility decoder.
+    var forceNativeRAWEngine: Bool {
+        get { state.withLock { $0.forceNativeRAWEngine } }
+        set {
+            let didChange = state.withLock { current -> Bool in
+                guard current.forceNativeRAWEngine != newValue else { return false }
+                current.forceNativeRAWEngine = newValue
+                return true
+            }
+            if didChange {
+                defaults.set(newValue, forKey: Keys.forceNativeRAWEngine)
+            }
+        }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
@@ -203,7 +222,8 @@ nonisolated final class AppSettings: Sendable {
                 hapticsEnabled: initialHaptics,
                 showHistogram: defaults.bool(forKey: Keys.showHistogram),
                 hslImplementation: initialHSL,
-                allowDepthAIFallback: defaults.bool(forKey: Keys.allowDepthAIFallback)
+                allowDepthAIFallback: defaults.bool(forKey: Keys.allowDepthAIFallback),
+                forceNativeRAWEngine: defaults.bool(forKey: Keys.forceNativeRAWEngine)
             )
         )
     }

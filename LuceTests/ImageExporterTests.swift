@@ -63,7 +63,10 @@ struct ImageExporterTests {
         #expect(data[1] == 0x50)
     }
 
-    @Test func exportServiceUsesPreparedRAWForSupportedSettings() async throws {
+    @Test(arguments: [false, true])
+    func exportServiceUsesPreparedRAWForSupportedSettings(requiresNativeRAWEngine: Bool)
+        async throws
+    {
         let nativeSource = try preparedNativeSource()
         let service = ExportService(pipeline: ImagePipeline(metal: try MetalContext()))
         var settings = ExportSettings(format: .png)
@@ -78,7 +81,8 @@ struct ImageExporterTests {
                 settings: settings,
                 baseName: "native-raw",
                 nativeRAWSource: nativeSource,
-                rawDevelopSettings: RAWDevelopSettings()
+                rawDevelopSettings: RAWDevelopSettings(),
+                requiresNativeRAWEngine: requiresNativeRAWEngine
             ))
 
         #expect(exportedDimensions(data) == CGSize(width: 2, height: 2))
@@ -105,6 +109,30 @@ struct ImageExporterTests {
             ))
 
         #expect(exportedDimensions(data) == CGSize(width: 4, height: 4))
+    }
+
+    @Test func exportServiceDoesNotFallbackWhenNativeRAWIsRequired() async throws {
+        let nativeSource = try preparedNativeSource()
+        let service = ExportService(pipeline: ImagePipeline(metal: try MetalContext()))
+        var settings = ExportSettings(format: .png)
+        settings.preserveMetadata = false
+        var rawSettings = RAWDevelopSettings()
+        rawSettings.noiseReduction = 0.75
+
+        await #expect(throws: ExportServiceError.self) {
+            try await service.export(
+                ExportRequest(
+                    image: testImage,
+                    rawData: nil,
+                    snapshot: .identity,
+                    metadata: nil,
+                    settings: settings,
+                    baseName: "required-native-raw",
+                    nativeRAWSource: nativeSource,
+                    rawDevelopSettings: rawSettings,
+                    requiresNativeRAWEngine: true
+                ))
+        }
     }
 
     // MARK: - TIFF Export

@@ -5,9 +5,13 @@ import Testing
 
 @Suite("ImageDocument Load Payload Tests")
 struct ImageDocumentLoadPayloadTests {
-    @Test func makeLoadPayloadLoadsStandardPNG() {
+    @Test(arguments: [false, true])
+    func makeLoadPayloadLoadsStandardPNG(forceNativeRAWEngine: Bool) {
         guard let pngData = makePNGData(),
-            let payload = ImageDocument.makeLoadPayload(from: pngData)
+            let payload = ImageDocument.makeLoadPayload(
+                from: pngData,
+                forceNativeRAWEngine: forceNativeRAWEngine
+            )
         else {
             Issue.record("Failed to create a load payload from PNG data")
             return
@@ -28,6 +32,34 @@ struct ImageDocumentLoadPayloadTests {
     @Test func makeLoadPayloadReturnsNilForInvalidData() {
         let garbage = Data([0x00, 0x01, 0x02, 0x03])
         #expect(ImageDocument.makeLoadPayload(from: garbage) == nil)
+    }
+
+    @Test func makeLoadPayloadPreparesSupportedDNGWithoutCompatibilityDecodeWhenNativeIsForced()
+        throws
+    {
+        let payload = try #require(
+            ImageDocument.makeLoadPayload(
+                from: DNGTestFixture.linearRaw(),
+                forceNativeRAWEngine: true
+            )
+        )
+
+        #expect(payload.rawData != nil)
+        #expect(payload.nativeRAWSource != nil)
+        #expect(payload.rawCompatibilityReason == nil)
+        #expect(payload.pixelWidth == 2)
+        #expect(payload.pixelHeight == 2)
+    }
+
+    @Test func makeLoadPayloadRejectsUnsupportedDNGWhenNativeIsForced() {
+        let data = DNGTestFixture.colorFilterArray(compression: 8)
+
+        #expect(
+            ImageDocument.makeLoadPayload(
+                from: data,
+                forceNativeRAWEngine: true
+            ) == nil
+        )
     }
 
     private func makePNGData() -> Data? {

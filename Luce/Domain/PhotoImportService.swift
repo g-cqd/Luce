@@ -1,3 +1,4 @@
+import Dependence
 import Foundation
 import Photos
 import PhotosUI
@@ -60,8 +61,14 @@ nonisolated extension PhotoImportClient {
         _ data: Data,
         sourceIdentifier: String?
     ) async -> ImageDocument.LoadPayload? {
-        await Task.detached(priority: .userInitiated) {
-            ImageDocument.makeLoadPayload(from: data, sourceIdentifier: sourceIdentifier)
+        @Dependency(\.appSettings) var appSettings
+        let forceNativeRAWEngine = appSettings.forceNativeRAWEngine
+        return await Task.detached(priority: .userInitiated) {
+            ImageDocument.makeLoadPayload(
+                from: data,
+                sourceIdentifier: sourceIdentifier,
+                forceNativeRAWEngine: forceNativeRAWEngine
+            )
         }.value
     }
 }
