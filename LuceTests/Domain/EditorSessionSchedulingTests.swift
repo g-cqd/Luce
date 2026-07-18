@@ -56,7 +56,7 @@ struct EditorSessionSchedulingTests {
         let settings = AppSettings(defaults: defaults)
         settings.forceNativeRAWEngine = true
 
-        try await withHostDependencies {
+        try await withDependencies {
             $0.appSettings = settings
         } operation: { @MainActor in
             let spy = TaskProviderSpy(defaultTimeout: .seconds(5))

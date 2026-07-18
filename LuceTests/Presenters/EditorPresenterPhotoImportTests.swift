@@ -13,11 +13,9 @@ import Testing
 /// Demonstrates that:
 ///   1. `EditorPresenter` reads `\.photoImport` from the ambient
 ///      dependency scope — no init-parameter plumbing required. The
-///      scope must be bound through `withHostDependencies` (the
-///      app-image binder): the test bundle statically embeds its own
-///      copy of `Dependence`, so a plain `withDependencies` binds a
-///      task-local the presenter never consults. See
-///      `DependencyTestSupport`.
+///      scope is bound with `withDependencies`: the app and its unit-test
+///      bundle share a single dynamic `Dependence` core, so the override
+///      is visible to the presenter's `@Dependency` read on the app image.
 ///   2. The other closures default to fail-on-call sentinels via
 ///      `testValue`, so an accidental dependency reach in production
 ///      code surfaces immediately rather than silently using the live
@@ -51,7 +49,7 @@ struct EditorPresenterPhotoImportTests {
             }
         )
 
-        await withHostDependencies {
+        await withDependencies {
             $0.photoImport = stub
         } operation: { @MainActor in
             // TestClock + spy so the install's pipeline loops and any

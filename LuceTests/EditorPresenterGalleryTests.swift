@@ -10,11 +10,9 @@ import Testing
 /// `PhotoImportClient` decode path.
 ///
 /// Two determinism seams:
-/// - `withHostDependencies` (app-image binder) instead of
-///   `withDependencies`: the test bundle embeds its own static copy of
-///   `Dependence`, so binding the override on the test image leaves the
-///   presenter — which resolves through the app image's task-local —
-///   reading the `.unimplemented` default. See `DependencyTestSupport`.
+/// - `withDependencies`: the app and its unit-test bundle now link a
+///   single dynamic `Dependence` core, so an override bound here is
+///   visible to the presenter's `@Dependency` reads on the app image.
 /// - `TestClock` + `TaskProviderSpy`: the 100 ms history-commit and
 ///   300 ms persistence debounces are released with `advance(by:)`
 ///   after `waitForSleepers` rendezvous — no wall-clock waits.
@@ -22,7 +20,7 @@ import Testing
 struct EditorPresenterGalleryTests {
     @MainActor
     @Test func loadImageSetsActivePhotoAndRestoresPersistedEdits() async throws {
-        try await withHostDependencies {
+        try await withDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory
@@ -79,7 +77,7 @@ struct EditorPresenterGalleryTests {
 
     @MainActor
     @Test func clearActivePhotoResetsEditor() async throws {
-        await withHostDependencies {
+        await withDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory
@@ -109,7 +107,7 @@ struct EditorPresenterGalleryTests {
 
     @MainActor
     @Test func editedPhotoIDsTracksModifiedPhotos() async throws {
-        try await withHostDependencies {
+        try await withDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory
