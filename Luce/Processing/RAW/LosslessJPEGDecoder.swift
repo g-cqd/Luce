@@ -3,42 +3,79 @@ import Foundation
 /// Bounded decoder for the Huffman-coded sequential lossless JPEG process (SOF3).
 ///
 /// If `n` is the compressed byte count and `s` is the decoded sample count,
-/// decoding is O(n + s) time and O(n + s) space, including the immutable input copy.
+/// decoding is O(n + s) time and O(n + s) space.
 nonisolated enum LosslessJPEGDecoder {
+    /// Convenience wrapper for whole-buffer decodes; one input copy, one output allocation.
     nonisolated static func decode(
         _ data: Data,
         expectedSampleCount: Int,
         expectedPrecision: Int,
         usesLegacyDNG16BitDifference: Bool = false
     ) throws -> [UInt16] {
+        try validate(expectedSampleCount: expectedSampleCount, expectedPrecision: expectedPrecision)
+        let bytes = [UInt8](data)
+        var output = [UInt16](repeating: 0, count: expectedSampleCount)
+        try decode(
+            bytes[...],
+            into: &output,
+            at: 0,
+            expectedSampleCount: expectedSampleCount,
+            expectedPrecision: expectedPrecision,
+            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+        )
+        return output
+    }
+
+    /// Decodes one SOF3 stream into `output[baseOffset ..< baseOffset + expectedSampleCount]`.
+    ///
+    /// The slice is read in place — no input copy — and on success every sample
+    /// slot in the target range is written exactly once. The buffer contract
+    /// (`baseOffset + expectedSampleCount <= output.count`) is the caller's
+    /// programming obligation; malformed stream contents throw `DNGError`.
+    nonisolated static func decode(
+        _ bytes: ArraySlice<UInt8>,
+        into output: inout [UInt16],
+        at baseOffset: Int,
+        expectedSampleCount: Int,
+        expectedPrecision: Int,
+        usesLegacyDNG16BitDifference: Bool = false
+    ) throws {
+        try validate(expectedSampleCount: expectedSampleCount, expectedPrecision: expectedPrecision)
+        precondition(
+            baseOffset >= 0 && baseOffset <= output.count - expectedSampleCount,
+            "the output buffer cannot hold the decoded strip"
+        )
+        var decoder = Decoder(
+            bytes: bytes,
+            expectedSampleCount: expectedSampleCount,
+            expectedPrecision: expectedPrecision,
+            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+        )
+        try decoder.decode(into: &output, at: baseOffset)
+    }
+
+    nonisolated private static func validate(expectedSampleCount: Int, expectedPrecision: Int) throws {
         guard expectedSampleCount > 0 else {
             throw DNGError.invalidLosslessJPEG("the expected sample count must be positive")
         }
         guard (2...16).contains(expectedPrecision) else {
             throw DNGError.invalidLosslessJPEG("the expected precision must be in 2...16")
         }
-        var decoder = Decoder(
-            bytes: [UInt8](data),
-            expectedSampleCount: expectedSampleCount,
-            expectedPrecision: expectedPrecision,
-            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
-        )
-        return try decoder.decode()
     }
 }
 
 nonisolated private struct Decoder {
-    let bytes: [UInt8]
+    let bytes: ArraySlice<UInt8>
     let expectedSampleCount: Int
     let expectedPrecision: Int
     let usesLegacyDNG16BitDifference: Bool
-    private var offset = 0
+    private var offset: Int
     private var frame: LosslessJPEGFrame?
     private var huffmanTables: [Int: HuffmanTable] = [:]
     private var restartInterval = 0
 
     init(
-        bytes: [UInt8],
+        bytes: ArraySlice<UInt8>,
         expectedSampleCount: Int,
         expectedPrecision: Int,
         usesLegacyDNG16BitDifference: Bool
@@ -47,9 +84,10 @@ nonisolated private struct Decoder {
         self.expectedSampleCount = expectedSampleCount
         self.expectedPrecision = expectedPrecision
         self.usesLegacyDNG16BitDifference = usesLegacyDNG16BitDifference
+        offset = bytes.startIndex
     }
 
-    mutating func decode() throws -> [UInt16] {
+    mutating func decode(into output: inout [UInt16], at baseOffset: Int) throws {
         guard try readByte(context: "SOI prefix") == 0xFF,
             try readByte(context: "SOI marker") == 0xD8
         else {
@@ -73,7 +111,7 @@ nonisolated private struct Decoder {
                         throw DNGError.invalidLosslessJPEG("SOS precedes SOF3")
                     }
                     let scan = try parseScan(try readSegment(marker: marker), frame: frame)
-                    return try decodeScan(frame: frame, scan: scan)
+                    return try decodeScan(frame: frame, scan: scan, into: &output, at: baseOffset)
                 case 0xD9:
                     throw DNGError.invalidLosslessJPEG("EOI precedes image data")
                 case 0xC0...0xCF:
@@ -228,7 +266,12 @@ nonisolated private struct Decoder {
         return Scan(components: components, predictor: predictor, pointTransform: pointTransform)
     }
 
-    private mutating func decodeScan(frame: LosslessJPEGFrame, scan: Scan) throws -> [UInt16] {
+    private mutating func decodeScan(
+        frame: LosslessJPEGFrame,
+        scan: Scan,
+        into output: inout [UInt16],
+        at baseOffset: Int
+    ) throws {
         if restartInterval > 0, restartInterval.isMultiple(of: frame.width) == false {
             throw DNGError.invalidLosslessJPEG("restart intervals must align to complete rows")
         }
@@ -236,7 +279,6 @@ nonisolated private struct Decoder {
         let mask = (1 << reducedPrecision) - 1
         let initialPredictor = 1 << (reducedPrecision - 1)
         let componentCount = frame.componentIdentifiers.count
-        var output = Array(repeating: UInt16(0), count: expectedSampleCount)
         var entropy = EntropyReader(bytes: bytes, offset: offset)
         var restartIndex = 0
         var intervalStartRow = 0
@@ -259,7 +301,7 @@ nonisolated private struct Decoder {
                     guard let table = huffmanTables[component.huffmanTable] else {
                         throw DNGError.invalidLosslessJPEG("missing scan Huffman table")
                     }
-                    let outputIndex = (mcuIndex * componentCount) + component.frameIndex
+                    let outputIndex = baseOffset + (mcuIndex * componentCount) + component.frameIndex
                     let prediction: Int
                     if y == intervalStartRow {
                         prediction =
@@ -298,7 +340,6 @@ nonisolated private struct Decoder {
         }
 
         try entropy.consumeEndOfImage()
-        return output
     }
 
     private func decodeDifference(
@@ -363,7 +404,7 @@ nonisolated private struct Decoder {
             throw DNGError.invalidLosslessJPEG("marker segment length is smaller than two bytes")
         }
         let payloadLength = length - 2
-        guard offset <= bytes.count, payloadLength <= bytes.count - offset else {
+        guard offset <= bytes.endIndex, payloadLength <= bytes.endIndex - offset else {
             throw DNGError.invalidLosslessJPEG("truncated marker segment")
         }
         let payload = bytes[offset..<(offset + payloadLength)]
@@ -372,7 +413,7 @@ nonisolated private struct Decoder {
     }
 
     private mutating func readByte(context: String) throws -> UInt8 {
-        guard bytes.indices.contains(offset) else {
+        guard offset < bytes.endIndex else {
             throw DNGError.invalidLosslessJPEG("truncated \(context)")
         }
         defer { offset += 1 }
@@ -489,12 +530,12 @@ nonisolated private struct HuffmanTable {
 }
 
 nonisolated private struct EntropyReader {
-    let bytes: [UInt8]
+    let bytes: ArraySlice<UInt8>
     private var offset: Int
     private var currentByte: UInt8 = 0
     private var remainingBits = 0
 
-    init(bytes: [UInt8], offset: Int) {
+    init(bytes: ArraySlice<UInt8>, offset: Int) {
         self.bytes = bytes
         self.offset = offset
     }
@@ -564,7 +605,7 @@ nonisolated private struct EntropyReader {
     }
 
     private mutating func rawByte(context: String) throws -> UInt8 {
-        guard bytes.indices.contains(offset) else {
+        guard offset < bytes.endIndex else {
             throw DNGError.invalidLosslessJPEG("truncated \(context)")
         }
         defer { offset += 1 }

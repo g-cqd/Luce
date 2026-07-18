@@ -345,8 +345,10 @@ nonisolated enum DNGParser {
             strips.append((offset: stripOffset, byteCount: declaredByteCount, rowCount: rowCount))
         }
 
-        var output: [UInt16] = []
-        output.reserveCapacity(try checkedProduct(width, height, samplesPerPixel))
+        // One zero-filled allocation for the whole image; each strip writes its
+        // contiguous range in place, so no per-strip buffer or append copy exists.
+        var output = [UInt16](repeating: 0, count: try checkedProduct(width, height, samplesPerPixel))
+        var outputIndex = 0
 
         for (stripIndex, strip) in strips.enumerated() {
             switch compression {
@@ -359,33 +361,31 @@ nonisolated enum DNGParser {
                         }
                         let rowOffset = strip.offset + row * bytesPerRow
                         for sampleIndex in 0..<samplesPerRow {
-                            output.append(
-                                try reader.sample(
-                                    rowOffset: rowOffset,
-                                    sampleIndex: sampleIndex,
-                                    bitsPerSample: bitsPerSample,
-                                    fillOrder: fillOrder
-                                )
+                            output[outputIndex] = try reader.sample(
+                                rowOffset: rowOffset,
+                                sampleIndex: sampleIndex,
+                                bitsPerSample: bitsPerSample,
+                                fillOrder: fillOrder
                             )
+                            outputIndex += 1
                         }
                     }
                 case 7:
                     try Task.checkCancellation()
                     let expectedSampleCount = try checkedProduct(samplesPerRow, strip.rowCount)
-                    let compressed = Data(
+                    try LosslessJPEGDecoder.decode(
                         try reader.slice(
                             offset: strip.offset,
                             count: strip.byteCount,
                             context: "lossless JPEG strip \(stripIndex)"
-                        )
+                        ),
+                        into: &output,
+                        at: outputIndex,
+                        expectedSampleCount: expectedSampleCount,
+                        expectedPrecision: bitsPerSample,
+                        usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
                     )
-                    output.append(
-                        contentsOf: try LosslessJPEGDecoder.decode(
-                            compressed,
-                            expectedSampleCount: expectedSampleCount,
-                            expectedPrecision: bitsPerSample,
-                            usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
-                        ))
+                    outputIndex += expectedSampleCount
                 default:
                     throw DNGError.unsupportedCompression(compression)
             }
