@@ -171,14 +171,17 @@ final class FocusPullCoordinator {
         }
     }
 
-    #if DEBUG
-        /// Test-only hook. Drives the private reticle lifecycle directly
-        /// so unit tests can exercise the clock-driven dismissal without
-        /// a depth fixture — the public `handleTap` path only reaches
-        /// `showReticle` after resolving real disparity. Mirrors
-        /// `HQViewportController.setOverlayForTesting`.
-        func showReticleForTesting(at uv: SIMD2<Float>) {
-            showReticle(at: uv)
-        }
-    #endif
+    /// Test-only hook. Drives the private reticle lifecycle directly
+    /// so unit tests can exercise the clock-driven dismissal without
+    /// a depth fixture — the public `handleTap` path only reaches
+    /// `showReticle` after resolving real disparity. Mirrors
+    /// `HQViewportController.setOverlayForTesting`.
+    ///
+    /// Not `#if DEBUG`-gated: the CI Release lane builds the whole test
+    /// target in `-configuration Release` (DEBUG undefined), and this
+    /// `internal` hook is referenced by `FocusPullCoordinatorTests`. It has
+    /// no external surface and is dead-stripped from the shipping app.
+    func showReticleForTesting(at uv: SIMD2<Float>) {
+        showReticle(at: uv)
+    }
 }

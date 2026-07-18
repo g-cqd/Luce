@@ -153,12 +153,15 @@ final class HQViewportController {
         taskProvider.task(role: .work) { [renderer] in await renderer.invalidate() }
     }
 
-    #if DEBUG
-        /// Test-only hook. Seeds `overlay` with a sentinel so unit
-        /// tests can assert that short-circuit paths clear a prior
-        /// overlay, rather than merely leaving nil unchanged from init.
-        func setOverlayForTesting(_ overlay: ImageCanvas.HQOverlay?) {
-            self.overlay = overlay
-        }
-    #endif
+    /// Test-only hook. Seeds `overlay` with a sentinel so unit tests can
+    /// assert that short-circuit paths clear a prior overlay, rather than
+    /// merely leaving nil unchanged from init.
+    ///
+    /// Not `#if DEBUG`-gated: the CI Release lane builds the whole test
+    /// target in `-configuration Release` (DEBUG undefined), and this
+    /// `internal` hook is referenced by `HQViewportControllerTests`. It has
+    /// no external surface and is dead-stripped from the shipping app.
+    func setOverlayForTesting(_ overlay: ImageCanvas.HQOverlay?) {
+        self.overlay = overlay
+    }
 }
