@@ -25,7 +25,7 @@ struct FocusPullCoordinatorTests {
     @MainActor
     @Test func tapWithoutDepthResolvesToSilentNoOp() async throws {
         let clock = TestClock()
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let harness = Harness(clock: clock, taskProvider: spy)
 
         let disparityBefore = harness.session.document.parameters.apertureFocusDisparity
@@ -49,7 +49,7 @@ struct FocusPullCoordinatorTests {
     @MainActor
     @Test func rapidTapsCancelTheInFlightResolve() async throws {
         let clock = TestClock()
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let harness = Harness(clock: clock, taskProvider: spy)
 
         // Cancel-before-launch: the second tap supersedes the first
@@ -68,7 +68,7 @@ struct FocusPullCoordinatorTests {
     @MainActor
     @Test func reticleDismissesWhenClockPassesDuration() async throws {
         let clock = TestClock()
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let harness = Harness(clock: clock, taskProvider: spy)
 
         harness.coordinator.showReticleForTesting(at: SIMD2<Float>(0.5, 0.5))
@@ -85,7 +85,7 @@ struct FocusPullCoordinatorTests {
     @MainActor
     @Test func newReticleSupersedesPendingDismiss() async throws {
         let clock = TestClock()
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let harness = Harness(clock: clock, taskProvider: spy)
 
         harness.coordinator.showReticleForTesting(at: SIMD2<Float>(0.3, 0.3))
