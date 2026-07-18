@@ -518,6 +518,10 @@ final class EditorSession {
         let source = depthSource
         let fallback = depthFallback
         let allowAIFallback = appSettings.allowDepthAIFallback
+        // Snapshot the shared context on the main actor — the static is
+        // main-actor-isolated, so the detached rasterization below must
+        // capture a local (mirrors `scheduleBaselineRender`).
+        let renderContext = Self.renderContext
         // The preview CIImage is the smaller of the two and Vision
         // works on the SDR pixel grid, so colour fidelity doesn't
         // matter — smaller input keeps the synth fast.
@@ -527,30 +531,36 @@ final class EditorSession {
                 persistentID: documentUUID, data: assetData
             )
 
-            let finalDepth: DepthData?
-            if let resolved, resolved.disparity != nil || resolved.matte != nil {
-                finalDepth = resolved
-            } else if allowAIFallback, let candidateCIImage,
-                let cgImage = Self.renderContext.createCGImage(
-                    candidateCIImage,
-                    from: candidateCIImage.extent
-                )
-            {
-                let synthesized = try? await fallback.synthesizeMatte(from: cgImage)
-                if let synthesized {
-                    finalDepth = DepthData(
-                        disparity: nil,
-                        matte: synthesized,
-                        hair: nil,
-                        glasses: nil,
-                        sky: nil
-                    )
-                } else {
-                    finalDepth = resolved
+            // Resolve → (optionally) synthesize off the main actor. Both the
+            // full-preview-resolution CIImage→CGImage rasterization and the
+            // Vision matte synthesis are heavy, and this task inherits
+            // @MainActor via the TaskProvider contract — without the detach
+            // they block the UI. Mirrors the sibling heavy renders wrapped
+            // in `Task.detached` at `scheduleBaselineRender` and the
+            // conversion loop.
+            let finalDepth: DepthData? = await Task.detached(priority: .utility) {
+                if let resolved, resolved.disparity != nil || resolved.matte != nil {
+                    return resolved
                 }
-            } else {
-                finalDepth = resolved
-            }
+                guard allowAIFallback, let candidateCIImage,
+                    let cgImage = renderContext.createCGImage(
+                        candidateCIImage,
+                        from: candidateCIImage.extent
+                    )
+                else {
+                    return resolved
+                }
+                guard let synthesized = try? await fallback.synthesizeMatte(from: cgImage) else {
+                    return resolved
+                }
+                return DepthData(
+                    disparity: nil,
+                    matte: synthesized,
+                    hair: nil,
+                    glasses: nil,
+                    sky: nil
+                )
+            }.value
 
             guard let self, !Task.isCancelled else { return }
             // Bail if a new install superseded us while awaiting.
