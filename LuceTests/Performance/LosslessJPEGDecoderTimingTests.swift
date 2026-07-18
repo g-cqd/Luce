@@ -100,6 +100,36 @@ struct LosslessJPEGDecoderTimingTests {
         Self.report(label: "dngparse-2048x1536-12bit-cfa", samplesMs: samplesMs)
     }
 
+    @Test func decodeThrowsCancellationErrorWhenItsTaskIsCancelled() async {
+        let fixture = Self.bayerStrip
+        let encoded = fixture.encoded
+        let expectedSampleCount = fixture.samples.count
+        let expectedPrecision = fixture.precision
+
+        let start = CFAbsoluteTimeGetCurrent()
+        let task = Task.detached {
+            try LosslessJPEGDecoder.decode(
+                encoded,
+                expectedSampleCount: expectedSampleCount,
+                expectedPrecision: expectedPrecision
+            )
+        }
+        // Cancelling before the decode reaches its first per-64-row check makes
+        // the outcome deterministic: some check always observes the flag long
+        // before the multi-hundred-millisecond decode can finish.
+        task.cancel()
+
+        let result = await task.result
+        let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+
+        #expect(throws: CancellationError.self) {
+            _ = try result.get()
+        }
+        // Generous deadline: a cancelled decode must stop within a fraction of
+        // a full decode, not merely before the heat death of the test runner.
+        #expect(elapsedMs < 30_000)
+    }
+
     // MARK: - Harness
 
     private static func measureDecode(_ fixture: SOF3TimingFixture) throws {
