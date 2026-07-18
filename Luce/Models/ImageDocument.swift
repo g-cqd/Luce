@@ -245,7 +245,7 @@ final class ImageDocument {
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
+                kCGImageSourceThumbnailMaxPixelSize: Self.thumbnailMaxPixelSize(for: sourceProperties),
             ]
             if let thumb = CGImageSourceCreateThumbnailAtIndex(
                 source, 0, thumbnailOptions as CFDictionary
@@ -305,7 +305,7 @@ final class ImageDocument {
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
+                kCGImageSourceThumbnailMaxPixelSize: Self.thumbnailMaxPixelSize(for: sourceProperties),
             ]
             guard
                 let thumbnail = CGImageSourceCreateThumbnailAtIndex(
@@ -507,11 +507,12 @@ final class ImageDocument {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return nil
         }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: Int(Self.maxPreviewDimension),
+            kCGImageSourceThumbnailMaxPixelSize: Self.thumbnailMaxPixelSize(for: properties),
         ]
         guard
             let thumb = CGImageSourceCreateThumbnailAtIndex(
@@ -537,6 +538,27 @@ final class ImageDocument {
         let maxDim = max(extent.width, extent.height)
         guard maxDim > Self.maxPreviewDimension else { return nil }
         return Float(Self.maxPreviewDimension / maxDim)
+    }
+
+    /// Thumbnail request size, clamped to the source's larger dimension.
+    ///
+    /// `kCGImageSourceCreateThumbnailFromImageAlways` already caps the result
+    /// at full resolution, so requesting a size larger than the image yields
+    /// the same pixels while making Image I/O log a spurious `ERROR: … is
+    /// larger than image-dimension`. Clamping to the actual dimension silences
+    /// that log without changing output. Falls back to the full cap when the
+    /// source dimensions are unavailable.
+    nonisolated private static func thumbnailMaxPixelSize(
+        for properties: [String: Any]?
+    ) -> Int {
+        let cap = Int(Self.maxPreviewDimension)
+        guard
+            let width = properties?[kCGImagePropertyPixelWidth as String] as? Int,
+            let height = properties?[kCGImagePropertyPixelHeight as String] as? Int
+        else {
+            return cap
+        }
+        return min(cap, max(width, height))
     }
 
     /// Fit-view preview side length. Resolved once per app lifetime
