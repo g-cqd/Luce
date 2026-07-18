@@ -51,7 +51,7 @@ struct EditorPresenterGalleryTests {
 
     @MainActor
     @Test func clearActivePhotoResetsEditor() async throws {
-        try await withDependencies {
+        await withDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory

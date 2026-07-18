@@ -73,7 +73,7 @@ struct HQPreviewRendererCacheTests {
 
         // Same generation + same rect → should hit cache.
         // Slightly different snapshot to mimic a slider scrub.
-        var params = EditParameters()
+        let params = EditParameters()
         params.exposure = 0.4
         _ = try await renderer.render(
             source: source,

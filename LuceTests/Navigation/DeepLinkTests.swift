@@ -20,7 +20,7 @@ struct DeepLinkTests {
         let description: String
     }
 
-    nonisolated(unsafe) static let happyCases: [HappyCase] = [
+    nonisolated static let happyCases: [HappyCase] = [
         HappyCase(
             url: "luce://editor",
             assertion: { router in
@@ -109,7 +109,7 @@ struct DeepLinkTests {
         var description: String { url }
     }
 
-    nonisolated(unsafe) static let rejectionCases: [RejectionCase] = [
+    nonisolated static let rejectionCases: [RejectionCase] = [
         // Wrong scheme
         RejectionCase(url: "spotify://editor/presets"),
         // Wrong root (reserved for future features)
@@ -143,7 +143,7 @@ struct DeepLinkTests {
         var description: String { "\(modal)" }
     }
 
-    nonisolated(unsafe) static let roundTripCases: [RoundTripCase] = [
+    nonisolated static let roundTripCases: [RoundTripCase] = [
         RoundTripCase(modal: .export, expectedSheet: .export),
         RoundTripCase(modal: .presets(focus: nil), expectedSheet: .presets(focus: nil)),
         RoundTripCase(modal: .presets(focus: "abc"), expectedSheet: .presets(focus: "abc")),
