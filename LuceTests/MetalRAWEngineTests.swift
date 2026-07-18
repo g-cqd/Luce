@@ -142,6 +142,78 @@ struct MetalRAWEngineTests {
         #expect(image.stageTwoGainMaps.count == 1)
     }
 
+    @Test func parsesSpatialBlackLevelsWithOneMaximumScalePerStoredPlane() throws {
+        let data = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.blackLevelDeltaH([64, 0]),
+            DNGTestFixture.blackLevelDeltaV([32, 0]),
+        ])
+
+        let report = try DNGParser.inspect(data)
+        let image = try DNGParser.parse(data)
+
+        #expect(report.canRenderNatively)
+        #expect(image.blackLevelDeltaH == [64, 0])
+        #expect(image.blackLevelDeltaV == [32, 0])
+        #expect(image.blackNormalizationRanges == [65_375, 65_375, 65_375])
+    }
+
+    @Test func findsMaximumSpatialBlackByCompatibleCFAPhase() throws {
+        let data = DNGTestFixture.colorFilterArray(extraEntries: [
+            DNGTestFixture.Entry(
+                tag: 50_713,
+                type: 3,
+                count: 2,
+                payload: DNGTestFixture.shorts([2, 2])
+            ),
+            DNGTestFixture.Entry(
+                tag: 50_714,
+                type: 5,
+                count: 4,
+                payload: DNGTestFixture.rationals([64, 70, 80, 90])
+            ),
+            DNGTestFixture.blackLevelDeltaH([10, 100, 20, 50]),
+            DNGTestFixture.blackLevelDeltaV([30, 5, 40, 10]),
+        ])
+
+        let image = try DNGParser.parse(data)
+
+        #expect(image.blackLevels == [64, 70, 80, 90])
+        #expect(image.blackNormalizationRanges == [65_325, 65_325, 65_325, 65_325])
+    }
+
+    @Test func rejectsMalformedSpatialBlackLevelDeltas() {
+        let malformedEntries = [
+            DNGTestFixture.Entry(
+                tag: 50_715,
+                type: 11,
+                count: 2,
+                payload: DNGTestFixture.floats([1, 0])
+            ),
+            DNGTestFixture.Entry(
+                tag: 50_715,
+                type: 10,
+                count: 1,
+                payload: DNGTestFixture.signedRationals([1])
+            ),
+            DNGTestFixture.Entry(
+                tag: 50_715,
+                type: 10,
+                count: 2,
+                payload: DNGTestFixture.longs([1, 0, 0, 1])
+            ),
+        ]
+
+        for entry in malformedEntries {
+            let data = DNGTestFixture.linearRaw(extraEntries: [entry])
+            #expect(throws: DNGError.self) {
+                try DNGParser.inspect(data)
+            }
+            #expect(throws: DNGError.self) {
+                try DNGParser.parse(data)
+            }
+        }
+    }
+
     @Test func skipsUnknownOptionalOpcodesButBlocksRequiredOnes() throws {
         let optional = DNGTestFixture.opcodeList(
             stage: 2,
@@ -407,12 +479,7 @@ struct MetalRAWEngineTests {
         (
             "black-level deltas",
             DNGTestFixture.linearRaw(extraEntries: [
-                DNGTestFixture.Entry(
-                    tag: 50_715,
-                    type: 11,
-                    count: 2,
-                    payload: DNGTestFixture.floats([0.5, 0])
-                )
+                DNGTestFixture.blackLevelDeltaH([1, 0])
             ])
         ),
         (
@@ -735,6 +802,30 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesSpatialBlackLevelDeltasBeforeLinearRawColorConversion() async throws {
+        let engine = try MetalRAWEngine()
+        let data = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.blackLevelDeltaH([64, 0]),
+            DNGTestFixture.blackLevelDeltaV([32, 0]),
+        ])
+        let image = try DNGParser.parse(data)
+        let asset = try engine.prepare(data)
+        let blackAtFirstPixel = Float(64 + 64 + 32)
+        let cameraRGB = (
+            (Float(image.samples[0]) - blackAtFirstPixel) / image.blackNormalizationRanges[0],
+            (Float(image.samples[1]) - blackAtFirstPixel) / image.blackNormalizationRanges[1],
+            (Float(image.samples[2]) - blackAtFirstPixel) / image.blackNormalizationRanges[2]
+        )
+        let expected = image.cameraToWorkingRGB.applying(to: cameraRGB)
+
+        let preview = try await engine.renderPreview(asset, canvasWidth: 2, canvasHeight: 2)
+        let full = try await engine.renderFullResolution(asset, tileSize: 64)
+
+        try expectFirstPixel(of: preview, equals: [expected.0, expected.1, expected.2])
+        try expectFirstPixel(of: full, equals: [expected.0, expected.1, expected.2])
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func skipsPreviewOnlyStageTwoGainMapOnlyInPreview() async throws {
         let engine = try MetalRAWEngine()
         let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
@@ -820,6 +911,16 @@ struct MetalRAWEngineTests {
         let expectedPixel = try firstPixel(of: expected)
         for channel in 0..<3 {
             #expect(abs(actualPixel[channel] - expectedPixel[channel] * scale) < 0.003)
+        }
+    }
+
+    private func expectFirstPixel(
+        of actual: MTLTexture,
+        equals expected: [Float]
+    ) throws {
+        let actualPixel = try firstPixel(of: actual)
+        for channel in 0..<3 {
+            #expect(abs(actualPixel[channel] - expected[channel]) < 0.003)
         }
     }
 

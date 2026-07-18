@@ -48,6 +48,8 @@ nonisolated struct MetalRAWAsset: Sendable {
     fileprivate let profileGainTableBuffer: MTLBuffer
     fileprivate let stageTwoGainMapBuffer: MTLBuffer
     fileprivate let stageTwoGainBuffer: MTLBuffer
+    fileprivate let blackDeltaHOffset: UInt32
+    fileprivate let blackDeltaVOffset: UInt32
 }
 
 /// A from-scratch DNG development engine whose image processing runs entirely in Metal.
@@ -122,10 +124,22 @@ nonisolated final class MetalRAWEngine: Sendable {
         guard let profileGainTableBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
         profileGainTableBuffer.label = "DNG profile gain table"
 
-        var gainOffset = 0
-        let stageTwoGainMapDescriptors = image.stageTwoGainMaps.map { gainMap in
-            defer { gainOffset += gainMap.gains.count }
-            return RawOpcodeGainMapDescriptor(gainMap: gainMap, gainOffset: gainOffset)
+        var stageTwoGainMapDescriptors: [RawOpcodeGainMapDescriptor] = []
+        stageTwoGainMapDescriptors.reserveCapacity(image.stageTwoGainMaps.count)
+        var rawFloatValues: [Float] = []
+        let rawFloatValueCount =
+            image.stageTwoGainMaps.reduce(0) { $0 + $1.gains.count }
+            + image.blackLevelDeltaH.count
+            + image.blackLevelDeltaV.count
+        rawFloatValues.reserveCapacity(rawFloatValueCount)
+        for gainMap in image.stageTwoGainMaps {
+            stageTwoGainMapDescriptors.append(
+                RawOpcodeGainMapDescriptor(
+                    gainMap: gainMap,
+                    gainOffset: rawFloatValues.count
+                )
+            )
+            rawFloatValues.append(contentsOf: gainMap.gains)
         }
         let descriptorValues =
             stageTwoGainMapDescriptors.isEmpty
@@ -143,15 +157,18 @@ nonisolated final class MetalRAWEngine: Sendable {
         guard let stageTwoGainMapBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
         stageTwoGainMapBuffer.label = "DNG OpcodeList2 GainMap descriptors"
 
-        let stageTwoGains = image.stageTwoGainMaps.flatMap(\.gains)
-        let stageTwoGainValues = stageTwoGains.isEmpty ? [Float(1)] : stageTwoGains
+        let blackDeltaHOffset = UInt32(rawFloatValues.count)
+        rawFloatValues.append(contentsOf: image.blackLevelDeltaH)
+        let blackDeltaVOffset = UInt32(rawFloatValues.count)
+        rawFloatValues.append(contentsOf: image.blackLevelDeltaV)
+        let stageTwoGainValues = rawFloatValues.isEmpty ? [Float(1)] : rawFloatValues
         let stageTwoGainByteCount = stageTwoGainValues.count * MemoryLayout<Float>.stride
         let stageTwoGainBuffer: MTLBuffer? = stageTwoGainValues.withUnsafeBytes { bytes -> MTLBuffer? in
             guard let baseAddress = bytes.baseAddress else { return nil }
             return device.makeBuffer(bytes: baseAddress, length: stageTwoGainByteCount, options: .storageModeShared)
         }
         guard let stageTwoGainBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
-        stageTwoGainBuffer.label = "DNG OpcodeList2 GainMap samples"
+        stageTwoGainBuffer.label = "DNG RAW gain and black-delta values"
 
         // The immutable MTLBuffer is now authoritative. Keeping the unpacked
         // Swift array would double the retained sensor footprint for the entire
@@ -164,7 +181,9 @@ nonisolated final class MetalRAWEngine: Sendable {
             linearizationBuffer: linearizationBuffer,
             profileGainTableBuffer: profileGainTableBuffer,
             stageTwoGainMapBuffer: stageTwoGainMapBuffer,
-            stageTwoGainBuffer: stageTwoGainBuffer
+            stageTwoGainBuffer: stageTwoGainBuffer,
+            blackDeltaHOffset: blackDeltaHOffset,
+            blackDeltaVOffset: blackDeltaVOffset
         )
     }
 
@@ -343,7 +362,9 @@ nonisolated final class MetalRAWEngine: Sendable {
                     tileWidth: tileWidth,
                     tileHeight: tileHeight,
                     settings: settings,
-                    isPreview: isPreview
+                    isPreview: isPreview,
+                    blackDeltaHOffset: asset.blackDeltaHOffset,
+                    blackDeltaVOffset: asset.blackDeltaVOffset
                 )
                 encoder.setBytes(
                     &parameters,
@@ -411,6 +432,10 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var cfa11: UInt32
     var linearizationCount: UInt32
     var stageTwoGainMapCount: UInt32
+    var blackDeltaHOffset: UInt32
+    var blackDeltaHCount: UInt32
+    var blackDeltaVOffset: UInt32
+    var blackDeltaVCount: UInt32
     var isPreview: UInt32
     var gainPointsV: UInt32
     var gainPointsH: UInt32
@@ -427,10 +452,10 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var black1: Float
     var black2: Float
     var black3: Float
-    var white0: Float
-    var white1: Float
-    var white2: Float
-    var white3: Float
+    var blackRange0: Float
+    var blackRange1: Float
+    var blackRange2: Float
+    var blackRange3: Float
     var baselineExposureScale: Float
     var exposureScale: Float
     var gainSpacingV: Float
@@ -471,11 +496,17 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         tileWidth: Int,
         tileHeight: Int,
         settings: MetalRAWDevelopSettings,
-        isPreview: Bool
+        isPreview: Bool,
+        blackDeltaHOffset: UInt32,
+        blackDeltaVOffset: UInt32
     ) {
         let cfa = Self.padded(image.colorFilterPattern, count: 4, defaultValue: 1)
         let black = Self.padded(image.blackLevels, count: 4, defaultValue: 0)
-        let white = Self.padded(image.whiteLevels, count: 4, defaultValue: Float(UInt16.max))
+        let blackRanges = Self.padded(
+            image.blackNormalizationRanges,
+            count: 4,
+            defaultValue: Float(UInt16.max)
+        )
         let gainMap = image.profileGainTableMap
         let gainWeights = Self.padded(gainMap?.inputWeights ?? [], count: 5, defaultValue: 0)
         let rimmMatrix = image.cameraToRIMMRGB
@@ -498,6 +529,10 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         cfa11 = cfa[3]
         linearizationCount = UInt32(image.linearizationTable.count)
         stageTwoGainMapCount = UInt32(image.stageTwoGainMaps.count)
+        self.blackDeltaHOffset = blackDeltaHOffset
+        blackDeltaHCount = UInt32(image.blackLevelDeltaH.count)
+        self.blackDeltaVOffset = blackDeltaVOffset
+        blackDeltaVCount = UInt32(image.blackLevelDeltaV.count)
         self.isPreview = isPreview ? 1 : 0
         gainPointsV = UInt32(gainMap?.pointsV ?? 0)
         gainPointsH = UInt32(gainMap?.pointsH ?? 0)
@@ -514,10 +549,10 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         black1 = black[1]
         black2 = black[2]
         black3 = black[3]
-        white0 = white[0]
-        white1 = white[1]
-        white2 = white[2]
-        white3 = white[3]
+        blackRange0 = blackRanges[0]
+        blackRange1 = blackRanges[1]
+        blackRange2 = blackRanges[2]
+        blackRange3 = blackRanges[3]
         baselineExposureScale = exp2(image.baselineExposure)
         exposureScale = exp2(image.baselineExposure + settings.exposureEV)
         gainSpacingV = gainMap?.spacingV ?? 1

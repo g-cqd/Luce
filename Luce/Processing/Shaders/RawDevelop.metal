@@ -20,6 +20,10 @@ struct RawDevelopParameters {
     uint cfa11;
     uint linearizationCount;
     uint stageTwoGainMapCount;
+    uint blackDeltaHOffset;
+    uint blackDeltaHCount;
+    uint blackDeltaVOffset;
+    uint blackDeltaVCount;
     uint isPreview;
     uint gainPointsV;
     uint gainPointsH;
@@ -36,10 +40,10 @@ struct RawDevelopParameters {
     float black1;
     float black2;
     float black3;
-    float white0;
-    float white1;
-    float white2;
-    float white3;
+    float blackRange0;
+    float blackRange1;
+    float blackRange2;
+    float blackRange3;
     float baselineExposureScale;
     float exposureScale;
     float gainSpacingV;
@@ -116,18 +120,20 @@ static inline float blackLevel(uint channel, constant RawDevelopParameters& p) {
     return p.black3;
 }
 
-static inline float whiteLevel(uint channel, constant RawDevelopParameters& p) {
-    if (channel == 0u) return p.white0;
-    if (channel == 1u) return p.white1;
-    if (channel == 2u) return p.white2;
-    return p.white3;
+static inline float blackNormalizationRange(uint channel, constant RawDevelopParameters& p) {
+    if (channel == 0u) return p.blackRange0;
+    if (channel == 1u) return p.blackRange1;
+    if (channel == 2u) return p.blackRange2;
+    return p.blackRange3;
 }
 
 static inline float normalizedCode(
     device const ushort* samples,
     device const ushort* linearization,
+    device const float* rawFloatValues,
     uint sampleIndex,
     uint levelIndex,
+    int2 location,
     constant RawDevelopParameters& p
 ) {
     uint encoded = uint(samples[sampleIndex]);
@@ -135,11 +141,19 @@ static inline float normalizedCode(
         ? float(linearization[min(encoded, p.linearizationCount - 1u)])
         : float(encoded);
     float black = blackLevel(levelIndex, p);
-    float white = whiteLevel(levelIndex, p);
+    uint localX = uint(location.x - int(p.activeOriginX));
+    uint localY = uint(location.y - int(p.activeOriginY));
+    if (p.blackDeltaHCount != 0u) {
+        black += rawFloatValues[p.blackDeltaHOffset + localX];
+    }
+    if (p.blackDeltaVCount != 0u) {
+        black += rawFloatValues[p.blackDeltaVOffset + localY];
+    }
+    float range = blackNormalizationRange(levelIndex, p);
     // DNG recommends preserving negative values for early denoise. Upper sensor
     // overflow is clipped before color conversion; transformed HDR remains free
     // to exceed 1.0 afterward.
-    return min((code - black) / max(white - black, 1e-6f), 1.0f);
+    return min((code - black) / max(range, 1e-6f), 1.0f);
 }
 
 static inline float opcodeGainEntry(
@@ -225,7 +239,15 @@ static inline float mosaic(
     uint phaseY = uint(location.y - int(p.activeOriginY)) & 1u;
     uint phaseX = uint(location.x - int(p.activeOriginX)) & 1u;
     uint phase = phaseY * 2u + phaseX;
-    float value = normalizedCode(samples, linearization, sampleIndex, phase, p);
+    float value = normalizedCode(
+        samples,
+        linearization,
+        stageTwoGains,
+        sampleIndex,
+        phase,
+        location,
+        p
+    );
     // A CFA Stage 2 image has one stored plane. Row/column pitches select
     // mosaic phases when an opcode targets only part of the repeated pattern.
     return applyStageTwoGainMaps(value, location, 0u, stageTwoGainMaps, stageTwoGains, p);
@@ -242,7 +264,15 @@ static inline float linearChannel(
 ) {
     int2 location = clampSensor(point, p);
     uint sampleIndex = (uint(location.y) * p.sourceWidth + uint(location.x)) * p.samplesPerPixel + channel;
-    float value = normalizedCode(samples, linearization, sampleIndex, channel, p);
+    float value = normalizedCode(
+        samples,
+        linearization,
+        stageTwoGains,
+        sampleIndex,
+        channel,
+        location,
+        p
+    );
     return applyStageTwoGainMaps(value, location, channel, stageTwoGainMaps, stageTwoGains, p);
 }
 

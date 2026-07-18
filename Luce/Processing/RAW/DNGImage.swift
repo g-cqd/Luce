@@ -12,6 +12,9 @@ nonisolated struct DNGImage: Sendable {
     let colorFilterPattern: [UInt32]
     let blackLevels: [Float]
     let whiteLevels: [Float]
+    let blackLevelDeltaH: [Float]
+    let blackLevelDeltaV: [Float]
+    let blackNormalizationRanges: [Float]
     let linearizationTable: [UInt16]
     let activeOriginX: Int
     let activeOriginY: Int

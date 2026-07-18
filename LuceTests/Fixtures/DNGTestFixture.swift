@@ -346,6 +346,24 @@ nonisolated enum DNGTestFixture {
         Entry(tag: 51_109, type: 10, count: 1, payload: signedRationals([value]))
     }
 
+    nonisolated static func blackLevelDeltaH(_ values: [Int32]) -> Entry {
+        Entry(
+            tag: 50_715,
+            type: 10,
+            count: UInt32(values.count),
+            payload: signedRationals(values)
+        )
+    }
+
+    nonisolated static func blackLevelDeltaV(_ values: [Int32]) -> Entry {
+        Entry(
+            tag: 50_716,
+            type: 10,
+            count: UInt32(values.count),
+            payload: signedRationals(values)
+        )
+    }
+
     nonisolated static func replacingStripOffset(in data: Data, with value: UInt32) -> Data {
         var bytes = [UInt8](data)
         let entryCount = Int(readUInt16(bytes, at: 8))
@@ -412,6 +430,8 @@ nonisolated enum DNGTestFixture {
             Entry(tag: 50_728, type: 5, count: 3, payload: rationals([1, 1, 1])),
             Entry(tag: 50_964, type: 10, count: 9, payload: identityMatrix),
         ]
+        let overriddenTags = Set(extraEntries.map(\.tag))
+        entries.removeAll { overriddenTags.contains($0.tag) }
         entries.append(contentsOf: extraEntries)
         entries.sort { $0.tag < $1.tag }
 

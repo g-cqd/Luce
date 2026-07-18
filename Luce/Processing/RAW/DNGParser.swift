@@ -39,6 +39,29 @@ nonisolated enum DNGParser {
         let layout = try pixelLayout(
             photometricInterpretation: requiredUInt32(tag: 262, lookup: metadata, reader: reader)
         )
+        let width = try requiredInt(tag: 256, lookup: metadata, reader: reader)
+        let height = try requiredInt(tag: 257, lookup: metadata, reader: reader)
+        guard width > 0, height > 0, width <= maximumDimension, height <= maximumDimension else {
+            throw DNGError.resourceLimit("invalid or excessive dimensions \(width)x\(height)")
+        }
+        let geometry = try geometry(
+            width: width,
+            height: height,
+            lookup: metadata,
+            reader: reader
+        )
+        _ = try blackLevelDelta(
+            tag: 50_715,
+            expectedCount: geometry.activeWidth,
+            lookup: metadata,
+            reader: reader
+        )
+        _ = try blackLevelDelta(
+            tag: 50_716,
+            expectedCount: geometry.activeHeight,
+            lookup: metadata,
+            reader: reader
+        )
         let compressionValue = try optionalUInt32(tag: 259, lookup: metadata, reader: reader) ?? 1
         let compression = storageCompression(compressionValue)
         let baselineExposure = try totalBaselineExposure(lookup: metadata, reader: reader)
@@ -137,6 +160,12 @@ nonisolated enum DNGParser {
         guard width > 0, height > 0, width <= maximumDimension, height <= maximumDimension else {
             throw DNGError.resourceLimit("invalid or excessive dimensions \(width)x\(height)")
         }
+        let geometry = try geometry(
+            width: width,
+            height: height,
+            lookup: metadata,
+            reader: reader
+        )
 
         let samplesPerPixel = try optionalInt(tag: 277, lookup: metadata, reader: reader) ?? 1
         guard
@@ -202,9 +231,21 @@ nonisolated enum DNGParser {
         )
 
         let pattern = try colorFilterPattern(layout: layout, lookup: metadata, reader: reader)
-        let blackLevels = try blackLevels(
+        let blackLevelModel = try blackLevels(
             layout: layout,
             samplesPerPixel: samplesPerPixel,
+            lookup: metadata,
+            reader: reader
+        )
+        let blackLevelDeltaH = try blackLevelDelta(
+            tag: 50_715,
+            expectedCount: geometry.activeWidth,
+            lookup: metadata,
+            reader: reader
+        )
+        let blackLevelDeltaV = try blackLevelDelta(
+            tag: 50_716,
+            expectedCount: geometry.activeHeight,
             lookup: metadata,
             reader: reader
         )
@@ -212,24 +253,19 @@ nonisolated enum DNGParser {
         let whiteLevels = try levels(
             tag: 50_717,
             defaultValue: defaultWhite,
-            channelCount: layout == .colorFilterArray ? 4 : 3,
+            channelCount: samplesPerPixel,
             lookup: metadata,
             reader: reader
         )
-        for index in 0..<blackLevels.count where whiteLevels[index] <= blackLevels[index] {
-            throw DNGError.invalidTag(
-                50_717,
-                "white level \(whiteLevels[index]) must exceed black level \(blackLevels[index])"
-            )
-        }
+        let blackNormalizationRanges = try blackNormalizationRanges(
+            layout: layout,
+            model: blackLevelModel,
+            whiteLevels: whiteLevels,
+            horizontalDeltas: blackLevelDeltaH,
+            verticalDeltas: blackLevelDeltaV
+        )
 
         let linearizationTable = try linearizationTable(lookup: metadata, reader: reader)
-        let geometry = try geometry(
-            width: width,
-            height: height,
-            lookup: metadata,
-            reader: reader
-        )
         let orientation = try optionalUInt32(tag: 274, lookup: metadata, reader: reader) ?? 1
         guard (1...8).contains(orientation) else {
             throw DNGError.invalidTag(274, "orientation must be in 1...8")
@@ -249,8 +285,11 @@ nonisolated enum DNGParser {
             samples: samples,
             orientation: orientation,
             colorFilterPattern: pattern,
-            blackLevels: blackLevels,
+            blackLevels: blackLevelModel.levels,
             whiteLevels: whiteLevels,
+            blackLevelDeltaH: blackLevelDeltaH,
+            blackLevelDeltaV: blackLevelDeltaV,
+            blackNormalizationRanges: blackNormalizationRanges,
             linearizationTable: linearizationTable,
             activeOriginX: geometry.activeOriginX,
             activeOriginY: geometry.activeOriginY,
@@ -775,7 +814,7 @@ nonisolated enum DNGParser {
         samplesPerPixel: Int,
         lookup: MetadataLookup,
         reader: TIFFReader
-    ) throws -> [Float] {
+    ) throws -> BlackLevelModel {
         let repeatDimensions = try lookup.entry(50_713)?.unsignedValues(reader: reader) ?? [1, 1]
         guard repeatDimensions.count == 2,
             let repeatRows = repeatDimensions.first,
@@ -803,13 +842,110 @@ nonisolated enum DNGParser {
         }
 
         if layout == .linearRaw {
-            return values
+            return BlackLevelModel(
+                levels: values,
+                repeatRows: rows,
+                repeatColumns: columns
+            )
         }
-        return (0..<4).map { phase in
-            let y = phase / 2
-            let x = phase % 2
-            return values[(y % rows) * columns + (x % columns)]
+        return BlackLevelModel(
+            levels: (0..<4).map { phase in
+                let y = phase / 2
+                let x = phase % 2
+                return values[(y % rows) * columns + (x % columns)]
+            },
+            repeatRows: rows,
+            repeatColumns: columns
+        )
+    }
+
+    nonisolated private static func blackLevelDelta(
+        tag: UInt16,
+        expectedCount: Int,
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> [Float] {
+        guard let entry = lookup.entry(tag) else { return [] }
+        guard entry.fieldType == 10 else {
+            throw DNGError.invalidTag(tag, "black-level deltas must use SRATIONAL values")
         }
+        guard entry.count == UInt32(expectedCount) else {
+            throw DNGError.invalidTag(
+                tag,
+                "expected \(expectedCount) ActiveArea deltas, found \(entry.count)"
+            )
+        }
+        let values = try entry.floatValues(reader: reader)
+        guard values.allSatisfy(\.isFinite) else {
+            throw DNGError.invalidTag(tag, "black-level deltas must be finite")
+        }
+        return values
+    }
+
+    nonisolated private static func blackNormalizationRanges(
+        layout: DNGPixelLayout,
+        model: BlackLevelModel,
+        whiteLevels: [Float],
+        horizontalDeltas: [Float],
+        verticalDeltas: [Float]
+    ) throws -> [Float] {
+        if layout == .linearRaw {
+            let maximumHorizontal = horizontalDeltas.max() ?? 0
+            let maximumVertical = verticalDeltas.max() ?? 0
+            return try model.levels.indices.map { plane in
+                let maximumBlack = model.levels[plane] + maximumHorizontal + maximumVertical
+                let range = whiteLevels[plane] - maximumBlack
+                guard range.isFinite, range > 0 else {
+                    throw DNGError.invalidTag(
+                        50_717,
+                        "white level must exceed the maximum spatial black level"
+                    )
+                }
+                return range
+            }
+        }
+
+        let maximumHorizontal = maximaByPhase(
+            horizontalDeltas,
+            phaseCount: model.repeatColumns
+        )
+        let maximumVertical = maximaByPhase(
+            verticalDeltas,
+            phaseCount: model.repeatRows
+        )
+        var maximumBlack = -Float.infinity
+        for row in 0..<model.repeatRows {
+            for column in 0..<model.repeatColumns {
+                let phase = row * 2 + column
+                maximumBlack = max(
+                    maximumBlack,
+                    model.levels[phase] + maximumHorizontal[column] + maximumVertical[row]
+                )
+            }
+        }
+        let range = whiteLevels[0] - maximumBlack
+        guard range.isFinite, range > 0 else {
+            throw DNGError.invalidTag(
+                50_717,
+                "white level must exceed the maximum spatial black level"
+            )
+        }
+        return Array(repeating: range, count: 4)
+    }
+
+    nonisolated private static func maximaByPhase(
+        _ values: [Float],
+        phaseCount: Int
+    ) -> [Float] {
+        guard values.isEmpty == false else {
+            return Array(repeating: 0, count: phaseCount)
+        }
+        var maxima = Array(repeating: -Float.infinity, count: phaseCount)
+        for (index, value) in values.enumerated() {
+            let phase = index % phaseCount
+            maxima[phase] = max(maxima[phase], value)
+        }
+        return maxima.map { $0.isFinite ? $0 : 0 }
     }
 
     nonisolated private static func levels(
@@ -1156,19 +1292,6 @@ nonisolated enum DNGParser {
         if metadata.entry(324) != nil {
             blockers.append(.tiledStorage)
         }
-        let horizontalDeltas = try metadata.entry(50_715)?.floatValues(reader: reader) ?? []
-        let verticalDeltas = try metadata.entry(50_716)?.floatValues(reader: reader) ?? []
-        guard horizontalDeltas.allSatisfy(\.isFinite) else {
-            throw DNGError.invalidTag(50_715, "black-level deltas must be finite")
-        }
-        guard verticalDeltas.allSatisfy(\.isFinite) else {
-            throw DNGError.invalidTag(50_716, "black-level deltas must be finite")
-        }
-        if horizontalDeltas.contains(where: { abs($0) > Float.ulpOfOne })
-            || verticalDeltas.contains(where: { abs($0) > Float.ulpOfOne })
-        {
-            blockers.append(.blackLevelDeltas)
-        }
         let defaultScale = try metadata.entry(50_718)?.floatValues(reader: reader) ?? [1, 1]
         guard defaultScale.count == 2, defaultScale.allSatisfy(\.isFinite) else {
             throw DNGError.invalidTag(50_718, "DefaultScale must contain two finite values")
@@ -1279,6 +1402,12 @@ nonisolated enum DNGParser {
             return result.partialValue
         }
     }
+}
+
+nonisolated private struct BlackLevelModel: Sendable {
+    let levels: [Float]
+    let repeatRows: Int
+    let repeatColumns: Int
 }
 
 nonisolated private struct OpcodeAnalysis: Sendable {
