@@ -46,6 +46,12 @@ nonisolated final class ProcessingCoordinator: Sendable {
     // MARK: - Pipeline
 
     private let effects: ContiguousArray<AnyImageEffect>
+    /// Frame primitives (Polaroid border, sprocket holes) run after the
+    /// effect chain and extend the output canvas past the input, so they
+    /// bypass the input-sized heap allocator. Mirrors `ImagePipeline`'s
+    /// separate `frames` stage so the live canvas matches export and the
+    /// HQ overlay.
+    private let frames: ContiguousArray<AnyFrame>
     private let metal: MetalContext
 
     /// Fired (off the main actor) when `processSnapshot` throws. The success
@@ -60,9 +66,11 @@ nonisolated final class ProcessingCoordinator: Sendable {
     init(
         effects: ContiguousArray<AnyImageEffect>,
         metal: MetalContext? = nil,
+        frames: ContiguousArray<AnyFrame> = ImagePipeline.defaultFrames(),
         onRenderError: (@Sendable (any Error) async -> Void)? = nil
     ) {
         self.effects = effects
+        self.frames = frames
         self.onRenderError = onRenderError
         if let metal {
             self.metal = metal
@@ -173,8 +181,12 @@ nonisolated final class ProcessingCoordinator: Sendable {
     ) async throws -> CIImage {
         // Identity-snapshot fast path (just-loaded photo, no slider
         // moves yet): hand back the source CIImage so the UI has
-        // something to render without paying for any GPU work.
-        if !effects.contains(where: { $0.isActive(for: snapshot) }) {
+        // something to render without paying for any GPU work. A frame
+        // with no active effect must NOT take this path — it still needs
+        // to composite its border — so the check spans effects and frames.
+        let hasActiveEffect = effects.contains { $0.isActive(for: snapshot) }
+        let hasActiveFrame = frames.contains { $0.isActive(for: snapshot) }
+        if !hasActiveEffect && !hasActiveFrame {
             if textureIsAuthoritative, let cachedInput,
                 let textureImage = metal.makeCIImage(from: cachedInput)
             {
@@ -223,6 +235,17 @@ nonisolated final class ProcessingCoordinator: Sendable {
             // Consumed intermediates become aliasable for the next
             // effect's allocations.
             allocator.releaseAll(except: current)
+        }
+
+        // Frames composite onto the same command buffer but skip the
+        // allocator: their output textures are larger than the input (the
+        // heap is sized to input dims), and each frame emits a fresh
+        // larger texture the heap couldn't alias anyway. Mirrors
+        // `ImagePipeline.processMasked` so the live canvas renders frames
+        // identically to export and the HQ overlay (WYSIWYG parity).
+        for frame in frames {
+            guard frame.isActive(for: snapshot) else { continue }
+            current = try frame.apply(input: current, snapshot: snapshot, context: context)
         }
 
         try await metal.commitAndWait(commandBuffer)

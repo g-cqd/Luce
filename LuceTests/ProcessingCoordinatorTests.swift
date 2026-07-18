@@ -136,6 +136,36 @@ struct ProcessingCoordinatorTests {
         processTask.cancel()
     }
 
+    @Test func coordinatorRendersActiveFrames() async throws {
+        // An enabled frame with no active effect used to hit the identity
+        // fast path and skip compositing, diverging from export / HQ. The
+        // coordinator now runs the frame stage: the output canvas grows
+        // past the 100×100 input (Polaroid extends both dimensions).
+        let metal = try MetalContext()
+        let texture = try metal.makeTexture(width: 100, height: 100)
+        let coordinator = ProcessingCoordinator(effects: [], metal: metal)
+
+        let processTask = Task {
+            await coordinator.start(
+                with: testImage,
+                inputTexture: SendableMetalTexture(texture)
+            )
+        }
+        coordinator.enqueue(EditSnapshot(polaroidBorderEnabled: true))
+
+        var extent: CGRect?
+        for await image in coordinator.renderStream {
+            extent = image.extent
+            break
+        }
+
+        #expect((extent?.width ?? 0) > 100)
+        #expect((extent?.height ?? 0) > 100)
+
+        coordinator.stop()
+        processTask.cancel()
+    }
+
     @Test func nativeTextureIsTheAuthoritativeIdentitySource() async throws {
         let metal = try MetalContext()
         let texture = try metal.makeTexture(width: 2, height: 3)

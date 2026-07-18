@@ -430,7 +430,13 @@ final class EditorPresenter {
     /// would otherwise ghost the preview. The next `processedImage`
     /// update after scrub-end re-triggers an `onChange` here.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
+        let parameters = session.document.parameters
+        // A framed image (Polaroid border / sprocket holes) composites a
+        // surround around the whole frame; a zoomed crop of it is a
+        // meaningless overlay, so drop it and show the framed base preview.
+        let frameActive = parameters.polaroidBorderEnabled || parameters.sprocketHoleEnabled
         if session.isScrubbing
+            || frameActive
             || appSettings.forceNativeRAWEngine && session.document.hasRAWData
         {
             hqViewportController.invalidate()
