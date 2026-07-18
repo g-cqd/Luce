@@ -9,6 +9,12 @@ nonisolated enum DNGTestFixture {
         let payload: [UInt8]
     }
 
+    private nonisolated struct TiledPixels: Sendable {
+        let width: Int
+        let height: Int
+        let chunks: [[UInt8]]
+    }
+
     nonisolated struct Opcode: Sendable {
         let id: UInt32
         let minimumVersion: UInt32
@@ -62,7 +68,8 @@ nonisolated enum DNGTestFixture {
     nonisolated static func linearRaw(
         width: Int = 2,
         height: Int = 2,
-        extraEntries: [Entry] = []
+        extraEntries: [Entry] = [],
+        omittingTags: Set<UInt16> = []
     ) -> Data {
         let samples: [UInt16] = [
             1_024, 2_048, 3_072,
@@ -80,6 +87,7 @@ nonisolated enum DNGTestFixture {
             photometricInterpretation: 34_892,
             samplesPerPixel: 3,
             extraEntries: extraEntries,
+            omittingTags: omittingTags,
             pixels: pixels
         )
     }
@@ -119,6 +127,110 @@ nonisolated enum DNGTestFixture {
             samplesPerPixel: 3,
             extraEntries: extraEntries,
             pixels: pixels
+        )
+    }
+
+    nonisolated static func losslessJPEGTiledLinearRaw(
+        width: Int = 3,
+        height: Int = 3,
+        tileWidth: Int = 2,
+        tileHeight: Int = 2,
+        omitLastTile: Bool = false,
+        includeSiblingStripDirectory: Bool = false
+    ) -> Data {
+        tiledLinearRaw(
+            width: width,
+            height: height,
+            tileWidth: tileWidth,
+            tileHeight: tileHeight,
+            compression: 7,
+            omitLastTile: omitLastTile,
+            includeSiblingStripDirectory: includeSiblingStripDirectory
+        )
+    }
+
+    nonisolated static func uncompressedTiledLinearRaw() -> Data {
+        tiledLinearRaw(
+            width: 3,
+            height: 3,
+            tileWidth: 2,
+            tileHeight: 2,
+            compression: 1,
+            omitLastTile: false,
+            includeSiblingStripDirectory: false
+        )
+    }
+
+    nonisolated private static func tiledLinearRaw(
+        width: Int,
+        height: Int,
+        tileWidth: Int,
+        tileHeight: Int,
+        compression: UInt16,
+        omitLastTile: Bool,
+        includeSiblingStripDirectory: Bool
+    ) -> Data {
+        let tilesAcross = (width + tileWidth - 1) / tileWidth
+        let tilesDown = (height + tileHeight - 1) / tileHeight
+        var chunks: [[UInt8]] = []
+        chunks.reserveCapacity(tilesAcross * tilesDown)
+
+        for tileRow in 0..<tilesDown {
+            for tileColumn in 0..<tilesAcross {
+                var samples: [UInt16] = []
+                samples.reserveCapacity(tileWidth * tileHeight * 3)
+                for localRow in 0..<tileHeight {
+                    for localColumn in 0..<tileWidth {
+                        let x = tileColumn * tileWidth + localColumn
+                        let y = tileRow * tileHeight + localRow
+                        for plane in 0..<3 {
+                            let sample =
+                                if x < width, y < height {
+                                    UInt16(1_000 + (y * width + x) * 3 + plane)
+                                } else {
+                                    UInt16.max
+                                }
+                            samples.append(sample)
+                        }
+                    }
+                }
+                if compression == 7 {
+                    chunks.append(
+                        [UInt8](
+                            LosslessJPEGTestFixture.make(
+                                width: tileWidth,
+                                height: tileHeight,
+                                components: 3,
+                                precision: 16,
+                                predictor: 1,
+                                samples: samples
+                            )
+                        )
+                    )
+                } else {
+                    chunks.append(shorts(samples))
+                }
+            }
+        }
+        if omitLastTile {
+            chunks.removeLast()
+        }
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: compression,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            extraEntries: [],
+            pixels: [],
+            tiledPixels: TiledPixels(
+                width: tileWidth,
+                height: tileHeight,
+                chunks: chunks
+            ),
+            includeSiblingStripDirectory: includeSiblingStripDirectory
         )
     }
 
@@ -433,7 +545,10 @@ nonisolated enum DNGTestFixture {
         samplesPerPixel: UInt16,
         version: [UInt8] = [1, 7, 1, 0],
         extraEntries: [Entry],
-        pixels: [UInt8]
+        omittingTags: Set<UInt16> = [],
+        pixels: [UInt8],
+        tiledPixels: TiledPixels? = nil,
+        includeSiblingStripDirectory: Bool = false
     ) -> Data {
         let identityMatrix = signedRationals([
             1, 0, 0,
@@ -448,11 +563,8 @@ nonisolated enum DNGTestFixture {
             Entry(tag: 258, type: 3, count: 1, payload: shorts([bitsPerSample])),
             Entry(tag: 259, type: 3, count: 1, payload: shorts([compression])),
             Entry(tag: 262, type: 3, count: 1, payload: shorts([photometricInterpretation])),
-            Entry(tag: 273, type: 4, count: 1, payload: []),
             Entry(tag: 274, type: 3, count: 1, payload: shorts([1])),
             Entry(tag: 277, type: 3, count: 1, payload: shorts([samplesPerPixel])),
-            Entry(tag: 278, type: 4, count: 1, payload: longs([UInt32(height)])),
-            Entry(tag: 279, type: 4, count: 1, payload: longs([UInt32(pixels.count)])),
             Entry(tag: 284, type: 3, count: 1, payload: shorts([1])),
             Entry(tag: 317, type: 3, count: 1, payload: shorts([1])),
             Entry(tag: 50_706, type: 1, count: 4, payload: version),
@@ -478,9 +590,43 @@ nonisolated enum DNGTestFixture {
             Entry(tag: 50_728, type: 5, count: 3, payload: rationals([1, 1, 1])),
             Entry(tag: 50_964, type: 10, count: 9, payload: identityMatrix),
         ]
+        if let tiledPixels {
+            entries.append(contentsOf: [
+                Entry(
+                    tag: 322,
+                    type: 4,
+                    count: 1,
+                    payload: longs([UInt32(tiledPixels.width)])
+                ),
+                Entry(
+                    tag: 323,
+                    type: 4,
+                    count: 1,
+                    payload: longs([UInt32(tiledPixels.height)])
+                ),
+                Entry(
+                    tag: 324,
+                    type: 4,
+                    count: UInt32(tiledPixels.chunks.count),
+                    payload: longs(Array(repeating: 0, count: tiledPixels.chunks.count))
+                ),
+                Entry(
+                    tag: 325,
+                    type: 4,
+                    count: UInt32(tiledPixels.chunks.count),
+                    payload: longs(tiledPixels.chunks.map { UInt32($0.count) })
+                ),
+            ])
+        } else {
+            entries.append(contentsOf: [
+                Entry(tag: 273, type: 4, count: 1, payload: []),
+                Entry(tag: 278, type: 4, count: 1, payload: longs([UInt32(height)])),
+                Entry(tag: 279, type: 4, count: 1, payload: longs([UInt32(pixels.count)])),
+            ])
+        }
         let overriddenTags = Set(extraEntries.map(\.tag))
-        entries.removeAll { overriddenTags.contains($0.tag) }
-        entries.append(contentsOf: extraEntries)
+        entries.removeAll { overriddenTags.contains($0.tag) || omittingTags.contains($0.tag) }
+        entries.append(contentsOf: extraEntries.filter { !omittingTags.contains($0.tag) })
         entries.sort { $0.tag < $1.tag }
 
         let ifdByteCount = 2 + entries.count * 12 + 4
@@ -491,6 +637,21 @@ nonisolated enum DNGTestFixture {
             nextPayloadOffset += entry.payload.count
         }
         let imageOffset = nextPayloadOffset
+        let imageByteCount = tiledPixels?.chunks.reduce(0) { $0 + $1.count } ?? pixels.count
+        let siblingDirectoryOffset = imageOffset + imageByteCount
+        if let tiledPixels, let offsetsIndex = entries.firstIndex(where: { $0.tag == 324 }) {
+            var nextTileOffset = imageOffset
+            let offsets = tiledPixels.chunks.map { chunk -> UInt32 in
+                defer { nextTileOffset += chunk.count }
+                return UInt32(nextTileOffset)
+            }
+            entries[offsetsIndex] = Entry(
+                tag: 324,
+                type: 4,
+                count: UInt32(offsets.count),
+                payload: longs(offsets)
+            )
+        }
 
         var result: [UInt8] = [0x49, 0x49, 0x2A, 0x00]
         result.append(contentsOf: littleEndianBytes(UInt32(8)))
@@ -510,13 +671,47 @@ nonisolated enum DNGTestFixture {
                 result.append(contentsOf: repeatElement(0, count: 4 - entry.payload.count))
             }
         }
-        result.append(contentsOf: littleEndianBytes(UInt32(0)))
+        result.append(
+            contentsOf: littleEndianBytes(
+                includeSiblingStripDirectory ? UInt32(siblingDirectoryOffset) : UInt32(0)
+            )
+        )
 
         for (index, entry) in entries.enumerated() where externalOffsets[index] != nil {
             result.append(contentsOf: entry.payload)
         }
-        result.append(contentsOf: pixels)
+        if let tiledPixels {
+            for chunk in tiledPixels.chunks {
+                result.append(contentsOf: chunk)
+            }
+        } else {
+            result.append(contentsOf: pixels)
+        }
+        if includeSiblingStripDirectory {
+            result.append(contentsOf: siblingStripDirectory())
+        }
         return Data(result)
+    }
+
+    nonisolated private static func siblingStripDirectory() -> [UInt8] {
+        let entries: [Entry] = [
+            Entry(tag: 256, type: 4, count: 1, payload: longs([1])),
+            Entry(tag: 257, type: 4, count: 1, payload: longs([1])),
+            Entry(tag: 262, type: 3, count: 1, payload: shorts([6])),
+            Entry(tag: 273, type: 4, count: 1, payload: longs([0])),
+            Entry(tag: 278, type: 4, count: 1, payload: longs([1])),
+            Entry(tag: 279, type: 4, count: 1, payload: longs([1])),
+        ]
+        var result = littleEndianBytes(UInt16(entries.count))
+        for entry in entries {
+            result.append(contentsOf: littleEndianBytes(entry.tag))
+            result.append(contentsOf: littleEndianBytes(entry.type))
+            result.append(contentsOf: littleEndianBytes(entry.count))
+            result.append(contentsOf: entry.payload)
+            result.append(contentsOf: repeatElement(0, count: 4 - entry.payload.count))
+        }
+        result.append(contentsOf: littleEndianBytes(UInt32(0)))
+        return result
     }
 
     nonisolated private static func packedRows(

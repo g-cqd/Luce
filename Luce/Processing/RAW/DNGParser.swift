@@ -249,23 +249,48 @@ nonisolated enum DNGParser {
             throw DNGError.invalidTag(266, "FillOrder must be 1 or 2")
         }
 
-        let samples = try decodeStrips(
-            reader: reader,
-            lookup: metadata,
-            width: width,
-            height: height,
-            samplesPerPixel: samplesPerPixel,
-            bitsPerSample: bitsPerSample,
-            fillOrder: Int(fillOrder),
-            compression: compression,
-            usesLegacyDNG16BitDifference: version
-                < DNGVersion(
-                    major: 1,
-                    minor: 1,
-                    bugfix: 0,
-                    build: 0
+        let usesLegacyDNG16BitDifference =
+            version
+            < DNGVersion(
+                major: 1,
+                minor: 1,
+                bugfix: 0,
+                build: 0
+            )
+        let samples =
+            if let tileStorage = try tileStorage(
+                lookup: metadata,
+                reader: reader,
+                width: width,
+                height: height,
+                samplesPerPixel: samplesPerPixel,
+                bitsPerSample: bitsPerSample,
+                compression: compression
+            ) {
+                try decodeTiles(
+                    reader: reader,
+                    storage: tileStorage,
+                    width: width,
+                    height: height,
+                    samplesPerPixel: samplesPerPixel,
+                    bitsPerSample: bitsPerSample,
+                    fillOrder: Int(fillOrder),
+                    compression: compression,
+                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
                 )
-        )
+            } else {
+                try decodeStrips(
+                    reader: reader,
+                    lookup: metadata,
+                    width: width,
+                    height: height,
+                    samplesPerPixel: samplesPerPixel,
+                    bitsPerSample: bitsPerSample,
+                    fillOrder: Int(fillOrder),
+                    compression: compression,
+                    usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                )
+            }
 
         let pattern = try colorFilterPattern(layout: layout, lookup: metadata, reader: reader)
         let blackLevelModel = try blackLevels(
@@ -398,15 +423,15 @@ nonisolated enum DNGParser {
         compression: UInt32,
         usesLegacyDNG16BitDifference: Bool
     ) throws -> [UInt16] {
-        guard lookup.entry(324) == nil else {
-            throw DNGError.unsupportedFeature("tiled image storage")
-        }
-        let offsets = try requiredEntry(tag: 273, lookup: lookup).unsignedValues(reader: reader)
-        let byteCounts = try requiredEntry(tag: 279, lookup: lookup).unsignedValues(reader: reader)
+        let offsets = try requiredPrimaryEntry(tag: 273, lookup: lookup).unsignedValues(reader: reader)
+        let byteCounts = try requiredPrimaryEntry(tag: 279, lookup: lookup).unsignedValues(reader: reader)
         guard offsets.count == byteCounts.count, offsets.isEmpty == false else {
             throw DNGError.invalidDirectory("strip offsets and byte counts do not match")
         }
-        let rowsPerStrip = try optionalInt(tag: 278, lookup: lookup, reader: reader) ?? height
+        let rowsPerStrip =
+            try lookup.primaryEntry(278)?.unsignedValues(reader: reader).first.map {
+                try exactInt($0, context: "RowsPerStrip")
+            } ?? height
         guard rowsPerStrip > 0 else {
             throw DNGError.invalidTag(278, "RowsPerStrip must be positive")
         }
@@ -496,6 +521,155 @@ nonisolated enum DNGParser {
                     outputIndex += expectedSampleCount
                 default:
                     throw DNGError.unsupportedCompression(compression)
+            }
+        }
+        return output
+    }
+
+    nonisolated private static func tileStorage(
+        lookup: MetadataLookup,
+        reader: TIFFReader,
+        width: Int,
+        height: Int,
+        samplesPerPixel: Int,
+        bitsPerSample: Int,
+        compression: UInt32
+    ) throws -> DNGTileStorage? {
+        let hasTileStorageTag = [UInt16(322), 323, 324, 325].contains {
+            lookup.primaryEntry($0) != nil
+        }
+        guard hasTileStorageTag else { return nil }
+        guard lookup.primaryEntry(273) == nil, lookup.primaryEntry(278) == nil,
+            lookup.primaryEntry(279) == nil
+        else {
+            throw DNGError.invalidDirectory("the raw image declares both strips and tiles")
+        }
+
+        let tileWidth = try requiredPrimaryInt(tag: 322, lookup: lookup, reader: reader)
+        let tileHeight = try requiredPrimaryInt(tag: 323, lookup: lookup, reader: reader)
+        guard tileWidth > 0, tileHeight > 0,
+            tileWidth <= maximumDimension, tileHeight <= maximumDimension
+        else {
+            throw DNGError.resourceLimit("invalid or excessive tile dimensions")
+        }
+        let tilesAcross = (width - 1) / tileWidth + 1
+        let tilesDown = (height - 1) / tileHeight + 1
+        let expectedTileCount = try checkedProduct(tilesAcross, tilesDown)
+        let offsets = try requiredPrimaryEntry(tag: 324, lookup: lookup).unsignedValues(reader: reader)
+        let byteCounts = try requiredPrimaryEntry(tag: 325, lookup: lookup).unsignedValues(reader: reader)
+        guard offsets.count == expectedTileCount, byteCounts.count == expectedTileCount else {
+            throw DNGError.invalidDirectory(
+                "tile offsets and byte counts must match the declared image grid"
+            )
+        }
+
+        let samplesPerTile = try checkedProduct(tileWidth, tileHeight, samplesPerPixel)
+        guard samplesPerTile <= maximumSamples else {
+            throw DNGError.resourceLimit("excessive decoded samples in one tile")
+        }
+        let samplesPerTileRow = try checkedProduct(tileWidth, samplesPerPixel)
+        let bitsPerTileRow = try checkedProduct(samplesPerTileRow, bitsPerSample)
+        let bytesPerTileRow = (bitsPerTileRow + 7) / 8
+        let minimumByteCount: Int
+        switch compression {
+            case 1:
+                minimumByteCount = try checkedProduct(bytesPerTileRow, tileHeight)
+            case 7:
+                minimumByteCount = (samplesPerTile + 7) / 8
+            default:
+                minimumByteCount = 1
+        }
+
+        var tiles: [DNGEncodedTile] = []
+        tiles.reserveCapacity(expectedTileCount)
+        for index in 0..<expectedTileCount {
+            let offset = try exactInt(offsets[index], context: "tile offset")
+            let byteCount = try exactInt(byteCounts[index], context: "tile byte count")
+            guard byteCount >= minimumByteCount else {
+                throw DNGError.truncated("tile \(index)")
+            }
+            try reader.validateRange(offset: offset, count: byteCount, context: "tile \(index)")
+            tiles.append(DNGEncodedTile(offset: offset, byteCount: byteCount))
+        }
+        return DNGTileStorage(
+            tileWidth: tileWidth,
+            tileHeight: tileHeight,
+            tilesAcross: tilesAcross,
+            samplesPerTile: samplesPerTile,
+            bytesPerTileRow: bytesPerTileRow,
+            tiles: tiles
+        )
+    }
+
+    nonisolated private static func decodeTiles(
+        reader: TIFFReader,
+        storage: DNGTileStorage,
+        width: Int,
+        height: Int,
+        samplesPerPixel: Int,
+        bitsPerSample: Int,
+        fillOrder: Int,
+        compression: UInt32,
+        usesLegacyDNG16BitDifference: Bool
+    ) throws -> [UInt16] {
+        var output = [UInt16](repeating: 0, count: try checkedProduct(width, height, samplesPerPixel))
+        var tileSamples = [UInt16](repeating: 0, count: storage.samplesPerTile)
+
+        for (index, tile) in storage.tiles.enumerated() {
+            try Task.checkCancellation()
+            let signpostID = signposter.makeSignpostID()
+            let state = signposter.beginInterval(
+                "decodeTile",
+                id: signpostID,
+                "tile \(index): \(tile.byteCount) bytes"
+            )
+            defer { signposter.endInterval("decodeTile", state) }
+
+            switch compression {
+                case 1:
+                    for row in 0..<storage.tileHeight {
+                        let rowOffset = tile.offset + row * storage.bytesPerTileRow
+                        let sampleOffset = row * storage.tileWidth * samplesPerPixel
+                        for sample in 0..<(storage.tileWidth * samplesPerPixel) {
+                            tileSamples[sampleOffset + sample] = try reader.sample(
+                                rowOffset: rowOffset,
+                                sampleIndex: sample,
+                                bitsPerSample: bitsPerSample,
+                                fillOrder: fillOrder
+                            )
+                        }
+                    }
+                case 7:
+                    try LosslessJPEGDecoder.decode(
+                        try reader.slice(
+                            offset: tile.offset,
+                            count: tile.byteCount,
+                            context: "lossless JPEG tile \(index)"
+                        ),
+                        into: &tileSamples,
+                        at: 0,
+                        expectedSampleCount: storage.samplesPerTile,
+                        expectedPrecision: bitsPerSample,
+                        usesLegacyDNG16BitDifference: usesLegacyDNG16BitDifference
+                    )
+                default:
+                    throw DNGError.unsupportedCompression(compression)
+            }
+
+            let tileRow = index / storage.tilesAcross
+            let tileColumn = index % storage.tilesAcross
+            let originX = tileColumn * storage.tileWidth
+            let originY = tileRow * storage.tileHeight
+            let visibleWidth = min(storage.tileWidth, width - originX)
+            let visibleHeight = min(storage.tileHeight, height - originY)
+            let visibleSamplesPerRow = visibleWidth * samplesPerPixel
+            let storedSamplesPerRow = storage.tileWidth * samplesPerPixel
+            for row in 0..<visibleHeight {
+                let sourceOffset = row * storedSamplesPerRow
+                let destinationOffset = ((originY + row) * width + originX) * samplesPerPixel
+                for sample in 0..<visibleSamplesPerRow {
+                    output[destinationOffset + sample] = tileSamples[sourceOffset + sample]
+                }
             }
         }
         return output
@@ -1183,10 +1357,6 @@ nonisolated enum DNGParser {
             second: calibration.second.forwardMatrix,
             weight: weight
         )
-        guard let forwardMatrix else {
-            throw DNGError.unsupportedFeature("dual calibration without a ForwardMatrix")
-        }
-
         let whiteXYZ = try xyToXYZ(white)
         let unscaledCameraWhite = colorMatrix.applying(to: whiteXYZ)
         let maximumWhite = max(
@@ -1203,22 +1373,71 @@ nonisolated enum DNGParser {
             min(max(unscaledCameraWhite.2 / maximumWhite, 0.001), 1)
         )
 
-        let referenceToCamera = calibration.analogBalance.multiplied(by: cameraCalibration)
-        let cameraToReference = try referenceToCamera.inverse()
-        let referenceNeutral = cameraToReference.applying(to: cameraWhite)
-        guard referenceNeutral.0 > 0, referenceNeutral.1 > 0, referenceNeutral.2 > 0 else {
-            throw DNGError.invalidDirectory("the dual-calibration reference neutral is not positive")
+        let cameraToXYZD50: RAWMatrix3x3
+        if let forwardMatrix {
+            let referenceToCamera = calibration.analogBalance.multiplied(by: cameraCalibration)
+            let cameraToReference = try referenceToCamera.inverse()
+            let referenceNeutral = cameraToReference.applying(to: cameraWhite)
+            guard referenceNeutral.0 > 0, referenceNeutral.1 > 0, referenceNeutral.2 > 0 else {
+                throw DNGError.invalidDirectory("the dual-calibration reference neutral is not positive")
+            }
+            let whiteBalance = RAWMatrix3x3.diagonal(
+                1 / referenceNeutral.0,
+                1 / referenceNeutral.1,
+                1 / referenceNeutral.2
+            )
+            cameraToXYZD50 =
+                forwardMatrix
+                .multiplied(by: whiteBalance)
+                .multiplied(by: cameraToReference)
+        } else {
+            cameraToXYZD50 = try colorMatrixCameraToXYZD50(
+                colorMatrix: colorMatrix,
+                white: white
+            )
         }
-        let whiteBalance = RAWMatrix3x3.diagonal(
-            1 / referenceNeutral.0,
-            1 / referenceNeutral.1,
-            1 / referenceNeutral.2
-        )
-        let cameraToXYZD50 =
-            forwardMatrix
-            .multiplied(by: whiteBalance)
-            .multiplied(by: cameraToReference)
         return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+    }
+
+    /// DNG's adapt-in-XYZ fallback when a three-channel profile has no ForwardMatrix.
+    nonisolated private static func colorMatrixCameraToXYZD50(
+        colorMatrix: RAWMatrix3x3,
+        white: Chromaticity
+    ) throws -> RAWMatrix3x3 {
+        let d50XYZ: (Float, Float, Float) = (0.9642, 1, 0.8249)
+        var pcsToCamera = colorMatrix.multiplied(
+            by: try mapWhiteMatrix(
+                from: Chromaticity(x: 0.3457, y: 0.3585),
+                to: white
+            )
+        )
+        let mappedWhite = pcsToCamera.applying(to: d50XYZ)
+        let scale = max(mappedWhite.0, mappedWhite.1, mappedWhite.2)
+        guard scale.isFinite, scale > 0 else {
+            throw DNGError.invalidDirectory("the adapted ColorMatrix cannot reach PCS white")
+        }
+        pcsToCamera = pcsToCamera.scaled(by: 1 / scale)
+        return try pcsToCamera.inverse()
+    }
+
+    /// Linearized Bradford white adaptation used by the DNG reference pipeline.
+    nonisolated private static func mapWhiteMatrix(
+        from source: Chromaticity,
+        to destination: Chromaticity
+    ) throws -> RAWMatrix3x3 {
+        let bradford = RAWMatrix3x3(
+            m00: 0.8951, m01: 0.2664, m02: -0.1614,
+            m10: -0.7502, m11: 1.7135, m12: 0.0367,
+            m20: 0.0389, m21: -0.0685, m22: 1.0296
+        )
+        let sourceResponse = bradford.applying(to: try xyToXYZ(source))
+        let destinationResponse = bradford.applying(to: try xyToXYZ(destination))
+        let scale = RAWMatrix3x3.diagonal(
+            min(max(sourceResponse.0 > 0 ? destinationResponse.0 / sourceResponse.0 : 10, 0.1), 10),
+            min(max(sourceResponse.1 > 0 ? destinationResponse.1 / sourceResponse.1 : 10, 0.1), 10),
+            min(max(sourceResponse.2 > 0 ? destinationResponse.2 / sourceResponse.2 : 10, 0.1), 10)
+        )
+        return try bradford.inverse().multiplied(by: scale).multiplied(by: bradford)
     }
 
     nonisolated private static func dualIlluminantWhite(
@@ -1360,10 +1579,6 @@ nonisolated enum DNGParser {
             lookup: lookup,
             reader: reader
         ).map { try normalizedForwardMatrix($0, tag: 50_965) }
-        guard forwardMatrix1 != nil || forwardMatrix2 != nil else {
-            throw DNGError.unsupportedFeature("dual calibration without a ForwardMatrix")
-        }
-
         var first = DualCalibrationPoint(
             temperature: temperature1,
             combinedColorMatrix:
@@ -1754,8 +1969,24 @@ nonisolated enum DNGParser {
         opcodeAnalysis: OpcodeAnalysis
     ) throws -> [DNGNativeBlocker] {
         var blockers = opcodeAnalysis.unsupportedStages.map(DNGNativeBlocker.opcodeList(stage:))
-        if metadata.entry(324) != nil {
-            blockers.append(.tiledStorage)
+        if [UInt16(322), 323, 324, 325].contains(where: { metadata.primaryEntry($0) != nil }) {
+            let width = try requiredInt(tag: 256, lookup: metadata, reader: reader)
+            let height = try requiredInt(tag: 257, lookup: metadata, reader: reader)
+            let samplesPerPixel = try optionalInt(tag: 277, lookup: metadata, reader: reader) ?? 1
+            let bits = try requiredEntry(tag: 258, lookup: metadata).unsignedValues(reader: reader)
+            guard let bitsPerSample = bits.first, bits.allSatisfy({ $0 == bitsPerSample }) else {
+                throw DNGError.unsupportedFeature("mixed BitsPerSample values")
+            }
+            let compression = try optionalUInt32(tag: 259, lookup: metadata, reader: reader) ?? 1
+            _ = try tileStorage(
+                lookup: metadata,
+                reader: reader,
+                width: width,
+                height: height,
+                samplesPerPixel: samplesPerPixel,
+                bitsPerSample: Int(bitsPerSample),
+                compression: compression
+            )
         }
         let defaultScale = try metadata.entry(50_718)?.floatValues(reader: reader) ?? [1, 1]
         guard defaultScale.count == 2, defaultScale.allSatisfy(\.isFinite) else {
@@ -1812,6 +2043,26 @@ nonisolated enum DNGParser {
     nonisolated private static func requiredEntry(tag: UInt16, lookup: MetadataLookup) throws -> TIFFEntry {
         guard let entry = lookup.entry(tag) else { throw DNGError.missingTag(tag) }
         return entry
+    }
+
+    nonisolated private static func requiredPrimaryEntry(
+        tag: UInt16,
+        lookup: MetadataLookup
+    ) throws -> TIFFEntry {
+        guard let entry = lookup.primaryEntry(tag) else { throw DNGError.missingTag(tag) }
+        return entry
+    }
+
+    nonisolated private static func requiredPrimaryInt(
+        tag: UInt16,
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> Int {
+        let values = try requiredPrimaryEntry(tag: tag, lookup: lookup).unsignedValues(reader: reader)
+        guard values.count == 1 else {
+            throw DNGError.invalidTag(tag, "expected one unsigned integer")
+        }
+        return try exactInt(values[0], context: "tag \(tag)")
     }
 
     nonisolated private static func requiredUInt32(
@@ -1916,6 +2167,20 @@ nonisolated private struct BlackLevelModel: Sendable {
     let levels: [Float]
     let repeatRows: Int
     let repeatColumns: Int
+}
+
+nonisolated private struct DNGTileStorage: Sendable {
+    let tileWidth: Int
+    let tileHeight: Int
+    let tilesAcross: Int
+    let samplesPerTile: Int
+    let bytesPerTileRow: Int
+    let tiles: [DNGEncodedTile]
+}
+
+nonisolated private struct DNGEncodedTile: Sendable {
+    let offset: Int
+    let byteCount: Int
 }
 
 nonisolated private struct OpcodeAnalysis: Sendable {
@@ -2240,6 +2505,10 @@ nonisolated private struct MetadataLookup: Sendable {
             if let entry = directory.entries[tag] { return entry }
         }
         return nil
+    }
+
+    nonisolated func primaryEntry(_ tag: UInt16) -> TIFFEntry? {
+        primary.entries[tag]
     }
 }
 

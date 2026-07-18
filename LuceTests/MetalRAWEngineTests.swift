@@ -113,6 +113,56 @@ struct MetalRAWEngineTests {
         expectMatrix(dual.cameraToWorkingRGB, equals: expected.cameraToWorkingRGB)
     }
 
+    @Test func dualIlluminantWithoutForwardMatrixUsesColorMatrixAdaptation() throws {
+        let identity: [Float] = [
+            1, 0, 0,
+            0, 1, 0,
+            0, 0, 1,
+        ]
+        let d50Neutral: [Float] = [
+            Float(0.3457 / 0.3585),
+            1,
+            Float((1 - 0.3457 - 0.3585) / 0.3585),
+        ]
+        let entries = DNGTestFixture.dualCalibrationEntries(
+            asShotNeutral: d50Neutral,
+            colorMatrix1: identity,
+            colorMatrix2: identity,
+            cameraCalibration1: identity,
+            cameraCalibration2: identity,
+            forwardMatrix1: identity,
+            forwardMatrix2: identity
+        )
+        let data = DNGTestFixture.linearRaw(
+            extraEntries: entries,
+            omittingTags: [50_964, 50_965]
+        )
+
+        #expect(try DNGParser.inspect(data).canRenderNatively)
+        let image = try DNGParser.parse(data)
+        let rimmToXYZD50 = RAWMatrix3x3(
+            m00: 0.7977, m01: 0.1352, m02: 0.0313,
+            m10: 0.2880, m11: 0.7119, m12: 0.0001,
+            m20: 0, m21: 0, m22: 0.8249
+        )
+        let d50ToD65 = RAWMatrix3x3(
+            m00: 0.955_473_4, m01: -0.023_098_5, m02: 0.063_259_3,
+            m10: -0.028_369_7, m11: 1.009_995_5, m12: 0.021_041_4,
+            m20: 0.012_314, m21: -0.020_507_7, m22: 1.330_365_9
+        )
+        let xyzD65ToDisplayP3 = RAWMatrix3x3(
+            m00: 2.493_496_9, m01: -0.931_383_6, m02: -0.402_710_8,
+            m10: -0.829_489, m11: 1.762_664, m12: 0.023_624_7,
+            m20: 0.035_845_8, m21: -0.076_172_4, m22: 0.956_884_5
+        )
+
+        expectMatrix(image.cameraToRIMMRGB, equals: try rimmToXYZD50.inverse())
+        expectMatrix(
+            image.cameraToWorkingRGB,
+            equals: xyzD65ToDisplayP3.multiplied(by: d50ToD65)
+        )
+    }
+
     @Test func dualIlluminantKeepsMatricesPairedWhenIlluminantsAreReversed() throws {
         let reversed = DNGTestFixture.dualCalibrationEntries(
             asShotNeutral: Self.neutral5000,
@@ -242,6 +292,45 @@ struct MetalRAWEngineTests {
         #expect(image.samples.count == 12)
         #expect(image.samples[0] == 1_024)
         #expect(image.samples[11] == 12_288)
+    }
+
+    @Test func parsesLosslessJPEGTilesAndClipsPaddedEdges() throws {
+        let data = DNGTestFixture.losslessJPEGTiledLinearRaw()
+
+        #expect(try DNGParser.inspect(data).canRenderNatively)
+        let image = try DNGParser.parse(data)
+
+        #expect(image.width == 3)
+        #expect(image.height == 3)
+        #expect(image.samples.count == 27)
+        #expect(image.samples == (0..<27).map { UInt16(1_000 + $0) })
+    }
+
+    @Test func parsesUncompressedTilesAndClipsPaddedEdges() throws {
+        let data = DNGTestFixture.uncompressedTiledLinearRaw()
+
+        #expect(try DNGParser.inspect(data).canRenderNatively)
+        #expect(try DNGParser.parse(data).samples == (0..<27).map { UInt16(1_000 + $0) })
+    }
+
+    @Test func tileStorageDoesNotInheritStripTagsFromSiblingDirectory() throws {
+        let data = DNGTestFixture.losslessJPEGTiledLinearRaw(
+            includeSiblingStripDirectory: true
+        )
+
+        #expect(try DNGParser.inspect(data).canRenderNatively)
+        #expect(try DNGParser.parse(data).samples == (0..<27).map { UInt16(1_000 + $0) })
+    }
+
+    @Test func rejectsMissingLosslessJPEGTile() {
+        let data = DNGTestFixture.losslessJPEGTiledLinearRaw(omitLastTile: true)
+
+        #expect(throws: DNGError.self) {
+            try DNGParser.inspect(data)
+        }
+        #expect(throws: DNGError.self) {
+            try DNGParser.parse(data)
+        }
     }
 
     @Test func parsesLosslessJPEGCFAWithReshapedInternalFrame() throws {

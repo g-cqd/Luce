@@ -33,7 +33,6 @@ nonisolated enum DNGProfileGainTableMapVersion: Equatable, Sendable {
 
 nonisolated enum DNGNativeBlocker: Equatable, Sendable {
     case unsupportedCompression(UInt32)
-    case tiledStorage
     case opcodeList(stage: Int)
     case nonSquarePixels
     case subTileBlocks
@@ -47,8 +46,6 @@ nonisolated enum DNGNativeBlocker: Equatable, Sendable {
         switch self {
             case .unsupportedCompression(let value):
                 "compression \(value)"
-            case .tiledStorage:
-                "tiled image storage"
             case .opcodeList(let stage):
                 "OpcodeList stage \(stage)"
             case .nonSquarePixels:
