@@ -135,6 +135,33 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    /// Wraps an already-encoded SOF3 strip in a single-strip compression-7 CFA DNG.
+    ///
+    /// The caller owns the strip's internal geometry; DNG only requires that its
+    /// decoded sample count equals `width * height`.
+    nonisolated static func losslessJPEGColorFilterArray(
+        width: Int,
+        height: Int,
+        bitsPerSample: UInt16,
+        encodedStrip: [UInt8]
+    ) -> Data {
+        makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: bitsPerSample,
+            compression: 7,
+            photometricInterpretation: 32_803,
+            samplesPerPixel: 1,
+            extraEntries: [
+                Entry(tag: 33_421, type: 3, count: 2, payload: shorts([2, 2])),
+                Entry(tag: 33_422, type: 1, count: 4, payload: [0, 1, 1, 2]),
+                Entry(tag: 50_710, type: 1, count: 3, payload: [0, 1, 2]),
+                Entry(tag: 50_711, type: 3, count: 1, payload: shorts([1])),
+            ],
+            pixels: encodedStrip
+        )
+    }
+
     nonisolated static func losslessJPEGLegacySixteenBitLinearRaw() -> Data {
         let width = 2
         let height = 2
