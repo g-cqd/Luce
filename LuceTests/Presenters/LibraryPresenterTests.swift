@@ -1,3 +1,4 @@
+import AemiTesting
 import Photos
 import Testing
 
@@ -48,33 +49,31 @@ struct LibraryPresenterTests {
     }
 
     @MainActor
-    @Test func reentrantSelectIsIgnoredWhileLoading() async {
-        // Hold a continuation so the first handler call blocks until we
-        // explicitly resume it. This lets us interleave a second call that
-        // should be a no-op.
-        let gate = AsyncGate()
+    @Test func reentrantSelectIsIgnoredWhileLoading() async throws {
+        // Two real rendezvous points instead of scheduling guesswork:
+        // `entered` proves the first handler is running before the re-entry
+        // attempt; `release` parks it until the re-entry has been ignored.
+        let entered = TaskGate()
+        let release = TaskGate()
         let counter = CallCountBox()
 
         let presenter = LibraryPresenter(
             library: PhotoLibraryProvider(),
             onSelect: { _ in
                 counter.increment()
-                await gate.wait()
+                entered.open()
+                try? await release.wait()
             }
         )
 
-        // Kick off the first selection — it will park inside `gate.wait()`.
+        // Kick off the first selection — it will park inside `release.wait()`.
         let first = Task { await presenter.onSelectAsset(PHAsset()) }
-
-        // Yield so `onSelectAsset` has a chance to flip `isLoadingAsset`
-        // and enter the handler before we attempt the re-entry.
-        await Task.yield()
-        await Task.yield()
+        try await entered.wait()
 
         await presenter.onSelectAsset(PHAsset())
 
         // Release the first handler and let the task finish.
-        await gate.open()
+        release.open()
         await first.value
 
         #expect(counter.count == 1)
@@ -108,22 +107,4 @@ private nonisolated final class SelectionBox: @unchecked Sendable {
 private nonisolated final class CallCountBox: @unchecked Sendable {
     private(set) var count: Int = 0
     func increment() { count += 1 }
-}
-
-/// Minimal async gate — the handler parks on `wait()`, the test resumes
-/// it via `open()`. Using an actor so the suspension is `Sendable`.
-private actor AsyncGate {
-    private var continuation: CheckedContinuation<Void, Never>?
-    private var opened = false
-
-    func wait() async {
-        if opened { return }
-        await withCheckedContinuation { continuation = $0 }
-    }
-
-    func open() {
-        opened = true
-        continuation?.resume()
-        continuation = nil
-    }
 }
