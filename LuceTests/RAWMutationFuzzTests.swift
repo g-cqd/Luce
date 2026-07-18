@@ -76,6 +76,22 @@ struct RAWMutationFuzzTests {
         [UInt8](DNGTestFixture.colorFilterArray()),
         [UInt8](DNGTestFixture.losslessJPEGLinearRaw()),
         [UInt8](DNGTestFixture.proRAWLike()),
+        // A 16-tile lossless-JPEG file drives mutations through the parallel tile decode:
+        // whatever the corruption, the fan-out must still end in a typed DNGError.
+        [UInt8](
+            DNGTestFixture.losslessJPEGMultiTileLinearRaw(
+                tilesAcross: 4,
+                tilesDown: 4,
+                tileWidth: 4,
+                tileHeight: 4
+            )),
+        // Multi-strip lossless-JPEG exercises the parallel strip decode under mutation.
+        [UInt8](
+            DNGTestFixture.losslessJPEGMultiStripLinearRaw(
+                width: 8,
+                rowsPerStrip: 2,
+                stripCount: 4
+            )),
     ]
 
     @Test func losslessJPEGDecoderOnlyThrowsTypedErrorsOnMutatedStreams() {

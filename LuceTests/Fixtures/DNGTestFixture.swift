@@ -15,6 +15,11 @@ nonisolated enum DNGTestFixture {
         let chunks: [[UInt8]]
     }
 
+    private nonisolated struct StripedPixels: Sendable {
+        let rowsPerStrip: Int
+        let chunks: [[UInt8]]
+    }
+
     nonisolated struct Opcode: Sendable {
         let id: UInt32
         let minimumVersion: UInt32
@@ -159,6 +164,155 @@ nonisolated enum DNGTestFixture {
             omitLastTile: false,
             includeSiblingStripDirectory: false
         )
+    }
+
+    /// A large multi-tile lossless-JPEG linear-RAW DNG for exercising the parallel tile
+    /// decode.
+    ///
+    /// The image is an exact `tilesAcross * tilesDown` grid of independent SOF3 tiles
+    /// (no edge padding), each carrying deterministic gradient-plus-noise content that
+    /// stays within 16-bit precision. With more than one tile and more than one core the
+    /// decode fans across the pool; the same fixture decoded serially is the oracle.
+    ///
+    /// When `corruptTileIndex` is set, that tile's encoded bytes are overwritten with a
+    /// non-SOF3 run of the same length: the file still passes range and
+    /// minimum-byte-count validation, but the tile fails to decode, driving the
+    /// first-error propagation path.
+    nonisolated static func losslessJPEGMultiTileLinearRaw(
+        tilesAcross: Int,
+        tilesDown: Int,
+        tileWidth: Int,
+        tileHeight: Int,
+        seed: UInt64 = 0x4C75_6365_5449_4C45,
+        corruptTileIndex: Int? = nil
+    ) -> Data {
+        precondition(tilesAcross >= 1 && tilesDown >= 1 && tileWidth >= 1 && tileHeight >= 1)
+        let components = 3
+        let width = tilesAcross * tileWidth
+        let height = tilesDown * tileHeight
+        var chunks: [[UInt8]] = []
+        chunks.reserveCapacity(tilesAcross * tilesDown)
+
+        for tileRow in 0..<tilesDown {
+            for tileColumn in 0..<tilesAcross {
+                var samples: [UInt16] = []
+                samples.reserveCapacity(tileWidth * tileHeight * components)
+                for localRow in 0..<tileHeight {
+                    for localColumn in 0..<tileWidth {
+                        let x = tileColumn * tileWidth + localColumn
+                        let y = tileRow * tileHeight + localRow
+                        for plane in 0..<components {
+                            samples.append(sampleValue(x: x, y: y, plane: plane, seed: seed))
+                        }
+                    }
+                }
+                var encoded = [UInt8](
+                    LosslessJPEGTestFixture.make(
+                        width: tileWidth,
+                        height: tileHeight,
+                        components: components,
+                        precision: 16,
+                        predictor: 1,
+                        samples: samples
+                    ))
+                if tileRow * tilesAcross + tileColumn == corruptTileIndex {
+                    encoded = [UInt8](repeating: 0xAB, count: encoded.count)
+                }
+                chunks.append(encoded)
+            }
+        }
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: 7,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            extraEntries: [],
+            pixels: [],
+            tiledPixels: TiledPixels(
+                width: tileWidth,
+                height: tileHeight,
+                chunks: chunks
+            )
+        )
+    }
+
+    /// A multi-strip lossless-JPEG linear-RAW DNG for exercising the parallel strip
+    /// decode.
+    ///
+    /// The image is split into `stripCount` horizontal SOF3 strips of `rowsPerStrip`
+    /// rows each (the final strip may be shorter), carrying the same deterministic
+    /// content as the tiled builder so the two share an oracle-friendly value formula.
+    nonisolated static func losslessJPEGMultiStripLinearRaw(
+        width: Int,
+        rowsPerStrip: Int,
+        stripCount: Int,
+        seed: UInt64 = 0x4C75_6365_5354_5250
+    ) -> Data {
+        precondition(width >= 1 && rowsPerStrip >= 1 && stripCount >= 1)
+        let components = 3
+        let height = rowsPerStrip * stripCount
+        var chunks: [[UInt8]] = []
+        chunks.reserveCapacity(stripCount)
+
+        for stripIndex in 0..<stripCount {
+            let firstRow = stripIndex * rowsPerStrip
+            let stripRows = min(rowsPerStrip, height - firstRow)
+            var samples: [UInt16] = []
+            samples.reserveCapacity(width * stripRows * components)
+            for localRow in 0..<stripRows {
+                let y = firstRow + localRow
+                for x in 0..<width {
+                    for plane in 0..<components {
+                        samples.append(sampleValue(x: x, y: y, plane: plane, seed: seed))
+                    }
+                }
+            }
+            chunks.append(
+                [UInt8](
+                    LosslessJPEGTestFixture.make(
+                        width: width,
+                        height: stripRows,
+                        components: components,
+                        precision: 16,
+                        predictor: 1,
+                        samples: samples
+                    )))
+        }
+
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: 7,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            extraEntries: [],
+            pixels: [],
+            stripedPixels: StripedPixels(rowsPerStrip: rowsPerStrip, chunks: chunks)
+        )
+    }
+
+    /// Deterministic, order-independent sample value for a pixel coordinate.
+    ///
+    /// A SplitMix64 finalizer over a mixed coordinate key blended with a mild gradient,
+    /// so decoded difference categories stay realistic while every value remains inside
+    /// 16-bit precision. Independent of tile/strip iteration order, so serial and
+    /// parallel decode share one oracle.
+    nonisolated static func sampleValue(x: Int, y: Int, plane: Int, seed: UInt64) -> UInt16 {
+        var mixed =
+            seed
+            &+ UInt64(bitPattern: Int64(x)) &* 0x9E37_79B9_7F4A_7C15
+            &+ UInt64(bitPattern: Int64(y)) &* 0xBF58_476D_1CE4_E5B9
+            &+ UInt64(bitPattern: Int64(plane)) &* 0x94D0_49BB_1331_11EB
+        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+        mixed ^= mixed >> 31
+        let noise = Int(mixed & 0x3FF) - 512
+        let gradient = (x * 24 + y * 16 + plane * 320) & 0xFFFF
+        return UInt16(Swift.min(Swift.max(gradient + noise, 0), 0xFFFF))
     }
 
     nonisolated private static func tiledLinearRaw(
@@ -562,6 +716,7 @@ nonisolated enum DNGTestFixture {
         omittingTags: Set<UInt16> = [],
         pixels: [UInt8],
         tiledPixels: TiledPixels? = nil,
+        stripedPixels: StripedPixels? = nil,
         includeSiblingStripDirectory: Bool = false
     ) -> Data {
         let identityMatrix = signedRationals([
@@ -631,6 +786,27 @@ nonisolated enum DNGTestFixture {
                     payload: longs(tiledPixels.chunks.map { UInt32($0.count) })
                 ),
             ])
+        } else if let stripedPixels {
+            entries.append(contentsOf: [
+                Entry(
+                    tag: 273,
+                    type: 4,
+                    count: UInt32(stripedPixels.chunks.count),
+                    payload: longs(Array(repeating: 0, count: stripedPixels.chunks.count))
+                ),
+                Entry(
+                    tag: 278,
+                    type: 4,
+                    count: 1,
+                    payload: longs([UInt32(stripedPixels.rowsPerStrip)])
+                ),
+                Entry(
+                    tag: 279,
+                    type: 4,
+                    count: UInt32(stripedPixels.chunks.count),
+                    payload: longs(stripedPixels.chunks.map { UInt32($0.count) })
+                ),
+            ])
         } else {
             entries.append(contentsOf: [
                 Entry(tag: 273, type: 4, count: 1, payload: []),
@@ -651,7 +827,14 @@ nonisolated enum DNGTestFixture {
             nextPayloadOffset += entry.payload.count
         }
         let imageOffset = nextPayloadOffset
-        let imageByteCount = tiledPixels?.chunks.reduce(0) { $0 + $1.count } ?? pixels.count
+        let imageByteCount: Int
+        if let tiledPixels {
+            imageByteCount = tiledPixels.chunks.reduce(0) { $0 + $1.count }
+        } else if let stripedPixels {
+            imageByteCount = stripedPixels.chunks.reduce(0) { $0 + $1.count }
+        } else {
+            imageByteCount = pixels.count
+        }
         let siblingDirectoryOffset = imageOffset + imageByteCount
         if let tiledPixels, let offsetsIndex = entries.firstIndex(where: { $0.tag == 324 }) {
             var nextTileOffset = imageOffset
@@ -661,6 +844,19 @@ nonisolated enum DNGTestFixture {
             }
             entries[offsetsIndex] = Entry(
                 tag: 324,
+                type: 4,
+                count: UInt32(offsets.count),
+                payload: longs(offsets)
+            )
+        }
+        if let stripedPixels, let offsetsIndex = entries.firstIndex(where: { $0.tag == 273 }) {
+            var nextStripOffset = imageOffset
+            let offsets = stripedPixels.chunks.map { chunk -> UInt32 in
+                defer { nextStripOffset += chunk.count }
+                return UInt32(nextStripOffset)
+            }
+            entries[offsetsIndex] = Entry(
+                tag: 273,
                 type: 4,
                 count: UInt32(offsets.count),
                 payload: longs(offsets)
@@ -676,7 +872,7 @@ nonisolated enum DNGTestFixture {
             result.append(contentsOf: littleEndianBytes(entry.type))
             result.append(contentsOf: littleEndianBytes(entry.count))
 
-            if entry.tag == 273 {
+            if entry.tag == 273, stripedPixels == nil {
                 result.append(contentsOf: littleEndianBytes(UInt32(imageOffset)))
             } else if let offset = externalOffsets[index] {
                 result.append(contentsOf: littleEndianBytes(UInt32(offset)))
@@ -696,6 +892,10 @@ nonisolated enum DNGTestFixture {
         }
         if let tiledPixels {
             for chunk in tiledPixels.chunks {
+                result.append(contentsOf: chunk)
+            }
+        } else if let stripedPixels {
+            for chunk in stripedPixels.chunks {
                 result.append(contentsOf: chunk)
             }
         } else {
