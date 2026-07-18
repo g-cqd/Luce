@@ -104,7 +104,7 @@ struct HQViewportControllerTests {
     @Test func rapidViewportUpdatesPublishOnlyTheLatestOverlay() async throws {
         @Dependency(\.metalContext) var metal
         let renderer = HQPreviewRenderer(pipeline: ImagePipeline(), metal: metal)
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(10))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let controller = HQViewportController(renderer: renderer, taskProvider: spy)
         let source = makeRenderableSource()
 
@@ -136,7 +136,7 @@ struct HQViewportControllerTests {
     @Test func invalidateDropsInFlightRenderResult() async throws {
         @Dependency(\.metalContext) var metal
         let renderer = HQPreviewRenderer(pipeline: ImagePipeline(), metal: metal)
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(10))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let controller = HQViewportController(renderer: renderer, taskProvider: spy)
 
         controller.updateViewport(

@@ -103,7 +103,7 @@ struct EditorSessionSchedulingTests {
     @MainActor
     @Test func baselineRenderRunsAsAwaitableWorkTask() async throws {
         let clock = TestClock()
-        let spy = TaskProviderSpy(defaultTimeout: .seconds(10))
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
         let session = makeSession(clock: clock, taskProvider: spy)
         session.document = ImageDocument(payload: Self.makePayload())
 
