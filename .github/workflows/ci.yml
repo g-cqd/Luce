@@ -32,28 +32,36 @@ jobs:
       - name: Select newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
       - name: Test
-        # Snapshot suites are skipped until their references are re-recorded on a
-        # pinned simulator (they predate the a11y contrast sweep, 194150c).
-        # EditorPresenterGallery/PhotoImport are skipped until the deterministic
-        # clock/TaskProvider migration (PR-D) removes their real-time waits.
+        # Snapshot references are recorded on iPhone 17 Pro Max — keep this
+        # destination in lockstep with the recording device.
         run: |
           xcodebuild test \
             -project Luce.xcodeproj \
             -scheme Luce \
             -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
-            -skip-testing:LuceTests/AdjustmentSectionSnapshotTests \
-            -skip-testing:LuceTests/BeforeAfterToggleSnapshotTests \
-            -skip-testing:LuceTests/CategoryTabBarSnapshotTests \
-            -skip-testing:LuceTests/DrawerHandleSnapshotTests \
-            -skip-testing:LuceTests/FormattedNumberFieldSnapshotTests \
-            -skip-testing:LuceTests/PresetFieldGroupSnapshotTests \
-            -skip-testing:LuceTests/PresetSaveModeSelectorSnapshotTests \
-            -skip-testing:LuceTests/SliderEnableToggleSnapshotTests \
-            -skip-testing:LuceTests/StatusChipSnapshotTests \
-            -skip-testing:LuceTests/ValueSliderSnapshotTests \
-            -skip-testing:LuceTests/EditorPresenterGalleryTests \
-            -skip-testing:LuceTests/EditorPresenterPhotoImportTests
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+
+  perf-baseline:
+    name: Decoder timing (Release, scheduled)
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Timing suite (Release, serial)
+        # Debug medians gate direction; this lane tracks shipping-magnitude
+        # numbers (-O, whole-module) with serial execution for clean timing.
+        run: |
+          xcodebuild test \
+            -project Luce.xcodeproj \
+            -scheme Luce \
+            -configuration Release \
+            ENABLE_TESTABILITY=YES \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
+            -parallel-testing-enabled NO \
+            -only-testing:LuceTests/LosslessJPEGDecoderTimingTests
 
   sanitizers:
     name: TSan + ASan/UBSan (scheduled)
