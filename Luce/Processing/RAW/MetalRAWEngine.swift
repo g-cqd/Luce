@@ -95,7 +95,7 @@ nonisolated final class MetalRAWEngine: Sendable {
 
     /// Validates and unpacks a DNG, then uploads immutable samples into unified memory.
     nonisolated func prepare(_ data: Data) throws -> MetalRAWAsset {
-        let image = try DNGParser.parse(data)
+        var image = try DNGParser.parse(data)
         let sampleByteCount = image.samples.count * MemoryLayout<UInt16>.stride
         let sampleBuffer: MTLBuffer? = image.samples.withUnsafeBytes { bytes -> MTLBuffer? in
             guard let baseAddress = bytes.baseAddress else { return nil }
@@ -152,6 +152,11 @@ nonisolated final class MetalRAWEngine: Sendable {
         }
         guard let stageTwoGainBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
         stageTwoGainBuffer.label = "DNG OpcodeList2 GainMap samples"
+
+        // The immutable MTLBuffer is now authoritative. Keeping the unpacked
+        // Swift array would double the retained sensor footprint for the entire
+        // edit session (hundreds of MiB for a 48 MP LinearRaw ProRAW).
+        image.samples.removeAll(keepingCapacity: false)
 
         return MetalRAWAsset(
             image: image,
@@ -265,7 +270,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         )
     }
 
-    nonisolated private static func orientedDimensions(
+    nonisolated static func orientedDimensions(
         width: Int,
         height: Int,
         orientation: UInt32

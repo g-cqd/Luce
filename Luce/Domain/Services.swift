@@ -51,6 +51,11 @@ nonisolated struct ExportRequest: @unchecked Sendable {
     /// the canvas. `nil` for photos with no depth and no AI fallback.
     let depthData: DepthData?
 
+    /// Prepared native RAW source and its frozen develop settings. When both
+    /// are present and supported, export bypasses the compatibility decoder.
+    let nativeRAWSource: RAWNativeSource?
+    let rawDevelopSettings: RAWDevelopSettings?
+
     init(
         image: CIImage?,
         rawData: Data?,
@@ -58,7 +63,9 @@ nonisolated struct ExportRequest: @unchecked Sendable {
         metadata: CGImageMetadata?,
         settings: ExportSettings,
         baseName: String,
-        depthData: DepthData? = nil
+        depthData: DepthData? = nil,
+        nativeRAWSource: RAWNativeSource? = nil,
+        rawDevelopSettings: RAWDevelopSettings? = nil
     ) {
         self.image = image
         self.rawData = rawData
@@ -67,6 +74,8 @@ nonisolated struct ExportRequest: @unchecked Sendable {
         self.settings = settings
         self.baseName = baseName
         self.depthData = depthData
+        self.nativeRAWSource = nativeRAWSource
+        self.rawDevelopSettings = rawDevelopSettings
     }
 }
 

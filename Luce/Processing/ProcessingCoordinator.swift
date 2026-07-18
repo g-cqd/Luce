@@ -20,7 +20,7 @@ import Synchronization
 ///   If the UI can't keep up with GPU output, stale frames are dropped.
 /// - **No blocking**: GPU work uses `addCompletedHandler` instead of `waitUntilCompleted`.
 /// - **Cancellation**: Dropping the coordinator cancels all in-flight work.
-final class ProcessingCoordinator: Sendable {
+nonisolated final class ProcessingCoordinator: Sendable {
     // MARK: - Streams
 
     /// UI -> coordinator: latest-wins buffering.
@@ -78,17 +78,24 @@ final class ProcessingCoordinator: Sendable {
     /// Drives the edit -> render loop. Call once; runs until the
     /// coordinator is deallocated. Deduplicates identical consecutive
     /// snapshots.
-    func start(with sourceImage: CIImage) async {
+    func start(
+        with sourceImage: CIImage,
+        inputTexture sourceTexture: SendableMetalTexture? = nil
+    ) async {
         // Hoist the source-texture upload out of the per-snapshot loop:
         // a preview-sized RGBA16F (~32 MB at 2048 px) plus an extra
         // command buffer per slider frame is the dominant scrub cost,
         // and the source pixels never change between snapshots.
         let inputTexture: MTLTexture?
-        do {
-            inputTexture = try await metal.makeTexture(from: sourceImage)
-        } catch {
-            print("[ProcessingCoordinator] Failed to upload source texture: \(error)")
-            inputTexture = nil
+        if let sourceTexture {
+            inputTexture = sourceTexture.texture
+        } else {
+            do {
+                inputTexture = try await metal.makeTexture(from: sourceImage)
+            } catch {
+                print("[ProcessingCoordinator] Failed to upload source texture: \(error)")
+                inputTexture = nil
+            }
         }
 
         for await rawSnapshot in editStream {
@@ -111,7 +118,8 @@ final class ProcessingCoordinator: Sendable {
                 let result = try await processSnapshot(
                     snapshot,
                     image: sourceImage,
-                    cachedInput: inputTexture
+                    cachedInput: inputTexture,
+                    textureIsAuthoritative: sourceTexture != nil
                 )
                 renderContinuation.yield(result)
             } catch {
@@ -152,12 +160,18 @@ final class ProcessingCoordinator: Sendable {
     private func processSnapshot(
         _ snapshot: EditSnapshot,
         image: CIImage,
-        cachedInput: MTLTexture?
+        cachedInput: MTLTexture?,
+        textureIsAuthoritative: Bool
     ) async throws -> CIImage {
         // Identity-snapshot fast path (just-loaded photo, no slider
         // moves yet): hand back the source CIImage so the UI has
         // something to render without paying for any GPU work.
         if !effects.contains(where: { $0.isActive(for: snapshot) }) {
+            if textureIsAuthoritative, let cachedInput,
+                let textureImage = metal.makeCIImage(from: cachedInput)
+            {
+                return textureImage
+            }
             return image
         }
 

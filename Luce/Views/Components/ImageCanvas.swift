@@ -40,6 +40,8 @@ struct ImageCanvas: View {
     /// normalized rect and the target pixel size the overlay should
     /// be rendered at.
     var onViewportSettled: ((_ normalizedRect: CGRect, _ pixelSize: CGSize) -> Void)? = nil
+    /// Physical-pixel canvas bounds used to size the native RAW preview.
+    var onCanvasPixelSizeChanged: ((CGSize) -> Void)? = nil
     /// Hold-to-preview-before transitions: `true` when the long-press
     /// threshold is crossed, `false` when the finger lifts or the
     /// gesture cancels. Host views typically flip an `EditorViewMode`.
@@ -242,7 +244,8 @@ struct ImageCanvas: View {
                 // a focus point in fullscreen.
                 .onTapGesture(count: 1, coordinateSpace: .local) { location in
                     if let onFocusTap, let image,
-                       let uv = imageUV(for: location, viewport: geo.size, image: image) {
+                        let uv = imageUV(for: location, viewport: geo.size, image: image)
+                    {
                         haptics.lightImpact()
                         onFocusTap(uv)
                     } else {
@@ -277,7 +280,14 @@ struct ImageCanvas: View {
                 .onChange(of: image) { _, _ in
                     publishViewportSettled(viewport: geo.size)
                 }
+                .onChange(of: geo.size) { _, newSize in
+                    publishCanvasPixelSize(viewport: newSize)
+                }
+                .onChange(of: displayScale) { _, _ in
+                    publishCanvasPixelSize(viewport: geo.size)
+                }
                 .onAppear {
+                    publishCanvasPixelSize(viewport: geo.size)
                     publishViewportSettled(viewport: geo.size)
                 }
         }
@@ -288,6 +298,14 @@ struct ImageCanvas: View {
     }
 
     // MARK: - Viewport publishing
+
+    private func publishCanvasPixelSize(viewport: CGSize) {
+        guard viewport.width > 0, viewport.height > 0 else { return }
+        let scale = displayScale > 0 ? displayScale : 2
+        onCanvasPixelSizeChanged?(
+            CGSize(width: viewport.width * scale, height: viewport.height * scale)
+        )
+    }
 
     private func publishViewportSettled(viewport: CGSize) {
         guard let image, let callback = onViewportSettled else { return }

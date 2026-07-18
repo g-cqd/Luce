@@ -47,7 +47,9 @@ struct ExportSheetContent: View {
                     metadata: presenter.document.sourceMetadata,
                     settings: currentSettings,
                     baseName: presenter.exportBaseName,
-                    depthData: presenter.session.currentDepthData
+                    depthData: presenter.session.currentDepthData,
+                    nativeRAWSource: presenter.document.nativeRAWSource,
+                    rawDevelopSettings: presenter.document.rawSettings
                 )
             },
             persistSettings: { [weak presenter] settings in

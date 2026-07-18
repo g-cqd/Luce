@@ -490,6 +490,14 @@ struct MetalRAWEngineTests {
         }
     }
 
+    @Test func preparedAssetReleasesItsCPUCopyOfSensorSamples() throws {
+        let engine = try MetalRAWEngine()
+
+        let asset = try engine.prepare(DNGTestFixture.linearRaw())
+
+        #expect(asset.image.samples.isEmpty)
+    }
+
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func appliesExposureCompensationInPreview() async throws {
         let engine = try MetalRAWEngine()
@@ -578,19 +586,19 @@ struct MetalRAWEngineTests {
     func appliesProfileGainTableMap2GammaInPreviewAndFullResolution() async throws {
         let engine = try MetalRAWEngine()
         let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
-        let gainAsset = try engine.prepare(
-            DNGTestFixture.linearRaw(extraEntries: [
-                DNGTestFixture.profileGainTableMap2(
-                    tablePoints: 2,
-                    inputWeights: [1, 0, 0, 0, 0],
-                    dataType: 0,
-                    gamma: 2,
-                    gainMin: 1,
-                    gainMax: 5,
-                    gains: [1, 5]
-                )
-            ]))
-        let image = gainAsset.image
+        let gainData = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.profileGainTableMap2(
+                tablePoints: 2,
+                inputWeights: [1, 0, 0, 0, 0],
+                dataType: 0,
+                gamma: 2,
+                gainMin: 1,
+                gainMax: 5,
+                gains: [1, 5]
+            )
+        ])
+        let image = try DNGParser.parse(gainData)
+        let gainAsset = try engine.prepare(gainData)
         let map = try #require(image.profileGainTableMap)
         let normalizedCameraRGB = (
             (Float(image.samples[0]) - image.blackLevels[0])

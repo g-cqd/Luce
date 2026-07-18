@@ -94,4 +94,28 @@ struct ProcessingCoordinatorTests {
         coordinator.stop()
         processTask.cancel()
     }
+
+    @Test func nativeTextureIsTheAuthoritativeIdentitySource() async throws {
+        let metal = try MetalContext()
+        let texture = try metal.makeTexture(width: 2, height: 3)
+        let coordinator = ProcessingCoordinator(effects: [], metal: metal)
+
+        let processTask = Task {
+            await coordinator.start(
+                with: testImage,
+                inputTexture: SendableMetalTexture(texture)
+            )
+        }
+        coordinator.enqueue(.identity)
+
+        var renderedExtent: CGRect?
+        for await image in coordinator.renderStream {
+            renderedExtent = image.extent
+            break
+        }
+
+        #expect(renderedExtent == CGRect(x: 0, y: 0, width: 2, height: 3))
+        coordinator.stop()
+        processTask.cancel()
+    }
 }

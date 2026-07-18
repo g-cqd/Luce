@@ -1,0 +1,101 @@
+import Testing
+
+@testable import Luce
+
+@Suite("RAW render router")
+struct RAWRenderRouterTests {
+    @Test func forwardsExposureWhenAllOtherControlsAreAtTheirBaseline() {
+        var settings = RAWDevelopSettings()
+        settings.exposure = 1.25
+        settings.lensCorrectionEnabled = false
+
+        let plan = RAWRenderRouter.plan(for: settings)
+
+        #expect(plan.canRenderNatively)
+        #expect(plan.metalSettings == MetalRAWDevelopSettings(exposureEV: 1.25))
+        #expect(plan.unsupportedFeatures.isEmpty)
+    }
+
+    @Test func identifiesEveryChangedControlThatTheMetalRecipeDoesNotYetImplement() {
+        var settings = RAWDevelopSettings()
+        settings.boostAmount = 0.8
+        settings.boostShadowAmount = 1.2
+        settings.shadowBias = 0.1
+        settings.edrAmount = 1
+        settings.temperature = 5_200
+        settings.tint = 4
+        settings.noiseReduction = 0.7
+        settings.colorNoiseReduction = 0.2
+        settings.sharpness = 0.8
+        settings.detail = 0.4
+        settings.rawContrast = 0.3
+        settings.localToneMap = 0.5
+        settings.lensCorrectionEnabled = true
+        settings.moireReduction = 0.2
+        settings.gamutMappingEnabled = false
+        settings.highlightRecoveryEnabled = true
+
+        let plan = RAWRenderRouter.plan(for: settings)
+
+        #expect(plan.canRenderNatively == false)
+        #expect(
+            plan.unsupportedFeatures == [
+                .boostAmount,
+                .boostShadowAmount,
+                .shadowBias,
+                .extendedDynamicRange,
+                .whiteBalance,
+                .luminanceNoiseReduction,
+                .colorNoiseReduction,
+                .sharpness,
+                .detail,
+                .contrast,
+                .localToneMap,
+                .lensCorrection,
+                .moireReduction,
+                .gamutMapping,
+                .highlightRecovery,
+            ])
+    }
+
+    @Test func preparesSupportedDNGForTheNativeBackend() throws {
+        let router = RAWRenderRouter()
+
+        let preparation = router.prepare(DNGTestFixture.linearRaw())
+
+        guard case .native(let source) = preparation else {
+            Issue.record("Expected the supported fixture to select Metal")
+            return
+        }
+        #expect(source.dimensions.width == 2)
+        #expect(source.dimensions.height == 2)
+    }
+
+    @Test func reportsFileBlockersInsteadOfAttemptingNativeRendering() {
+        let router = RAWRenderRouter()
+        let data = DNGTestFixture.colorFilterArray(compression: 8)
+
+        let preparation = router.prepare(data)
+
+        guard case .compatibility(.unsupportedFile(let blockers)) = preparation else {
+            Issue.record("Expected an unsupported-file compatibility route")
+            return
+        }
+        #expect(blockers == [.unsupportedCompression(8)])
+    }
+
+    @Test func malformedSupportedMetadataFailsClosedToCompatibility() {
+        let router = RAWRenderRouter()
+        let data = DNGTestFixture.replacingStripOffset(
+            in: DNGTestFixture.linearRaw(),
+            with: UInt32.max
+        )
+
+        let preparation = router.prepare(data)
+
+        guard case .compatibility(.invalidDNG) = preparation else {
+            Issue.record("Expected malformed DNG data to fail closed")
+            return
+        }
+    }
+}

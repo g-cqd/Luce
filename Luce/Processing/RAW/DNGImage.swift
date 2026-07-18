@@ -7,7 +7,7 @@ nonisolated struct DNGImage: Sendable {
     let samplesPerPixel: Int
     let layout: DNGPixelLayout
     let compression: DNGStorageCompression
-    let samples: [UInt16]
+    var samples: [UInt16]
     let orientation: UInt32
     let colorFilterPattern: [UInt32]
     let blackLevels: [Float]

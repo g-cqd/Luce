@@ -94,6 +94,7 @@ final class EditorSession {
     private var rawDecodeTask: Task<Void, Never>?
     private var persistenceTask: Task<Void, Never>?
     private var baselineRenderTask: Task<Void, Never>?
+    private var previewCanvasPixelSize: CGSize = .zero
 
     // MARK: - Persistence
 
@@ -221,8 +222,12 @@ final class EditorSession {
         newCoordinator.setDepthData(currentDepthData)
         self.coordinator = newCoordinator
 
+        let nativePreviewTexture = document.nativePreviewTexture
         processingLoopTask = taskProvider.detachedTask(role: .observation, priority: .userInitiated) {
-            await newCoordinator.start(with: sourceImage)
+            await newCoordinator.start(
+                with: sourceImage,
+                inputTexture: nativePreviewTexture
+            )
         }
 
         // CGImage materialization is decoupled from the GPU render loop
@@ -405,15 +410,25 @@ final class EditorSession {
         // fine: depth-aware effects no-op and the baseline is by
         // definition a neutral render.
         let depthData = currentDepthData
+        let nativePreviewTexture = document.nativePreviewTexture
 
         baselineRenderTask = taskProvider.task(role: .work) { [weak self] in
             let cgImage: CGImage? = await Task.detached(priority: .utility) {
                 do {
-                    let rendered = try await pipeline.process(
-                        image: sourceImage,
-                        snapshot: baseline,
-                        depthData: depthData
-                    )
+                    let rendered: CIImage
+                    if let nativePreviewTexture {
+                        rendered = try await pipeline.process(
+                            inputTexture: nativePreviewTexture.texture,
+                            snapshot: baseline,
+                            depthData: depthData
+                        )
+                    } else {
+                        rendered = try await pipeline.process(
+                            image: sourceImage,
+                            snapshot: baseline,
+                            depthData: depthData
+                        )
+                    }
                     let displayMapped = SystemToneMap.applying(
                         rendered, targetHeadroom: targetHeadroom)
                     return ctx.createCGImage(
@@ -504,10 +519,10 @@ final class EditorSession {
             if let resolved, resolved.disparity != nil || resolved.matte != nil {
                 finalDepth = resolved
             } else if allowAIFallback, let candidateCIImage,
-                      let cgImage = Self.renderContext.createCGImage(
-                          candidateCIImage,
-                          from: candidateCIImage.extent
-                      )
+                let cgImage = Self.renderContext.createCGImage(
+                    candidateCIImage,
+                    from: candidateCIImage.extent
+                )
             {
                 let synthesized = try? await fallback.synthesizeMatte(from: cgImage)
                 if let synthesized {
@@ -552,12 +567,13 @@ final class EditorSession {
         // UUID as opaque, but well-formed values stay debuggable.
         bytes[6] = (bytes[6] & 0x0F) | 0x50
         bytes[8] = (bytes[8] & 0x3F) | 0x80
-        return UUID(uuid: (
-            bytes[0], bytes[1], bytes[2], bytes[3],
-            bytes[4], bytes[5], bytes[6], bytes[7],
-            bytes[8], bytes[9], bytes[10], bytes[11],
-            bytes[12], bytes[13], bytes[14], bytes[15]
-        ))
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3],
+                bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11],
+                bytes[12], bytes[13], bytes[14], bytes[15]
+            ))
     }
 
     /// Drops the active photo: cancels the running pipeline, clears the
@@ -570,6 +586,7 @@ final class EditorSession {
         baselineRenderTask?.cancel()
         depthLoadTask?.cancel()
         currentDepthData = nil
+        previewCanvasPixelSize = .zero
         onPipelineInvalidate?()
         document = ImageDocument()
         processedImage = nil
@@ -692,7 +709,11 @@ final class EditorSession {
                 try? await clock.sleep(for: .milliseconds(delayMilliseconds))
             }
             guard let self, !Task.isCancelled else { return }
-            self.document.redecodeRAW(draft: draft)
+            let renderedNatively = await self.renderNativeRAWPreviewIfPossible()
+            guard !Task.isCancelled else { return }
+            if !renderedNatively {
+                self.document.redecodeRAW(draft: draft)
+            }
             self.startProcessingPipeline()
             if !draft {
                 // Non-draft only: the new decode replaced `previewImage`
@@ -701,6 +722,56 @@ final class EditorSession {
                 self.scheduleBaselineRender()
                 onNonDraftCommitted?()
             }
+        }
+    }
+
+    /// Records the actual drawable size so native RAW preview work scales at
+    /// demosaic time rather than producing a larger intermediate for SwiftUI.
+    func updatePreviewCanvasPixelSize(_ size: CGSize) {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
+            return
+        }
+        let newSize = CGSize(
+            width: max(1, size.width.rounded()),
+            height: max(1, size.height.rounded())
+        )
+        guard newSize != previewCanvasPixelSize else { return }
+        previewCanvasPixelSize = newSize
+
+        // Once native RAW is authoritative, rotations, split-view changes, and
+        // fullscreen transitions re-run demosaic at the new drawable size.
+        if document.nativePreviewTexture != nil {
+            scheduleRAWRedecode(draft: false, delayMilliseconds: 50)
+        }
+    }
+
+    private func renderNativeRAWPreviewIfPossible() async -> Bool {
+        guard let source = document.nativeRAWSource else { return false }
+        guard !document.isProRAW || document.parameters.proRAWEnabled else { return false }
+        guard RAWRenderRouter.plan(for: document.rawSettings).canRenderNatively else { return false }
+
+        let fallbackExtent = document.previewImage?.extent ?? .zero
+        let canvas =
+            previewCanvasPixelSize.width > 0 && previewCanvasPixelSize.height > 0
+            ? previewCanvasPixelSize
+            : fallbackExtent.size
+        guard canvas.width > 0, canvas.height > 0 else { return false }
+
+        do {
+            let texture = try await RAWRenderRouter.shared.renderPreview(
+                source,
+                canvasWidth: canvas.width,
+                canvasHeight: canvas.height,
+                settings: document.rawSettings
+            )
+            try Task.checkCancellation()
+            document.installNativePreviewTexture(texture)
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            print("[EditorSession] Native RAW preview fallback: \(error)")
+            return false
         }
     }
 

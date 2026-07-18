@@ -15,6 +15,7 @@ struct FullscreenCanvasChrome: View {
     let hqOverlay: ImageCanvas.HQOverlay?
     var isHDR: Bool = false
     let onViewportSettled: (CGRect, CGSize) -> Void
+    var onCanvasPixelSizeChanged: ((CGSize) -> Void)? = nil
     let onExitFullscreen: () -> Void
     @Bindable var chrome: ChromeController
     /// Forwarded to `ImageCanvas`. `nil` keeps the single-tap chrome
@@ -35,6 +36,7 @@ struct FullscreenCanvasChrome: View {
                 isHDR: isHDR,
                 onSingleTap: handleSingleTap,
                 onViewportSettled: onViewportSettled,
+                onCanvasPixelSizeChanged: onCanvasPixelSizeChanged,
                 onFocusTap: onFocusTap,
                 focusReticle: focusReticle
             )

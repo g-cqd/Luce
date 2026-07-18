@@ -132,7 +132,8 @@ struct EditorScreen: View {
         // bails internally) lets `ImageCanvas` fall through to its
         // single-tap path so chrome / fullscreen behaviour is unchanged
         // on every photo where no depth-aware effect is engaged.
-        let focusTap: ((SIMD2<Float>) -> Void)? = presenter.isFocusPullGestureActive
+        let focusTap: ((SIMD2<Float>) -> Void)? =
+            presenter.isFocusPullGestureActive
             ? { [coordinator = presenter.focusPullCoordinator] uv in coordinator.handleTap(uv: uv) }
             : nil
         return ImageCanvas(
@@ -143,6 +144,9 @@ struct EditorScreen: View {
             onOpenPhotoPicker: { importCoordinator.showPhotoPicker = true },
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+            },
+            onCanvasPixelSizeChanged: { size in
+                presenter.updatePreviewCanvasPixelSize(size)
             },
             onPreviewBefore: { isHolding in
                 presenter.viewMode = isHolding ? .showingBefore : .edited
@@ -202,7 +206,8 @@ struct EditorScreen: View {
         // than only the windowed path) keeps tap-to-focus available
         // while chrome is hidden — taps on the photo move the focus
         // plane instead of just toggling chrome.
-        let focusTap: ((SIMD2<Float>) -> Void)? = presenter.isFocusPullGestureActive
+        let focusTap: ((SIMD2<Float>) -> Void)? =
+            presenter.isFocusPullGestureActive
             ? { [coordinator = presenter.focusPullCoordinator] uv in coordinator.handleTap(uv: uv) }
             : nil
         return FullscreenCanvasChrome(
@@ -212,6 +217,9 @@ struct EditorScreen: View {
             isHDR: presenter.isCanvasHDR,
             onViewportSettled: { rect, pixelSize in
                 presenter.updateHQViewport(normalizedRect: rect, pixelSize: pixelSize)
+            },
+            onCanvasPixelSizeChanged: { size in
+                presenter.updatePreviewCanvasPixelSize(size)
             },
             onExitFullscreen: toggleFullscreen,
             chrome: chrome,

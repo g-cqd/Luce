@@ -3,6 +3,7 @@ import CoreImage.CIFilterBuiltins
 import CryptoKit
 import Foundation
 import ImageIO
+import Metal
 import Photos
 
 /// Represents a loaded image with its metadata and editing parameters.
@@ -30,6 +31,11 @@ final class ImageDocument {
         /// next ARC drain after `install`. RAW documents retain bytes
         /// separately via `rawData` for redecode.
         let assetData: Data?
+
+        /// Prepared native sensor source. Nil means the file stays on the
+        /// compatibility decoder; `rawCompatibilityReason` explains why.
+        var nativeRAWSource: RAWNativeSource? = nil
+        var rawCompatibilityReason: RAWCompatibilityReason? = nil
 
         // RAW-specific capabilities (false for non-RAW images)
         var supportsLensCorrection: Bool = false
@@ -82,6 +88,14 @@ final class ImageDocument {
 
     /// Retained raw data for RAW images, enabling re-decode on settings change.
     private(set) var rawData: Data?
+
+    /// Sensor data prepared once for the native preview and export paths.
+    private(set) var nativeRAWSource: RAWNativeSource?
+    private(set) var rawCompatibilityReason: RAWCompatibilityReason?
+
+    /// Canvas-sized scene-linear source produced directly by the Metal RAW engine.
+    /// While nil, the editor consumes `previewImage` through the compatibility path.
+    private(set) var nativePreviewTexture: SendableMetalTexture?
 
     /// CIRAWFilter's neutral white balance at load time. Seeds the
     /// custom-WB controls so flipping the toggle doesn't shift the
@@ -174,8 +188,17 @@ final class ImageDocument {
         var rawNeutralTemperature: Float?
         var rawNeutralTint: Float?
         var rawCapabilities = (lens: false, moire: false, contrast: false, highlight: false)
+        var nativeRAWSource: RAWNativeSource?
+        var rawCompatibilityReason: RAWCompatibilityReason?
 
         if isRAW, let result = RAWProcessor.loadRAWImage(from: data, proRAWEnabled: true) {
+            switch RAWRenderRouter.shared.prepare(data) {
+                case .native(let source):
+                    nativeRAWSource = source
+                case .compatibility(let reason):
+                    rawCompatibilityReason = reason
+            }
+
             // `CIRAWFilter` applies EXIF orientation internally; the
             // returned image is a lazy recipe (extent is free, render
             // materialises the full demosaic — desired for export,
@@ -293,6 +316,8 @@ final class ImageDocument {
             // to pull auxiliary planes during `install`; EditorSession
             // drops them once depth resolution completes.
             assetData: data,
+            nativeRAWSource: nativeRAWSource,
+            rawCompatibilityReason: rawCompatibilityReason,
             supportsLensCorrection: rawCapabilities.lens,
             supportsMoireReduction: rawCapabilities.moire,
             supportsRawContrast: rawCapabilities.contrast,
@@ -313,6 +338,9 @@ final class ImageDocument {
         sourceProperties = payload.sourceProperties
         sourceMetadata = payload.sourceMetadata
         rawData = payload.rawData
+        nativeRAWSource = payload.nativeRAWSource
+        rawCompatibilityReason = payload.rawCompatibilityReason
+        nativePreviewTexture = nil
         rawNeutralTemperature = payload.rawNeutralTemperature
         rawNeutralTint = payload.rawNeutralTint
         // RAW preview ships as the embedded JPEG thumbnail — see
@@ -418,7 +446,21 @@ final class ImageDocument {
             let thumbnail = Self.makeEmbeddedThumbnail(from: data)
         else { return }
         previewImage = thumbnail
+        nativePreviewTexture = nil
         isShowingEmbeddedPreview = true
+    }
+
+    /// Makes a native canvas render authoritative for the interactive pipeline.
+    func installNativePreviewTexture(_ texture: MTLTexture) {
+        nativePreviewTexture = SendableMetalTexture(texture)
+        // Keep a lazy compatibility recipe in sync for the HQ viewport rollback
+        // path. Creating the recipe does not materialize or demosaic its pixels.
+        if let rawData,
+            let compatibilityRecipe = RAWProcessor.decode(from: rawData, settings: rawSettings)
+        {
+            originalImage = compatibilityRecipe
+        }
+        isShowingEmbeddedPreview = false
     }
 
     /// Mirrors the thumbnail path in `makeLoadPayload` so the toggle
@@ -446,6 +488,7 @@ final class ImageDocument {
     private func setWorkingImages(originalImage: CIImage, previewImage: CIImage) {
         self.originalImage = originalImage
         self.previewImage = previewImage
+        nativePreviewTexture = nil
         pixelWidth = Int(originalImage.extent.width)
         pixelHeight = Int(originalImage.extent.height)
     }

@@ -12,18 +12,18 @@ extension SettingsGuideSheet {
                     photo:
                         "For RAW and ProRAW files the first image shown is the camera-supplied embedded JPEG. It's already been processed by the camera, but it loads instantly and looks nearly identical at fit-to-view zoom.",
                     expert:
-                        "For RAW and ProRAW files Luce initially shows the embedded JPEG thumbnail stored in the DNG (a camera-ISP-rendered preview) instead of a CIRAWFilter decode of the raw sensor data.",
+                        "For RAW and ProRAW files Luce initially shows the embedded JPEG thumbnail stored in the DNG (a camera-ISP-rendered preview) while the native DNG source is prepared once for Metal.",
                     full:
-                        "The initial `previewImage` for RAW documents is the JPEG thumbnail extracted via `CGImageSourceCreateThumbnailAtIndex` with `kCGImageSourceCreateThumbnailWithTransform`. This avoids the ~1 GB working-set of a full-resolution CIRAWFilter demosaic on a 48 MP ProRAW, which would otherwise push the process to jetsam on iPhone 15 Pro Max cold-load."
+                        "The initial `previewImage` for RAW documents is the JPEG thumbnail extracted via `CGImageSourceCreateThumbnailAtIndex` with orientation baked in. Supported DNG sensor samples are parsed and uploaded once; the CPU sample array is then released. Unsupported metadata remains on the compatibility decoder."
                 ),
                 note: LeveledText(
                     simple: "So yes, that first preview is the camera's version, not the raw one.",
                     photo:
                         "So yes — the preview is \"already processed\" until you touch a RAW slider, or tap the Fast Preview toolbar button to switch to the real RAW decode.",
                     expert:
-                        "So the first preview is not the raw sensor decode. You can force a CIRAWFilter decode through the Fast Preview toolbar toggle, or by adjusting any RAW slider (triggers `redecodeRAW`).",
+                        "So the first preview is not the raw sensor decode. The Fast Preview toggle or a RAW adjustment asks `RAWRenderRouter` for a native render and falls back explicitly when the file or setting is not supported yet.",
                     full:
-                        "The Fast Preview toolbar toggle swaps `previewImage` between the embedded thumbnail (via `ImageDocument.loadEmbeddedPreview`) and a real `CIRAWFilter` decode (via `redecodeRAW`). `originalImage` is never swapped — export always uses the CIRAWFilter recipe."
+                        "`ImageDocument.loadEmbeddedPreview` restores the thumbnail. The developed path stores a completed `SendableMetalTexture` and feeds it directly to `ProcessingCoordinator`; the lazy CI recipe remains only for migration rollback and the current HQ-ROI path. Supported full-resolution exports start from `MetalRAWEngine.renderFullResolution`."
                 )
             )
             GuideEntry(
@@ -33,11 +33,11 @@ extension SettingsGuideSheet {
                     simple:
                         "As soon as you drag any slider in the RAW section, the app switches to showing the real raw photo, updated live.",
                     photo:
-                        "When you move any RAW slider, the preview is replaced by an actual CIRAWFilter decode using your current settings. Dragging uses a fast draft mode; on release it re-runs at full quality.",
+                        "When you move a supported RAW slider, the preview is demosaiced directly in Metal at the canvas's physical pixel size. Controls not implemented natively yet use the compatibility decoder so the result stays correct.",
                     expert:
-                        "Touching a RAW parameter triggers `redecodeRAW(draft:)`. Draft mode uses `CIRAWFilter.isDraftModeEnabled = true` plus `scaleFactor` to pre-downscale the demosaic, skipping the heavy NR / lens-correction passes for ~3–5× speedup. Release runs non-draft at preview scale.",
+                        "`RAWRenderRouter.plan(for:)` currently routes native DNG metadata plus RAW exposure to `MetalRAWEngine.renderPreview`. White balance, noise/detail, lens, local tone-map, gamut, and highlight controls remain explicit compatibility blockers until their Metal stages land.",
                     full:
-                        "`AdjustmentPresenter.setRawAdjustmentEditing(true|false)` enters/exits draft mode. While `true`, every RAW parameter mutation debounces a draft `redecodeRAW`; on `false` the session schedules a non-draft redecode. The full-res `originalImage` is a separate lazy CIImage recipe held for export."
+                        "`AdjustmentPresenter.setRawAdjustmentEditing(true|false)` still drives latest-wins debounce. `EditorSession` passes the measured canvas pixel bounds to the native engine, restarts the Metal effect graph from the resulting texture, and re-renders after rotations/fullscreen changes. Export independently renders the prepared asset at full cropped resolution."
                 )
             )
             GuideEntry(

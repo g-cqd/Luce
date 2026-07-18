@@ -1,0 +1,175 @@
+import Foundation
+@preconcurrency import Metal
+
+/// RAW controls that still require the compatibility decoder during the migration.
+nonisolated enum RAWNativeUnsupportedFeature: String, Equatable, Sendable {
+    case boostAmount
+    case boostShadowAmount
+    case shadowBias
+    case extendedDynamicRange
+    case whiteBalance
+    case luminanceNoiseReduction
+    case colorNoiseReduction
+    case sharpness
+    case detail
+    case contrast
+    case localToneMap
+    case lensCorrection
+    case moireReduction
+    case gamutMapping
+    case highlightRecovery
+}
+
+/// A deterministic settings decision shared by preview and full-resolution export.
+nonisolated struct RAWNativeSettingsPlan: Equatable, Sendable {
+    let metalSettings: MetalRAWDevelopSettings
+    let unsupportedFeatures: [RAWNativeUnsupportedFeature]
+
+    nonisolated var canRenderNatively: Bool { unsupportedFeatures.isEmpty }
+}
+
+/// Why a source must stay on the compatibility decoder.
+nonisolated enum RAWCompatibilityReason: Equatable, Sendable {
+    case metalUnavailable
+    case unsupportedFile([DNGNativeBlocker])
+    case invalidDNG
+}
+
+/// Immutable prepared source retained by the document and reused by preview/export.
+nonisolated struct RAWNativeSource: Sendable {
+    fileprivate let asset: MetalRAWAsset
+    let dimensions: RAWDimensions
+
+    fileprivate init(asset: MetalRAWAsset) {
+        self.asset = asset
+        let image = asset.image
+        dimensions = MetalRAWEngine.orientedDimensions(
+            width: max(1, Int(image.cropWidth.rounded())),
+            height: max(1, Int(image.cropHeight.rounded())),
+            orientation: image.orientation
+        )
+    }
+}
+
+nonisolated enum RAWNativePreparation: Sendable {
+    case native(RAWNativeSource)
+    case compatibility(RAWCompatibilityReason)
+}
+
+nonisolated enum RAWRenderRouterError: Error, Equatable, Sendable {
+    case metalUnavailable
+    case unsupportedSettings([RAWNativeUnsupportedFeature])
+}
+
+/// Selects the from-scratch Metal RAW engine for supported files and settings.
+///
+/// The compatibility route stays explicit so
+/// unsupported files never produce a subtly incorrect native render.
+nonisolated final class RAWRenderRouter: Sendable {
+    nonisolated static let shared = RAWRenderRouter()
+
+    private let engine: MetalRAWEngine?
+
+    nonisolated init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) {
+        engine = try? MetalRAWEngine(device: device)
+    }
+
+    /// Parses and uploads a supported DNG once.
+    ///
+    /// Successful files take one parser pass;
+    /// capability inspection is only repeated after a failed parse to explain fallback.
+    nonisolated func prepare(_ data: Data) -> RAWNativePreparation {
+        guard let engine else { return .compatibility(.metalUnavailable) }
+
+        do {
+            return .native(RAWNativeSource(asset: try engine.prepare(data)))
+        } catch {
+            guard let report = try? DNGParser.inspect(data) else {
+                return .compatibility(.invalidDNG)
+            }
+            guard !report.canRenderNatively else {
+                return .compatibility(.invalidDNG)
+            }
+            return .compatibility(.unsupportedFile(report.nativeBlockers))
+        }
+    }
+
+    nonisolated func renderPreview(
+        _ source: RAWNativeSource,
+        canvasWidth: Double,
+        canvasHeight: Double,
+        settings: RAWDevelopSettings
+    ) async throws -> MTLTexture {
+        let plan = Self.plan(for: settings)
+        guard plan.canRenderNatively else {
+            throw RAWRenderRouterError.unsupportedSettings(plan.unsupportedFeatures)
+        }
+        guard let engine else { throw RAWRenderRouterError.metalUnavailable }
+        return try await engine.renderPreview(
+            source.asset,
+            canvasWidth: canvasWidth,
+            canvasHeight: canvasHeight,
+            settings: plan.metalSettings
+        )
+    }
+
+    nonisolated func renderFullResolution(
+        _ source: RAWNativeSource,
+        settings: RAWDevelopSettings
+    ) async throws -> MTLTexture {
+        let plan = Self.plan(for: settings)
+        guard plan.canRenderNatively else {
+            throw RAWRenderRouterError.unsupportedSettings(plan.unsupportedFeatures)
+        }
+        guard let engine else { throw RAWRenderRouterError.metalUnavailable }
+        return try await engine.renderFullResolution(
+            source.asset,
+            settings: plan.metalSettings
+        )
+    }
+
+    nonisolated static func plan(for settings: RAWDevelopSettings) -> RAWNativeSettingsPlan {
+        let baseline = RAWDevelopSettings()
+        var unsupported: [RAWNativeUnsupportedFeature] = []
+
+        if settings.boostAmount != baseline.boostAmount { unsupported.append(.boostAmount) }
+        if settings.boostShadowAmount != baseline.boostShadowAmount {
+            unsupported.append(.boostShadowAmount)
+        }
+        if settings.shadowBias != baseline.shadowBias { unsupported.append(.shadowBias) }
+        if settings.edrAmount != baseline.edrAmount { unsupported.append(.extendedDynamicRange) }
+        if settings.temperature != baseline.temperature || settings.tint != baseline.tint {
+            unsupported.append(.whiteBalance)
+        }
+        if settings.noiseReduction != baseline.noiseReduction {
+            unsupported.append(.luminanceNoiseReduction)
+        }
+        if settings.colorNoiseReduction != baseline.colorNoiseReduction {
+            unsupported.append(.colorNoiseReduction)
+        }
+        if settings.sharpness != baseline.sharpness { unsupported.append(.sharpness) }
+        if settings.detail != baseline.detail { unsupported.append(.detail) }
+        if settings.rawContrast != baseline.rawContrast { unsupported.append(.contrast) }
+        if settings.localToneMap != baseline.localToneMap { unsupported.append(.localToneMap) }
+        // `nil` leaves lens handling to the backend and `false` explicitly asks
+        // for the unwarped sensor geometry the native engine already produces.
+        // Only an enabled correction promises work that Metal does not yet do.
+        if settings.lensCorrectionEnabled == true {
+            unsupported.append(.lensCorrection)
+        }
+        if settings.moireReduction != baseline.moireReduction {
+            unsupported.append(.moireReduction)
+        }
+        if settings.gamutMappingEnabled != baseline.gamutMappingEnabled {
+            unsupported.append(.gamutMapping)
+        }
+        if settings.highlightRecoveryEnabled != baseline.highlightRecoveryEnabled {
+            unsupported.append(.highlightRecovery)
+        }
+
+        return RAWNativeSettingsPlan(
+            metalSettings: MetalRAWDevelopSettings(exposureEV: settings.exposure),
+            unsupportedFeatures: unsupported
+        )
+    }
+}

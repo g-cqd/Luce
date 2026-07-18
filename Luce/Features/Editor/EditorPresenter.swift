@@ -281,18 +281,25 @@ final class EditorPresenter {
 
     // MARK: - Fast Preview toggle
 
-    /// Swap between the camera-supplied embedded JPEG thumbnail and a
-    /// real `CIRAWFilter` decode. RAW-only; no-op otherwise.
+    /// Swap between the camera-supplied embedded JPEG thumbnail and the
+    /// best available RAW backend. RAW-only; no-op otherwise.
     func toggleFastPreview() {
         guard session.document.hasRAWData else { return }
         if session.document.isShowingEmbeddedPreview {
             session.document.rawSettings = session.buildRAWSettings()
-            session.document.redecodeRAW(draft: false)
-        } else {
-            session.document.loadEmbeddedPreview()
+            session.scheduleRAWRedecode(
+                draft: false,
+                delayMilliseconds: 0,
+                onNonDraftCommitted: { [weak self] in
+                    self?.session.scheduleBaselineRender()
+                }
+            )
+            return
         }
+
+        session.document.loadEmbeddedPreview()
         session.startProcessingPipeline()
-        // Embedded JPEG vs CIRAWFilter decode produce different
+        // Embedded JPEG vs developed RAW produce different
         // `previewImage` pixels, so the cached baseline is stale.
         session.scheduleBaselineRender()
     }
@@ -397,6 +404,10 @@ final class EditorPresenter {
     }
 
     // MARK: - HQ Viewport
+
+    func updatePreviewCanvasPixelSize(_ size: CGSize) {
+        session.updatePreviewCanvasPixelSize(size)
+    }
 
     /// Called when the canvas's zoom/pan gesture settles. Builds the
     /// snapshot (honoring the global HDR toggle) and hands it to

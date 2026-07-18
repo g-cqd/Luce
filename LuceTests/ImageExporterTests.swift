@@ -63,6 +63,50 @@ struct ImageExporterTests {
         #expect(data[1] == 0x50)
     }
 
+    @Test func exportServiceUsesPreparedRAWForSupportedSettings() async throws {
+        let nativeSource = try preparedNativeSource()
+        let service = ExportService(pipeline: ImagePipeline(metal: try MetalContext()))
+        var settings = ExportSettings(format: .png)
+        settings.preserveMetadata = false
+
+        let data = try await service.export(
+            ExportRequest(
+                image: testImage,
+                rawData: nil,
+                snapshot: .identity,
+                metadata: nil,
+                settings: settings,
+                baseName: "native-raw",
+                nativeRAWSource: nativeSource,
+                rawDevelopSettings: RAWDevelopSettings()
+            ))
+
+        #expect(exportedDimensions(data) == CGSize(width: 2, height: 2))
+    }
+
+    @Test func exportServiceFallsBackForUnsupportedRAWSettings() async throws {
+        let nativeSource = try preparedNativeSource()
+        let service = ExportService(pipeline: ImagePipeline(metal: try MetalContext()))
+        var settings = ExportSettings(format: .png)
+        settings.preserveMetadata = false
+        var rawSettings = RAWDevelopSettings()
+        rawSettings.noiseReduction = 0.75
+
+        let data = try await service.export(
+            ExportRequest(
+                image: testImage,
+                rawData: nil,
+                snapshot: .identity,
+                metadata: nil,
+                settings: settings,
+                baseName: "compatibility-raw",
+                nativeRAWSource: nativeSource,
+                rawDevelopSettings: rawSettings
+            ))
+
+        #expect(exportedDimensions(data) == CGSize(width: 4, height: 4))
+    }
+
     // MARK: - TIFF Export
 
     @Test func exportTIFF() throws {
@@ -203,5 +247,23 @@ struct ImageExporterTests {
                 fileName: "test.dng"
             )
         }
+    }
+
+    private func preparedNativeSource() throws -> RAWNativeSource {
+        let preparation = RAWRenderRouter.shared.prepare(DNGTestFixture.linearRaw())
+        guard case .native(let source) = preparation else {
+            throw RAWRenderRouterError.metalUnavailable
+        }
+        return source
+    }
+
+    private func exportedDimensions(_ data: Data) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [String: Any],
+            let width = properties[kCGImagePropertyPixelWidth as String] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight as String] as? Int
+        else { return nil }
+        return CGSize(width: width, height: height)
     }
 }
