@@ -1,5 +1,6 @@
 import Foundation
 @preconcurrency import Metal
+import os
 
 nonisolated enum MetalRAWEngineError: Error, CustomStringConvertible, Sendable {
     case metalUnavailable
@@ -53,6 +54,11 @@ nonisolated struct MetalRAWAsset: Sendable {
 /// APIs then use the same scene-linear kernel recipe: previews aspect-fit the canvas;
 /// exports render every cropped sensor pixel in bounded dispatch tiles.
 nonisolated final class MetalRAWEngine: Sendable {
+    /// Instruments-visible phase markers; free when no tool is recording.
+    private static let signposter = OSSignposter(
+        subsystem: "studio.aemi.Luce",
+        category: "RAWDecode"
+    )
     private let device: MTLDevice
     private let previewQueue: MTLCommandQueue
     private let exportQueue: MTLCommandQueue
@@ -141,6 +147,14 @@ nonisolated final class MetalRAWEngine: Sendable {
             canvasWidth: Int(canvasWidth.rounded(.down)),
             canvasHeight: Int(canvasHeight.rounded(.down))
         )
+        let signpostID = Self.signposter.makeSignpostID()
+        let state = Self.signposter.beginInterval(
+            "renderPreview",
+            id: signpostID,
+            "\(dimensions.width)x\(dimensions.height)"
+        )
+        defer { Self.signposter.endInterval("renderPreview", state) }
+
         let output = try makeOutputTexture(dimensions: dimensions, label: "RAW canvas preview")
         try await render(
             asset,
@@ -170,6 +184,14 @@ nonisolated final class MetalRAWEngine: Sendable {
             height: max(1, Int(image.cropHeight.rounded())),
             orientation: image.orientation
         )
+        let signpostID = Self.signposter.makeSignpostID()
+        let state = Self.signposter.beginInterval(
+            "renderFullResolution",
+            id: signpostID,
+            "\(dimensions.width)x\(dimensions.height)"
+        )
+        defer { Self.signposter.endInterval("renderFullResolution", state) }
+
         let output = try makeOutputTexture(dimensions: dimensions, label: "RAW full resolution")
         try await render(
             asset,
@@ -302,6 +324,11 @@ nonisolated final class MetalRAWEngine: Sendable {
     }
 
     nonisolated private func commitAndWait(_ commandBuffer: MTLCommandBuffer) async throws {
+        // GPU submit -> completion as observed by the CPU-side awaiter.
+        let signpostID = Self.signposter.makeSignpostID()
+        let state = Self.signposter.beginInterval("gpuSubmitWait", id: signpostID)
+        defer { Self.signposter.endInterval("gpuSubmitWait", state) }
+
         try await withCheckedThrowingContinuation { continuation in
             commandBuffer.addCompletedHandler { completed in
                 if completed.status == .completed {

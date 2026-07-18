@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Bounds-checked classic TIFF/DNG parser with uncompressed and SOF3 strip decoding.
 ///
@@ -6,6 +7,11 @@ import Foundation
 /// O(n + s) time and O(n + s) space. The initial byte copy gives every later
 /// offset read a simple, auditable integer boundary check.
 nonisolated enum DNGParser {
+    /// Instruments-visible phase markers; free when no tool is recording.
+    private nonisolated static let signposter = OSSignposter(
+        subsystem: "studio.aemi.Luce",
+        category: "RAWDecode"
+    )
     private nonisolated static let maximumDirectoryCount = 64
     private nonisolated static let maximumEntriesPerDirectory = 4_096
     private nonisolated static let maximumDimension = 100_000
@@ -89,6 +95,10 @@ nonisolated enum DNGParser {
     }
 
     nonisolated static func parse(_ data: Data) throws -> DNGImage {
+        let parseSignpostID = signposter.makeSignpostID()
+        let parseState = signposter.beginInterval("parse", id: parseSignpostID, "\(data.count) bytes")
+        defer { signposter.endInterval("parse", parseState) }
+
         let reader = try TIFFReader(data: data)
         let directories = try readDirectories(reader: reader)
         guard let rawDirectory = try selectRawDirectory(directories) else {
@@ -351,6 +361,13 @@ nonisolated enum DNGParser {
         var outputIndex = 0
 
         for (stripIndex, strip) in strips.enumerated() {
+            let stripSignpostID = signposter.makeSignpostID()
+            let stripState = signposter.beginInterval(
+                "decodeStrip",
+                id: stripSignpostID,
+                "strip \(stripIndex): \(strip.byteCount) bytes, \(strip.rowCount) rows"
+            )
+            defer { signposter.endInterval("decodeStrip", stripState) }
             switch compression {
                 case 1:
                     for row in 0..<strip.rowCount {
