@@ -4,6 +4,7 @@ actor PhotoEditPresetStore {
     private let url: URL
     private var presets: [PhotoEditPreset] = []
     private var hasLoaded = false
+    private var loadTask: Task<[PhotoEditPreset], Never>?
 
     init() {
         self.url = Self.defaultURL()
@@ -40,15 +41,30 @@ actor PhotoEditPresetStore {
 
     private func ensureLoaded() async {
         guard !hasLoaded else { return }
+
+        // Memoize the in-flight load so concurrent callers share one disk
+        // read and all observe the populated `presets`. The actor is
+        // reentrant across the `await` below; setting `hasLoaded` up front
+        // would let a second caller (e.g. EditorPresenter.refreshPresets vs
+        // the App Intents PresetEntityQuery) return early and read the
+        // still-empty array.
+        let task: Task<[PhotoEditPreset], Never>
+        if let inFlight = loadTask {
+            task = inFlight
+        } else {
+            let fileURL = url
+            task = Task.detached(priority: .utility) {
+                guard let data = try? Data(contentsOf: fileURL) else {
+                    return [PhotoEditPreset]()
+                }
+                return (try? JSONDecoder().decode([PhotoEditPreset].self, from: data)) ?? []
+            }
+            loadTask = task
+        }
+
+        presets = await task.value
         hasLoaded = true
-
-        let fileURL = url
-        let decoded = await Task.detached(priority: .utility) {
-            guard let data = try? Data(contentsOf: fileURL) else { return [PhotoEditPreset]() }
-            return (try? JSONDecoder().decode([PhotoEditPreset].self, from: data)) ?? []
-        }.value
-
-        presets = decoded
+        loadTask = nil
     }
 
     private func persist() async throws {
