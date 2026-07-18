@@ -25,6 +25,7 @@ struct CompactLibrarySection: View {
                 Task { await libraryPresenter.onSelectAsset(asset) }
             }
         )
+        .task { await libraryPresenter.onAppear() }
     }
 
     private static func makePresenter(presenter: EditorPresenter) -> LibraryPresenter {

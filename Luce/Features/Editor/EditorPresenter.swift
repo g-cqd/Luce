@@ -172,10 +172,12 @@ final class EditorPresenter {
             self?.undoController.clear(to: snapshot)
         }
 
-        Task { [weak self] in
-            guard let self else { return }
-            await self.library.requestAccessIfNeeded()
-            await self.refreshPresets()
+        // Preset warm-up is presenter-lifetime background work. Photo-library
+        // authorization is deliberately NOT requested here: the library UI asks
+        // in-context (LibraryPresenter.onAppear), and a test process must never
+        // touch TCC — a cold simulator clone can wedge on the privacy service.
+        taskProvider.task(role: .observation) { [weak self] in
+            await self?.refreshPresets()
         }
     }
 
