@@ -484,6 +484,10 @@ nonisolated private struct HuffmanTable {
     private let maximumCodes: [Int]
     private let valueOffsets: [Int]
     private let symbols: [UInt8]
+    /// 256-entry fast path indexed by the next eight entropy bits: a nonzero
+    /// entry packs (code length << 8 | symbol) for every code of eight or
+    /// fewer bits. Zero sends the prefix to the canonical walk.
+    private let lookahead: [UInt16]
 
     init(counts: [Int], symbols: [UInt8]) throws {
         guard counts.count == 16, counts.reduce(0, +) == symbols.count else {
@@ -492,6 +496,7 @@ nonisolated private struct HuffmanTable {
         var minimumCodes = Array(repeating: -1, count: 17)
         var maximumCodes = Array(repeating: -1, count: 17)
         var valueOffsets = Array(repeating: 0, count: 17)
+        var lookahead = [UInt16](repeating: 0, count: 256)
         var code = 0
         var symbolIndex = 0
         for length in 1...16 {
@@ -503,6 +508,17 @@ nonisolated private struct HuffmanTable {
                 minimumCodes[length] = code
                 maximumCodes[length] = code + count - 1
                 valueOffsets[length] = symbolIndex - code
+                if length <= 8 {
+                    // The subscription guard bounds every slot below 256.
+                    let shift = 8 - length
+                    for codeOffset in 0..<count {
+                        let entry = UInt16(length) << 8 | UInt16(symbols[symbolIndex + codeOffset])
+                        let firstSlot = (code + codeOffset) << shift
+                        for slot in firstSlot..<(firstSlot + (1 << shift)) {
+                            lookahead[slot] = entry
+                        }
+                    }
+                }
                 symbolIndex += count
             }
             code = (code + count) << 1
@@ -511,9 +527,19 @@ nonisolated private struct HuffmanTable {
         self.maximumCodes = maximumCodes
         self.valueOffsets = valueOffsets
         self.symbols = symbols
+        self.lookahead = lookahead
     }
 
     func decodeSymbol(from reader: inout EntropyReader) throws -> UInt8 {
+        if let peeked = reader.peekByte() {
+            let entry = lookahead[Int(peeked)]
+            if entry != 0 {
+                reader.consume(bitCount: Int(entry >> 8))
+                return UInt8(truncatingIfNeeded: entry)
+            }
+        }
+        // Codes longer than eight bits — or a stream tail shorter than eight
+        // bits — take the canonical length-by-length walk.
         var code = 0
         for length in 1...16 {
             code = code << 1 | Int(try reader.bit())
@@ -529,11 +555,20 @@ nonisolated private struct HuffmanTable {
     }
 }
 
+/// Entropy bit reader over a 64-bit refill buffer with marker-safe boundaries.
+///
+/// `refill` consumes whole entropy bytes — unstuffing 0xFF00 on the way in —
+/// and never crosses a marker (0xFF followed by nonzero) or the end of the
+/// slice, so buffered reads cannot run past the entropy stream. A read that
+/// starves before a marker or the stream end throws, preserving the strict
+/// truncation behavior of the unbuffered reader.
 nonisolated private struct EntropyReader {
     let bytes: ArraySlice<UInt8>
     private var offset: Int
-    private var currentByte: UInt8 = 0
-    private var remainingBits = 0
+    /// Unconsumed entropy bits, left-aligned at the most significant end.
+    private var bitBuffer: UInt64 = 0
+    /// Number of valid bits at the top of `bitBuffer`.
+    private var bitCount = 0
 
     init(bytes: ArraySlice<UInt8>, offset: Int) {
         self.bytes = bytes
@@ -541,24 +576,51 @@ nonisolated private struct EntropyReader {
     }
 
     mutating func bit() throws -> UInt8 {
-        if remainingBits == 0 {
-            currentByte = try entropyByte()
-            remainingBits = 8
+        if bitCount == 0 {
+            refill()
+            guard bitCount > 0 else {
+                throw DNGError.invalidLosslessJPEG("truncated entropy data")
+            }
         }
-        remainingBits -= 1
-        return currentByte >> remainingBits & 1
-    }
-
-    mutating func bits(count: Int) throws -> Int {
-        var result = 0
-        for _ in 0..<count {
-            result = result << 1 | Int(try bit())
-        }
+        let result = UInt8(truncatingIfNeeded: bitBuffer >> 63)
+        bitBuffer <<= 1
+        bitCount -= 1
         return result
     }
 
+    mutating func bits(count: Int) throws -> Int {
+        guard count > 0 else { return 0 }
+        if bitCount < count {
+            refill()
+            guard bitCount >= count else {
+                throw DNGError.invalidLosslessJPEG("truncated entropy data")
+            }
+        }
+        let result = Int(bitBuffer >> (64 - count))
+        bitBuffer <<= count
+        bitCount -= count
+        return result
+    }
+
+    /// Returns the next eight entropy bits without consuming them, or nil when
+    /// fewer than eight remain before a marker or the end of the stream.
+    mutating func peekByte() -> UInt8? {
+        if bitCount < 8 {
+            refill()
+            guard bitCount >= 8 else { return nil }
+        }
+        return UInt8(truncatingIfNeeded: bitBuffer >> 56)
+    }
+
+    /// Consumes bits previously observed through `peekByte`.
+    mutating func consume(bitCount count: Int) {
+        assert(count <= bitCount)
+        bitBuffer <<= count
+        bitCount -= count
+    }
+
     mutating func consumeRestart(expectedIndex: Int) throws {
-        remainingBits = 0
+        try discardPadding(before: "restart marker")
         let marker = try marker(context: "restart marker")
         let expected = UInt8(0xD0 + expectedIndex)
         guard marker == expected else {
@@ -569,7 +631,7 @@ nonisolated private struct EntropyReader {
     }
 
     mutating func consumeEndOfImage() throws {
-        remainingBits = 0
+        try discardPadding(before: "EOI marker")
         let value = try marker(context: "EOI marker")
         guard value == 0xD9 else {
             throw DNGError.invalidLosslessJPEG("expected EOI marker")
@@ -578,16 +640,38 @@ nonisolated private struct EntropyReader {
         // routinely round up, so strictness ends at the entropy stream.
     }
 
-    private mutating func entropyByte() throws -> UInt8 {
-        let value = try rawByte(context: "entropy byte")
-        guard value == 0xFF else { return value }
-        let following = try rawByte(context: "stuffed entropy byte")
-        guard following == 0 else {
-            throw DNGError.invalidLosslessJPEG(
-                "unexpected marker 0x\(String(following, radix: 16)) in entropy data"
-            )
+    /// Drops the byte-alignment padding bits that precede every marker.
+    ///
+    /// Refill stops at markers, so at a marker boundary the buffer can hold at
+    /// most the tail of the final partial byte. Eight or more leftover bits
+    /// mean whole entropy bytes sit where the marker belongs — the streams the
+    /// unbuffered reader rejected byte by byte.
+    private mutating func discardPadding(before context: String) throws {
+        guard bitCount < 8 else {
+            throw DNGError.invalidLosslessJPEG("unexpected entropy data before the \(context)")
         }
-        return 0xFF
+        bitBuffer = 0
+        bitCount = 0
+    }
+
+    /// Buffers whole entropy bytes until at least 57 bits are available or the
+    /// stream reaches a marker, truncated stuffing, or its end.
+    private mutating func refill() {
+        while bitCount <= 56 {
+            guard offset < bytes.endIndex else { return }
+            let value = bytes[offset]
+            if value == 0xFF {
+                let next = offset + 1
+                guard next < bytes.endIndex, bytes[next] == 0 else { return }
+                bitBuffer |= UInt64(0xFF) << (56 - bitCount)
+                bitCount += 8
+                offset = next + 1
+            } else {
+                bitBuffer |= UInt64(value) << (56 - bitCount)
+                bitCount += 8
+                offset += 1
+            }
+        }
     }
 
     private mutating func marker(context: String) throws -> UInt8 {
