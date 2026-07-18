@@ -120,8 +120,9 @@ final class UndoController {
             if delayMilliseconds > 0 {
                 try? await clock.sleep(for: .milliseconds(delayMilliseconds))
             }
-            guard let self, !Task.isCancelled else { return }
-            _ = self  // silence unused-capture warning
+            // Liveness gate only — `onFire` captures its own targets and
+            // needs nothing from `self`, so check without binding it.
+            guard self != nil, !Task.isCancelled else { return }
             onFire()
         }
     }

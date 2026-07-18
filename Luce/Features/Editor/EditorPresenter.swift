@@ -110,6 +110,11 @@ final class EditorPresenter {
 
     // MARK: - Private
 
+    /// Spawn seam for the presenter's own unstructured tasks (image loads).
+    /// Production passes `DefaultTaskProvider()`; tests inject a spy and
+    /// await real completion instead of polling. Shared with the composed
+    /// session / HQ / focus-pull sub-components.
+    private let taskProvider: any TaskProvider
     private var loadTask: Task<Void, Never>?
 
     // MARK: - Init
@@ -121,6 +126,7 @@ final class EditorPresenter {
         taskProvider: any TaskProvider = DefaultTaskProvider()
     ) {
         self.library = library
+        self.taskProvider = taskProvider
         let session = EditorSession(
             photoEditStore: photoEditStore,
             clock: clock,
@@ -222,7 +228,7 @@ final class EditorPresenter {
         session.isProcessing = true
         errorMessage = nil
 
-        loadTask = Task { [weak self, url] in
+        loadTask = taskProvider.task(role: .observation) { [weak self, url] in
             guard let self else { return }
             do {
                 let payload = try await photoImport.loadPayloadFromFileURL(url)
@@ -264,7 +270,7 @@ final class EditorPresenter {
         session.isProcessing = true
         errorMessage = nil
 
-        loadTask = Task { [weak self, library, photoImport] in
+        loadTask = taskProvider.task(role: .observation) { [weak self, library, photoImport] in
             guard let self else { return }
             do {
                 let payload = try await photoImport.loadPayloadFromAsset(asset, library)
