@@ -1,3 +1,6 @@
+import AemiConcurrency
+import AemiTesting
+import Foundation
 import SwiftUI
 import Testing
 
@@ -13,36 +16,43 @@ import Testing
 /// and render loop are not exercised here — `EditorSession` is
 /// created with a stock `ImagePipeline`, but the tests stop short of
 /// triggering a render.
+///
+/// Each fixture is built on `TestClock` + `TaskProviderSpy`: the
+/// 100 ms history-commit and 300 ms persistence debounces park on the
+/// virtual clock instead of firing on real timers after the test ends
+/// (the previous fixture leaked both — including a real write to the
+/// default app-support `PhotoEditStore`). The spy's teardown safety
+/// net cancels anything left parked.
 @Suite("AdjustmentPresenter")
 @MainActor
 struct AdjustmentPresenterTests {
     // MARK: - Rendered float binding
 
     @Test func renderedFloatWriteReachesDocument() {
-        let presenter = Self.makePresenter()
+        let fixture = Fixture()
 
-        presenter.updateRenderedParameter(\.exposure, to: 1.25)
+        fixture.presenter.updateRenderedParameter(\.exposure, to: 1.25)
 
-        #expect(presenter.document.parameters.exposure == 1.25)
+        #expect(fixture.presenter.document.parameters.exposure == 1.25)
     }
 
     @Test func renderedFloatBindingMirrorsUpdateMethod() {
-        let presenter = Self.makePresenter()
-        let binding = presenter.renderedFloat(\.contrast)
+        let fixture = Fixture()
+        let binding = fixture.presenter.renderedFloat(\.contrast)
 
         binding.wrappedValue = 0.4
 
-        #expect(presenter.document.parameters.contrast == 0.4)
+        #expect(fixture.presenter.document.parameters.contrast == 0.4)
     }
 
     // MARK: - Rendered bool binding
 
     @Test func renderedBoolToggleReachesDocument() {
-        let presenter = Self.makePresenter()
+        let fixture = Fixture()
 
-        presenter.updateRenderedParameter(\.halationEnabled, to: true)
+        fixture.presenter.updateRenderedParameter(\.halationEnabled, to: true)
 
-        #expect(presenter.document.parameters.halationEnabled == true)
+        #expect(fixture.presenter.document.parameters.halationEnabled == true)
     }
 
     // MARK: - RAW editing flag
@@ -50,11 +60,11 @@ struct AdjustmentPresenterTests {
     @Test func setRawAdjustmentEditingNoOpsForNonRAWDocument() {
         // The stock fixture has no RAW data, so the session guards
         // the flag — it stays false regardless of the call.
-        let presenter = Self.makePresenter()
+        let fixture = Fixture()
 
-        presenter.setRawAdjustmentEditing(true)
+        fixture.presenter.setRawAdjustmentEditing(true)
 
-        #expect(presenter.document.hasRAWData == false)
+        #expect(fixture.presenter.document.hasRAWData == false)
     }
 
     // MARK: - ProRAW guard
@@ -65,34 +75,62 @@ struct AdjustmentPresenterTests {
         // `updateProRAWEnabled` with the current value must not trigger
         // `reloadRAW` / `startProcessingPipeline` — verified indirectly
         // by the parameter staying at its initial value with no crash.
-        let presenter = Self.makePresenter()
-        let initial = presenter.document.parameters.proRAWEnabled
+        let fixture = Fixture()
+        let initial = fixture.presenter.document.parameters.proRAWEnabled
 
-        presenter.updateProRAWEnabled(initial)
+        fixture.presenter.updateProRAWEnabled(initial)
 
         // No state change.
-        #expect(presenter.document.parameters.proRAWEnabled == initial)
+        #expect(fixture.presenter.document.parameters.proRAWEnabled == initial)
     }
 
     // MARK: - Baseline mirrors document
 
     @Test func baselineReflectsDocumentBaselineSnapshot() {
-        let presenter = Self.makePresenter()
+        let fixture = Fixture()
 
         // The identity document's baseline snapshot is `.identity` —
         // exposure 0. Writing a new exposure value must not move the
         // baseline, only the live parameter.
-        presenter.updateRenderedParameter(\.exposure, to: 0.75)
+        fixture.presenter.updateRenderedParameter(\.exposure, to: 0.75)
 
-        #expect(presenter.document.parameters.exposure == 0.75)
-        #expect(presenter.baseline.exposure == 0)
+        #expect(fixture.presenter.document.parameters.exposure == 0.75)
+        #expect(fixture.presenter.baseline.exposure == 0)
     }
 
     // MARK: - Fixture
 
-    private static func makePresenter() -> AdjustmentPresenter {
-        let session = EditorSession()
-        let undo = UndoController()
-        return AdjustmentPresenter(session: session, undoController: undo)
+    /// Retains the full graph (presenter holds session/undo strongly,
+    /// but the clock/spy handles are kept for explicit teardown).
+    @MainActor
+    private struct Fixture {
+        let clock: TestClock
+        let spy: TaskProviderSpy
+        let undoController: UndoController
+        let presenter: AdjustmentPresenter
+
+        init() {
+            let clock = TestClock()
+            let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+            let storeURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent(
+                    "AdjustmentPresenterTests-\(UUID().uuidString)",
+                    isDirectory: true
+                )
+                .appendingPathComponent("PhotoEdits.json")
+            let session = EditorSession(
+                photoEditStore: PhotoEditStore(url: storeURL),
+                clock: clock,
+                taskProvider: spy
+            )
+            let undoController = UndoController(clock: clock)
+            self.clock = clock
+            self.spy = spy
+            self.undoController = undoController
+            self.presenter = AdjustmentPresenter(
+                session: session,
+                undoController: undoController
+            )
+        }
     }
 }

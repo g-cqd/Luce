@@ -1,22 +1,38 @@
+import AemiConcurrency
 import AemiTesting
 import Testing
 
 @testable import Luce
 
+/// History (undo/redo) tests for `EditorPresenter`, driven fully on
+/// `TestClock` + `TaskProviderSpy`: the 100 ms history-commit debounce
+/// is released with `advance(by:)` after a `waitForSleepers` rendezvous
+/// instead of waiting wall-clock time. The debounced persistence write
+/// (300 ms) is deliberately left parked on the virtual clock — these
+/// tests never assert on the store — and is cancelled by the spy's
+/// teardown safety net.
 @Suite("EditorPresenter History Tests")
 struct EditorPresenterHistoryTests {
     @MainActor
     @Test func undoAndRedoRestoreRenderedEdits() async throws {
-        let viewModel = EditorPresenter()
+        let clock = TestClock()
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let viewModel = EditorPresenter(clock: clock, taskProvider: spy)
         let commits = AsyncSemaphore()
         viewModel.undoController.onDidCommit = { _ in commits.signal() }
 
-        // Two distinct-keypath updates produce two commits: the
-        // keypath switch in `updateRenderedParameter` force-flushes
-        // the prior pending commit synchronously, and the new
-        // keypath's debounce fires after ~100ms.
+        // Two distinct-keypath updates produce two commits: the keypath
+        // switch in `updateRenderedParameter` force-flushes the prior
+        // pending commit synchronously (commit #1, which also spawns
+        // the persistence debounce), and the new keypath's debounce
+        // fires once the clock passes 100 ms (commit #2).
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.25)
         viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.4)
+        // Rendezvous with BOTH queued sleepers — the surviving commit
+        // debounce (100 ms) and commit #1's persistence task (300 ms) —
+        // then release only the commit.
+        try await clock.waitForSleepers(count: 2)
+        clock.advance(by: .milliseconds(100))
         try await commits.wait()
         try await commits.wait()
 
@@ -37,11 +53,13 @@ struct EditorPresenterHistoryTests {
         // tight succession — faster than the pipeline can settle — must not
         // underflow the UndoManager's group stack or corrupt history state.
         //
-        // Five distinct-keypath updates produce five commits: each
-        // keypath switch force-flushes the prior pending commit
-        // synchronously, plus the final debounced commit fires
-        // afterward.
-        let viewModel = EditorPresenter()
+        // Five distinct-keypath updates produce five commits: each keypath
+        // switch force-flushes the prior pending commit synchronously
+        // (commits #1–#4), plus the final debounced commit (#5) fires
+        // after the clock passes 100 ms.
+        let clock = TestClock()
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let viewModel = EditorPresenter(clock: clock, taskProvider: spy)
         let commits = AsyncSemaphore()
         viewModel.undoController.onDidCommit = { _ in commits.signal() }
 
@@ -52,6 +70,11 @@ struct EditorPresenterHistoryTests {
             viewModel.adjustments.updateRenderedParameter(
                 keyPath, to: Float(index + 1) * 0.2)
         }
+        // Live sleepers after the burst: the final commit debounce plus
+        // the latest persistence debounce (every earlier one of each kind
+        // was cancelled before it could reach `clock.sleep`).
+        try await clock.waitForSleepers(count: 2)
+        clock.advance(by: .milliseconds(100))
         for _ in 0..<keyPaths.count {
             try await commits.wait()
         }
@@ -73,11 +96,16 @@ struct EditorPresenterHistoryTests {
     @Test func undoIsGatedByApplyingFlag() async throws {
         // Directly verifies the re-entry guard: while isApplyingUndoRedo is
         // true, further calls to undo()/redo() are dropped.
-        let viewModel = EditorPresenter()
+        let clock = TestClock()
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let viewModel = EditorPresenter(clock: clock, taskProvider: spy)
         let gate = TaskGate()
         viewModel.undoController.onDidCommit = { _ in gate.open() }
 
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.6)
+        // Single pending sleeper: the commit debounce.
+        try await clock.waitForSleepers()
+        clock.advance(by: .milliseconds(100))
         try await gate.wait()
 
         #expect(viewModel.canUndo == true)
@@ -91,12 +119,18 @@ struct EditorPresenterHistoryTests {
 
     @MainActor
     @Test func newEditAfterUndoDropsRedoBranch() async throws {
-        let viewModel = EditorPresenter()
+        let clock = TestClock()
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let viewModel = EditorPresenter(clock: clock, taskProvider: spy)
         let commits = AsyncSemaphore()
         viewModel.undoController.onDidCommit = { _ in commits.signal() }
 
         viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.8)
         viewModel.adjustments.updateRenderedParameter(\.brightness, to: 0.25)
+        // Commit #1 flushed synchronously above; its persistence task and
+        // the surviving brightness debounce are the two queued sleepers.
+        try await clock.waitForSleepers(count: 2)
+        clock.advance(by: .milliseconds(100))
         try await commits.wait()
         try await commits.wait()
 
@@ -104,6 +138,11 @@ struct EditorPresenterHistoryTests {
         #expect(viewModel.canRedo == true)
 
         viewModel.adjustments.updateRenderedParameter(\.contrast, to: 0.5)
+        // One NEW sleeper past this point: the contrast commit debounce
+        // (commit #2's parked persistence task registered earlier and
+        // does not count toward the rendezvous).
+        try await clock.waitForSleepers()
+        clock.advance(by: .milliseconds(100))
         try await commits.wait()
 
         #expect(viewModel.document.parameters.brightness == 0)

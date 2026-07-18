@@ -1,3 +1,4 @@
+import AemiConcurrency
 import AemiTesting
 import CoreImage
 import Dependence
@@ -5,17 +6,35 @@ import Testing
 
 @testable import Luce
 
+/// End-to-end photo-switch tests for `EditorPresenter` against the live
+/// `PhotoImportClient` decode path.
+///
+/// Two determinism seams:
+/// - `withHostDependencies` (app-image binder) instead of
+///   `withDependencies`: the test bundle embeds its own static copy of
+///   `Dependence`, so binding the override on the test image leaves the
+///   presenter — which resolves through the app image's task-local —
+///   reading the `.unimplemented` default. See `DependencyTestSupport`.
+/// - `TestClock` + `TaskProviderSpy`: the 100 ms history-commit and
+///   300 ms persistence debounces are released with `advance(by:)`
+///   after `waitForSleepers` rendezvous — no wall-clock waits.
 @Suite("EditorPresenter Gallery Tests")
 struct EditorPresenterGalleryTests {
     @MainActor
     @Test func loadImageSetsActivePhotoAndRestoresPersistedEdits() async throws {
-        try await withDependencies {
+        try await withHostDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
                 .appendingPathComponent("PhotoEdits.json")
-            let viewModel = EditorPresenter(photoEditStore: PhotoEditStore(url: storeURL))
+            let clock = TestClock()
+            let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+            let viewModel = EditorPresenter(
+                photoEditStore: PhotoEditStore(url: storeURL),
+                clock: clock,
+                taskProvider: spy
+            )
             defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
             let firstID = "file:/tmp/\(UUID().uuidString)-1.png"
@@ -23,13 +42,22 @@ struct EditorPresenterGalleryTests {
 
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: firstID)
+            #expect(viewModel.activePhotoID == firstID)
 
-            // Wait for the history commit, then drain the debounced
-            // persistence write so the on-disk edit is ready for restore.
+            // Drive the commit debounce (100 ms), then the persistence
+            // debounce (300 ms), each behind its own sleeper rendezvous.
             let commit = TaskGate()
             viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.2)
+            try await clock.waitForSleepers()
+            clock.advance(by: .milliseconds(100))
+            // Suspending here lets the released commit run: it opens the
+            // gate (a latch — safe to await afterwards) and spawns the
+            // persistence task, whose `clock.sleep` registration is the
+            // one additional sleeper this rendezvous waits for.
+            try await clock.waitForSleepers()
             try await commit.wait()
+            clock.advance(by: .milliseconds(300))
             await viewModel.session.awaitPendingPersistence()
 
             await viewModel.loadImage(
@@ -51,13 +79,19 @@ struct EditorPresenterGalleryTests {
 
     @MainActor
     @Test func clearActivePhotoResetsEditor() async throws {
-        await withDependencies {
+        await withHostDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
                 .appendingPathComponent("PhotoEdits.json")
-            let viewModel = EditorPresenter(photoEditStore: PhotoEditStore(url: storeURL))
+            let clock = TestClock()
+            let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+            let viewModel = EditorPresenter(
+                photoEditStore: PhotoEditStore(url: storeURL),
+                clock: clock,
+                taskProvider: spy
+            )
             defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
             let onlyID = "file:/tmp/\(UUID().uuidString).png"
@@ -75,14 +109,20 @@ struct EditorPresenterGalleryTests {
 
     @MainActor
     @Test func editedPhotoIDsTracksModifiedPhotos() async throws {
-        try await withDependencies {
+        try await withHostDependencies {
             $0.photoImport = .live
         } operation: { @MainActor in
             let storeURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
                 .appendingPathComponent("PhotoEdits.json")
             let store = PhotoEditStore(url: storeURL)
-            let viewModel = EditorPresenter(photoEditStore: store)
+            let clock = TestClock()
+            let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+            let viewModel = EditorPresenter(
+                photoEditStore: store,
+                clock: clock,
+                taskProvider: spy
+            )
             defer { try? FileManager.default.removeItem(at: storeURL.deletingLastPathComponent()) }
 
             let photoID = "file:/tmp/\(UUID().uuidString).png"
@@ -93,8 +133,14 @@ struct EditorPresenterGalleryTests {
             let commit = TaskGate()
             viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.5)
+            // Commit debounce → sleeper → release; then persistence
+            // debounce → sleeper → release. Same two-phase rendezvous as
+            // above — virtual time instead of an 800 ms wall-clock sleep.
+            try await clock.waitForSleepers()
+            clock.advance(by: .milliseconds(100))
+            try await clock.waitForSleepers()
             try await commit.wait()
-            // Drain debounced persistence rather than sleeping 800ms.
+            clock.advance(by: .milliseconds(300))
             await viewModel.session.awaitPendingPersistence()
 
             #expect(viewModel.editedPhotoIDs.contains(photoID))

@@ -1,3 +1,5 @@
+import AemiConcurrency
+import AemiTesting
 import ConcurrencyExtras
 import Dependence
 import DependenceTesting
@@ -10,11 +12,16 @@ import Testing
 ///
 /// Demonstrates that:
 ///   1. `EditorPresenter` reads `\.photoImport` from the ambient
-///      `withDependencies` scope — no init-parameter plumbing required.
-///   2. The other three closures default to `.unimplemented` via
-///      `testValue`, so an accidental dependency reach in production code
-///      surfaces immediately as a test failure rather than silently using
-///      the live implementation.
+///      dependency scope — no init-parameter plumbing required. The
+///      scope must be bound through `withHostDependencies` (the
+///      app-image binder): the test bundle statically embeds its own
+///      copy of `Dependence`, so a plain `withDependencies` binds a
+///      task-local the presenter never consults. See
+///      `DependencyTestSupport`.
+///   2. The other closures default to fail-on-call sentinels via
+///      `testValue`, so an accidental dependency reach in production
+///      code surfaces immediately rather than silently using the live
+///      implementation.
 ///   3. `LockIsolated` (from `swift-concurrency-extras`) gives deterministic
 ///      capture under Swift 6 strict concurrency without the test having to
 ///      reach for a custom actor. `Dependence` doesn't re-export it so the
@@ -44,10 +51,16 @@ struct EditorPresenterPhotoImportTests {
             }
         )
 
-        await withDependencies {
+        await withHostDependencies {
             $0.photoImport = stub
         } operation: { @MainActor in
-            let presenter = EditorPresenter()
+            // TestClock + spy so the install's pipeline loops and any
+            // parked debounce are torn down deterministically by the
+            // spy instead of leaking real-time work past the test.
+            let presenter = EditorPresenter(
+                clock: TestClock(),
+                taskProvider: TaskProviderSpy(defaultTimeout: .seconds(5))
+            )
             let bytes = Data([0xDE, 0xAD, 0xBE, 0xEF])
             await presenter.loadImage(data: bytes)
 
