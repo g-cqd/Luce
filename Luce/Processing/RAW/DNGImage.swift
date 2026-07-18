@@ -27,6 +27,7 @@ nonisolated struct DNGImage: Sendable {
     let baselineExposure: Float
     let stageTwoGainMaps: [DNGGainMapOpcode]
     let profileGainTableMap: DNGProfileGainTableMap?
+    let profileToneCurve: DNGProfileToneCurve?
     let cameraToRIMMRGB: RAWMatrix3x3
     let cameraToWorkingRGB: RAWMatrix3x3
 }

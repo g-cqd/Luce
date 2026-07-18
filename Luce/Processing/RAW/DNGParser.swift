@@ -112,18 +112,8 @@ nonisolated enum DNGParser {
             throw DNGError.invalidTag(50_732, "BaselineSharpness must be nonnegative")
         }
 
-        let profileToneCurvePointCount: Int
-        if let curve = metadata.entry(50_940) {
-            let values = try curve.floatValues(reader: reader)
-            guard values.count >= 4, values.count <= 8_192, values.count.isMultiple(of: 2),
-                values.allSatisfy(\.isFinite)
-            else {
-                throw DNGError.invalidTag(50_940, "ProfileToneCurve must contain finite x/y pairs")
-            }
-            profileToneCurvePointCount = values.count / 2
-        } else {
-            profileToneCurvePointCount = 0
-        }
+        let profileToneCurvePointCount =
+            try profileToneCurve(lookup: metadata, reader: reader)?.pointCount ?? 0
 
         let opcodeAnalysis = try opcodeAnalysis(metadata: metadata, reader: reader)
         let profileGainTableMapVersion: DNGProfileGainTableMapVersion?
@@ -334,6 +324,7 @@ nonisolated enum DNGParser {
         }
 
         let baselineExposure = try totalBaselineExposure(lookup: metadata, reader: reader)
+        let profileToneCurve = try profileToneCurve(lookup: metadata, reader: reader)
         let colorTransforms = try cameraColorTransforms(lookup: metadata, reader: reader)
 
         return DNGImage(
@@ -364,9 +355,37 @@ nonisolated enum DNGParser {
             baselineExposure: baselineExposure,
             stageTwoGainMaps: opcodeAnalysis.stageTwoGainMaps,
             profileGainTableMap: profileGainMap,
+            profileToneCurve: profileToneCurve,
             cameraToRIMMRGB: colorTransforms.cameraToRIMM,
             cameraToWorkingRGB: colorTransforms.cameraToWorking
         )
+    }
+
+    nonisolated private static func profileToneCurve(
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> DNGProfileToneCurve? {
+        guard let entry = lookup.entry(50_940) else { return nil }
+        guard entry.fieldType == 11 else {
+            throw DNGError.invalidTag(50_940, "ProfileToneCurve must use FLOAT values")
+        }
+        let values = try entry.floatValues(reader: reader)
+        guard values.count >= 4, values.count <= 16_384, values.count.isMultiple(of: 2) else {
+            throw DNGError.invalidTag(50_940, "ProfileToneCurve must contain 2...8192 x/y pairs")
+        }
+        var previousX: Float?
+        for index in stride(from: 0, to: values.count, by: 2) {
+            let x = values[index]
+            let y = values[index + 1]
+            guard x.isFinite, y.isFinite, (0...1).contains(x), (0...1).contains(y) else {
+                throw DNGError.invalidTag(50_940, "ProfileToneCurve coordinates must be finite in 0...1")
+            }
+            if let previousX, x <= previousX {
+                throw DNGError.invalidTag(50_940, "ProfileToneCurve x coordinates must increase")
+            }
+            previousX = x
+        }
+        return DNGProfileToneCurve(validatedCoordinates: values)
     }
 
     nonisolated private static func readDirectories(reader: TIFFReader) throws -> [TIFFDirectory] {

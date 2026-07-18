@@ -28,6 +28,7 @@ struct RawDevelopParameters {
     uint gainPointsV;
     uint gainPointsH;
     uint gainTablePoints;
+    uint profileToneCurveIntervalCount;
     uint tileOriginX;
     uint tileOriginY;
     uint tileWidth;
@@ -548,6 +549,45 @@ static inline float3 applyProfileGain(
     return cameraRGB * profileGain(gainTable, sourcePoint, rimmRGB, p);
 }
 
+static inline float profileToneValue(
+    device const float* curve,
+    float input,
+    constant RawDevelopParameters& p
+) {
+    float position = clamp(input, 0.0f, 1.0f) * float(p.profileToneCurveIntervalCount);
+    uint lower = min(uint(position), p.profileToneCurveIntervalCount);
+    uint upper = min(lower + 1u, p.profileToneCurveIntervalCount);
+    return mix(curve[lower], curve[upper], position - float(lower));
+}
+
+// Adobe's BaselineRGBTone curves the minimum and maximum components and
+// linearly preserves the middle component's relative position. The operation
+// is performed in linear RIMM/ROMM RGB, not in the final working gamut.
+static inline float3 applyProfileToneCurve(
+    device const float* curve,
+    float3 rimmRGB,
+    constant RawDevelopParameters& p
+) {
+    float3 pinned = clamp(rimmRGB, 0.0f, 1.0f);
+    float minimum = min(pinned.r, min(pinned.g, pinned.b));
+    float maximum = max(pinned.r, max(pinned.g, pinned.b));
+    if (maximum == minimum) {
+        return float3(profileToneValue(curve, minimum, p));
+    }
+    float mappedMinimum = profileToneValue(curve, minimum, p);
+    float mappedMaximum = profileToneValue(curve, maximum, p);
+    float scale = (mappedMaximum - mappedMinimum) / (maximum - minimum);
+    return mappedMinimum + (pinned - minimum) * scale;
+}
+
+static inline float3 rimmToWorkingRGB(float3 rimmRGB) {
+    return float3(
+        dot(float3(1.6324894f, -0.3797909f, -0.2528472f), rimmRGB),
+        dot(float3(-0.15377884f, 1.1668034f, -0.012947206f), rimmRGB),
+        dot(float3(0.010397216f, -0.062812775f, 1.0521502f), rimmRGB)
+    );
+}
+
 static inline float3 developAt(
     device const ushort* samples,
     device const ushort* linearization,
@@ -613,6 +653,7 @@ kernel void raw_develop(
     device const float* gainTable [[buffer(3)]],
     device const OpcodeGainMapDescriptor* stageTwoGainMaps [[buffer(4)]],
     device const float* stageTwoGains [[buffer(5)]],
+    device const float* profileToneCurve [[buffer(6)]],
     texture2d<float, access::write> output [[texture(0)]],
     uint2 localID [[thread_position_in_grid]]
 ) {
@@ -634,10 +675,20 @@ kernel void raw_develop(
         sourcePoint,
         p
     );
-    float3 workingRGB = float3(
-        dot(float3(p.m00, p.m01, p.m02), cameraRGB),
-        dot(float3(p.m10, p.m11, p.m12), cameraRGB),
-        dot(float3(p.m20, p.m21, p.m22), cameraRGB)
-    ) * p.exposureScale;
+    float3 workingRGB;
+    if (p.profileToneCurveIntervalCount != 0u) {
+        float3 rimmRGB = float3(
+            dot(float3(p.rimm00, p.rimm01, p.rimm02), cameraRGB),
+            dot(float3(p.rimm10, p.rimm11, p.rimm12), cameraRGB),
+            dot(float3(p.rimm20, p.rimm21, p.rimm22), cameraRGB)
+        ) * p.exposureScale;
+        workingRGB = rimmToWorkingRGB(applyProfileToneCurve(profileToneCurve, rimmRGB, p));
+    } else {
+        workingRGB = float3(
+            dot(float3(p.m00, p.m01, p.m02), cameraRGB),
+            dot(float3(p.m10, p.m11, p.m12), cameraRGB),
+            dot(float3(p.m20, p.m21, p.m22), cameraRGB)
+        ) * p.exposureScale;
+    }
     output.write(float4(workingRGB, 1.0f), outputPosition);
 }

@@ -360,6 +360,54 @@ struct MetalRAWEngineTests {
         #expect(report.canRenderNatively)
     }
 
+    @Test func parsesAdobeCompatibleProfileToneCurveSpline() throws {
+        let coordinates: [Float] = [
+            0, 0,
+            0.25, 0.0625,
+            0.5, 0.25,
+            0.75, 0.5625,
+            1, 1,
+        ]
+        let data = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.profileToneCurve(coordinates)
+        ])
+
+        let report = try DNGParser.inspect(data)
+        let image = try DNGParser.parse(data)
+        let curve = try #require(image.profileToneCurve)
+
+        #expect(report.profileToneCurvePointCount == 5)
+        #expect(curve.pointCount == 5)
+        #expect(curve.lookupTable.count == 4_097)
+        for index in stride(from: 0, through: coordinates.count - 2, by: 2) {
+            #expect(abs(curve.value(at: coordinates[index]) - coordinates[index + 1]) < 0.000_01)
+        }
+    }
+
+    @Test func rejectsMalformedProfileToneCurveMetadata() {
+        let malformedCoordinates: [[Float]] = [
+            [0, 0, 1],
+            [0, 0, 0, 0.25, 1, 1],
+            [0, 0, 0.75, 0.5, 0.5, 0.75, 1, 1],
+            [-0.1, 0, 1, 1],
+            [0, 0, 1, 1.1],
+            [0, .nan, 1, 1],
+        ]
+        for coordinates in malformedCoordinates {
+            let data = DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileToneCurve(coordinates)
+            ])
+            #expect(throws: DNGError.self) { try DNGParser.inspect(data) }
+            #expect(throws: DNGError.self) { try DNGParser.parse(data) }
+        }
+
+        let wrongType = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.profileToneCurve([0, 0, 1, 1], fieldType: 3)
+        ])
+        #expect(throws: DNGError.self) { try DNGParser.inspect(wrongType) }
+        #expect(throws: DNGError.self) { try DNGParser.parse(wrongType) }
+    }
+
     @Test func parsesSupportedStageTwoGainMapOpcode() throws {
         let entry = DNGTestFixture.opcodeList(
             stage: 2,
@@ -981,6 +1029,52 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesProfileToneCurveHuePreservinglyInPreviewAndFullResolution() async throws {
+        let engine = try MetalRAWEngine()
+        let coordinates: [Float] = [
+            0, 0,
+            0.25, 0.0625,
+            0.5, 0.25,
+            0.75, 0.5625,
+            1, 1,
+        ]
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let curvedAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileToneCurve(coordinates)
+            ]))
+        let curve = try #require(curvedAsset.image.profileToneCurve)
+
+        let baselinePreview = try await engine.renderPreview(
+            baselineAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let curvedPreview = try await engine.renderPreview(
+            curvedAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let curvedFull = try await engine.renderFullResolution(curvedAsset, tileSize: 64)
+
+        try expectFirstPixel(
+            of: curvedPreview,
+            equals: expectedToneMappedWorkingPixel(
+                try firstPixel(of: baselinePreview),
+                curve: curve
+            )
+        )
+        try expectFirstPixel(
+            of: curvedFull,
+            equals: expectedToneMappedWorkingPixel(
+                try firstPixel(of: baselineFull),
+                curve: curve
+            )
+        )
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func appliesStageTwoGainMapInBothPreviewAndFullResolution() async throws {
         let engine = try MetalRAWEngine()
         let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
@@ -1194,6 +1288,19 @@ struct MetalRAWEngineTests {
         for channel in 0..<3 {
             #expect(abs(actualPixel[channel] - expectedPixel[channel] * scale) < 0.003)
         }
+    }
+
+    private func expectedToneMappedWorkingPixel(
+        _ workingRGB: [Float],
+        curve: DNGProfileToneCurve
+    ) throws -> [Float] {
+        let workingToRIMM = try RAWColorSpace.rimmToWorkingRGB.inverse()
+        let rimm = workingToRIMM.applying(to: (workingRGB[0], workingRGB[1], workingRGB[2]))
+        let curvedRIMM = curve.applyingHuePreservingly(to: [rimm.0, rimm.1, rimm.2])
+        let working = RAWColorSpace.rimmToWorkingRGB.applying(
+            to: (curvedRIMM[0], curvedRIMM[1], curvedRIMM[2])
+        )
+        return [working.0, working.1, working.2]
     }
 
     private func expectFirstPixel(

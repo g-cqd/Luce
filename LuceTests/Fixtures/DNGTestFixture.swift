@@ -454,6 +454,20 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    nonisolated static func profileToneCurve(
+        _ coordinates: [Float],
+        fieldType: UInt16 = 11
+    ) -> Entry {
+        Entry(
+            tag: 50_940,
+            type: fieldType,
+            count: UInt32(coordinates.count),
+            payload: fieldType == 11
+                ? floats(coordinates)
+                : shorts(coordinates.map { UInt16(clamping: Int($0)) })
+        )
+    }
+
     nonisolated static func baselineExposureOffset(_ value: Int32) -> Entry {
         Entry(tag: 51_109, type: 10, count: 1, payload: signedRationals([value]))
     }

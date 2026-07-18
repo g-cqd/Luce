@@ -46,6 +46,7 @@ nonisolated struct MetalRAWAsset: Sendable {
     fileprivate let sampleBuffer: MTLBuffer
     fileprivate let linearizationBuffer: MTLBuffer
     fileprivate let profileGainTableBuffer: MTLBuffer
+    fileprivate let profileToneCurveBuffer: MTLBuffer
     fileprivate let stageTwoGainMapBuffer: MTLBuffer
     fileprivate let stageTwoGainBuffer: MTLBuffer
     fileprivate let blackDeltaHOffset: UInt32
@@ -124,6 +125,19 @@ nonisolated final class MetalRAWEngine: Sendable {
         guard let profileGainTableBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
         profileGainTableBuffer.label = "DNG profile gain table"
 
+        let toneCurve = image.profileToneCurve?.lookupTable ?? [Float(0)]
+        let toneCurveByteCount = toneCurve.count * MemoryLayout<Float>.stride
+        let profileToneCurveBuffer: MTLBuffer? = toneCurve.withUnsafeBytes { bytes -> MTLBuffer? in
+            guard let baseAddress = bytes.baseAddress else { return nil }
+            return device.makeBuffer(
+                bytes: baseAddress,
+                length: toneCurveByteCount,
+                options: .storageModeShared
+            )
+        }
+        guard let profileToneCurveBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
+        profileToneCurveBuffer.label = "DNG profile tone curve"
+
         var stageTwoGainMapDescriptors: [RawOpcodeGainMapDescriptor] = []
         stageTwoGainMapDescriptors.reserveCapacity(image.stageTwoGainMaps.count)
         var rawFloatValues: [Float] = []
@@ -180,6 +194,7 @@ nonisolated final class MetalRAWEngine: Sendable {
             sampleBuffer: sampleBuffer,
             linearizationBuffer: linearizationBuffer,
             profileGainTableBuffer: profileGainTableBuffer,
+            profileToneCurveBuffer: profileToneCurveBuffer,
             stageTwoGainMapBuffer: stageTwoGainMapBuffer,
             stageTwoGainBuffer: stageTwoGainBuffer,
             blackDeltaHOffset: blackDeltaHOffset,
@@ -340,6 +355,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         encoder.setBuffer(asset.profileGainTableBuffer, offset: 0, index: 3)
         encoder.setBuffer(asset.stageTwoGainMapBuffer, offset: 0, index: 4)
         encoder.setBuffer(asset.stageTwoGainBuffer, offset: 0, index: 5)
+        encoder.setBuffer(asset.profileToneCurveBuffer, offset: 0, index: 6)
         encoder.setTexture(output, index: 0)
 
         let threadgroup = threadgroupSize(for: developPipeline)
@@ -440,6 +456,7 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var gainPointsV: UInt32
     var gainPointsH: UInt32
     var gainTablePoints: UInt32
+    var profileToneCurveIntervalCount: UInt32
     var tileOriginX: UInt32
     var tileOriginY: UInt32
     var tileWidth: UInt32
@@ -537,6 +554,10 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         gainPointsV = UInt32(gainMap?.pointsV ?? 0)
         gainPointsH = UInt32(gainMap?.pointsH ?? 0)
         gainTablePoints = UInt32(gainMap?.tablePoints ?? 0)
+        profileToneCurveIntervalCount =
+            image.profileToneCurve == nil
+            ? 0
+            : UInt32(DNGProfileToneCurve.intervalCount)
         self.tileOriginX = UInt32(tileOriginX)
         self.tileOriginY = UInt32(tileOriginY)
         self.tileWidth = UInt32(tileWidth)
