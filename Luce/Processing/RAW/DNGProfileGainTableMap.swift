@@ -1,4 +1,6 @@
-/// DNG 1.6 ProfileGainTableMap (tag 52525), stored in row/column/table order.
+import Foundation
+
+/// DNG ProfileGainTableMap/Map2, decoded to float32 row/column/table order.
 ///
 /// The table is sampled in normalized ActiveArea coordinates. Its scalar result is applied
 /// to linear RIMM RGB after BaselineExposure and before the profile tone curve.
@@ -11,6 +13,7 @@ nonisolated struct DNGProfileGainTableMap: Equatable, Sendable {
     let originH: Float
     let tablePoints: Int
     let inputWeights: [Float]
+    let gamma: Float
     let gains: [Float]
 
     nonisolated func gain(
@@ -27,7 +30,10 @@ nonisolated struct DNGProfileGainTableMap: Equatable, Sendable {
             + inputWeights[2] * b
             + inputWeights[3] * min(r, min(g, b))
             + inputWeights[4] * max(r, max(g, b))
-        let input = weightedInput.isFinite ? min(max(weightedInput, 0), 1) : 0
+        var input = weightedInput.isFinite ? min(max(weightedInput, 0), 1) : 0
+        if gamma != 1 {
+            input = pow(input, gamma)
+        }
         let tablePosition = input * Float(tablePoints)
         let table0 = min(Int(tablePosition), tablePoints - 1)
         let table1 = min(table0 + 1, tablePoints - 1)

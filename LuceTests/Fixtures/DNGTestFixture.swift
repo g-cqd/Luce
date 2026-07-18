@@ -302,6 +302,46 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    nonisolated static func profileGainTableMap2(
+        pointsV: UInt32 = 1,
+        pointsH: UInt32 = 1,
+        spacingV: Double = 1,
+        spacingH: Double = 1,
+        originV: Double = 0,
+        originH: Double = 0,
+        tablePoints: UInt32 = 1,
+        inputWeights: [Float] = [0, 0, 0, 0, 0],
+        dataType: UInt32 = 3,
+        gamma: Float = 1,
+        gainMin: Float = 1,
+        gainMax: Float = 1,
+        gains: [Float] = [1],
+        encodedGains: [UInt8]? = nil
+    ) -> Entry {
+        let encodedGains =
+            encodedGains
+            ?? encodeProfileGainTableMap2Gains(
+                gains,
+                dataType: dataType,
+                gainMin: gainMin,
+                gainMax: gainMax
+            )
+        let payload =
+            longs([pointsV, pointsH])
+            + doubles([spacingV, spacingH, originV, originH])
+            + longs([tablePoints])
+            + floats(inputWeights)
+            + longs([dataType])
+            + floats([gamma, gainMin, gainMax])
+            + encodedGains
+        return Entry(
+            tag: 52_544,
+            type: 7,
+            count: UInt32(payload.count),
+            payload: payload
+        )
+    }
+
     nonisolated static func baselineExposureOffset(_ value: Int32) -> Entry {
         Entry(tag: 51_109, type: 10, count: 1, payload: signedRationals([value]))
     }
@@ -455,6 +495,37 @@ nonisolated enum DNGTestFixture {
 
     nonisolated static func floats(_ values: [Float]) -> [UInt8] {
         values.flatMap { littleEndianBytes($0.bitPattern) }
+    }
+
+    nonisolated private static func encodeProfileGainTableMap2Gains(
+        _ gains: [Float],
+        dataType: UInt32,
+        gainMin: Float,
+        gainMax: Float
+    ) -> [UInt8] {
+        switch dataType {
+            case 0:
+                return gains.map { gain in
+                    guard gainMax > gainMin else { return 0 }
+                    let normalized = min(max((gain - gainMin) / (gainMax - gainMin), 0), 1)
+                    return UInt8((normalized * 255).rounded())
+                }
+            case 1:
+                return gains.flatMap { gain in
+                    let encoded: UInt16
+                    if gainMax > gainMin {
+                        let normalized = min(max((gain - gainMin) / (gainMax - gainMin), 0), 1)
+                        encoded = UInt16((normalized * Float(UInt16.max)).rounded())
+                    } else {
+                        encoded = 0
+                    }
+                    return littleEndianBytes(encoded)
+                }
+            case 2:
+                return gains.flatMap { littleEndianBytes(Float16($0).bitPattern) }
+            default:
+                return floats(gains)
+        }
     }
 
     nonisolated private static func bigEndianSignedLongs(_ values: [Int32]) -> [UInt8] {

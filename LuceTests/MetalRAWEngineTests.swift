@@ -75,7 +75,6 @@ struct MetalRAWEngineTests {
         #expect(report.profileGainTableMapVersion == .original)
         #expect(report.opcodeCounts == [0, 1, 0])
         #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)) == false)
-        #expect(report.nativeBlockers.contains(.profileGainTableMap2) == false)
         #expect(report.canRenderNatively)
     }
 
@@ -274,20 +273,77 @@ struct MetalRAWEngineTests {
         #expect(try DNGParser.parse(data).baselineExposure == 1)
     }
 
-    @Test func reportsProfileGainTableMap2AsTypedBlocker() throws {
-        let map2 = DNGTestFixture.Entry(
-            tag: 52_544,
-            type: 7,
-            count: 80,
-            payload: Array(repeating: 0, count: 80)
+    @Test(arguments: [UInt32(0), 1, 2, 3])
+    func parsesEveryProfileGainTableMap2StorageType(_ dataType: UInt32) throws {
+        let map2 = DNGTestFixture.profileGainTableMap2(
+            tablePoints: 2,
+            inputWeights: [1, 0, 0, 0, 0],
+            dataType: dataType,
+            gamma: 2,
+            gainMin: 1,
+            gainMax: 5,
+            gains: [1, 5]
         )
-        let report = try DNGParser.inspect(
-            DNGTestFixture.losslessJPEGLinearRaw(extraEntries: [map2])
-        )
+        let data = DNGTestFixture.losslessJPEGLinearRaw(extraEntries: [map2])
+        let report = try DNGParser.inspect(data)
+        let map = try #require(DNGParser.parse(data).profileGainTableMap)
 
         #expect(report.profileGainTableMapVersion == .version2)
-        #expect(report.nativeBlockers.contains(.profileGainTableMap2))
-        #expect(report.canRenderNatively == false)
+        #expect(report.canRenderNatively)
+        #expect(map.gamma == 2)
+        #expect(map.gains == [1, 5])
+        #expect(
+            abs(
+                map.gain(
+                    normalizedX: 0.5,
+                    normalizedY: 0.5,
+                    rimmRGB: (0.5, 0, 0)
+                ) - 3) < 0.000_01)
+    }
+
+    @Test func profileGainTableMap2SupersedesOriginalTag() throws {
+        let data = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.profileGainTableMap(gains: [2]),
+            DNGTestFixture.profileGainTableMap2(gains: [3]),
+        ])
+
+        let image = try DNGParser.parse(data)
+        #expect(image.profileGainTableMap?.gains == [3])
+    }
+
+    @Test func rejectsMalformedProfileGainTableMap2() {
+        let malformedEntries = [
+            DNGTestFixture.Entry(
+                tag: 52_544,
+                type: 7,
+                count: 79,
+                payload: Array(repeating: 0, count: 79)
+            ),
+            DNGTestFixture.profileGainTableMap2(dataType: 4),
+            DNGTestFixture.profileGainTableMap2(gamma: .nan),
+            DNGTestFixture.profileGainTableMap2(gamma: 0.124),
+            DNGTestFixture.profileGainTableMap2(gamma: 8.001),
+            DNGTestFixture.profileGainTableMap2(gainMin: 0),
+            DNGTestFixture.profileGainTableMap2(gainMax: 4_097),
+            DNGTestFixture.profileGainTableMap2(gains: [.nan]),
+            DNGTestFixture.profileGainTableMap2(
+                dataType: 0,
+                gainMin: 1,
+                gainMax: 5,
+                gains: [1],
+                encodedGains: []
+            ),
+        ]
+
+        for entry in malformedEntries {
+            let data = DNGTestFixture.linearRaw(extraEntries: [entry])
+            #expect(throws: DNGError.self) {
+                try DNGParser.inspect(data)
+            }
+            #expect(throws: DNGError.self) {
+                try DNGParser.parse(data)
+            }
+        }
     }
 
     @Test func reportsLosslessJPEGLinearRawWithoutAdvancedMetadataAsNative() throws {
@@ -346,12 +402,7 @@ struct MetalRAWEngineTests {
         (
             "ProfileGainTableMap2",
             DNGTestFixture.linearRaw(extraEntries: [
-                DNGTestFixture.Entry(
-                    tag: 52_544,
-                    type: 7,
-                    count: 80,
-                    payload: Array(repeating: 0, count: 80)
-                )
+                DNGTestFixture.profileGainTableMap2()
             ])
         ),
         (
@@ -521,6 +572,56 @@ struct MetalRAWEngineTests {
 
         try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: 2)
         try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: 2)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesProfileGainTableMap2GammaInPreviewAndFullResolution() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let gainAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileGainTableMap2(
+                    tablePoints: 2,
+                    inputWeights: [1, 0, 0, 0, 0],
+                    dataType: 0,
+                    gamma: 2,
+                    gainMin: 1,
+                    gainMax: 5,
+                    gains: [1, 5]
+                )
+            ]))
+        let image = gainAsset.image
+        let map = try #require(image.profileGainTableMap)
+        let normalizedCameraRGB = (
+            (Float(image.samples[0]) - image.blackLevels[0])
+                / (image.whiteLevels[0] - image.blackLevels[0]),
+            (Float(image.samples[1]) - image.blackLevels[1])
+                / (image.whiteLevels[1] - image.blackLevels[1]),
+            (Float(image.samples[2]) - image.blackLevels[2])
+                / (image.whiteLevels[2] - image.blackLevels[2])
+        )
+        let rimmRGB = image.cameraToRIMMRGB.applying(to: normalizedCameraRGB)
+        let expectedGain = map.gain(
+            normalizedX: 0.25,
+            normalizedY: 0.25,
+            rimmRGB: rimmRGB
+        )
+
+        let baselinePreview = try await engine.renderPreview(
+            baselineAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let gainPreview = try await engine.renderPreview(
+            gainAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)
+
+        try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: expectedGain)
+        try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: expectedGain)
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))

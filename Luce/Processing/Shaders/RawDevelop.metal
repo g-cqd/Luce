@@ -51,6 +51,7 @@ struct RawDevelopParameters {
     float gainWeight2;
     float gainWeight3;
     float gainWeight4;
+    float gainGamma;
     float rimm00;
     float rimm01;
     float rimm02;
@@ -437,6 +438,7 @@ static inline float profileGain(
         + p.gainWeight3 * minimum
         + p.gainWeight4 * maximum;
     weight = isfinite(weight) ? clamp(weight, 0.0f, 1.0f) : 0.0f;
+    if (p.gainGamma != 1.0f) weight = pow(weight, p.gainGamma);
     float tablePosition = weight * float(p.gainTablePoints);
     uint table0 = min(uint(tablePosition), p.gainTablePoints - 1u);
     uint table1 = min(table0 + 1u, p.gainTablePoints - 1u);

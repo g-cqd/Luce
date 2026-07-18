@@ -35,7 +35,6 @@ nonisolated enum DNGNativeBlocker: Equatable, Sendable {
     case unsupportedCompression(UInt32)
     case tiledStorage
     case opcodeList(stage: Int)
-    case profileGainTableMap2
     case blackLevelDeltas
     case nonSquarePixels
     case subTileBlocks
@@ -53,8 +52,6 @@ nonisolated enum DNGNativeBlocker: Equatable, Sendable {
                 "tiled image storage"
             case .opcodeList(let stage):
                 "OpcodeList stage \(stage)"
-            case .profileGainTableMap2:
-                "ProfileGainTableMap2"
             case .blackLevelDeltas:
                 "nonzero black-level deltas"
             case .nonSquarePixels:

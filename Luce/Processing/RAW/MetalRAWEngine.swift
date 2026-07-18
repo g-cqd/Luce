@@ -437,6 +437,7 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var gainWeight2: Float
     var gainWeight3: Float
     var gainWeight4: Float
+    var gainGamma: Float
     var rimm00: Float
     var rimm01: Float
     var rimm02: Float
@@ -523,6 +524,7 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         gainWeight2 = gainWeights[2]
         gainWeight3 = gainWeights[3]
         gainWeight4 = gainWeights[4]
+        gainGamma = gainMap?.gamma ?? 1
         rimm00 = rimmMatrix.m00
         rimm01 = rimmMatrix.m01
         rimm02 = rimmMatrix.m02

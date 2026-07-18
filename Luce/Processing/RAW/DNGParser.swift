@@ -67,7 +67,8 @@ nonisolated enum DNGParser {
 
         let opcodeAnalysis = try opcodeAnalysis(metadata: metadata, reader: reader)
         let profileGainTableMapVersion: DNGProfileGainTableMapVersion?
-        if metadata.entry(profileGainTableMap2Tag) != nil {
+        if let entry = metadata.entry(profileGainTableMap2Tag) {
+            _ = try profileGainTableMap(entry: entry, reader: reader)
             profileGainTableMapVersion = .version2
         } else if let entry = metadata.entry(profileGainTableMapTag) {
             _ = try profileGainTableMap(entry: entry, reader: reader)
@@ -127,7 +128,9 @@ nonisolated enum DNGParser {
             opcodeAnalysis: opcodeAnalysis,
             layout: layout
         )
-        let profileGainMap = try metadata.entry(profileGainTableMapTag).map {
+        let profileGainMapEntry =
+            metadata.entry(profileGainTableMap2Tag) ?? metadata.entry(profileGainTableMapTag)
+        let profileGainMap = try profileGainMapEntry.map {
             try profileGainTableMap(entry: $0, reader: reader)
         }
 
@@ -976,27 +979,31 @@ nonisolated enum DNGParser {
         entry: TIFFEntry,
         reader: TIFFReader
     ) throws -> DNGProfileGainTableMap {
-        let tag = profileGainTableMapTag
-        guard entry.fieldType == 7 else {
-            throw DNGError.invalidTag(tag, "ProfileGainTableMap must use the UNDEFINED field type")
+        let tag = entry.tag
+        let isVersion2 = tag == profileGainTableMap2Tag
+        guard tag == profileGainTableMapTag || isVersion2 else {
+            throw DNGError.invalidTag(tag, "unexpected profile gain table tag")
         }
-        let headerByteCount = 64
+        guard entry.fieldType == 7 else {
+            throw DNGError.invalidTag(tag, "profile gain table maps must use the UNDEFINED field type")
+        }
+        let headerByteCount = isVersion2 ? 80 : 64
         guard entry.byteCount >= headerByteCount else {
-            throw DNGError.invalidTag(tag, "ProfileGainTableMap header is truncated")
+            throw DNGError.invalidTag(tag, "profile gain table map header is truncated")
         }
 
         let base = entry.payloadOffset
         let pointsV = try exactInt(
-            reader.uint32(at: base, context: "ProfileGainTableMap points V"),
-            context: "ProfileGainTableMap points V"
+            reader.uint32(at: base, context: "profile gain table map points V"),
+            context: "profile gain table map points V"
         )
         let pointsH = try exactInt(
-            reader.uint32(at: base + 4, context: "ProfileGainTableMap points H"),
-            context: "ProfileGainTableMap points H"
+            reader.uint32(at: base + 4, context: "profile gain table map points H"),
+            context: "profile gain table map points H"
         )
         let tablePoints = try exactInt(
-            reader.uint32(at: base + 40, context: "ProfileGainTableMap table points"),
-            context: "ProfileGainTableMap table points"
+            reader.uint32(at: base + 40, context: "profile gain table map table points"),
+            context: "profile gain table map table points"
         )
         guard pointsV > 0, pointsH > 0, tablePoints > 0 else {
             throw DNGError.invalidTag(tag, "map and table dimensions must be positive")
@@ -1006,7 +1013,51 @@ nonisolated enum DNGParser {
         guard sampleCount < maximumProfileGainTableSamples else {
             throw DNGError.resourceLimit("ProfileGainTableMap has \(sampleCount) samples")
         }
-        let dataByteCount = try checkedProduct(sampleCount, MemoryLayout<Float>.stride)
+        let minimumGain: Float = 1 / 4_096
+        let maximumGain: Float = 4_096
+        let dataType =
+            isVersion2
+            ? try reader.uint32(at: base + 64, context: "ProfileGainTableMap2 data type")
+            : 3
+        let gamma =
+            isVersion2
+            ? Float(
+                bitPattern: try reader.uint32(
+                    at: base + 68,
+                    context: "ProfileGainTableMap2 gamma"
+                ))
+            : 1
+        let gainMin =
+            isVersion2
+            ? Float(
+                bitPattern: try reader.uint32(
+                    at: base + 72,
+                    context: "ProfileGainTableMap2 minimum gain"
+                ))
+            : 1
+        let gainMax =
+            isVersion2
+            ? Float(
+                bitPattern: try reader.uint32(
+                    at: base + 76,
+                    context: "ProfileGainTableMap2 maximum gain"
+                ))
+            : 1
+        guard dataType <= 3 else {
+            throw DNGError.invalidTag(tag, "unsupported ProfileGainTableMap2 data type \(dataType)")
+        }
+        guard gamma.isFinite, (0.125...8).contains(gamma) else {
+            throw DNGError.invalidTag(tag, "ProfileGainTableMap2 gamma must be within 0.125...8")
+        }
+        guard gainMin.isFinite, gainMin >= minimumGain else {
+            throw DNGError.invalidTag(tag, "ProfileGainTableMap2 GainMin must be at least 1/4096")
+        }
+        guard gainMax.isFinite, gainMax <= maximumGain else {
+            throw DNGError.invalidTag(tag, "ProfileGainTableMap2 GainMax must be at most 4096")
+        }
+
+        let bytesPerGain = dataType == 0 ? 1 : (dataType <= 2 ? 2 : 4)
+        let dataByteCount = try checkedProduct(sampleCount, bytesPerGain)
         let requiredByteCount = headerByteCount.addingReportingOverflow(dataByteCount)
         guard requiredByteCount.overflow == false else {
             throw DNGError.resourceLimit("ProfileGainTableMap byte count overflow")
@@ -1016,16 +1067,16 @@ nonisolated enum DNGParser {
         }
 
         var spacingV = Float(
-            Double(bitPattern: try reader.uint64(at: base + 8, context: "ProfileGainTableMap spacing V"))
+            Double(bitPattern: try reader.uint64(at: base + 8, context: "profile gain table map spacing V"))
         )
         var spacingH = Float(
-            Double(bitPattern: try reader.uint64(at: base + 16, context: "ProfileGainTableMap spacing H"))
+            Double(bitPattern: try reader.uint64(at: base + 16, context: "profile gain table map spacing H"))
         )
         var originV = Float(
-            Double(bitPattern: try reader.uint64(at: base + 24, context: "ProfileGainTableMap origin V"))
+            Double(bitPattern: try reader.uint64(at: base + 24, context: "profile gain table map origin V"))
         )
         var originH = Float(
-            Double(bitPattern: try reader.uint64(at: base + 32, context: "ProfileGainTableMap origin H"))
+            Double(bitPattern: try reader.uint64(at: base + 32, context: "profile gain table map origin H"))
         )
         if pointsV == 1 {
             spacingV = 1
@@ -1045,21 +1096,36 @@ nonisolated enum DNGParser {
             Float(
                 bitPattern: try reader.uint32(
                     at: base + 44 + index * MemoryLayout<Float>.stride,
-                    context: "ProfileGainTableMap input weight"
+                    context: "profile gain table map input weight"
                 ))
         }
         guard inputWeights.allSatisfy(\.isFinite) else {
             throw DNGError.invalidTag(tag, "map input weights must be finite")
         }
 
-        let minimumGain: Float = 1 / 4_096
-        let maximumGain: Float = 4_096
         let gains = try (0..<sampleCount).map { index in
-            Float(
-                bitPattern: try reader.uint32(
-                    at: base + headerByteCount + index * MemoryLayout<Float>.stride,
-                    context: "ProfileGainTableMap gain"
-                ))
+            let offset = base + headerByteCount + index * bytesPerGain
+            switch dataType {
+                case 0:
+                    let encoded = try reader.uint8(at: offset, context: "ProfileGainTableMap2 UInt8 gain")
+                    return gainMin + (Float(encoded) / Float(UInt8.max)) * (gainMax - gainMin)
+                case 1:
+                    let encoded = try reader.uint16(at: offset, context: "ProfileGainTableMap2 UInt16 gain")
+                    return gainMin + (Float(encoded) / Float(UInt16.max)) * (gainMax - gainMin)
+                case 2:
+                    return Float(
+                        Float16(
+                            bitPattern: try reader.uint16(
+                                at: offset,
+                                context: "ProfileGainTableMap2 Float16 gain"
+                            )))
+                default:
+                    return Float(
+                        bitPattern: try reader.uint32(
+                            at: offset,
+                            context: "profile gain table map Float32 gain"
+                        ))
+            }
         }
         guard gains.allSatisfy({ $0.isFinite && $0 >= minimumGain && $0 <= maximumGain }) else {
             throw DNGError.invalidTag(tag, "map gains must be finite and within 1/4096...4096")
@@ -1074,6 +1140,7 @@ nonisolated enum DNGParser {
             originH: originH,
             tablePoints: tablePoints,
             inputWeights: inputWeights,
+            gamma: gamma,
             gains: gains
         )
     }
@@ -1096,9 +1163,6 @@ nonisolated enum DNGParser {
         }
         if metadata.entry(324) != nil {
             blockers.append(.tiledStorage)
-        }
-        if metadata.entry(profileGainTableMap2Tag) != nil {
-            blockers.append(.profileGainTableMap2)
         }
         let horizontalDeltas = try metadata.entry(50_715)?.floatValues(reader: reader) ?? []
         let verticalDeltas = try metadata.entry(50_716)?.floatValues(reader: reader) ?? []
@@ -1313,6 +1377,11 @@ nonisolated private struct TIFFReader: Sendable {
             case .bigEndian:
                 UInt16(bytes[offset]) << 8 | UInt16(bytes[offset + 1])
         }
+    }
+
+    nonisolated func uint8(at offset: Int, context: String) throws -> UInt8 {
+        try validateRange(offset: offset, count: 1, context: context)
+        return bytes[offset]
     }
 
     nonisolated func uint32(at offset: Int, context: String) throws -> UInt32 {
