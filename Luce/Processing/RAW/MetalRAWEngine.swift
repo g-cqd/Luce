@@ -46,6 +46,8 @@ nonisolated struct MetalRAWAsset: Sendable {
     fileprivate let sampleBuffer: MTLBuffer
     fileprivate let linearizationBuffer: MTLBuffer
     fileprivate let profileGainTableBuffer: MTLBuffer
+    fileprivate let stageTwoGainMapBuffer: MTLBuffer
+    fileprivate let stageTwoGainBuffer: MTLBuffer
 }
 
 /// A from-scratch DNG development engine whose image processing runs entirely in Metal.
@@ -120,11 +122,44 @@ nonisolated final class MetalRAWEngine: Sendable {
         guard let profileGainTableBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
         profileGainTableBuffer.label = "DNG profile gain table"
 
+        var gainOffset = 0
+        let stageTwoGainMapDescriptors = image.stageTwoGainMaps.map { gainMap in
+            defer { gainOffset += gainMap.gains.count }
+            return RawOpcodeGainMapDescriptor(gainMap: gainMap, gainOffset: gainOffset)
+        }
+        let descriptorValues =
+            stageTwoGainMapDescriptors.isEmpty
+            ? [RawOpcodeGainMapDescriptor.zero]
+            : stageTwoGainMapDescriptors
+        let stageTwoGainMapByteCount = descriptorValues.count * MemoryLayout<RawOpcodeGainMapDescriptor>.stride
+        let stageTwoGainMapBuffer: MTLBuffer? = descriptorValues.withUnsafeBytes { bytes -> MTLBuffer? in
+            guard let baseAddress = bytes.baseAddress else { return nil }
+            return device.makeBuffer(
+                bytes: baseAddress,
+                length: stageTwoGainMapByteCount,
+                options: .storageModeShared
+            )
+        }
+        guard let stageTwoGainMapBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
+        stageTwoGainMapBuffer.label = "DNG OpcodeList2 GainMap descriptors"
+
+        let stageTwoGains = image.stageTwoGainMaps.flatMap(\.gains)
+        let stageTwoGainValues = stageTwoGains.isEmpty ? [Float(1)] : stageTwoGains
+        let stageTwoGainByteCount = stageTwoGainValues.count * MemoryLayout<Float>.stride
+        let stageTwoGainBuffer: MTLBuffer? = stageTwoGainValues.withUnsafeBytes { bytes -> MTLBuffer? in
+            guard let baseAddress = bytes.baseAddress else { return nil }
+            return device.makeBuffer(bytes: baseAddress, length: stageTwoGainByteCount, options: .storageModeShared)
+        }
+        guard let stageTwoGainBuffer else { throw MetalRAWEngineError.bufferCreationFailed }
+        stageTwoGainBuffer.label = "DNG OpcodeList2 GainMap samples"
+
         return MetalRAWAsset(
             image: image,
             sampleBuffer: sampleBuffer,
             linearizationBuffer: linearizationBuffer,
-            profileGainTableBuffer: profileGainTableBuffer
+            profileGainTableBuffer: profileGainTableBuffer,
+            stageTwoGainMapBuffer: stageTwoGainMapBuffer,
+            stageTwoGainBuffer: stageTwoGainBuffer
         )
     }
 
@@ -162,7 +197,8 @@ nonisolated final class MetalRAWEngine: Sendable {
             dimensions: dimensions,
             queue: previewQueue,
             settings: settings,
-            tileSize: max(dimensions.width, dimensions.height)
+            tileSize: max(dimensions.width, dimensions.height),
+            isPreview: true
         )
         return output
     }
@@ -199,7 +235,8 @@ nonisolated final class MetalRAWEngine: Sendable {
             dimensions: dimensions,
             queue: exportQueue,
             settings: settings,
-            tileSize: max(64, tileSize)
+            tileSize: max(64, tileSize),
+            isPreview: false
         )
         return output
     }
@@ -264,7 +301,8 @@ nonisolated final class MetalRAWEngine: Sendable {
         dimensions: RAWDimensions,
         queue: MTLCommandQueue,
         settings: MetalRAWDevelopSettings,
-        tileSize: Int
+        tileSize: Int,
+        isPreview: Bool
     ) async throws {
         guard let commandBuffer = queue.makeCommandBuffer(),
             let encoder = commandBuffer.makeComputeCommandEncoder()
@@ -276,6 +314,8 @@ nonisolated final class MetalRAWEngine: Sendable {
         encoder.setBuffer(asset.sampleBuffer, offset: 0, index: 0)
         encoder.setBuffer(asset.linearizationBuffer, offset: 0, index: 1)
         encoder.setBuffer(asset.profileGainTableBuffer, offset: 0, index: 3)
+        encoder.setBuffer(asset.stageTwoGainMapBuffer, offset: 0, index: 4)
+        encoder.setBuffer(asset.stageTwoGainBuffer, offset: 0, index: 5)
         encoder.setTexture(output, index: 0)
 
         let threadgroup = threadgroupSize(for: developPipeline)
@@ -297,7 +337,8 @@ nonisolated final class MetalRAWEngine: Sendable {
                     tileOriginY: y,
                     tileWidth: tileWidth,
                     tileHeight: tileHeight,
-                    settings: settings
+                    settings: settings,
+                    isPreview: isPreview
                 )
                 encoder.setBytes(
                     &parameters,
@@ -364,6 +405,8 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var cfa10: UInt32
     var cfa11: UInt32
     var linearizationCount: UInt32
+    var stageTwoGainMapCount: UInt32
+    var isPreview: UInt32
     var gainPointsV: UInt32
     var gainPointsH: UInt32
     var gainTablePoints: UInt32
@@ -421,7 +464,8 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         tileOriginY: Int,
         tileWidth: Int,
         tileHeight: Int,
-        settings: MetalRAWDevelopSettings
+        settings: MetalRAWDevelopSettings,
+        isPreview: Bool
     ) {
         let cfa = Self.padded(image.colorFilterPattern, count: 4, defaultValue: 1)
         let black = Self.padded(image.blackLevels, count: 4, defaultValue: 0)
@@ -447,6 +491,8 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         cfa10 = cfa[2]
         cfa11 = cfa[3]
         linearizationCount = UInt32(image.linearizationTable.count)
+        stageTwoGainMapCount = UInt32(image.stageTwoGainMaps.count)
+        self.isPreview = isPreview ? 1 : 0
         gainPointsV = UInt32(gainMap?.pointsV ?? 0)
         gainPointsH = UInt32(gainMap?.pointsH ?? 0)
         gainTablePoints = UInt32(gainMap?.tablePoints ?? 0)
@@ -504,5 +550,68 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     ) -> [T] {
         guard values.count < count else { return Array(values.prefix(count)) }
         return values + Array(repeating: values.last ?? defaultValue, count: count - values.count)
+    }
+}
+
+/// Must match `OpcodeGainMapDescriptor` in `RawDevelop.metal` byte-for-byte.
+nonisolated private struct RawOpcodeGainMapDescriptor: BitwiseCopyable, Sendable {
+    var top: Int32
+    var left: Int32
+    var bottom: Int32
+    var right: Int32
+    var plane: UInt32
+    var planes: UInt32
+    var rowPitch: UInt32
+    var columnPitch: UInt32
+    var pointsV: UInt32
+    var pointsH: UInt32
+    var mapPlanes: UInt32
+    var gainOffset: UInt32
+    var flags: UInt32
+    var spacingV: Float
+    var spacingH: Float
+    var originV: Float
+    var originH: Float
+
+    nonisolated static let zero = RawOpcodeGainMapDescriptor()
+
+    nonisolated private init() {
+        top = 0
+        left = 0
+        bottom = 0
+        right = 0
+        plane = 0
+        planes = 0
+        rowPitch = 1
+        columnPitch = 1
+        pointsV = 1
+        pointsH = 1
+        mapPlanes = 1
+        gainOffset = 0
+        flags = 0
+        spacingV = 1
+        spacingH = 1
+        originV = 0
+        originH = 0
+    }
+
+    nonisolated init(gainMap: DNGGainMapOpcode, gainOffset: Int) {
+        top = gainMap.top
+        left = gainMap.left
+        bottom = gainMap.bottom
+        right = gainMap.right
+        plane = gainMap.plane
+        planes = gainMap.planes
+        rowPitch = gainMap.rowPitch
+        columnPitch = gainMap.columnPitch
+        pointsV = UInt32(gainMap.pointsV)
+        pointsH = UInt32(gainMap.pointsH)
+        mapPlanes = UInt32(gainMap.mapPlanes)
+        self.gainOffset = UInt32(gainOffset)
+        flags = gainMap.flags
+        spacingV = gainMap.spacingV
+        spacingH = gainMap.spacingH
+        originV = gainMap.originV
+        originH = gainMap.originH
     }
 }

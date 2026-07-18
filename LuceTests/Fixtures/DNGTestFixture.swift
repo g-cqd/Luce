@@ -9,11 +9,31 @@ nonisolated enum DNGTestFixture {
         let payload: [UInt8]
     }
 
+    nonisolated struct Opcode: Sendable {
+        let id: UInt32
+        let minimumVersion: UInt32
+        let flags: UInt32
+        let payload: [UInt8]
+
+        nonisolated init(
+            id: UInt32,
+            minimumVersion: UInt32 = 0x0103_0000,
+            flags: UInt32 = 0,
+            payload: [UInt8] = []
+        ) {
+            self.id = id
+            self.minimumVersion = minimumVersion
+            self.flags = flags
+            self.payload = payload
+        }
+    }
+
     nonisolated static func colorFilterArray(
         width: Int = 4,
         height: Int = 4,
         bitsPerSample: UInt16 = 12,
-        compression: UInt16 = 1
+        compression: UInt16 = 1,
+        extraEntries: [Entry] = []
     ) -> Data {
         let samples = (0..<(width * height)).map { UInt16(64 + $0 * 128) }
         let pixels = packedRows(
@@ -34,7 +54,7 @@ nonisolated enum DNGTestFixture {
                 Entry(tag: 33_422, type: 1, count: 4, payload: [0, 1, 1, 2]),
                 Entry(tag: 50_710, type: 1, count: 3, payload: [0, 1, 2]),
                 Entry(tag: 50_711, type: 3, count: 1, payload: shorts([1])),
-            ],
+            ] + extraEntries,
             pixels: pixels
         )
     }
@@ -203,9 +223,58 @@ nonisolated enum DNGTestFixture {
             Entry(tag: 50_730, type: 10, count: 1, payload: signedRationals([1])),
             Entry(tag: 50_732, type: 5, count: 1, payload: rationals([1])),
             Entry(tag: 50_940, type: 11, count: 4, payload: floats([0, 0, 1, 1])),
-            Entry(tag: 51_009, type: 7, count: 4, payload: [0, 0, 0, 1]),
+            opcodeList(stage: 2, opcodes: [gainMapOpcode(gains: [1])]),
             profileGainTableMap(),
         ])
+    }
+
+    nonisolated static func opcodeList(stage: Int, opcodes: [Opcode]) -> Entry {
+        let tags: [UInt16] = [51_008, 51_009, 51_022]
+        precondition((1...3).contains(stage))
+        let payload =
+            bigEndianLongs([UInt32(opcodes.count)])
+            + opcodes.flatMap { opcode in
+                bigEndianLongs([
+                    opcode.id,
+                    opcode.minimumVersion,
+                    opcode.flags,
+                    UInt32(opcode.payload.count),
+                ]) + opcode.payload
+            }
+        return Entry(
+            tag: tags[stage - 1],
+            type: 7,
+            count: UInt32(payload.count),
+            payload: payload
+        )
+    }
+
+    nonisolated static func gainMapOpcode(
+        top: Int32 = 0,
+        left: Int32 = 0,
+        bottom: Int32 = 2,
+        right: Int32 = 2,
+        plane: UInt32 = 0,
+        planes: UInt32 = 3,
+        rowPitch: UInt32 = 1,
+        columnPitch: UInt32 = 1,
+        pointsV: UInt32 = 1,
+        pointsH: UInt32 = 1,
+        spacingV: Double = 1,
+        spacingH: Double = 1,
+        originV: Double = 0,
+        originH: Double = 0,
+        mapPlanes: UInt32 = 1,
+        gains: [Float] = [1],
+        flags: UInt32 = 0
+    ) -> Opcode {
+        let payload =
+            bigEndianSignedLongs([top, left, bottom, right])
+            + bigEndianLongs([plane, planes, rowPitch, columnPitch, pointsV, pointsH])
+            + bigEndianDoubles([spacingV, spacingH, originV, originH])
+            + bigEndianLongs([mapPlanes])
+            + bigEndianFloats(gains)
+        return Opcode(id: 9, flags: flags, payload: payload)
     }
 
     nonisolated static func profileGainTableMap(
@@ -388,6 +457,22 @@ nonisolated enum DNGTestFixture {
         values.flatMap { littleEndianBytes($0.bitPattern) }
     }
 
+    nonisolated private static func bigEndianSignedLongs(_ values: [Int32]) -> [UInt8] {
+        bigEndianLongs(values.map { UInt32(bitPattern: $0) })
+    }
+
+    nonisolated private static func bigEndianLongs(_ values: [UInt32]) -> [UInt8] {
+        values.flatMap(bigEndianBytes)
+    }
+
+    nonisolated private static func bigEndianFloats(_ values: [Float]) -> [UInt8] {
+        bigEndianLongs(values.map(\.bitPattern))
+    }
+
+    nonisolated private static func bigEndianDoubles(_ values: [Double]) -> [UInt8] {
+        values.flatMap { bigEndianBytes($0.bitPattern) }
+    }
+
     nonisolated private static func doubles(_ values: [Double]) -> [UInt8] {
         values.flatMap { littleEndianBytes($0.bitPattern) }
     }
@@ -407,6 +492,21 @@ nonisolated enum DNGTestFixture {
 
     nonisolated private static func littleEndianBytes(_ value: UInt64) -> [UInt8] {
         (0..<8).map { UInt8((value >> UInt64($0 * 8)) & 0xFF) }
+    }
+
+    nonisolated private static func bigEndianBytes(_ value: UInt32) -> [UInt8] {
+        [
+            UInt8((value >> 24) & 0xFF),
+            UInt8((value >> 16) & 0xFF),
+            UInt8((value >> 8) & 0xFF),
+            UInt8(value & 0xFF),
+        ]
+    }
+
+    nonisolated private static func bigEndianBytes(_ value: UInt64) -> [UInt8] {
+        (0..<8).map { shift in
+            UInt8((value >> UInt64((7 - shift) * 8)) & 0xFF)
+        }
     }
 
     nonisolated private static func readUInt16(_ bytes: [UInt8], at offset: Int) -> UInt16 {

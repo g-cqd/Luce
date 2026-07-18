@@ -16,7 +16,10 @@ nonisolated enum DNGParser {
     private nonisolated static let maximumEntriesPerDirectory = 4_096
     private nonisolated static let maximumDimension = 100_000
     private nonisolated static let maximumSamples = 512_000_000
+    private nonisolated static let maximumOpcodeCount = 4_096
+    private nonisolated static let maximumOpcodeGainSamples = 16_777_216
     private nonisolated static let maximumProfileGainTableSamples = 16_777_216
+    private nonisolated static let supportedOpcodeVersion: UInt32 = 0x0107_0100
     private nonisolated static let profileGainTableMapTag: UInt16 = 52_525
     private nonisolated static let profileGainTableMap2Tag: UInt16 = 52_544
     private nonisolated static let opcodeListTags: [UInt16] = [51_008, 51_009, 51_022]
@@ -62,9 +65,7 @@ nonisolated enum DNGParser {
             profileToneCurvePointCount = 0
         }
 
-        let opcodeCounts = try opcodeListTags.map {
-            try opcodeCount(tag: $0, metadata: metadata, reader: reader)
-        }
+        let opcodeAnalysis = try opcodeAnalysis(metadata: metadata, reader: reader)
         let profileGainTableMapVersion: DNGProfileGainTableMapVersion?
         if metadata.entry(profileGainTableMap2Tag) != nil {
             profileGainTableMapVersion = .version2
@@ -78,7 +79,14 @@ nonisolated enum DNGParser {
         if case .unsupported(let value) = compression {
             blockers.append(.unsupportedCompression(value))
         }
-        blockers.append(contentsOf: try nativeMetadataBlockers(metadata: metadata, reader: reader))
+        blockers.append(
+            contentsOf: try nativeMetadataBlockers(
+                metadata: metadata,
+                reader: reader,
+                opcodeAnalysis: opcodeAnalysis,
+                layout: layout
+            )
+        )
 
         return DNGCapabilityReport(
             version: version,
@@ -89,7 +97,7 @@ nonisolated enum DNGParser {
             baselineSharpness: baselineSharpness,
             profileToneCurvePointCount: profileToneCurvePointCount,
             profileGainTableMapVersion: profileGainTableMapVersion,
-            opcodeCounts: opcodeCounts,
+            opcodeCounts: opcodeAnalysis.counts,
             nativeBlockers: blockers
         )
     }
@@ -110,7 +118,15 @@ nonisolated enum DNGParser {
             throw DNGError.missingTag(50_706)
         }
         let version = try dngVersion(lookup: metadata, reader: reader)
-        try rejectUnsupportedMetadata(metadata: metadata, reader: reader)
+        let photometric = try requiredUInt32(tag: 262, lookup: metadata, reader: reader)
+        let layout = try pixelLayout(photometricInterpretation: photometric)
+        let opcodeAnalysis = try opcodeAnalysis(metadata: metadata, reader: reader)
+        try rejectUnsupportedMetadata(
+            metadata: metadata,
+            reader: reader,
+            opcodeAnalysis: opcodeAnalysis,
+            layout: layout
+        )
         let profileGainMap = try metadata.entry(profileGainTableMapTag).map {
             try profileGainTableMap(entry: $0, reader: reader)
         }
@@ -120,9 +136,6 @@ nonisolated enum DNGParser {
         guard width > 0, height > 0, width <= maximumDimension, height <= maximumDimension else {
             throw DNGError.resourceLimit("invalid or excessive dimensions \(width)x\(height)")
         }
-
-        let photometric = try requiredUInt32(tag: 262, lookup: metadata, reader: reader)
-        let layout = try pixelLayout(photometricInterpretation: photometric)
 
         let samplesPerPixel = try optionalInt(tag: 277, lookup: metadata, reader: reader) ?? 1
         guard
@@ -247,6 +260,7 @@ nonisolated enum DNGParser {
             cropWidth: geometry.cropWidth,
             cropHeight: geometry.cropHeight,
             baselineExposure: baselineExposure,
+            stageTwoGainMaps: opcodeAnalysis.stageTwoGainMaps,
             profileGainTableMap: profileGainMap,
             cameraToRIMMRGB: colorTransforms.cameraToRIMM,
             cameraToWorkingRGB: colorTransforms.cameraToWorking
@@ -479,24 +493,248 @@ nonisolated enum DNGParser {
         return total
     }
 
-    nonisolated private static func opcodeCount(
-        tag: UInt16,
+    nonisolated private static func opcodeAnalysis(
         metadata: MetadataLookup,
         reader: TIFFReader
-    ) throws -> Int {
-        guard let entry = metadata.entry(tag) else { return 0 }
+    ) throws -> OpcodeAnalysis {
+        var counts: [Int] = []
+        var stageTwoGainMaps: [DNGGainMapOpcode] = []
+        var unsupportedStages: [Int] = []
+        var totalGainSamples = 0
+
+        for (index, tag) in opcodeListTags.enumerated() {
+            let stage = index + 1
+            let list = try opcodeList(
+                tag: tag,
+                stage: stage,
+                metadata: metadata,
+                reader: reader
+            )
+            counts.append(list.count)
+            if list.hasRequiredUnsupportedOpcode {
+                unsupportedStages.append(stage)
+            }
+            for gainMap in list.stageTwoGainMaps {
+                let total = totalGainSamples.addingReportingOverflow(gainMap.gains.count)
+                guard total.overflow == false, total.partialValue <= maximumOpcodeGainSamples else {
+                    throw DNGError.resourceLimit("OpcodeList GainMaps exceed the sample budget")
+                }
+                totalGainSamples = total.partialValue
+                stageTwoGainMaps.append(gainMap)
+            }
+        }
+        return OpcodeAnalysis(
+            counts: counts,
+            stageTwoGainMaps: stageTwoGainMaps,
+            unsupportedStages: unsupportedStages
+        )
+    }
+
+    nonisolated private static func opcodeList(
+        tag: UInt16,
+        stage: Int,
+        metadata: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> ParsedOpcodeList {
+        guard let entry = metadata.entry(tag) else { return ParsedOpcodeList() }
+        guard entry.fieldType == 7 else {
+            throw DNGError.invalidTag(tag, "an opcode list must use the UNDEFINED field type")
+        }
         guard entry.byteCount >= 4 else {
             throw DNGError.invalidTag(tag, "an opcode list needs a 4-byte count")
         }
-        let prefix = try reader.slice(offset: entry.payloadOffset, count: 4, context: "opcode count")
-        let bytes = Array(prefix)
-        let count =
-            UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16
-            | UInt32(bytes[2]) << 8 | UInt32(bytes[3])
-        guard count <= 1_000_000 else {
+        let bytes = try reader.slice(
+            offset: entry.payloadOffset,
+            count: entry.byteCount,
+            context: "OpcodeList tag \(tag)"
+        )
+        let encodedCount = try opcodeUInt32(bytes, at: 0, tag: tag, context: "count")
+        let count = try exactInt(encodedCount, context: "opcode count")
+        guard count <= maximumOpcodeCount else {
             throw DNGError.resourceLimit("opcode count \(count) in tag \(tag)")
         }
-        return Int(count)
+        guard count <= (bytes.count - 4) / 16 else {
+            throw DNGError.invalidTag(tag, "opcode count exceeds the available headers")
+        }
+
+        var cursor = 4
+        var stageTwoGainMaps: [DNGGainMapOpcode] = []
+        var hasRequiredUnsupportedOpcode = false
+        for _ in 0..<count {
+            let opcodeID = try opcodeUInt32(bytes, at: cursor, tag: tag, context: "ID")
+            let minimumVersion = try opcodeUInt32(
+                bytes,
+                at: cursor + 4,
+                tag: tag,
+                context: "minimum version"
+            )
+            let flags = try opcodeUInt32(bytes, at: cursor + 8, tag: tag, context: "flags")
+            let payloadCount = try exactInt(
+                try opcodeUInt32(bytes, at: cursor + 12, tag: tag, context: "payload size"),
+                context: "opcode payload size"
+            )
+            let payloadOffset = cursor + 16
+            guard payloadCount <= bytes.count - payloadOffset else {
+                throw DNGError.invalidTag(tag, "an opcode payload is truncated")
+            }
+
+            let isOptional = flags & 1 != 0
+            let isVersionSupported = minimumVersion <= supportedOpcodeVersion
+            if stage == 2, opcodeID == 9, isVersionSupported {
+                stageTwoGainMaps.append(
+                    try gainMapOpcode(
+                        bytes,
+                        offset: payloadOffset,
+                        count: payloadCount,
+                        flags: flags,
+                        tag: tag
+                    )
+                )
+            } else if !isOptional {
+                hasRequiredUnsupportedOpcode = true
+            }
+            cursor = payloadOffset + payloadCount
+        }
+        guard cursor == bytes.count else {
+            throw DNGError.invalidTag(tag, "trailing bytes follow the opcode list")
+        }
+        return ParsedOpcodeList(
+            count: count,
+            stageTwoGainMaps: stageTwoGainMaps,
+            hasRequiredUnsupportedOpcode: hasRequiredUnsupportedOpcode
+        )
+    }
+
+    nonisolated private static func gainMapOpcode(
+        _ bytes: ArraySlice<UInt8>,
+        offset: Int,
+        count: Int,
+        flags: UInt32,
+        tag: UInt16
+    ) throws -> DNGGainMapOpcode {
+        guard count >= 76 else {
+            throw DNGError.invalidTag(tag, "a GainMap opcode needs a 76-byte header")
+        }
+        let top = Int32(bitPattern: try opcodeUInt32(bytes, at: offset, tag: tag, context: "GainMap top"))
+        let left = Int32(bitPattern: try opcodeUInt32(bytes, at: offset + 4, tag: tag, context: "GainMap left"))
+        let bottom = Int32(
+            bitPattern: try opcodeUInt32(bytes, at: offset + 8, tag: tag, context: "GainMap bottom")
+        )
+        let right = Int32(
+            bitPattern: try opcodeUInt32(bytes, at: offset + 12, tag: tag, context: "GainMap right")
+        )
+        let plane = try opcodeUInt32(bytes, at: offset + 16, tag: tag, context: "GainMap plane")
+        let planes = try opcodeUInt32(bytes, at: offset + 20, tag: tag, context: "GainMap planes")
+        let rowPitch = try opcodeUInt32(bytes, at: offset + 24, tag: tag, context: "GainMap row pitch")
+        let columnPitch = try opcodeUInt32(bytes, at: offset + 28, tag: tag, context: "GainMap column pitch")
+        let pointsV = try exactInt(
+            try opcodeUInt32(bytes, at: offset + 32, tag: tag, context: "GainMap points V"),
+            context: "GainMap points V"
+        )
+        let pointsH = try exactInt(
+            try opcodeUInt32(bytes, at: offset + 36, tag: tag, context: "GainMap points H"),
+            context: "GainMap points H"
+        )
+        let spacingV = Float(
+            Double(bitPattern: try opcodeUInt64(bytes, at: offset + 40, tag: tag, context: "GainMap spacing V"))
+        )
+        let spacingH = Float(
+            Double(bitPattern: try opcodeUInt64(bytes, at: offset + 48, tag: tag, context: "GainMap spacing H"))
+        )
+        let originV = Float(
+            Double(bitPattern: try opcodeUInt64(bytes, at: offset + 56, tag: tag, context: "GainMap origin V"))
+        )
+        let originH = Float(
+            Double(bitPattern: try opcodeUInt64(bytes, at: offset + 64, tag: tag, context: "GainMap origin H"))
+        )
+        let mapPlanes = try exactInt(
+            try opcodeUInt32(bytes, at: offset + 72, tag: tag, context: "GainMap map planes"),
+            context: "GainMap map planes"
+        )
+
+        guard bottom > top, right > left else {
+            throw DNGError.invalidTag(tag, "GainMap area must be nonempty")
+        }
+        guard planes > 0, plane <= UInt32.max - planes, rowPitch > 0, columnPitch > 0 else {
+            throw DNGError.invalidTag(tag, "GainMap plane range and pitches must be valid")
+        }
+        guard pointsV > 0, pointsH > 0, mapPlanes > 0 else {
+            throw DNGError.invalidTag(tag, "GainMap dimensions must be positive")
+        }
+        guard spacingV.isFinite, spacingH.isFinite, spacingV > 0, spacingH > 0,
+            originV.isFinite, originH.isFinite
+        else {
+            throw DNGError.invalidTag(tag, "GainMap spacing and origin must be finite")
+        }
+
+        let gainCount = try checkedProduct(pointsV, pointsH, mapPlanes)
+        guard gainCount <= maximumOpcodeGainSamples else {
+            throw DNGError.resourceLimit("GainMap opcode has \(gainCount) samples")
+        }
+        let gainByteCount = gainCount.multipliedReportingOverflow(by: 4)
+        guard gainByteCount.overflow == false, gainByteCount.partialValue == count - 76 else {
+            throw DNGError.invalidTag(tag, "GainMap sample data does not match its dimensions")
+        }
+        var gains: [Float] = []
+        gains.reserveCapacity(gainCount)
+        for index in 0..<gainCount {
+            let gain = Float(
+                bitPattern: try opcodeUInt32(
+                    bytes,
+                    at: offset + 76 + index * 4,
+                    tag: tag,
+                    context: "GainMap sample"
+                )
+            )
+            guard gain.isFinite else {
+                throw DNGError.invalidTag(tag, "GainMap samples must be finite")
+            }
+            gains.append(gain)
+        }
+        return DNGGainMapOpcode(
+            top: top,
+            left: left,
+            bottom: bottom,
+            right: right,
+            plane: plane,
+            planes: planes,
+            rowPitch: rowPitch,
+            columnPitch: columnPitch,
+            pointsV: pointsV,
+            pointsH: pointsH,
+            spacingV: spacingV,
+            spacingH: spacingH,
+            originV: originV,
+            originH: originH,
+            mapPlanes: mapPlanes,
+            gains: gains,
+            flags: flags
+        )
+    }
+
+    nonisolated private static func opcodeUInt32(
+        _ bytes: ArraySlice<UInt8>,
+        at offset: Int,
+        tag: UInt16,
+        context: String
+    ) throws -> UInt32 {
+        guard offset >= 0, offset <= bytes.count, 4 <= bytes.count - offset else {
+            throw DNGError.invalidTag(tag, "truncated \(context)")
+        }
+        let index = bytes.startIndex + offset
+        return UInt32(bytes[index]) << 24 | UInt32(bytes[index + 1]) << 16
+            | UInt32(bytes[index + 2]) << 8 | UInt32(bytes[index + 3])
+    }
+
+    nonisolated private static func opcodeUInt64(
+        _ bytes: ArraySlice<UInt8>,
+        at offset: Int,
+        tag: UInt16,
+        context: String
+    ) throws -> UInt64 {
+        let high = try opcodeUInt32(bytes, at: offset, tag: tag, context: context)
+        let low = try opcodeUInt32(bytes, at: offset + 4, tag: tag, context: context)
+        return UInt64(high) << 32 | UInt64(low)
     }
 
     nonisolated private static func colorFilterPattern(
@@ -846,16 +1084,18 @@ nonisolated enum DNGParser {
     /// blockers, so the preflight report and the parser can never disagree.
     nonisolated private static func nativeMetadataBlockers(
         metadata: MetadataLookup,
-        reader: TIFFReader
+        reader: TIFFReader,
+        opcodeAnalysis: OpcodeAnalysis,
+        layout: DNGPixelLayout
     ) throws -> [DNGNativeBlocker] {
-        var blockers: [DNGNativeBlocker] = []
+        var blockers = opcodeAnalysis.unsupportedStages.map(DNGNativeBlocker.opcodeList(stage:))
+        if layout != .linearRaw, opcodeAnalysis.stageTwoGainMaps.isEmpty == false,
+            blockers.contains(.opcodeList(stage: 2)) == false
+        {
+            blockers.append(.opcodeList(stage: 2))
+        }
         if metadata.entry(324) != nil {
             blockers.append(.tiledStorage)
-        }
-        for (index, tag) in opcodeListTags.enumerated() {
-            if try opcodeCount(tag: tag, metadata: metadata, reader: reader) > 0 {
-                blockers.append(.opcodeList(stage: index + 1))
-            }
         }
         if metadata.entry(profileGainTableMap2Tag) != nil {
             blockers.append(.profileGainTableMap2)
@@ -906,9 +1146,16 @@ nonisolated enum DNGParser {
 
     nonisolated private static func rejectUnsupportedMetadata(
         metadata: MetadataLookup,
-        reader: TIFFReader
+        reader: TIFFReader,
+        opcodeAnalysis: OpcodeAnalysis,
+        layout: DNGPixelLayout
     ) throws {
-        if let blocker = try nativeMetadataBlockers(metadata: metadata, reader: reader).first {
+        if let blocker = try nativeMetadataBlockers(
+            metadata: metadata,
+            reader: reader,
+            opcodeAnalysis: opcodeAnalysis,
+            layout: layout
+        ).first {
             throw DNGError.unsupportedFeature(blocker.featureDescription)
         }
     }
@@ -977,6 +1224,28 @@ nonisolated enum DNGParser {
             }
             return result.partialValue
         }
+    }
+}
+
+nonisolated private struct OpcodeAnalysis: Sendable {
+    let counts: [Int]
+    let stageTwoGainMaps: [DNGGainMapOpcode]
+    let unsupportedStages: [Int]
+}
+
+nonisolated private struct ParsedOpcodeList: Sendable {
+    let count: Int
+    let stageTwoGainMaps: [DNGGainMapOpcode]
+    let hasRequiredUnsupportedOpcode: Bool
+
+    nonisolated init(
+        count: Int = 0,
+        stageTwoGainMaps: [DNGGainMapOpcode] = [],
+        hasRequiredUnsupportedOpcode: Bool = false
+    ) {
+        self.count = count
+        self.stageTwoGainMaps = stageTwoGainMaps
+        self.hasRequiredUnsupportedOpcode = hasRequiredUnsupportedOpcode
     }
 }
 

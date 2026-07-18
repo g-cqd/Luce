@@ -19,6 +19,8 @@ struct RawDevelopParameters {
     uint cfa10;
     uint cfa11;
     uint linearizationCount;
+    uint stageTwoGainMapCount;
+    uint isPreview;
     uint gainPointsV;
     uint gainPointsH;
     uint gainTablePoints;
@@ -67,6 +69,27 @@ struct RawDevelopParameters {
     float m20;
     float m21;
     float m22;
+};
+
+// Layout MUST match RawOpcodeGainMapDescriptor in MetalRAWEngine.swift.
+struct OpcodeGainMapDescriptor {
+    int top;
+    int left;
+    int bottom;
+    int right;
+    uint plane;
+    uint planes;
+    uint rowPitch;
+    uint columnPitch;
+    uint pointsV;
+    uint pointsH;
+    uint mapPlanes;
+    uint gainOffset;
+    uint flags;
+    float spacingV;
+    float spacingH;
+    float originV;
+    float originH;
 };
 
 static inline int2 clampSensor(int2 point, constant RawDevelopParameters& p) {
@@ -118,6 +141,76 @@ static inline float normalizedCode(
     return min((code - black) / max(white - black, 1e-6f), 1.0f);
 }
 
+static inline float opcodeGainEntry(
+    device const float* gains,
+    device const OpcodeGainMapDescriptor& map,
+    uint row,
+    uint column,
+    uint plane
+) {
+    uint index = map.gainOffset + (row * map.pointsH + column) * map.mapPlanes + plane;
+    return gains[index];
+}
+
+static inline float opcodeGain(
+    device const float* gains,
+    device const OpcodeGainMapDescriptor& map,
+    int2 point,
+    uint plane,
+    constant RawDevelopParameters& p
+) {
+    uint mapPlane = min(plane, map.mapPlanes - 1u);
+    float mapX = clamp(
+        ((float(point.x) + 0.5f) / float(p.activeWidth) - map.originH) / map.spacingH,
+        0.0f,
+        float(map.pointsH - 1u)
+    );
+    float mapY = clamp(
+        ((float(point.y) + 0.5f) / float(p.activeHeight) - map.originV) / map.spacingV,
+        0.0f,
+        float(map.pointsV - 1u)
+    );
+    uint x0 = uint(mapX);
+    uint y0 = uint(mapY);
+    uint x1 = min(x0 + 1u, map.pointsH - 1u);
+    uint y1 = min(y0 + 1u, map.pointsV - 1u);
+    float topGain = mix(
+        opcodeGainEntry(gains, map, y0, x0, mapPlane),
+        opcodeGainEntry(gains, map, y0, x1, mapPlane),
+        mapX - float(x0)
+    );
+    float bottomGain = mix(
+        opcodeGainEntry(gains, map, y1, x0, mapPlane),
+        opcodeGainEntry(gains, map, y1, x1, mapPlane),
+        mapX - float(x0)
+    );
+    return mix(topGain, bottomGain, mapY - float(y0));
+}
+
+static inline float applyStageTwoGainMaps(
+    float value,
+    int2 sensorPoint,
+    uint plane,
+    device const OpcodeGainMapDescriptor* maps,
+    device const float* gains,
+    constant RawDevelopParameters& p
+) {
+    int2 point = sensorPoint - int2(int(p.activeOriginX), int(p.activeOriginY));
+    for (uint index = 0u; index < p.stageTwoGainMapCount; ++index) {
+        device const OpcodeGainMapDescriptor& map = maps[index];
+        if (p.isPreview != 0u && (map.flags & 2u) != 0u) continue;
+        if (point.y < map.top || point.y >= map.bottom || point.x < map.left || point.x >= map.right) continue;
+        if (plane < map.plane || plane - map.plane >= map.planes) continue;
+        // Convert before subtracting so an extreme negative area origin cannot
+        // overflow signed int arithmetic. The checked interval is narrower than
+        // 2^32, so modulo-2^32 subtraction is the exact nonnegative distance.
+        if ((uint(point.y) - uint(map.top)) % map.rowPitch != 0u) continue;
+        if ((uint(point.x) - uint(map.left)) % map.columnPitch != 0u) continue;
+        value = clamp(value * opcodeGain(gains, map, point, plane, p), 0.0f, 1.0f);
+    }
+    return value;
+}
+
 static inline float mosaic(
     device const ushort* samples,
     device const ushort* linearization,
@@ -135,13 +228,16 @@ static inline float mosaic(
 static inline float linearChannel(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     int2 point,
     uint channel,
     constant RawDevelopParameters& p
 ) {
     int2 location = clampSensor(point, p);
     uint sampleIndex = (uint(location.y) * p.sourceWidth + uint(location.x)) * p.samplesPerPixel + channel;
-    return normalizedCode(samples, linearization, sampleIndex, channel, p);
+    float value = normalizedCode(samples, linearization, sampleIndex, channel, p);
+    return applyStageTwoGainMaps(value, location, channel, stageTwoGainMaps, stageTwoGains, p);
 }
 
 // Malvar-He-Cutler 5x5 linear demosaicing. The three stencils are the
@@ -279,6 +375,8 @@ static inline float3 cfaCell(
 static inline float3 linearRGB(
     device const ushort* samples,
     device const ushort* linearization,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     float2 sourcePoint,
     constant RawDevelopParameters& p
 ) {
@@ -287,14 +385,14 @@ static inline float3 linearRGB(
     float3 rows[2];
     for (int row = 0; row < 2; ++row) {
         float3 left = float3(
-            linearChannel(samples, linearization, q0 + int2(0, row), 0u, p),
-            linearChannel(samples, linearization, q0 + int2(0, row), 1u, p),
-            linearChannel(samples, linearization, q0 + int2(0, row), 2u, p)
+            linearChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q0 + int2(0, row), 0u, p),
+            linearChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q0 + int2(0, row), 1u, p),
+            linearChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q0 + int2(0, row), 2u, p)
         );
         float3 right = float3(
-            linearChannel(samples, linearization, q0 + int2(1, row), 0u, p),
-            linearChannel(samples, linearization, q0 + int2(1, row), 1u, p),
-            linearChannel(samples, linearization, q0 + int2(1, row), 2u, p)
+            linearChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q0 + int2(1, row), 0u, p),
+            linearChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q0 + int2(1, row), 1u, p),
+            linearChannel(samples, linearization, stageTwoGainMaps, stageTwoGains, q0 + int2(1, row), 2u, p)
         );
         rows[row] = mix(left, right, fraction.x);
     }
@@ -405,6 +503,8 @@ static inline float3 developAt(
     device const ushort* samples,
     device const ushort* linearization,
     device const float* gainTable,
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps,
+    device const float* stageTwoGains,
     float2 sourcePoint,
     constant RawDevelopParameters& p
 ) {
@@ -417,7 +517,7 @@ static inline float3 developAt(
     if (scale < 2.0f) {
         float3 cameraRGB = p.layout == 0u
             ? demosaicMHC(samples, linearization, sourcePoint, p)
-            : linearRGB(samples, linearization, sourcePoint, p);
+            : linearRGB(samples, linearization, stageTwoGainMaps, stageTwoGains, sourcePoint, p);
         return applyProfileGain(gainTable, sourcePoint, cameraRGB, p);
     }
 
@@ -429,7 +529,14 @@ static inline float3 developAt(
             float2 tapPoint = sourcePoint + offset;
             float3 cameraRGB = p.layout == 0u
                 ? cfaCell(samples, linearization, sourcePoint + offset, p)
-                : linearRGB(samples, linearization, sourcePoint + offset, p);
+                : linearRGB(
+                    samples,
+                    linearization,
+                    stageTwoGainMaps,
+                    stageTwoGains,
+                    sourcePoint + offset,
+                    p
+                );
             sum += applyProfileGain(gainTable, tapPoint, cameraRGB, p);
         }
     }
@@ -441,6 +548,8 @@ kernel void raw_develop(
     device const ushort* linearization [[buffer(1)]],
     constant RawDevelopParameters& p [[buffer(2)]],
     device const float* gainTable [[buffer(3)]],
+    device const OpcodeGainMapDescriptor* stageTwoGainMaps [[buffer(4)]],
+    device const float* stageTwoGains [[buffer(5)]],
     texture2d<float, access::write> output [[texture(0)]],
     uint2 localID [[thread_position_in_grid]]
 ) {
@@ -453,7 +562,15 @@ kernel void raw_develop(
     float2 sourcePoint = float2(p.cropOriginX, p.cropOriginY)
         + sensorUV * float2(p.cropWidth, p.cropHeight) - 0.5f;
 
-    float3 cameraRGB = developAt(samples, linearization, gainTable, sourcePoint, p);
+    float3 cameraRGB = developAt(
+        samples,
+        linearization,
+        gainTable,
+        stageTwoGainMaps,
+        stageTwoGains,
+        sourcePoint,
+        p
+    );
     float3 workingRGB = float3(
         dot(float3(p.m00, p.m01, p.m02), cameraRGB),
         dot(float3(p.m10, p.m11, p.m12), cameraRGB),

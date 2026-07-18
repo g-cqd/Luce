@@ -484,9 +484,10 @@ nonisolated private struct HuffmanTable {
     private let maximumCodes: [Int]
     private let valueOffsets: [Int]
     private let symbols: [UInt8]
-    /// 256-entry fast path indexed by the next eight entropy bits: a nonzero
-    /// entry packs (code length << 8 | symbol) for every code of eight or
-    /// fewer bits. Zero sends the prefix to the canonical walk.
+    /// 256-entry fast path indexed by the next eight entropy bits.
+    ///
+    /// A nonzero entry packs the code length and symbol for every code of eight
+    /// or fewer bits. Zero sends the prefix to the canonical walk.
     private let lookahead: [UInt16]
 
     init(counts: [Int], symbols: [UInt8]) throws {

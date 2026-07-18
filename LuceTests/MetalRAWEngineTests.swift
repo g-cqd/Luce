@@ -74,9 +74,117 @@ struct MetalRAWEngineTests {
         #expect(report.profileToneCurvePointCount == 2)
         #expect(report.profileGainTableMapVersion == .original)
         #expect(report.opcodeCounts == [0, 1, 0])
-        #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)))
+        #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)) == false)
         #expect(report.nativeBlockers.contains(.profileGainTableMap2) == false)
+        #expect(report.canRenderNatively)
+    }
+
+    @Test func parsesSupportedStageTwoGainMapOpcode() throws {
+        let entry = DNGTestFixture.opcodeList(
+            stage: 2,
+            opcodes: [
+                DNGTestFixture.gainMapOpcode(
+                    mapPlanes: 3,
+                    gains: [2, 3, 4]
+                )
+            ]
+        )
+        let data = DNGTestFixture.linearRaw(extraEntries: [entry])
+
+        let report = try DNGParser.inspect(data)
+        let image = try DNGParser.parse(data)
+        let gainMap = try #require(image.stageTwoGainMaps.first)
+
+        #expect(report.opcodeCounts == [0, 1, 0])
+        #expect(report.canRenderNatively)
+        #expect(image.stageTwoGainMaps.count == 1)
+        #expect(gainMap.gain(atX: 0, y: 0, plane: 0, imageWidth: 2, imageHeight: 2) == 2)
+        #expect(gainMap.gain(atX: 0, y: 0, plane: 1, imageWidth: 2, imageHeight: 2) == 3)
+        #expect(gainMap.gain(atX: 0, y: 0, plane: 2, imageWidth: 2, imageHeight: 2) == 4)
+    }
+
+    @Test func interpolatesStageTwoGainMapAtDNGPixelCenters() throws {
+        let entry = DNGTestFixture.opcodeList(
+            stage: 2,
+            opcodes: [
+                DNGTestFixture.gainMapOpcode(
+                    pointsV: 2,
+                    pointsH: 2,
+                    spacingV: 0.5,
+                    spacingH: 0.5,
+                    originV: 0.25,
+                    originH: 0.25,
+                    gains: [1, 2, 3, 4]
+                )
+            ]
+        )
+        let gainMap = try #require(
+            DNGParser.parse(DNGTestFixture.linearRaw(extraEntries: [entry])).stageTwoGainMaps.first
+        )
+
+        #expect(gainMap.gain(atX: 0, y: 0, plane: 0, imageWidth: 2, imageHeight: 2) == 1)
+        #expect(gainMap.gain(atX: 1, y: 0, plane: 0, imageWidth: 2, imageHeight: 2) == 2)
+        #expect(gainMap.gain(atX: 0, y: 1, plane: 0, imageWidth: 2, imageHeight: 2) == 3)
+        #expect(gainMap.gain(atX: 1, y: 1, plane: 0, imageWidth: 2, imageHeight: 2) == 4)
+    }
+
+    @Test func keepsStageTwoGainMapOnCFAAsAnExplicitBlocker() throws {
+        let data = DNGTestFixture.colorFilterArray(extraEntries: [
+            DNGTestFixture.opcodeList(
+                stage: 2,
+                opcodes: [DNGTestFixture.gainMapOpcode(planes: 1)]
+            )
+        ])
+
+        let report = try DNGParser.inspect(data)
+        #expect(report.nativeBlockers.contains(.opcodeList(stage: 2)))
         #expect(report.canRenderNatively == false)
+        #expect(throws: DNGError.self) {
+            try DNGParser.parse(data)
+        }
+    }
+
+    @Test func skipsUnknownOptionalOpcodesButBlocksRequiredOnes() throws {
+        let optional = DNGTestFixture.opcodeList(
+            stage: 2,
+            opcodes: [DNGTestFixture.Opcode(id: 900, flags: 1)]
+        )
+        let required = DNGTestFixture.opcodeList(
+            stage: 2,
+            opcodes: [DNGTestFixture.Opcode(id: 900)]
+        )
+
+        let optionalData = DNGTestFixture.linearRaw(extraEntries: [optional])
+        let requiredData = DNGTestFixture.linearRaw(extraEntries: [required])
+        #expect(try DNGParser.inspect(optionalData).canRenderNatively)
+        #expect(throws: Never.self) {
+            try DNGParser.parse(optionalData)
+        }
+        #expect(try DNGParser.inspect(requiredData).nativeBlockers.contains(.opcodeList(stage: 2)))
+        #expect(throws: DNGError.self) {
+            try DNGParser.parse(requiredData)
+        }
+    }
+
+    @Test func rejectsTruncatedAndNonFiniteGainMapOpcodes() {
+        let malformed = [
+            DNGTestFixture.Opcode(id: 9, payload: Array(repeating: 0, count: 75)),
+            DNGTestFixture.gainMapOpcode(spacingV: .nan),
+            DNGTestFixture.gainMapOpcode(gains: [.infinity]),
+            DNGTestFixture.gainMapOpcode(pointsV: .max, pointsH: .max, mapPlanes: .max, gains: []),
+        ]
+
+        for opcode in malformed {
+            let data = DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.opcodeList(stage: 2, opcodes: [opcode])
+            ])
+            #expect(throws: DNGError.self) {
+                try DNGParser.inspect(data)
+            }
+            #expect(throws: DNGError.self) {
+                try DNGParser.parse(data)
+            }
+        }
     }
 
     @Test func parsesAndInterpolatesOriginalProfileGainTableMap() throws {
@@ -229,7 +337,10 @@ struct MetalRAWEngineTests {
         (
             "opcode list stage 2",
             DNGTestFixture.linearRaw(extraEntries: [
-                DNGTestFixture.Entry(tag: 51_009, type: 7, count: 4, payload: [0, 0, 0, 1])
+                DNGTestFixture.opcodeList(
+                    stage: 2,
+                    opcodes: [DNGTestFixture.Opcode(id: 7)]
+                )
             ])
         ),
         (
@@ -410,6 +521,91 @@ struct MetalRAWEngineTests {
 
         try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: 2)
         try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: 2)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesStageTwoGainMapInBothPreviewAndFullResolution() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let gainAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.opcodeList(
+                    stage: 2,
+                    opcodes: [DNGTestFixture.gainMapOpcode(gains: [2])]
+                )
+            ]))
+
+        let baselinePreview = try await engine.renderPreview(
+            baselineAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let gainPreview = try await engine.renderPreview(
+            gainAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)
+
+        try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: 2)
+        try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: 2)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func skipsPreviewOnlyStageTwoGainMapOnlyInPreview() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let gainAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.opcodeList(
+                    stage: 2,
+                    opcodes: [DNGTestFixture.gainMapOpcode(gains: [2], flags: 2)]
+                )
+            ]))
+
+        let baselinePreview = try await engine.renderPreview(
+            baselineAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let skippedPreview = try await engine.renderPreview(
+            gainAsset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)
+
+        try expectFirstPixel(of: skippedPreview, equalsScaled: baselinePreview, scale: 1)
+        try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: 2)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func appliesStageTwoGainMapsInOrderWithPerOpcodeClipping() async throws {
+        let engine = try MetalRAWEngine()
+        let saturatedAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.opcodeList(
+                    stage: 2,
+                    opcodes: [DNGTestFixture.gainMapOpcode(gains: [100])]
+                )
+            ]))
+        let sequentialAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.opcodeList(
+                    stage: 2,
+                    opcodes: [
+                        DNGTestFixture.gainMapOpcode(gains: [100]),
+                        DNGTestFixture.gainMapOpcode(gains: [0.5]),
+                    ]
+                )
+            ]))
+
+        let saturated = try await engine.renderFullResolution(saturatedAsset, tileSize: 64)
+        let sequential = try await engine.renderFullResolution(sequentialAsset, tileSize: 64)
+
+        try expectFirstPixel(of: sequential, equalsScaled: saturated, scale: 0.5)
     }
 
     @Test func userExposureDoesNotChangeProfileGainTableSelection() async throws {
