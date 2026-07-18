@@ -84,20 +84,29 @@ struct CorpusMemoryTests {
 
         let texture = try await engine.renderFullResolution(asset)
         probe.snapshot("after full render")
-        #expect(texture.width == info.width && texture.height == info.height)
-        #expect(texture.pixelFormat == .rgba16Float)
 
-        let expectedTextureBytes = info.width * info.height * 8  // rgba16Float = 8 B/output pixel
+        // Pin the whole-frame-float expectation deterministically: renderFullResolution must produce
+        // an rgba16Float (2 bytes × 4 channels = 8 B/output-pixel) texture covering the full oriented
+        // sensor crop. Format × dimensions is the ~8 B/pixel claim, independent of allocator pooling.
+        #expect(texture.pixelFormat == .rgba16Float, "full-res output must be a whole-frame float texture")
+        #expect(
+            texture.width == info.width && texture.height == info.height,
+            "full-res texture must cover the full oriented sensor crop"
+        )
+        let expectedTextureBytes = texture.width * texture.height * 8  // rgba16Float = 8 B/pixel
+        #expect(expectedTextureBytes == info.width * info.height * 8)
+
+        // The phys_footprint delta corroborates but is pooling-dependent — a warm Metal heap (e.g.
+        // after the perf lane rendered same-size textures) can absorb the allocation, so only the
+        // upper bound is asserted; the measured number is reported for inspection.
         let renderGrowth = probe.growthBytes(from: "after prepare", to: "after full render") ?? 0
         CorpusReporter.line(
             "[MEM] native full-res \(file.name): \(info.width)x\(info.height) "
                 + "expectedTexture=\(Self.mb(expectedTextureBytes)) footprint+=\(Self.mb(renderGrowth))"
         )
-        // Pin the whole-frame-float footprint to the expected order of magnitude.
         #expect(
-            renderGrowth > Int64(Double(expectedTextureBytes) * 0.1)
-                && renderGrowth < Int64(expectedTextureBytes * 20),
-            "full-resolution texture footprint is outside the expected 8 B/pixel order of magnitude"
+            renderGrowth < Int64(expectedTextureBytes * 20),
+            "full-resolution render footprint ballooned far beyond the 8 B/pixel expectation"
         )
         _ = texture  // keep the texture live across the measurement
     }
