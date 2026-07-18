@@ -1,3 +1,4 @@
+import AemiConcurrency
 import Foundation
 import SwiftUI
 import simd
@@ -62,6 +63,13 @@ final class FocusPullCoordinator {
     private var activeTask: Task<Void, Never>?
     private var reticleDismissTask: Task<Void, Never>?
 
+    /// Clock driving the reticle-dismiss delay. Production passes
+    /// `ContinuousClock()` (default); tests inject a `TestClock`.
+    private let clock: any Clock<Duration>
+
+    /// Spawn seam for the resolve and reticle-dismiss tasks.
+    private let taskProvider: any TaskProvider
+
     /// Matches Photos.app's tap-to-focus indicator; short enough that a
     /// quick second tap supersedes the previous reticle before the user
     /// perceives an overlap.
@@ -73,12 +81,16 @@ final class FocusPullCoordinator {
         session: EditorSession,
         adjustments: AdjustmentPresenter,
         metal: MetalContext,
-        depthSource: DepthSource
+        depthSource: DepthSource,
+        clock: any Clock<Duration> = ContinuousClock(),
+        taskProvider: any TaskProvider = DefaultTaskProvider()
     ) {
         self.session = session
         self.adjustments = adjustments
         self.metal = metal
         self.depthSource = depthSource
+        self.clock = clock
+        self.taskProvider = taskProvider
     }
 
     isolated deinit {
@@ -99,7 +111,7 @@ final class FocusPullCoordinator {
         guard let session else { return }
 
         activeTask?.cancel()
-        activeTask = Task { [weak self] in
+        activeTask = taskProvider.task(role: .work) { [weak self] in
             guard let self else { return }
             await self.resolveAndWrite(uv: uv, session: session)
         }
@@ -149,10 +161,24 @@ final class FocusPullCoordinator {
     private func showReticle(at uv: SIMD2<Float>) {
         reticle = Reticle(uv: uv)
         reticleDismissTask?.cancel()
-        reticleDismissTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.reticleDuration)
+        // Capture the clock before the `[weak self]` closure — the
+        // dismiss sleep must not depend on `self` surviving the wait.
+        let clock = self.clock
+        reticleDismissTask = taskProvider.task(role: .work) { [weak self] in
+            try? await clock.sleep(for: Self.reticleDuration)
             guard !Task.isCancelled else { return }
             self?.reticle = nil
         }
     }
+
+    #if DEBUG
+        /// Test-only hook. Drives the private reticle lifecycle directly
+        /// so unit tests can exercise the clock-driven dismissal without
+        /// a depth fixture — the public `handleTap` path only reaches
+        /// `showReticle` after resolving real disparity. Mirrors
+        /// `HQViewportController.setOverlayForTesting`.
+        func showReticleForTesting(at uv: SIMD2<Float>) {
+            showReticle(at: uv)
+        }
+    #endif
 }

@@ -1,4 +1,7 @@
+import AemiConcurrency
+import AemiTesting
 import CoreImage
+import Dependence
 import Testing
 
 @testable import Luce
@@ -6,11 +9,12 @@ import Testing
 /// Tests for `HQViewportController` — the focused controller that owns
 /// the HQ overlay surface extracted from `EditorPresenter`.
 ///
-/// These tests exercise the paths that short-circuit before the
+/// The short-circuit tests exercise the paths that bail before the
 /// `HQPreviewRenderer` actor is awoken: fit-view, degenerate pixel
-/// sizes, nil source, and explicit invalidation. The happy-path render
-/// requires Metal and is covered by manual QA + the existing editor
-/// integration.
+/// sizes, nil source, and explicit invalidation. The render-path tests
+/// use the `init(renderer:taskProvider:)` hook with a `TaskProviderSpy`
+/// so the latest-wins / stale-drop guarantees are asserted against
+/// real render completion (live simulator Metal) instead of polling.
 @Suite("HQViewportController")
 struct HQViewportControllerTests {
     // MARK: - Fit view
@@ -94,7 +98,73 @@ struct HQViewportControllerTests {
         #expect(controller.overlay == nil)
     }
 
+    // MARK: - Latest-wins render determinism
+
+    @MainActor
+    @Test func rapidViewportUpdatesPublishOnlyTheLatestOverlay() async throws {
+        @Dependency(\.metalContext) var metal
+        let renderer = HQPreviewRenderer(pipeline: ImagePipeline(), metal: metal)
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(10))
+        let controller = HQViewportController(renderer: renderer, taskProvider: spy)
+        let source = makeRenderableSource()
+
+        let firstRect = CGRect(x: 0.1, y: 0.1, width: 0.25, height: 0.25)
+        let latestRect = CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+
+        // The second update cancels the first render task before its
+        // result can surface — only the latest overlay may publish.
+        controller.updateViewport(
+            normalizedRect: firstRect,
+            pixelSize: CGSize(width: 32, height: 32),
+            source: source,
+            snapshot: .identity
+        )
+        controller.updateViewport(
+            normalizedRect: latestRect,
+            pixelSize: CGSize(width: 32, height: 32),
+            source: source,
+            snapshot: .identity
+        )
+        #expect(spy.spawnedTaskCount == 2)
+
+        try await spy.waitForAllTasks()
+
+        #expect(controller.overlay?.normalizedRect == latestRect)
+    }
+
+    @MainActor
+    @Test func invalidateDropsInFlightRenderResult() async throws {
+        @Dependency(\.metalContext) var metal
+        let renderer = HQPreviewRenderer(pipeline: ImagePipeline(), metal: metal)
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(10))
+        let controller = HQViewportController(renderer: renderer, taskProvider: spy)
+
+        controller.updateViewport(
+            normalizedRect: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5),
+            pixelSize: CGSize(width: 32, height: 32),
+            source: makeRenderableSource(),
+            snapshot: .identity
+        )
+        // Cancels the in-flight render and spawns the fire-and-forget
+        // renderer invalidation — both tracked as work by the spy.
+        controller.invalidate()
+        #expect(controller.overlay == nil)
+        #expect(spy.spawnedTaskCount == 2)
+
+        try await spy.waitForAllTasks()
+
+        // The cancelled render's late result must not resurface.
+        #expect(controller.overlay == nil)
+    }
+
     // MARK: - Helpers
+
+    /// 64×64 solid-color source for the real-render tests — matches the
+    /// fixture size `HQPreviewRendererCacheTests` uses against Metal.
+    private func makeRenderableSource() -> CIImage {
+        CIImage(color: CIColor(red: 0.5, green: 0.3, blue: 0.7))
+            .cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+    }
 
     private func makeTestSource() -> CIImage {
         // Tiny 16x16 solid-color CIImage — enough to have a non-empty

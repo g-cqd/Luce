@@ -1,3 +1,4 @@
+import AemiConcurrency
 import CoreGraphics
 import CoreImage
 import Dependence
@@ -27,6 +28,12 @@ final class HQViewportController {
     private let renderer: HQPreviewRenderer
     private var renderTask: Task<Void, Never>?
 
+    /// Spawn seam for the render task and the fire-and-forget
+    /// renderer invalidation. Production passes `DefaultTaskProvider()`
+    /// (default); tests inject a `TaskProviderSpy` and await real
+    /// render completion instead of polling.
+    private let taskProvider: any TaskProvider
+
     /// Live edit-snapshot oracle used at result time to drop stale
     /// renders. Set via `setCurrentSnapshotProvider(_:)` after init so
     /// the closure can weakly capture the owning VM.
@@ -34,16 +41,24 @@ final class HQViewportController {
 
     // MARK: - Init
 
-    init(pipeline: ImagePipeline) {
+    init(
+        pipeline: ImagePipeline,
+        taskProvider: any TaskProvider = DefaultTaskProvider()
+    ) {
         // Reuse the pipeline's `MetalContext` — both refer to the
         // process-wide singleton after `prepareDependencies`.
         self.renderer = HQPreviewRenderer(pipeline: pipeline, metal: pipeline.metal)
+        self.taskProvider = taskProvider
     }
 
     /// Test / preview hook: inject a pre-built renderer wired to a
     /// stub pipeline instead of owning one.
-    init(renderer: HQPreviewRenderer) {
+    init(
+        renderer: HQPreviewRenderer,
+        taskProvider: any TaskProvider = DefaultTaskProvider()
+    ) {
         self.renderer = renderer
+        self.taskProvider = taskProvider
     }
 
     // MARK: - Wiring
@@ -110,7 +125,7 @@ final class HQViewportController {
 
         renderTask?.cancel()
         let renderer = self.renderer
-        renderTask = Task { [weak self] in
+        renderTask = taskProvider.task(role: .work) { [weak self] in
             let result = try? await renderer.render(source: source, request: request)
             guard let self, !Task.isCancelled else { return }
             guard let result else { return }
@@ -135,7 +150,7 @@ final class HQViewportController {
         renderTask?.cancel()
         renderTask = nil
         overlay = nil
-        Task { [renderer] in await renderer.invalidate() }
+        taskProvider.task(role: .work) { [renderer] in await renderer.invalidate() }
     }
 
     #if DEBUG

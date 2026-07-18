@@ -128,7 +128,10 @@ final class EditorPresenter {
         )
         let undoController = UndoController(clock: clock)
         self.session = session
-        self.hqViewportController = HQViewportController(pipeline: session.pipeline)
+        self.hqViewportController = HQViewportController(
+            pipeline: session.pipeline,
+            taskProvider: taskProvider
+        )
         self.undoController = undoController
         let adjustments = AdjustmentPresenter(
             session: session,
@@ -139,7 +142,9 @@ final class EditorPresenter {
             session: session,
             adjustments: adjustments,
             metal: session.metal,
-            depthSource: session.depthSource
+            depthSource: session.depthSource,
+            clock: clock,
+            taskProvider: taskProvider
         )
 
         // Apply-history callback — the undo controller drives this on

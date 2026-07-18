@@ -1,3 +1,4 @@
+import AemiConcurrency
 import SwiftUI
 
 /// Owns auto-hiding-chrome state for the fullscreen canvas. Tracks
@@ -24,6 +25,22 @@ final class ChromeController {
 
     private static let hideDelay: Duration = .seconds(2.2)
 
+    /// Clock driving the hide delay. Production passes
+    /// `ContinuousClock()` (default); tests inject a `TestClock` and
+    /// advance past `hideDelay` deterministically.
+    private let clock: any Clock<Duration>
+
+    /// Spawn seam for the hide task.
+    private let taskProvider: any TaskProvider
+
+    init(
+        clock: any Clock<Duration> = ContinuousClock(),
+        taskProvider: any TaskProvider = DefaultTaskProvider()
+    ) {
+        self.clock = clock
+        self.taskProvider = taskProvider
+    }
+
     /// Flip visibility, re-arming the hide timer when becoming visible
     /// (skipped under Reduce Motion). The caller wraps the state read-back
     /// in `withAnimation` if desired; this method mutates `isVisible`
@@ -43,8 +60,11 @@ final class ChromeController {
         guard !reduceMotion else { return }
         generation &+= 1
         let stamp = generation
-        hideTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.hideDelay)
+        // Capture the clock before the `[weak self]` closure — the
+        // hide sleep must not depend on `self` surviving the wait.
+        let clock = self.clock
+        hideTask = taskProvider.task(role: .work) { [weak self] in
+            try? await clock.sleep(for: Self.hideDelay)
             guard !Task.isCancelled else { return }
             guard let self else { return }
             // A later cancel / reset / reschedule must invalidate us
