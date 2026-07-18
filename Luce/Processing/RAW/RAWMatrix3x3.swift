@@ -67,6 +67,35 @@ nonisolated struct RAWMatrix3x3: Equatable, Sendable {
         )
     }
 
+    nonisolated func scaled(by scale: Float) -> RAWMatrix3x3 {
+        RAWMatrix3x3(
+            m00: m00 * scale, m01: m01 * scale, m02: m02 * scale,
+            m10: m10 * scale, m11: m11 * scale, m12: m12 * scale,
+            m20: m20 * scale, m21: m21 * scale, m22: m22 * scale
+        )
+    }
+
+    /// Reciprocal-temperature calibration uses `weight` for the first matrix
+    /// and `1 - weight` for the second, matching the DNG reference pipeline.
+    nonisolated static func interpolating(
+        _ first: RAWMatrix3x3,
+        _ second: RAWMatrix3x3,
+        weight: Float
+    ) -> RAWMatrix3x3 {
+        let inverseWeight = 1 - weight
+        return RAWMatrix3x3(
+            m00: weight * first.m00 + inverseWeight * second.m00,
+            m01: weight * first.m01 + inverseWeight * second.m01,
+            m02: weight * first.m02 + inverseWeight * second.m02,
+            m10: weight * first.m10 + inverseWeight * second.m10,
+            m11: weight * first.m11 + inverseWeight * second.m11,
+            m12: weight * first.m12 + inverseWeight * second.m12,
+            m20: weight * first.m20 + inverseWeight * second.m20,
+            m21: weight * first.m21 + inverseWeight * second.m21,
+            m22: weight * first.m22 + inverseWeight * second.m22
+        )
+    }
+
     nonisolated func inverse() throws -> RAWMatrix3x3 {
         let c00 = m11 * m22 - m12 * m21
         let c01 = m12 * m20 - m10 * m22

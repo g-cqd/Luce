@@ -31,6 +31,199 @@ struct MetalRAWEngineTests {
         #expect(image.samples[11] == 12_288)
     }
 
+    @Test func dualIlluminantEndpointsMatchTheirSingleCalibrationTransforms() throws {
+        for endpoint in Self.dualCalibrationEndpoints {
+            let dualData = DNGTestFixture.linearRaw(
+                extraEntries: Self.dualCalibrationEntries(
+                    neutral: endpoint.neutral
+                ))
+            let singleData = DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.floatEntry(tag: 50_723, values: endpoint.cameraCalibration),
+                DNGTestFixture.floatEntry(tag: 50_728, values: endpoint.neutral),
+                DNGTestFixture.floatEntry(tag: 50_964, values: endpoint.forwardMatrix),
+            ])
+
+            #expect(try DNGParser.inspect(dualData).canRenderNatively)
+            let dual = try DNGParser.parse(dualData)
+            let single = try DNGParser.parse(singleData)
+
+            expectMatrix(dual.cameraToRIMMRGB, equals: single.cameraToRIMMRGB)
+            expectMatrix(dual.cameraToWorkingRGB, equals: single.cameraToWorkingRGB)
+        }
+    }
+
+    @Test func dualIlluminantUsesReciprocalTemperatureAtIntermediateWhite() throws {
+        let temperature: Float = 5_500
+        let weight =
+            (1 / temperature - 1 / Float(6_500))
+            / (1 / Float(5_000) - 1 / Float(6_500))
+        let interpolatedForward = Self.interpolate(
+            Self.forwardMatrix1,
+            Self.forwardMatrix2,
+            weight: weight
+        )
+        let interpolatedCalibration = Self.interpolate(
+            Self.cameraCalibration1,
+            Self.cameraCalibration2,
+            weight: weight
+        )
+        let neutral: [Float] = [0.975_227_95, 1, 0.958_627_5]
+        let dualData = DNGTestFixture.linearRaw(
+            extraEntries: Self.dualCalibrationEntries(
+                neutral: neutral
+            ))
+        let expectedSingleData = DNGTestFixture.linearRaw(extraEntries: [
+            DNGTestFixture.floatEntry(tag: 50_723, values: interpolatedCalibration),
+            DNGTestFixture.floatEntry(tag: 50_728, values: neutral),
+            DNGTestFixture.floatEntry(tag: 50_964, values: interpolatedForward),
+        ])
+
+        let dual = try DNGParser.parse(dualData)
+        let expected = try DNGParser.parse(expectedSingleData)
+
+        expectMatrix(dual.cameraToRIMMRGB, equals: expected.cameraToRIMMRGB)
+        expectMatrix(dual.cameraToWorkingRGB, equals: expected.cameraToWorkingRGB)
+    }
+
+    @Test func dualIlluminantUsesTheAvailableForwardMatrixWhenTheSecondIsAbsent() throws {
+        let temperature: Float = 5_500
+        let weight =
+            (1 / temperature - 1 / Float(6_500))
+            / (1 / Float(5_000) - 1 / Float(6_500))
+        let interpolatedCalibration = Self.interpolate(
+            Self.cameraCalibration1,
+            Self.cameraCalibration2,
+            weight: weight
+        )
+        let neutral: [Float] = [0.975_227_95, 1, 0.958_627_5]
+        let dualEntries = Self.dualCalibrationEntries(neutral: neutral)
+            .filter { $0.tag != 50_965 }
+        let expectedSingleEntries = [
+            DNGTestFixture.floatEntry(tag: 50_723, values: interpolatedCalibration),
+            DNGTestFixture.floatEntry(tag: 50_728, values: neutral),
+            DNGTestFixture.floatEntry(tag: 50_964, values: Self.forwardMatrix1),
+        ]
+
+        let dual = try DNGParser.parse(DNGTestFixture.linearRaw(extraEntries: dualEntries))
+        let expected = try DNGParser.parse(
+            DNGTestFixture.linearRaw(extraEntries: expectedSingleEntries)
+        )
+
+        expectMatrix(dual.cameraToRIMMRGB, equals: expected.cameraToRIMMRGB)
+        expectMatrix(dual.cameraToWorkingRGB, equals: expected.cameraToWorkingRGB)
+    }
+
+    @Test func dualIlluminantKeepsMatricesPairedWhenIlluminantsAreReversed() throws {
+        let reversed = DNGTestFixture.dualCalibrationEntries(
+            asShotNeutral: Self.neutral5000,
+            colorMatrix1: Self.colorMatrix1,
+            colorMatrix2: Self.colorMatrix2,
+            cameraCalibration1: Self.cameraCalibration1,
+            cameraCalibration2: Self.cameraCalibration2,
+            forwardMatrix1: Self.forwardMatrix1,
+            forwardMatrix2: Self.forwardMatrix2,
+            calibrationIlluminant1: 21,
+            calibrationIlluminant2: 23
+        )
+        let expectedSingle = [
+            DNGTestFixture.floatEntry(tag: 50_723, values: Self.cameraCalibration2),
+            DNGTestFixture.floatEntry(tag: 50_728, values: Self.neutral5000),
+            DNGTestFixture.floatEntry(tag: 50_964, values: Self.forwardMatrix2),
+        ]
+
+        let dual = try DNGParser.parse(DNGTestFixture.linearRaw(extraEntries: reversed))
+        let expected = try DNGParser.parse(
+            DNGTestFixture.linearRaw(extraEntries: expectedSingle)
+        )
+
+        expectMatrix(dual.cameraToRIMMRGB, equals: expected.cameraToRIMMRGB)
+        expectMatrix(dual.cameraToWorkingRGB, equals: expected.cameraToWorkingRGB)
+    }
+
+    @Test func incompleteDualIlluminantPairFailsClosed() {
+        let incomplete = Self.dualCalibrationEntries(neutral: Self.neutral5000)
+            .filter { $0.tag != 50_722 }
+        let data = DNGTestFixture.linearRaw(extraEntries: incomplete)
+
+        #expect(throws: DNGError.self) {
+            try DNGParser.inspect(data)
+        }
+        #expect(throws: DNGError.self) {
+            try DNGParser.parse(data)
+        }
+
+        let equalIlluminants = DNGTestFixture.linearRaw(
+            extraEntries: Self.dualCalibrationEntries(
+                neutral: Self.neutral5000,
+                calibrationIlluminant2: 23
+            )
+        )
+        #expect(throws: DNGError.self) {
+            try DNGParser.inspect(equalIlluminants)
+        }
+        #expect(throws: DNGError.self) {
+            try DNGParser.parse(equalIlluminants)
+        }
+    }
+
+    @Test func customAndThirdIlluminantsRemainCompatibilityBlocked() throws {
+        let custom = DNGTestFixture.linearRaw(
+            extraEntries: Self.dualCalibrationEntries(
+                neutral: Self.neutral5000,
+                calibrationIlluminant1: 255
+            ))
+        let third = DNGTestFixture.linearRaw(
+            extraEntries: Self.dualCalibrationEntries(neutral: Self.neutral5000) + [
+                DNGTestFixture.Entry(
+                    tag: 52_529,
+                    type: 3,
+                    count: 1,
+                    payload: DNGTestFixture.shorts([21])
+                )
+            ]
+        )
+
+        #expect(
+            try DNGParser.inspect(custom).nativeBlockers.contains(
+                .multipleCalibrationIlluminants
+            )
+        )
+        #expect(
+            try DNGParser.inspect(third).nativeBlockers.contains(
+                .multipleCalibrationIlluminants
+            )
+        )
+        #expect(throws: DNGError.self) { try DNGParser.parse(custom) }
+        #expect(throws: DNGError.self) { try DNGParser.parse(third) }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func rendersDualIlluminantTransformInPreviewAndFullResolution() async throws {
+        let data = DNGTestFixture.linearRaw(
+            extraEntries: Self.dualCalibrationEntries(
+                neutral: [0.975_227_95, 1, 0.958_627_5]
+            ))
+        let image = try DNGParser.parse(data)
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(data)
+        let cameraRGB = (
+            (Float(image.samples[0]) - image.blackLevels[0]) / image.blackNormalizationRanges[0],
+            (Float(image.samples[1]) - image.blackLevels[1]) / image.blackNormalizationRanges[1],
+            (Float(image.samples[2]) - image.blackLevels[2]) / image.blackNormalizationRanges[2]
+        )
+        let expected = image.cameraToWorkingRGB.applying(to: cameraRGB)
+
+        let preview = try await engine.renderPreview(
+            asset,
+            canvasWidth: 2,
+            canvasHeight: 2
+        )
+        let full = try await engine.renderFullResolution(asset, tileSize: 64)
+
+        try expectFirstPixel(of: preview, equals: [expected.0, expected.1, expected.2])
+        try expectFirstPixel(of: full, equals: [expected.0, expected.1, expected.2])
+    }
+
     @Test func rejectsOutOfBoundsStripBeforeReadingIt() {
         let malformed = DNGTestFixture.replacingStripOffset(
             in: DNGTestFixture.colorFilterArray(),
@@ -922,6 +1115,103 @@ struct MetalRAWEngineTests {
         for channel in 0..<3 {
             #expect(abs(actualPixel[channel] - expected[channel]) < 0.003)
         }
+    }
+
+    private func expectMatrix(
+        _ actual: RAWMatrix3x3,
+        equals expected: RAWMatrix3x3,
+        tolerance: Float = 0.000_05
+    ) {
+        for (actualValue, expectedValue) in zip(
+            Self.values(of: actual),
+            Self.values(of: expected)
+        ) {
+            #expect(abs(actualValue - expectedValue) < tolerance)
+        }
+    }
+
+    private nonisolated static let forwardMatrix1: [Float] = [
+        0.9642, 0, 0,
+        0, 1, 0,
+        0, 0, 0.8249,
+    ]
+
+    private nonisolated static let forwardMatrix2: [Float] = [
+        0.75, 0.2, 0.0142,
+        0.1, 0.8, 0.1,
+        0.0249, 0.1, 0.7,
+    ]
+
+    private nonisolated static let cameraCalibration1: [Float] = [
+        1, 0, 0,
+        0, 1, 0,
+        0, 0, 1,
+    ]
+
+    private nonisolated static let cameraCalibration2: [Float] = [
+        1.2, 0, 0,
+        0, 0.8, 0,
+        0, 0, 1.1,
+    ]
+
+    private nonisolated static let colorMatrix1 = cameraCalibration1
+
+    private nonisolated static let colorMatrix2: [Float] = [
+        1 / 1.2, 0, 0,
+        0, 1 / 0.8, 0,
+        0, 0, 1 / 1.1,
+    ]
+
+    private nonisolated static let neutral5000: [Float] = [
+        0.981_462, 1, 0.862_496_9,
+    ]
+
+    private nonisolated static let neutral6500: [Float] = [
+        0.863_860_85, 0.891_430_74, 1,
+    ]
+
+    private nonisolated static let dualCalibrationEndpoints:
+        [(
+            neutral: [Float],
+            cameraCalibration: [Float],
+            forwardMatrix: [Float]
+        )] = [
+            (neutral5000, cameraCalibration1, forwardMatrix1),
+            (neutral6500, cameraCalibration2, forwardMatrix2),
+        ]
+
+    private nonisolated static func dualCalibrationEntries(
+        neutral: [Float],
+        calibrationIlluminant1: UInt16 = 23,
+        calibrationIlluminant2: UInt16 = 21
+    ) -> [DNGTestFixture.Entry] {
+        DNGTestFixture.dualCalibrationEntries(
+            asShotNeutral: neutral,
+            colorMatrix1: colorMatrix1,
+            colorMatrix2: colorMatrix2,
+            cameraCalibration1: cameraCalibration1,
+            cameraCalibration2: cameraCalibration2,
+            forwardMatrix1: forwardMatrix1,
+            forwardMatrix2: forwardMatrix2,
+            calibrationIlluminant1: calibrationIlluminant1,
+            calibrationIlluminant2: calibrationIlluminant2
+        )
+    }
+
+    private nonisolated static func interpolate(
+        _ first: [Float],
+        _ second: [Float],
+        weight: Float
+    ) -> [Float] {
+        zip(first, second).map { weight * $0 + (1 - weight) * $1 }
+    }
+
+    private nonisolated static func values(of matrix: RAWMatrix3x3) -> [Float] {
+        [
+            matrix.m00, matrix.m01, matrix.m02,
+            matrix.m10, matrix.m11, matrix.m12,
+            matrix.m20, matrix.m21, matrix.m22,
+        ]
     }
 
     private func firstPixel(of texture: MTLTexture) throws -> [Float] {

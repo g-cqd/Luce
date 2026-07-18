@@ -60,7 +60,7 @@ nonisolated enum DNGNativeBlocker: Equatable, Sendable {
             case .outputReferredColor:
                 "output-referred DNG color"
             case .multipleCalibrationIlluminants:
-                "dual-illuminant camera calibration"
+                "custom or third-illuminant camera calibration"
             case .profileHueSatMap:
                 "ProfileHueSatMap calibration"
         }

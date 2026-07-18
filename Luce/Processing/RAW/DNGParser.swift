@@ -23,6 +23,43 @@ nonisolated enum DNGParser {
     private nonisolated static let profileGainTableMapTag: UInt16 = 52_525
     private nonisolated static let profileGainTableMap2Tag: UInt16 = 52_544
     private nonisolated static let opcodeListTags: [UInt16] = [51_008, 51_009, 51_022]
+    private nonisolated static let secondCalibrationTags: [UInt16] = [
+        50_722, 50_724, 50_779, 50_965,
+    ]
+    private nonisolated static let extendedCalibrationTags: ClosedRange<UInt16> = 52_529...52_535
+    private nonisolated static let colorTemperatureTable: [TemperatureTableEntry] = [
+        TemperatureTableEntry(r: 0, u: 0.18006, v: 0.26352, slope: -0.24341),
+        TemperatureTableEntry(r: 10, u: 0.18066, v: 0.26589, slope: -0.25479),
+        TemperatureTableEntry(r: 20, u: 0.18133, v: 0.26846, slope: -0.26876),
+        TemperatureTableEntry(r: 30, u: 0.18208, v: 0.27119, slope: -0.28539),
+        TemperatureTableEntry(r: 40, u: 0.18293, v: 0.27407, slope: -0.30470),
+        TemperatureTableEntry(r: 50, u: 0.18388, v: 0.27709, slope: -0.32675),
+        TemperatureTableEntry(r: 60, u: 0.18494, v: 0.28021, slope: -0.35156),
+        TemperatureTableEntry(r: 70, u: 0.18611, v: 0.28342, slope: -0.37915),
+        TemperatureTableEntry(r: 80, u: 0.18740, v: 0.28668, slope: -0.40955),
+        TemperatureTableEntry(r: 90, u: 0.18880, v: 0.28997, slope: -0.44278),
+        TemperatureTableEntry(r: 100, u: 0.19032, v: 0.29326, slope: -0.47888),
+        TemperatureTableEntry(r: 125, u: 0.19462, v: 0.30141, slope: -0.58204),
+        TemperatureTableEntry(r: 150, u: 0.19962, v: 0.30921, slope: -0.70471),
+        TemperatureTableEntry(r: 175, u: 0.20525, v: 0.31647, slope: -0.84901),
+        TemperatureTableEntry(r: 200, u: 0.21142, v: 0.32312, slope: -1.0182),
+        TemperatureTableEntry(r: 225, u: 0.21807, v: 0.32909, slope: -1.2168),
+        TemperatureTableEntry(r: 250, u: 0.22511, v: 0.33439, slope: -1.4512),
+        TemperatureTableEntry(r: 275, u: 0.23247, v: 0.33904, slope: -1.7298),
+        TemperatureTableEntry(r: 300, u: 0.24010, v: 0.34308, slope: -2.0637),
+        TemperatureTableEntry(r: 325, u: 0.24702, v: 0.34655, slope: -2.4681),
+        TemperatureTableEntry(r: 350, u: 0.25591, v: 0.34951, slope: -2.9641),
+        TemperatureTableEntry(r: 375, u: 0.26400, v: 0.35200, slope: -3.5814),
+        TemperatureTableEntry(r: 400, u: 0.27218, v: 0.35407, slope: -4.3633),
+        TemperatureTableEntry(r: 425, u: 0.28039, v: 0.35577, slope: -5.3762),
+        TemperatureTableEntry(r: 450, u: 0.28863, v: 0.35714, slope: -6.7262),
+        TemperatureTableEntry(r: 475, u: 0.29685, v: 0.35823, slope: -8.5955),
+        TemperatureTableEntry(r: 500, u: 0.30505, v: 0.35907, slope: -11.324),
+        TemperatureTableEntry(r: 525, u: 0.31320, v: 0.35968, slope: -15.628),
+        TemperatureTableEntry(r: 550, u: 0.32129, v: 0.36011, slope: -23.325),
+        TemperatureTableEntry(r: 575, u: 0.32931, v: 0.36038, slope: -40.770),
+        TemperatureTableEntry(r: 600, u: 0.33724, v: 0.36051, slope: -116.45),
+    ]
 
     nonisolated static func inspect(_ data: Data) throws -> DNGCapabilityReport {
         let reader = try TIFFReader(data: data)
@@ -1045,6 +1082,17 @@ nonisolated enum DNGParser {
         lookup: MetadataLookup,
         reader: TIFFReader
     ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
+        switch try dualCalibrationState(lookup: lookup, reader: reader) {
+            case .supported(let calibration):
+                return try dualIlluminantColorTransforms(calibration)
+            case .unsupported:
+                throw DNGError.unsupportedFeature(
+                    DNGNativeBlocker.multipleCalibrationIlluminants.featureDescription
+                )
+            case .single:
+                break
+        }
+
         guard let neutralValues = try optionalFloats(tag: 50_728, lookup: lookup, reader: reader) else {
             throw DNGError.unsupportedFeature("a DNG without AsShotNeutral")
         }
@@ -1083,6 +1131,12 @@ nonisolated enum DNGParser {
         )
         let cameraToXYZD50 = forwardMatrix.multiplied(by: whiteBalance).multiplied(by: cameraToReference)
 
+        return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+    }
+
+    nonisolated private static func outputColorTransforms(
+        cameraToXYZD50: RAWMatrix3x3
+    ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
         // RIMM/ROMM RGB is the linear D50 space required by ProfileGainTableMap.
         let rimmToXYZD50 = RAWMatrix3x3(
             m00: 0.7977, m01: 0.1352, m02: 0.0313,
@@ -1107,6 +1161,417 @@ nonisolated enum DNGParser {
             throw DNGError.invalidDirectory("the derived camera color transform is not finite")
         }
         return (cameraToRIMM, cameraToWorking)
+    }
+
+    nonisolated private static func dualIlluminantColorTransforms(
+        _ calibration: DualCalibration
+    ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
+        let white = try dualIlluminantWhite(calibration)
+        let weight = try calibrationWeight(for: white, calibration: calibration)
+        let colorMatrix = RAWMatrix3x3.interpolating(
+            calibration.first.combinedColorMatrix,
+            calibration.second.combinedColorMatrix,
+            weight: weight
+        )
+        let cameraCalibration = RAWMatrix3x3.interpolating(
+            calibration.first.cameraCalibration,
+            calibration.second.cameraCalibration,
+            weight: weight
+        )
+        let forwardMatrix = interpolatedForwardMatrix(
+            first: calibration.first.forwardMatrix,
+            second: calibration.second.forwardMatrix,
+            weight: weight
+        )
+        guard let forwardMatrix else {
+            throw DNGError.unsupportedFeature("dual calibration without a ForwardMatrix")
+        }
+
+        let whiteXYZ = try xyToXYZ(white)
+        let unscaledCameraWhite = colorMatrix.applying(to: whiteXYZ)
+        let maximumWhite = max(
+            unscaledCameraWhite.0,
+            unscaledCameraWhite.1,
+            unscaledCameraWhite.2
+        )
+        guard maximumWhite.isFinite, maximumWhite > 0 else {
+            throw DNGError.invalidDirectory("the dual-calibration camera white is invalid")
+        }
+        let cameraWhite = (
+            min(max(unscaledCameraWhite.0 / maximumWhite, 0.001), 1),
+            min(max(unscaledCameraWhite.1 / maximumWhite, 0.001), 1),
+            min(max(unscaledCameraWhite.2 / maximumWhite, 0.001), 1)
+        )
+
+        let referenceToCamera = calibration.analogBalance.multiplied(by: cameraCalibration)
+        let cameraToReference = try referenceToCamera.inverse()
+        let referenceNeutral = cameraToReference.applying(to: cameraWhite)
+        guard referenceNeutral.0 > 0, referenceNeutral.1 > 0, referenceNeutral.2 > 0 else {
+            throw DNGError.invalidDirectory("the dual-calibration reference neutral is not positive")
+        }
+        let whiteBalance = RAWMatrix3x3.diagonal(
+            1 / referenceNeutral.0,
+            1 / referenceNeutral.1,
+            1 / referenceNeutral.2
+        )
+        let cameraToXYZD50 =
+            forwardMatrix
+            .multiplied(by: whiteBalance)
+            .multiplied(by: cameraToReference)
+        return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+    }
+
+    nonisolated private static func dualIlluminantWhite(
+        _ calibration: DualCalibration
+    ) throws -> Chromaticity {
+        var last = Chromaticity(x: 0.3457, y: 0.3585)
+        for pass in 0..<30 {
+            let weight = try calibrationWeight(for: last, calibration: calibration)
+            let colorMatrix = RAWMatrix3x3.interpolating(
+                calibration.first.combinedColorMatrix,
+                calibration.second.combinedColorMatrix,
+                weight: weight
+            )
+            let xyz = try colorMatrix.inverse().applying(to: calibration.asShotNeutral)
+            var next = try xyzToXY(xyz)
+            if abs(next.x - last.x) + abs(next.y - last.y) < 0.000_000_1 {
+                return next
+            }
+            if pass == 29 {
+                next = Chromaticity(
+                    x: (last.x + next.x) * 0.5,
+                    y: (last.y + next.y) * 0.5
+                )
+            }
+            last = next
+        }
+        return last
+    }
+
+    nonisolated private static func calibrationWeight(
+        for white: Chromaticity,
+        calibration: DualCalibration
+    ) throws -> Float {
+        let temperature = try correlatedColorTemperature(white)
+        if temperature <= calibration.first.temperature { return 1 }
+        if temperature >= calibration.second.temperature { return 0 }
+        let inverseTemperature = 1 / temperature
+        let weight =
+            (inverseTemperature - 1 / calibration.second.temperature)
+            / (1 / calibration.first.temperature - 1 / calibration.second.temperature)
+        guard weight.isFinite else {
+            throw DNGError.invalidDirectory("dual-calibration weight is not finite")
+        }
+        return Float(min(max(weight, 0), 1))
+    }
+
+    nonisolated private static func interpolatedForwardMatrix(
+        first: RAWMatrix3x3?,
+        second: RAWMatrix3x3?,
+        weight: Float
+    ) -> RAWMatrix3x3? {
+        switch (first, second) {
+            case (.some(let first), .some(let second)):
+                RAWMatrix3x3.interpolating(first, second, weight: weight)
+            case (.some(let first), .none):
+                first
+            case (.none, .some(let second)):
+                second
+            case (.none, .none):
+                nil
+        }
+    }
+
+    nonisolated private static func dualCalibrationState(
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> DualCalibrationState {
+        if extendedCalibrationTags.contains(where: { lookup.entry($0) != nil }) {
+            return .unsupported
+        }
+        guard secondCalibrationTags.contains(where: { lookup.entry($0) != nil }) else {
+            return .single
+        }
+
+        let colorMatrix1 = try normalizedColorMatrix(
+            requiredMatrix(tag: 50_721, lookup: lookup, reader: reader),
+            tag: 50_721
+        )
+        let colorMatrix2 = try normalizedColorMatrix(
+            requiredMatrix(tag: 50_722, lookup: lookup, reader: reader),
+            tag: 50_722
+        )
+        guard
+            let temperature1 = try calibrationIlluminantTemperature(
+                tag: 50_778,
+                lookup: lookup,
+                reader: reader
+            ),
+            let temperature2 = try calibrationIlluminantTemperature(
+                tag: 50_779,
+                lookup: lookup,
+                reader: reader
+            )
+        else {
+            return .unsupported
+        }
+        guard temperature1 != temperature2 else {
+            throw DNGError.invalidDirectory(
+                "dual calibration illuminants must have different temperatures"
+            )
+        }
+
+        let neutralValues = try requiredMatrixVector(
+            tag: 50_728,
+            lookup: lookup,
+            reader: reader
+        )
+        let analogValues = try optionalFloats(tag: 50_727, lookup: lookup, reader: reader) ?? [1, 1, 1]
+        guard analogValues.count == 3,
+            analogValues.allSatisfy({ $0.isFinite && $0 > 0 })
+        else {
+            throw DNGError.invalidTag(50_727, "AnalogBalance must contain three positive values")
+        }
+        let analogBalance = RAWMatrix3x3.diagonal(
+            analogValues[0],
+            analogValues[1],
+            analogValues[2]
+        )
+
+        let cameraCalibration1 =
+            try optionalMatrix(
+                tag: 50_723,
+                lookup: lookup,
+                reader: reader
+            ) ?? .identity
+        let cameraCalibration2 =
+            try optionalMatrix(
+                tag: 50_724,
+                lookup: lookup,
+                reader: reader
+            ) ?? .identity
+        let forwardMatrix1 = try optionalMatrix(
+            tag: 50_964,
+            lookup: lookup,
+            reader: reader
+        ).map { try normalizedForwardMatrix($0, tag: 50_964) }
+        let forwardMatrix2 = try optionalMatrix(
+            tag: 50_965,
+            lookup: lookup,
+            reader: reader
+        ).map { try normalizedForwardMatrix($0, tag: 50_965) }
+        guard forwardMatrix1 != nil || forwardMatrix2 != nil else {
+            throw DNGError.unsupportedFeature("dual calibration without a ForwardMatrix")
+        }
+
+        var first = DualCalibrationPoint(
+            temperature: temperature1,
+            combinedColorMatrix:
+                analogBalance
+                .multiplied(by: cameraCalibration1)
+                .multiplied(by: colorMatrix1),
+            cameraCalibration: cameraCalibration1,
+            forwardMatrix: forwardMatrix1
+        )
+        var second = DualCalibrationPoint(
+            temperature: temperature2,
+            combinedColorMatrix:
+                analogBalance
+                .multiplied(by: cameraCalibration2)
+                .multiplied(by: colorMatrix2),
+            cameraCalibration: cameraCalibration2,
+            forwardMatrix: forwardMatrix2
+        )
+        if first.temperature > second.temperature {
+            swap(&first, &second)
+        }
+        let calibration = DualCalibration(
+            asShotNeutral: neutralValues,
+            analogBalance: analogBalance,
+            first: first,
+            second: second
+        )
+
+        return .supported(calibration)
+    }
+
+    nonisolated private static func requiredMatrix(
+        tag: UInt16,
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> RAWMatrix3x3 {
+        guard let matrix = try optionalMatrix(tag: tag, lookup: lookup, reader: reader) else {
+            throw DNGError.missingTag(tag)
+        }
+        return matrix
+    }
+
+    nonisolated private static func optionalMatrix(
+        tag: UInt16,
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> RAWMatrix3x3? {
+        guard let values = try optionalFloats(tag: tag, lookup: lookup, reader: reader) else {
+            return nil
+        }
+        do {
+            return try RAWMatrix3x3(values: values)
+        } catch {
+            throw DNGError.invalidTag(tag, "a calibration matrix must contain nine finite values")
+        }
+    }
+
+    nonisolated private static func requiredMatrixVector(
+        tag: UInt16,
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> (Float, Float, Float) {
+        guard let values = try optionalFloats(tag: tag, lookup: lookup, reader: reader) else {
+            throw DNGError.missingTag(tag)
+        }
+        guard values.count == 3, values.allSatisfy({ $0.isFinite && $0 > 0 }) else {
+            throw DNGError.invalidTag(tag, "AsShotNeutral must contain three positive values")
+        }
+        return (values[0], values[1], values[2])
+    }
+
+    nonisolated private static func calibrationIlluminantTemperature(
+        tag: UInt16,
+        lookup: MetadataLookup,
+        reader: TIFFReader
+    ) throws -> Double? {
+        guard let entry = lookup.entry(tag) else { throw DNGError.missingTag(tag) }
+        guard entry.fieldType == 3, entry.count == 1 else {
+            throw DNGError.invalidTag(tag, "CalibrationIlluminant must contain one SHORT value")
+        }
+        let value = try entry.unsignedValues(reader: reader)[0]
+        switch value {
+            case 3, 17: return 2_850
+            case 16: return (2_600 + 3_250) * 0.5
+            case 24: return 3_200
+            case 15: return (3_250 + 3_800) * 0.5
+            case 2, 14: return (3_800 + 4_500) * 0.5
+            case 13: return (4_600 + 5_500) * 0.5
+            case 23: return 5_000
+            case 1, 4, 9, 18, 20: return 5_500
+            case 12: return (5_700 + 7_100) * 0.5
+            case 10, 19, 21: return 6_500
+            case 11, 22: return 7_500
+            default: return nil
+        }
+    }
+
+    nonisolated private static func normalizedColorMatrix(
+        _ matrix: RAWMatrix3x3,
+        tag: UInt16
+    ) throws -> RAWMatrix3x3 {
+        let coordinate = matrix.applying(to: (0.9642, 1, 0.8249))
+        let maximum = max(coordinate.0, coordinate.1, coordinate.2)
+        guard maximum.isFinite, maximum > 0 else {
+            throw DNGError.invalidTag(tag, "ColorMatrix does not map the PCS white positively")
+        }
+        if maximum < 0.99 || maximum > 1.01 {
+            return matrix.scaled(by: 1 / maximum)
+        }
+        return matrix
+    }
+
+    nonisolated private static func normalizedForwardMatrix(
+        _ matrix: RAWMatrix3x3,
+        tag: UInt16
+    ) throws -> RAWMatrix3x3 {
+        let white = matrix.applying(to: (1, 1, 1))
+        guard white.0.isFinite, white.1.isFinite, white.2.isFinite,
+            white.0 > 0, white.1 > 0, white.2 > 0
+        else {
+            throw DNGError.invalidTag(tag, "ForwardMatrix must map camera white positively")
+        }
+        return RAWMatrix3x3.diagonal(
+            0.9642 / white.0,
+            1 / white.1,
+            0.8249 / white.2
+        ).multiplied(by: matrix)
+    }
+
+    nonisolated private static func xyToXYZ(
+        _ chromaticity: Chromaticity
+    ) throws -> (Float, Float, Float) {
+        guard chromaticity.isValid else {
+            throw DNGError.invalidDirectory("the selected white chromaticity is invalid")
+        }
+        return (
+            Float(chromaticity.x / chromaticity.y),
+            1,
+            Float((1 - chromaticity.x - chromaticity.y) / chromaticity.y)
+        )
+    }
+
+    nonisolated private static func xyzToXY(
+        _ xyz: (Float, Float, Float)
+    ) throws -> Chromaticity {
+        let sum = Double(xyz.0) + Double(xyz.1) + Double(xyz.2)
+        guard sum.isFinite, sum > 0 else {
+            throw DNGError.invalidDirectory("camera neutral does not map to valid XYZ")
+        }
+        let result = Chromaticity(x: Double(xyz.0) / sum, y: Double(xyz.1) / sum)
+        guard result.isValid else {
+            throw DNGError.invalidDirectory("camera neutral maps outside valid chromaticity")
+        }
+        return result
+    }
+
+    /// Robertson-style CCT lookup used by the Adobe DNG reference pipeline.
+    /// The 31 isotherms are from Wyszecki & Stiles, Color Science, p. 228.
+    nonisolated private static func correlatedColorTemperature(
+        _ chromaticity: Chromaticity
+    ) throws -> Double {
+        guard chromaticity.isValid else {
+            throw DNGError.invalidDirectory("white chromaticity is invalid")
+        }
+        let denominator = 1.5 - chromaticity.x + 6 * chromaticity.y
+        guard denominator.isFinite, abs(denominator) > Double.ulpOfOne else {
+            throw DNGError.invalidDirectory("white chromaticity cannot be converted to uv")
+        }
+        let u = 2 * chromaticity.x / denominator
+        let v = 3 * chromaticity.y / denominator
+        var lastDistance = 0.0
+
+        for index in 1...30 {
+            var du = 1.0
+            var dv = colorTemperatureTable[index].slope
+            let length = sqrt(1 + dv * dv)
+            du /= length
+            dv /= length
+            let uu = u - colorTemperatureTable[index].u
+            let vv = v - colorTemperatureTable[index].v
+            var distance = -uu * dv + vv * du
+            if distance <= 0 || index == 30 {
+                distance = -min(distance, 0)
+                let fraction: Double
+                if index == 1 {
+                    fraction = 0
+                } else {
+                    let totalDistance = lastDistance + distance
+                    guard totalDistance > 0 else {
+                        throw DNGError.invalidDirectory("white CCT interpolation is degenerate")
+                    }
+                    fraction = distance / totalDistance
+                }
+                let reciprocalTemperature =
+                    colorTemperatureTable[index - 1].r * fraction
+                    + colorTemperatureTable[index].r * (1 - fraction)
+                guard reciprocalTemperature.isFinite, reciprocalTemperature > 0 else {
+                    throw DNGError.invalidDirectory("white CCT is outside the supported locus")
+                }
+                let temperature = 1_000_000 / reciprocalTemperature
+                guard temperature.isFinite, temperature > 0 else {
+                    throw DNGError.invalidDirectory("white CCT is not finite")
+                }
+                return temperature
+            }
+            lastDistance = distance
+        }
+        throw DNGError.invalidDirectory("white CCT lookup did not converge")
     }
 
     nonisolated private static func profileGainTableMap(
@@ -1314,8 +1779,15 @@ nonisolated enum DNGParser {
         if colorimetricReference != 0 {
             blockers.append(.outputReferredColor)
         }
-        if [50_722, 50_724, 50_779, 50_965].contains(where: { metadata.entry($0) != nil }) {
-            blockers.append(.multipleCalibrationIlluminants)
+        switch try dualCalibrationState(lookup: metadata, reader: reader) {
+            case .single:
+                break
+            case .supported(let calibration):
+                // Inspection and parsing share numerical validation, so a
+                // singular pair is never advertised as native and rejected later.
+                _ = try dualIlluminantColorTransforms(calibration)
+            case .unsupported:
+                blockers.append(.multipleCalibrationIlluminants)
         }
         if metadata.entry(50_938) != nil || metadata.entry(50_939) != nil {
             blockers.append(.profileHueSatMap)
@@ -1402,6 +1874,42 @@ nonisolated enum DNGParser {
             return result.partialValue
         }
     }
+}
+
+nonisolated private enum DualCalibrationState: Sendable {
+    case single
+    case supported(DualCalibration)
+    case unsupported
+}
+
+nonisolated private struct DualCalibration: Sendable {
+    let asShotNeutral: (Float, Float, Float)
+    let analogBalance: RAWMatrix3x3
+    let first: DualCalibrationPoint
+    let second: DualCalibrationPoint
+}
+
+nonisolated private struct DualCalibrationPoint: Sendable {
+    let temperature: Double
+    let combinedColorMatrix: RAWMatrix3x3
+    let cameraCalibration: RAWMatrix3x3
+    let forwardMatrix: RAWMatrix3x3?
+}
+
+nonisolated private struct Chromaticity: Sendable {
+    let x: Double
+    let y: Double
+
+    nonisolated var isValid: Bool {
+        x.isFinite && y.isFinite && x > 0 && y > 0 && x < 1 && y < 1 && x + y < 1
+    }
+}
+
+nonisolated private struct TemperatureTableEntry: Sendable {
+    let r: Double
+    let u: Double
+    let v: Double
+    let slope: Double
 }
 
 nonisolated private struct BlackLevelModel: Sendable {

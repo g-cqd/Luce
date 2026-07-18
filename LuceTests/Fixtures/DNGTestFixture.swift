@@ -364,6 +364,54 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    nonisolated static func dualCalibrationEntries(
+        asShotNeutral: [Float],
+        colorMatrix1: [Float],
+        colorMatrix2: [Float],
+        cameraCalibration1: [Float],
+        cameraCalibration2: [Float],
+        forwardMatrix1: [Float],
+        forwardMatrix2: [Float],
+        calibrationIlluminant1: UInt16 = 23,
+        calibrationIlluminant2: UInt16 = 21
+    ) -> [Entry] {
+        [
+            floatEntry(tag: 50_721, values: colorMatrix1),
+            floatEntry(tag: 50_722, values: colorMatrix2),
+            floatEntry(tag: 50_723, values: cameraCalibration1),
+            floatEntry(tag: 50_724, values: cameraCalibration2),
+            Entry(
+                tag: 50_728,
+                type: 11,
+                count: UInt32(asShotNeutral.count),
+                payload: floats(asShotNeutral)
+            ),
+            Entry(
+                tag: 50_778,
+                type: 3,
+                count: 1,
+                payload: shorts([calibrationIlluminant1])
+            ),
+            Entry(
+                tag: 50_779,
+                type: 3,
+                count: 1,
+                payload: shorts([calibrationIlluminant2])
+            ),
+            floatEntry(tag: 50_964, values: forwardMatrix1),
+            floatEntry(tag: 50_965, values: forwardMatrix2),
+        ]
+    }
+
+    nonisolated static func floatEntry(tag: UInt16, values: [Float]) -> Entry {
+        Entry(
+            tag: tag,
+            type: 11,
+            count: UInt32(values.count),
+            payload: floats(values)
+        )
+    }
+
     nonisolated static func replacingStripOffset(in data: Data, with value: UInt32) -> Data {
         var bytes = [UInt8](data)
         let entryCount = Int(readUInt16(bytes, at: 8))
