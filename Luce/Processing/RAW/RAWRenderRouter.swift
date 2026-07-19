@@ -185,9 +185,11 @@ nonisolated final class RAWRenderRouter: Sendable {
         // `CIRAWFilter.isGamutMappingEnabled`) enables the pass, which is still an identity
         // for every in-gamut pixel; `false` skips it for wide-gamut workflows and now also
         // renders natively instead of routing to `CIRAWFilter`.
-        if settings.highlightRecoveryEnabled != baseline.highlightRecoveryEnabled {
-            unsupported.append(.highlightRecovery)
-        }
+        // Highlight recovery (Apple's extracted `_raw_RecoverHighlightsV2`) is likewise a
+        // native develop pass now, so it no longer forces the compatibility decoder. Only an
+        // explicit `true` enables the pass (`highlightRecoveryEnabled == true`); the as-shot
+        // default (`nil`) and an explicit `false` leave it off — the identity anchor — and
+        // both render natively rather than routing to `CIRAWFilter`.
 
         return RAWNativeSettingsPlan(
             metalSettings: MetalRAWDevelopSettings(
@@ -198,7 +200,8 @@ nonisolated final class RAWRenderRouter: Sendable {
                 tint: settings.tint,
                 contrastAmount: Self.contrastAmount(for: settings.rawContrast),
                 lensVignetteEnabled: settings.lensCorrectionEnabled != false,
-                gamutMappingEnabled: settings.gamutMappingEnabled
+                gamutMappingEnabled: settings.gamutMappingEnabled,
+                highlightRecoveryEnabled: settings.highlightRecoveryEnabled == true
             ),
             unsupportedFeatures: unsupported
         )

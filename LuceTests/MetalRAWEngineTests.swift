@@ -1920,6 +1920,114 @@ struct MetalRAWEngineTests {
         #expect(maxChannel > 0, "gamut-mapped ProRAW-path render is black (max \(maxChannel))")
     }
 
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func highlightRecoveryIsAByteIdenticalNoOpForNonClippedContent() async throws {
+        // IDENTITY ANCHOR + NON-CLIPPED INVARIANCE. A uniform mid-range sensor (~0.30 of the
+        // normalized white level) develops so every camera channel sits far below the 0.8
+        // recovery-activation point, so Apple's kernel early-returns for every texel: enabling
+        // highlight recovery is byte-identical to leaving it off (which skips the pass in the
+        // develop kernel). Proves both no-op conditions — feature-disabled and non-clip pixel.
+        let engine = try MetalRAWEngine()
+        let width = 8
+        let height = 8
+        let samples = [UInt16](repeating: 20_000, count: width * height * 3)
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+        )
+
+        var recoveryOn = MetalRAWDevelopSettings.identity
+        recoveryOn.highlightRecoveryEnabled = true
+        let off = try await engine.renderFullResolution(asset, settings: .identity, tileSize: 64)
+        let on = try await engine.renderFullResolution(asset, settings: recoveryOn, tileSize: 64)
+
+        // Precondition: the develop really is a non-clipping mid-tone (otherwise the no-op is
+        // vacuous — recovery only touches near-clipping highlights).
+        let offFirst = try firstPixel(of: off)
+        #expect(offFirst.allSatisfy { $0.isFinite })
+        #expect(max(offFirst[0], max(offFirst[1], offFirst[2])) < 0.8)
+        // Enabling highlight recovery changes nothing bit-for-bit across the whole frame.
+        #expect(try rgba16Words(of: on) == rgba16Words(of: off))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func highlightRecoveryReconstructsClippedHighlightWithoutAColorCast() async throws {
+        // A near-white highlight where GREEN has clipped at the sensor white level while red and
+        // blue have not. Under a non-neutral white balance (green the most sensitive, ~2x red)
+        // the naive develop renders it with a strong cast, because the clipped green reads too
+        // low relative to the unclipped channels. Highlight recovery rebuilds green from the
+        // unclipped channels in the WB-neutral space, resolving the highlight to a bright
+        // neutral. Rendering the pass off vs on isolates exactly that reconstruction.
+        let engine = try MetalRAWEngine()
+        let width = 8
+        let height = 8
+        // Normalized camera RGB ≈ (0.70, 1.00, 0.98): code = value * (65535 - 64) + 64, with
+        // green at the sensor white level (clipped) and red/blue high but below it.
+        var samples = [UInt16](repeating: 0, count: width * height * 3)
+        for pixelIndex in 0..<(width * height) {
+            samples[pixelIndex * 3 + 0] = 45_894  // R ≈ 0.70
+            samples[pixelIndex * 3 + 1] = 65_535  // G = 1.00 (clipped at the white level)
+            samples[pixelIndex * 3 + 2] = 64_226  // B ≈ 0.98
+        }
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(
+                width: width,
+                height: height,
+                samples: samples,
+                // A strong daylight-like as-shot neutral makes the differential-clip cast large
+                // and the reconstruction unambiguous (uniform WB would be a degenerate no-op).
+                extraEntries: [DNGTestFixture.floatEntry(tag: 50_728, values: [0.5, 1, 0.7])]
+            )
+        )
+
+        var recoveryOn = MetalRAWDevelopSettings.identity
+        recoveryOn.highlightRecoveryEnabled = true
+        let off = try await engine.renderFullResolution(asset, settings: .identity, tileSize: 64)
+        let on = try await engine.renderFullResolution(asset, settings: recoveryOn, tileSize: 64)
+        let pOff = try firstPixel(of: off)
+        let pOn = try firstPixel(of: on)
+
+        func chroma(_ p: [Float]) -> Float {
+            max(p[0], max(p[1], p[2])) - min(p[0], min(p[1], p[2]))
+        }
+
+        // Precondition: without recovery the differential clip renders a genuine, strong cast,
+        // with the clipped-green contribution reading as the deficient (darkest) channel.
+        #expect(pOff.allSatisfy { $0.isFinite })
+        #expect(chroma(pOff) > 0.3)
+        #expect(pOff[1] == min(pOff[0], min(pOff[1], pOff[2])))
+
+        // Recovery rebuilds that deficient channel from the unclipped ones: the green channel
+        // is lifted well above its clipped level, so the highlight resolves to near-neutral
+        // (hue-consistent, no magenta / cyan swing) instead of the hard cast.
+        #expect(pOn.allSatisfy { $0.isFinite })
+        #expect(pOn[1] > pOff[1] + 0.3)  // the clipped channel was reconstructed upward
+        #expect(chroma(pOn) < chroma(pOff))
+        #expect(chroma(pOn) < 0.35 * chroma(pOff))
+        // It stays a bright scene-linear (> 1.0) highlight — reconstructed, not clipped to white.
+        #expect(max(pOn[0], max(pOn[1], pOn[2])) > 1.0)
+        print(
+            "[HIGHLIGHT-RECOVERY] chromaOff=\(chroma(pOff)) chromaOn=\(chroma(pOn)) "
+                + "pOff=\(pOff) pOn=\(pOn)"
+        )
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func highlightRecoveryKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // ProRAW parity: a ProfileToneCurve asset exercises the ProRAW develop path, and
+        // enabling highlight recovery on it must keep the render finite and non-black — the
+        // reconstruction runs on the linear camera RGB ahead of the tone curve, so iPhone
+        // ProRAW keeps rendering natively with recovery on rather than routing to CIRAWFilter.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var recoveryOn = MetalRAWDevelopSettings.identity
+        recoveryOn.highlightRecoveryEnabled = true
+
+        let full = try await engine.renderFullResolution(asset, settings: recoveryOn, tileSize: 64)
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: full)
+        #expect(allFinite, "highlight-recovery ProRAW-path render produced non-finite samples")
+        #expect(maxChannel > 0, "highlight-recovery ProRAW-path render is black (max \(maxChannel))")
+    }
+
     /// A vertical hard luminance edge: neutral `dark` on the left of `edgeX`,
     /// neutral `bright` on the right. Both halves are wide enough to hold a flat
     /// region beyond the operator's largest blur radius.

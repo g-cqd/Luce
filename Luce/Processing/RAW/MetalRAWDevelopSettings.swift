@@ -59,5 +59,18 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// instead of forcing the compatibility decoder).
     var gamutMappingEnabled: Bool = false
 
+    /// Whether the native highlight-recovery pass runs. It ports Apple's extracted
+    /// `_raw_RecoverHighlightsV2` CoreImage kernel: on the demosaiced linear camera RGB
+    /// (pre-tone-curve, where the sensor white level is 1.0), a channel that clipped at
+    /// white is reconstructed from the unclipped channels in a white-balance-neutral space,
+    /// so a blown highlight resolves to a bright neutral instead of a magenta/cyan cast. The
+    /// kernel is a bit-for-bit identity for every pixel below 80% of the white level, so only
+    /// near-clip highlights move. `false` is the identity anchor: the develop kernel gates the
+    /// pass off so the render is byte-identical, and iPhone ProRAW keeps rendering natively.
+    /// The router maps `RAWDevelopSettings.highlightRecoveryEnabled == true` to `true`; the
+    /// as-shot default (`nil`) and an explicit `false` both leave the pass off (and now render
+    /// natively rather than forcing the compatibility decoder).
+    var highlightRecoveryEnabled: Bool = false
+
     nonisolated static let identity = MetalRAWDevelopSettings()
 }

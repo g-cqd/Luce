@@ -776,6 +776,10 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var vignetteK2: Float
     var vignetteK3: Float
     var vignetteK4: Float
+    var highlightRecoveryActive: UInt32
+    var hrNeutralR: Float
+    var hrNeutralG: Float
+    var hrNeutralB: Float
 
     nonisolated init(
         image: DNGImage,
@@ -918,6 +922,50 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
             vignetteK3 = 0
             vignetteK4 = 0
         }
+
+        // Highlight recovery (Apple's extracted `_raw_RecoverHighlightsV2`, ported into the
+        // develop kernel). Disabled by default so `active == 0` keeps the develop byte-identical;
+        // when enabled the kernel needs the camera neutral (the white-balance gains 1/neutral)
+        // that defines the WB-neutral space its reconstruction preserves hue in.
+        if settings.highlightRecoveryEnabled {
+            let neutral = Self.recoveryNeutral(image: image)
+            highlightRecoveryActive = 1
+            hrNeutralR = neutral.0
+            hrNeutralG = neutral.1
+            hrNeutralB = neutral.2
+        } else {
+            highlightRecoveryActive = 0
+            hrNeutralR = 1
+            hrNeutralG = 1
+            hrNeutralB = 1
+        }
+    }
+
+    /// The camera RGB of a grey surface — the white-balance neutral that highlight recovery
+    /// reconstructs hue toward. Prefers the profile's recorded `AsShotNeutral` (exact) and
+    /// otherwise derives it from `cameraToWorkingRGB⁻¹ · (1,1,1)` (the camera color that maps
+    /// to display grey), which is always available and carries the same as-shot white balance.
+    /// Both encode the same neutral direction, and the recovery is invariant to its scale.
+    /// Any degenerate/non-finite result falls back to `(1, 1, 1)` (an achromatic neutral), so
+    /// the pass is always well-defined; the shader additionally floors the neutral away from 0.
+    nonisolated private static func recoveryNeutral(image: DNGImage) -> (Float, Float, Float) {
+        if let model = image.whiteBalanceModel {
+            let neutral = model.asShotNeutral
+            if neutral.x > 0, neutral.y > 0, neutral.z > 0,
+                neutral.x.isFinite, neutral.y.isFinite, neutral.z.isFinite
+            {
+                return (neutral.x, neutral.y, neutral.z)
+            }
+        }
+        if let inverse = try? image.cameraToWorkingRGB.inverse() {
+            let neutral = inverse.applying(to: (1, 1, 1))
+            if neutral.0 > 0, neutral.1 > 0, neutral.2 > 0,
+                neutral.0.isFinite, neutral.1.isFinite, neutral.2.isFinite
+            {
+                return neutral
+            }
+        }
+        return (1, 1, 1)
     }
 
     nonisolated private static func padded<T>(

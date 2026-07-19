@@ -113,11 +113,13 @@ struct RAWRenderRouterTests {
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively == false)
-        // `.lensCorrection` and `.gamutMapping` are no longer blockers: the DNG vignette
-        // correction and the hue-preserving gamut map are both applied natively, so
-        // `lensCorrectionEnabled == true` and a toggled `gamutMappingEnabled` render on
-        // Metal. The disabled gamut toggle is instead forwarded to the Metal recipe.
+        // `.lensCorrection`, `.gamutMapping`, and `.highlightRecovery` are no longer blockers:
+        // the DNG vignette correction, the hue-preserving gamut map, and highlight recovery
+        // are all applied natively, so `lensCorrectionEnabled == true`, a toggled
+        // `gamutMappingEnabled`, and `highlightRecoveryEnabled == true` render on Metal. The
+        // disabled gamut toggle and the enabled highlight recovery are forwarded to the recipe.
         #expect(plan.metalSettings.gamutMappingEnabled == false)
+        #expect(plan.metalSettings.highlightRecoveryEnabled)
         #expect(
             plan.unsupportedFeatures == [
                 .shadowBias,
@@ -129,8 +131,29 @@ struct RAWRenderRouterTests {
                 .detail,
                 .localToneMap,
                 .moireReduction,
-                .highlightRecovery,
             ])
+    }
+
+    @Test func rendersHighlightRecoveryNativelyAndForwardsTheToggle() {
+        // Explicitly enabling highlight recovery renders natively now (Apple's extracted
+        // `_raw_RecoverHighlightsV2` is a native develop pass) and forwards the flag.
+        var enabled = RAWDevelopSettings()
+        enabled.highlightRecoveryEnabled = true
+        let enabledPlan = RAWRenderRouter.plan(for: enabled)
+        #expect(enabledPlan.canRenderNatively)
+        #expect(enabledPlan.metalSettings.highlightRecoveryEnabled)
+        #expect(enabledPlan.unsupportedFeatures.contains(.highlightRecovery) == false)
+
+        // The as-shot default (`nil`) and an explicit `false` both leave the pass off (the
+        // identity anchor) and also render natively rather than routing to `CIRAWFilter`.
+        for recovery in [Bool?.none, false] {
+            var settings = RAWDevelopSettings()
+            settings.highlightRecoveryEnabled = recovery
+            let plan = RAWRenderRouter.plan(for: settings)
+            #expect(plan.canRenderNatively)
+            #expect(plan.metalSettings.highlightRecoveryEnabled == false)
+            #expect(plan.unsupportedFeatures.contains(.highlightRecovery) == false)
+        }
     }
 
     @Test func rendersGamutMappingNativelyAndForwardsTheToggleBothWays() {

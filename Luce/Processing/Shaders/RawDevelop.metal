@@ -91,6 +91,14 @@ struct RawDevelopParameters {
     float vignetteK2;
     float vignetteK3;
     float vignetteK4;
+    // Native highlight recovery (Apple _raw_RecoverHighlightsV2 port). `active == 0` gates
+    // the pass to a no-op so the develop is byte-identical when it is disabled; the neutral
+    // is the camera RGB of a grey surface (white-balance gains 1/neutral) that defines the
+    // WB-neutral space the reconstruction preserves hue in.
+    uint highlightRecoveryActive;
+    float hrNeutralR;
+    float hrNeutralG;
+    float hrNeutralB;
 };
 
 // Layout MUST match RawOpcodeGainMapDescriptor in MetalRAWEngine.swift.
@@ -662,6 +670,93 @@ static inline float3 developAt(
     return sum / float(taps * taps);
 }
 
+// Guarded 1-D / 3-D "tweener" ramps (Apple's `_tweener` / `_tweener3`): a clamped linear
+// ramp from `vmin` to `vmax`. The denominator is floored to a tiny epsilon so a degenerate
+// range (`vmax == vmin`, which occurs for a perfectly neutral white balance where every
+// channel shares one clip threshold) can never divide by zero — Apple's raw kernel would
+// yield a NaN there; flooring turns it into a hard step and keeps every output finite.
+static inline float hrTweener(float v, float vmin, float vmax) {
+    return clamp((v - vmin) / max(vmax - vmin, 1e-6f), 0.0f, 1.0f);
+}
+
+static inline float3 hrTweener3(float3 v, float3 vmin, float3 vmax) {
+    return clamp((v - vmin) / max(vmax - vmin, float3(1e-6f)), 0.0f, 1.0f);
+}
+
+// Hue-preserving highlight reconstruction: a faithful Metal port of Apple's CoreImage RAW
+// kernel `_raw_RecoverHighlightsV2`, whose CIKL source was extracted verbatim from the
+// CoreImage binary in the dyld shared cache (the same reverse-engineering used for the
+// `_raw_gm_huePreserveGamutMap` and `_raw_boost_lut` kernels). Apple's source:
+//
+//   vec3 _tweener3(vec3 v, vec3 vmin, vec3 vmax){return clamp((v-vmin)/(vmax-vmin),0.,1.);}
+//   float _tweener(float v, float vmin, float vmax){return clamp((v-vmin)/(vmax-vmin),0.,1.);}
+//   kernel vec4 _raw_RecoverHighlightsV2(vec4 src, vec3 factors, vec3 thresh, vec3 invfactors) {
+//     vec4 C = src;
+//     vec3 c = C.rgb * factors;
+//     c = min(c, thresh);
+//     vec3 thresh2 = thresh * 0.8;
+//     float threshRB = (thresh.r + thresh.b) / 2.0;
+//     float threshRB2 = threshRB * 0.8;
+//     vec3 t3 = _tweener3(c, thresh2, thresh);
+//     float rgbmax = max(c.r, max(c.g, c.b));
+//     vec3 cc = vec3(thresh.r + c.b, c.r + c.b, thresh.b + c.r) / 2.0;
+//     vec3 tt = _tweener3(cc, vec3(threshRB2), vec3(threshRB));
+//     cc = max(c, mix(cc, vec3(rgbmax), tt));
+//     t3 = (thresh.r > thresh.b) ? vec3(0.0, t3.gb) : vec3(t3.rg, 0.0);
+//     c = mix(c, cc, t3);
+//     float t = _tweener(min(c.r, min(c.g, c.b)), thresh.g, min(thresh.r, thresh.b));
+//     float gray = ((c.r + c.g) + c.b) / 3.0;
+//     c = mix(c, vec3(gray), t);
+//     c *= invfactors;
+//     return vec4(c, C.a);
+//   }
+//
+// Luce runs it on the demosaiced LINEAR camera RGB, pre-tone-curve, where each channel is
+// normalized so the sensor white level is 1.0 (see `normalizedCode`). `factors` are the
+// white-balance gains `1 / neutral` that carry camera RGB into a WB-neutral space where a
+// grey highlight is R==G==B, so rebuilding a clipped channel from the others preserves hue.
+// Because every camera channel clips at 1.0, the per-channel clip in that space is exactly
+// `factors` (so `thresh == factors`), and `invfactors == neutral` carries the result back.
+// The kernel clamps clipped channels to their threshold, rebuilds a clipped channel from a
+// threshold-and-neighbour blend pushed toward the brightest channel, and — when every
+// channel is blown — fades toward its own grey, so a blown highlight resolves to a bright
+// neutral instead of a magenta / cyan cast.
+static inline float3 recoverHighlights(float3 rgb, float3 neutral) {
+    // IDENTITY ANCHOR: Apple's kernel is a mathematical identity below `0.8 * thresh` (every
+    // ramp evaluates to 0 and the desaturation `t` is 0), but the factors round-trip
+    // `rgb * factors * invfactors` can still round away from `rgb` by a ULP. A channel only
+    // reaches `0.8 * thresh` in WB space when its camera value reaches 0.8 (since
+    // `thresh == factors`), so any pixel whose brightest channel is below 80% of the white
+    // level is returned bit-for-bit — no arithmetic — keeping every non-clipping pixel
+    // byte-identical whether or not the pass runs (only genuine near-clip highlights move).
+    if (max(rgb.r, max(rgb.g, rgb.b)) < 0.8f) return rgb;
+
+    // Guard the neutral away from 0 so `factors` stays finite; `invfactors` is its exact
+    // reciprocal so the round-trip is a clean identity for a fully reconstructed value.
+    float3 safeNeutral = max(neutral, float3(1e-4f));
+    float3 factors = 1.0f / safeNeutral;
+    float3 thresh = factors;
+    float3 invfactors = safeNeutral;
+
+    float3 c = rgb * factors;
+    c = min(c, thresh);
+    float3 thresh2 = thresh * 0.8f;
+    float threshRB = (thresh.r + thresh.b) * 0.5f;
+    float threshRB2 = threshRB * 0.8f;
+    float3 t3 = hrTweener3(c, thresh2, thresh);
+    float rgbmax = max(c.r, max(c.g, c.b));
+    float3 cc = float3(thresh.r + c.b, c.r + c.b, thresh.b + c.r) * 0.5f;
+    float3 tt = hrTweener3(cc, float3(threshRB2), float3(threshRB));
+    cc = max(c, mix(cc, float3(rgbmax), tt));
+    t3 = (thresh.r > thresh.b) ? float3(0.0f, t3.g, t3.b) : float3(t3.r, t3.g, 0.0f);
+    c = mix(c, cc, t3);
+    float t = hrTweener(min(c.r, min(c.g, c.b)), thresh.g, min(thresh.r, thresh.b));
+    float gray = (c.r + c.g + c.b) / 3.0f;
+    c = mix(c, float3(gray), t);
+    c *= invfactors;
+    return c;
+}
+
 kernel void raw_develop(
     device const ushort* samples [[buffer(0)]],
     device const ushort* linearization [[buffer(1)]],
@@ -691,6 +786,22 @@ kernel void raw_develop(
         sourcePoint,
         p
     );
+
+    // Native highlight recovery (Apple's extracted `_raw_RecoverHighlightsV2`), applied to
+    // the demosaiced LINEAR camera RGB where clipping is defined by the sensor white level
+    // (1.0 per channel, see `normalizedCode`). It runs BEFORE the radial vignette gain and
+    // the camera->working color transform so a channel that clipped at the sensor is rebuilt
+    // from the unclipped channels in a WB-neutral space (hue preserved, near-white desaturated
+    // toward grey) rather than left as a hard white clip that reads as a magenta / cyan cast.
+    // `active == 0` (the default) skips the block entirely, so the develop is byte-identical
+    // when highlight recovery is disabled; when active, the kernel itself is a bit-for-bit
+    // identity for every pixel below 80% of the white level, so only near-clip highlights move.
+    if (p.highlightRecoveryActive != 0u) {
+        cameraRGB = recoverHighlights(
+            cameraRGB,
+            float3(p.hrNeutralR, p.hrNeutralG, p.hrNeutralB)
+        );
+    }
 
     // DNG FixVignetteRadial (opcode 3): a per-pixel scalar radial gain correcting lens
     // luminance falloff, g = 1 + k0·r² + k1·r⁴ + k2·r⁶ + k3·r⁸ + k4·r¹⁰, with r normalized
