@@ -61,8 +61,17 @@ nonisolated extension PhotoImportClient {
         _ data: Data,
         sourceIdentifier: String?
     ) async -> ImageDocument.LoadPayload? {
-        @Dependency(\.appSettings) var appSettings
-        let forceNativeRAWEngine = appSettings.forceNativeRAWEngine
+        // Resolve the DI-backed setting on the MainActor before crossing into
+        // the detached decode. `decodeData` is `nonisolated async`, so it runs
+        // on the global concurrent executor — reading `@Dependency` here would
+        // resolve it off-actor (Dependence's `unsafeForcedSync` structural
+        // warning, and a silent bypass of any `withDependencies` subtree
+        // override). Freezing the value on the MainActor mirrors the idiom
+        // `EditorSession` uses before its own detached tasks.
+        let forceNativeRAWEngine = await MainActor.run {
+            @Dependency(\.appSettings) var appSettings
+            return appSettings.forceNativeRAWEngine
+        }
         return await Task.detached(priority: .userInitiated) {
             ImageDocument.makeLoadPayload(
                 from: data,
