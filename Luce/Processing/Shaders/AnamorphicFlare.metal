@@ -15,10 +15,6 @@ struct AnamorphicFlareParams {
 // 2*MAX_RADIUS+1 = 257 px kernel cap, covers the 256-px streak budget.
 constant int MAX_RADIUS = 128;
 
-// Matches HalationEffect's tile so threadgroup memory budget stays
-// predictable across the highlight-driven chain.
-constant int TILE_WIDTH = 256;
-
 // Rec. 709 — matches HalationEffect for consistent highlight pickup
 // between the two highlight-driven effects.
 static inline float luminance(float3 rgb) {
@@ -54,46 +50,32 @@ kernel void anamorphic_threshold(
 
 /// Long horizontal Gaussian blur producing the signature anamorphic streak.
 /// Length driven by `params.streakLength`, capped at MAX_RADIUS per side.
-/// Threadgroup tile + MAX_RADIUS apron so the inner loop reads only shared
-/// memory; bandwidth dominates a kernel this wide.
+/// Reads each tap directly: the earlier threadgroup-tiled variant indexed a
+/// 1-D tile by x while each thread loaded its own gid.y, so a 2-D (32x32)
+/// dispatch raced 32 rows on the shared tile. Direct reads are race-free.
 kernel void anamorphic_blur_h(
     texture2d<half, access::read>  inTexture  [[texture(0)]],
     texture2d<half, access::write> outTexture [[texture(1)]],
     constant AnamorphicFlareParams& params    [[buffer(0)]],
-    uint2                          gid        [[thread_position_in_grid]],
-    uint2                          tid        [[thread_position_in_threadgroup]],
-    uint2                          tgSize     [[threads_per_threadgroup]]
+    uint2                          gid        [[thread_position_in_grid]]
 ) {
     int width  = outTexture.get_width();
     int height = outTexture.get_height();
-    if (int(gid.y) >= height) return;
+    if (int(gid.x) >= width || int(gid.y) >= height) return;
 
     // streakLength is the full kernel length; radius is per-side.
     int radius = min(int(params.streakLength * 0.5), MAX_RADIUS);
     // Floor sigma at 1.0 so a 1-px radius doesn't collapse the Gaussian.
     float sigma = max(float(radius) / 3.0, 1.0);
 
-    threadgroup half4 tile[TILE_WIDTH + 2 * MAX_RADIUS];
-
-    int tileStart = int(gid.x) - int(tid.x) - radius;
-
-    int loadCount = TILE_WIDTH + 2 * radius;
-    for (int i = int(tid.x); i < loadCount; i += int(tgSize.x)) {
-        int sx = clamp(tileStart + i, 0, width - 1);
-        tile[i] = inTexture.read(uint2(sx, gid.y));
-    }
-
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-
-    if (int(gid.x) >= width) return;
-
     float3 sum = float3(0.0);
     float wSum = 0.0;
 
-    int center = int(tid.x) + radius;
     for (int k = -radius; k <= radius; k++) {
+        int sx = clamp(int(gid.x) + k, 0, width - 1);
+        half4 sample = inTexture.read(uint2(sx, gid.y));
         float w = gaussianWeight(k, sigma);
-        sum += float3(tile[center + k].rgb) * w;
+        sum += float3(sample.rgb) * w;
         wSum += w;
     }
 
