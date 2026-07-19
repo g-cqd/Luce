@@ -91,6 +91,46 @@ struct RAWRenderRouterTests {
         #expect(plan.unsupportedFeatures.contains(.contrast) == false)
     }
 
+    @Test func rendersSharpnessAndDetailNativelyAndForwardsTheAmounts() {
+        // A changed `sharpness`/`detail` now renders natively (Luce's native sharpen
+        // operator — Apple's `_raw_v9lnr_rawSharpen`, with `detail` a second finer band)
+        // and forwards the clamped amounts rather than routing to `CIRAWFilter`.
+        var sharpened = RAWDevelopSettings()
+        sharpened.sharpness = 1  // max: (1 − 0.5) / 0.5 = 1.0
+        sharpened.detail = 0.4
+        let plan = RAWRenderRouter.plan(for: sharpened)
+        #expect(plan.canRenderNatively)
+        #expect(plan.metalSettings.sharpenAmount == 1)
+        #expect(plan.metalSettings.detailAmount == 0.4)
+        #expect(plan.unsupportedFeatures.contains(.sharpness) == false)
+        #expect(plan.unsupportedFeatures.contains(.detail) == false)
+
+        // `sharpness` is rescaled around its 0.5 default: 0.75 → 0.5.
+        var half = RAWDevelopSettings()
+        half.sharpness = 0.75
+        #expect(abs(RAWRenderRouter.plan(for: half).metalSettings.sharpenAmount - 0.5) < 1e-6)
+
+        // Below-default sharpness and out-of-range detail clamp into the 0…1 strength range.
+        var clamped = RAWDevelopSettings()
+        clamped.sharpness = 0.2  // below default → 0 (no softening on the native path)
+        clamped.detail = 1.8  // out of range → 1
+        let clampedPlan = RAWRenderRouter.plan(for: clamped)
+        #expect(clampedPlan.metalSettings.sharpenAmount == 0)
+        #expect(clampedPlan.metalSettings.detailAmount == 1)
+    }
+
+    @Test func mapsAsShotSharpnessAndDetailToTheIdentityAnchorSoTheDefaultRecipeSkipsTheSharpen() {
+        let plan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+
+        // The `sharpness` 0.5 default and `detail` 0 default must land exactly on the
+        // engine baselines so its `sharpenAmount/detailAmount != baseline` gate skips the
+        // sharpen multi-pass and the default recipe stays byte-identical.
+        #expect(plan.metalSettings.sharpenAmount == MetalRAWDevelopSettings.sharpenBaseline)
+        #expect(plan.metalSettings.detailAmount == MetalRAWDevelopSettings.detailBaseline)
+        #expect(plan.unsupportedFeatures.contains(.sharpness) == false)
+        #expect(plan.unsupportedFeatures.contains(.detail) == false)
+    }
+
     @Test func identifiesEveryChangedControlThatTheMetalRecipeDoesNotYetImplement() {
         var settings = RAWDevelopSettings()
         settings.boostAmount = 0.8
@@ -113,15 +153,19 @@ struct RAWRenderRouterTests {
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively == false)
-        // `.lensCorrection`, `.gamutMapping`, `.highlightRecovery`, and `.localToneMap` are no
-        // longer blockers: the DNG vignette correction, the hue-preserving gamut map, highlight
-        // recovery, and the local tone map are all applied natively, so `lensCorrectionEnabled
-        // == true`, a toggled `gamutMappingEnabled`, `highlightRecoveryEnabled == true`, and a
-        // set `localToneMap` render on Metal. The disabled gamut toggle, the enabled highlight
-        // recovery, and the local-tone-map amount are forwarded to the recipe.
+        // `.lensCorrection`, `.gamutMapping`, `.highlightRecovery`, `.localToneMap`,
+        // `.sharpness`, and `.detail` are no longer blockers: the DNG vignette correction, the
+        // hue-preserving gamut map, highlight recovery, the local tone map, and the sharpen +
+        // detail unsharp are all applied natively, so `lensCorrectionEnabled == true`, a toggled
+        // `gamutMappingEnabled`, `highlightRecoveryEnabled == true`, a set `localToneMap`, and a
+        // changed `sharpness`/`detail` render on Metal. The disabled gamut toggle, the enabled
+        // highlight recovery, the local-tone-map amount, and the sharpen + detail amounts are
+        // forwarded to the recipe (sharpness 0.8 → (0.8−0.5)/0.5 = 0.6; detail 0.4 → 0.4).
         #expect(plan.metalSettings.gamutMappingEnabled == false)
         #expect(plan.metalSettings.highlightRecoveryEnabled)
         #expect(plan.metalSettings.localToneMapAmount == 0.5)
+        #expect(abs(plan.metalSettings.sharpenAmount - 0.6) < 1e-6)
+        #expect(plan.metalSettings.detailAmount == 0.4)
         #expect(
             plan.unsupportedFeatures == [
                 .shadowBias,
@@ -129,8 +173,6 @@ struct RAWRenderRouterTests {
                 .whiteBalance,
                 .luminanceNoiseReduction,
                 .colorNoiseReduction,
-                .sharpness,
-                .detail,
                 .moireReduction,
             ])
     }

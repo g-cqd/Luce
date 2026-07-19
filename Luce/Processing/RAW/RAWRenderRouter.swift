@@ -164,8 +164,12 @@ nonisolated final class RAWRenderRouter: Sendable {
         if settings.colorNoiseReduction != baseline.colorNoiseReduction {
             unsupported.append(.colorNoiseReduction)
         }
-        if settings.sharpness != baseline.sharpness { unsupported.append(.sharpness) }
-        if settings.detail != baseline.detail { unsupported.append(.detail) }
+        // `sharpness` and `detail` now drive Luce's native sharpen operator
+        // (Apple's extracted `_raw_v9lnr_rawSharpen` — a single-scale
+        // luminance-ratio unsharp, with `detail` a second finer band), so neither
+        // forces the compatibility decoder. `sharpness`'s 0.5 default and
+        // `detail`'s 0 default both map to the engine's identity anchor, so the
+        // as-shot recipe skips the sharpen pass and stays byte-identical.
         // `rawContrast` now drives Luce's native multi-scale local-contrast
         // operator in the develop pipeline, so it no longer forces the
         // compatibility decoder. `nil` maps to the identity anchor (no-op).
@@ -204,6 +208,8 @@ nonisolated final class RAWRenderRouter: Sendable {
                 tint: settings.tint,
                 contrastAmount: Self.contrastAmount(for: settings.rawContrast),
                 localToneMapAmount: Self.localToneMapAmount(for: settings.localToneMap),
+                sharpenAmount: Self.sharpenAmount(for: settings.sharpness),
+                detailAmount: Self.detailAmount(for: settings.detail),
                 lensVignetteEnabled: settings.lensCorrectionEnabled != false,
                 gamutMappingEnabled: settings.gamutMappingEnabled,
                 highlightRecoveryEnabled: settings.highlightRecoveryEnabled == true
@@ -228,5 +234,23 @@ nonisolated final class RAWRenderRouter: Sendable {
     nonisolated private static func localToneMapAmount(for localToneMap: Float?) -> Float {
         guard let localToneMap else { return MetalRAWDevelopSettings.localToneMapBaseline }
         return min(max(localToneMap, 0), 1)
+    }
+
+    /// Maps the semantic `sharpness` control (0…1, default 0.5) to the develop
+    /// engine's `sharpenAmount`. The 0.5 default is the identity anchor → 0, so the
+    /// default recipe skips the sharpen pass and stays byte-identical; sharpening
+    /// grows as `sharpness` rises above 0.5, rescaled to the engine's 0…1 unsharp
+    /// strength. (Below-default values map to 0 — softening is not modelled on the
+    /// native path; `nil` is not possible since `sharpness` is non-optional.)
+    nonisolated private static func sharpenAmount(for sharpness: Float) -> Float {
+        min(max((sharpness - 0.5) / 0.5, 0), 1)
+    }
+
+    /// Maps the semantic `detail` control (-1…1, default 0) to the develop engine's
+    /// `detailAmount` — the finer sharpen band. The 0 default is the identity anchor
+    /// → 0 (pass skipped, byte-identical); positive detail sharpens the finer band,
+    /// clamped to 0…1. (Negative "soften" is out of scope for the native path.)
+    nonisolated private static func detailAmount(for detail: Float) -> Float {
+        min(max(detail, 0), 1)
     }
 }

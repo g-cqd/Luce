@@ -54,6 +54,40 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// this, the engine performs zero extra work and the output is byte-exact.
     nonisolated static let localToneMapBaseline: Float = 0
 
+    /// Sharpness strength (0…1). This drives Luce's own operator built on Apple's
+    /// extracted `_raw_v9lnr_rawSharpen` kernel: a single-scale luminance-ratio
+    /// unsharp at a small (acutance) radius, `rgb *= mix(1, Y0/max(Yb,1e-4),
+    /// sharpenAmount)`, applied ratio-preservingly (chroma is untouched). It is
+    /// directional — it overshoots the bright side and undershoots the dark side
+    /// of an edge (acutance rises) and is exactly the identity in flat regions
+    /// (`Y0 == Yb`). `sharpenBaseline` (0) is the identity anchor: with both this
+    /// and `detailAmount` at baseline, `MetalRAWEngine` skips the entire sharpen
+    /// multi-pass at the CPU level and the render is byte-identical to the plain
+    /// develop. The router maps `RAWDevelopSettings.sharpness` (default 0.5, the
+    /// anchor) so the as-shot recipe stays byte-identical.
+    var sharpenAmount: Float = MetalRAWDevelopSettings.sharpenBaseline
+
+    /// The identity value of `sharpenAmount`. When both `sharpenAmount` and
+    /// `detailAmount` equal their baselines, the engine performs zero extra work
+    /// and the output is byte-exact.
+    nonisolated static let sharpenBaseline: Float = 0
+
+    /// Detail strength (0…1) — the finer, higher-frequency companion of
+    /// `sharpenAmount`. It applies a SECOND `_raw_v9lnr_rawSharpen` band at an even
+    /// smaller radius than the sharpen band, composited multiplicatively in the
+    /// same ratio-preserving pass. Apple ships no distinct `detail` kernel (its
+    /// `detailAmount` feeds the same NR/sharpen machinery at a higher frequency),
+    /// so the finer radius is Luce's own choice, documented in `MetalRAWEngine`.
+    /// `detailBaseline` (0) is the identity anchor (see `sharpenAmount`). The
+    /// router maps `RAWDevelopSettings.detail` (default 0, the anchor) so the
+    /// as-shot recipe stays byte-identical.
+    var detailAmount: Float = MetalRAWDevelopSettings.detailBaseline
+
+    /// The identity value of `detailAmount`. When both `detailAmount` and
+    /// `sharpenAmount` equal their baselines, the engine performs zero extra work
+    /// and the output is byte-exact.
+    nonisolated static let detailBaseline: Float = 0
+
     /// Whether the DNG's built-in lens-vignette correction (FixVignetteRadial,
     /// opcode 3) is applied. The camera ships this as part of a correct render, so the
     /// default is `true` and the pass runs whenever the image actually carries the

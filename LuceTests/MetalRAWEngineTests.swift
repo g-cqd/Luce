@@ -1912,6 +1912,145 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func sharpenBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: 384, height: 128, edgeX: 192, dark: 4_096, bright: 40_000)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(
+                sharpenAmount: MetalRAWDevelopSettings.sharpenBaseline,
+                detailAmount: MetalRAWDevelopSettings.detailBaseline
+            )
+        )
+
+        // The default settings already carry the baseline sharpen + detail amounts, so
+        // both renders take the identity path — the engine gates the entire sharpen
+        // multi-pass behind `sharpenAmount/detailAmount != baseline`, so no luma/blur/
+        // compose pass runs and the two frames are byte-identical across the whole frame.
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func sharpnessRaisesEdgeAcutanceButLeavesFlatRegionsUnchanged() async throws {
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: width, height: height, edgeX: edgeX, dark: 4_096, bright: 40_000)
+        )
+
+        let baseline = try await engine.renderFullResolution(asset)
+        var sharpened = MetalRAWDevelopSettings.identity
+        sharpened.sharpenAmount = 1
+        let boosted = try await engine.renderFullResolution(asset, settings: sharpened)
+
+        let row = height / 2
+        let darkColumn = edgeX - 1
+        let brightColumn = edgeX
+        let baseDark = Self.luminance(try pixel(of: baseline, x: darkColumn, y: row))
+        let baseBright = Self.luminance(try pixel(of: baseline, x: brightColumn, y: row))
+        let boostDark = Self.luminance(try pixel(of: boosted, x: darkColumn, y: row))
+        let boostBright = Self.luminance(try pixel(of: boosted, x: brightColumn, y: row))
+
+        // Precondition: develop already emits a bright-over-dark luminance step.
+        #expect(baseBright > baseDark)
+
+        // Apple's `_raw_v9lnr_rawSharpen` (k = Y0 / max(Yb, 1e-4)) overshoots the bright
+        // side of the edge (k > 1) and undershoots the dark side (k < 1), so the
+        // across-edge gradient grows — the defining behaviour of an acutance operator.
+        let baselineGradient = baseBright - baseDark
+        let boostedGradient = boostBright - boostDark
+        #expect(boostBright > baseBright)
+        #expect(boostDark < baseDark)
+        #expect(boostedGradient > baselineGradient)
+
+        // Flat regions far beyond the sharpen blur radius are untouched (surround ==
+        // pixel → k == 1), proving the operator is LOCAL, not a global luminance gain.
+        for flatColumn in [48, 336] {
+            let base = try pixel(of: baseline, x: flatColumn, y: row)
+            let boost = try pixel(of: boosted, x: flatColumn, y: row)
+            for channel in 0..<3 {
+                #expect(abs(boost[channel] - base[channel]) < 0.002)
+            }
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func detailRaisesEdgeAcutanceButLeavesFlatRegionsUnchanged() async throws {
+        // The DETAIL band is a second `_raw_v9lnr_rawSharpen` at a finer radius. On its
+        // own (sharpen band off) it must still be directional — raise edge acutance and
+        // leave flats untouched — proving the detail path is wired end-to-end and is the
+        // same ratio-preserving unsharp, just at a higher frequency.
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: width, height: height, edgeX: edgeX, dark: 4_096, bright: 40_000)
+        )
+
+        let baseline = try await engine.renderFullResolution(asset)
+        var detailed = MetalRAWDevelopSettings.identity
+        detailed.detailAmount = 1
+        let boosted = try await engine.renderFullResolution(asset, settings: detailed)
+
+        let row = height / 2
+        let baseDark = Self.luminance(try pixel(of: baseline, x: edgeX - 1, y: row))
+        let baseBright = Self.luminance(try pixel(of: baseline, x: edgeX, y: row))
+        let boostDark = Self.luminance(try pixel(of: boosted, x: edgeX - 1, y: row))
+        let boostBright = Self.luminance(try pixel(of: boosted, x: edgeX, y: row))
+
+        #expect(baseBright > baseDark)
+        #expect(boostBright > baseBright)
+        #expect(boostDark < baseDark)
+        #expect((boostBright - boostDark) > (baseBright - baseDark))
+
+        for flatColumn in [48, 336] {
+            let base = try pixel(of: baseline, x: flatColumn, y: row)
+            let boost = try pixel(of: boosted, x: flatColumn, y: row)
+            for channel in 0..<3 {
+                #expect(abs(boost[channel] - base[channel]) < 0.002)
+            }
+        }
+    }
+
+    @Test func detailIsAFinerScaleBandThanSharpness() {
+        // "Detail affects a finer scale": at any real resolution the detail band's blur
+        // radius is strictly smaller than the sharpen band's (a higher-frequency
+        // companion), and both stay within the separable-blur kernels' [1, 64] cap.
+        for (w, h) in [(4_000, 3_000), (6_000, 4_000), (1_024, 768)] {
+            let radii = MetalRAWEngine.sharpenRadii(for: RAWDimensions(width: w, height: h))
+            #expect(radii.detail >= 1)
+            #expect(radii.detail < radii.sharpen)
+            #expect(radii.sharpen <= 64)
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func sharpenKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // ProRAW parity: a ProfileToneCurve asset exercises the ProRAW develop path, and
+        // enabling sharpness + detail on it must keep the render finite and non-black — the
+        // operator is a bounded (clamped ≤ 4×), ratio-preserving luminance gain, so iPhone
+        // ProRAW keeps rendering natively with sharpening on rather than routing to
+        // CIRAWFilter.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var sharpenOn = MetalRAWDevelopSettings.identity
+        sharpenOn.sharpenAmount = 1
+        sharpenOn.detailAmount = 1
+
+        let full = try await engine.renderFullResolution(asset, settings: sharpenOn, tileSize: 64)
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: full)
+        #expect(allFinite, "sharpen ProRAW-path render produced non-finite samples")
+        #expect(maxChannel > 0, "sharpen ProRAW-path render is black (max \(maxChannel))")
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func gamutMappingIsAByteIdenticalNoOpForInGamutContent() async throws {
         // IDENTITY ANCHOR. A uniform, moderate neutral sensor develops to a single in-[0,1]
         // working color, so Apple's hue-preserving map early-returns for every texel:

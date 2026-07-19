@@ -81,6 +81,13 @@ nonisolated final class MetalRAWEngine: Sendable {
     /// pipeline. Only dispatched when a render requests
     /// `localToneMapAmount != baseline`.
     private let localToneMapComposePipeline: MTLComputePipelineState
+    /// Sharpness + detail: two luminance-ratio unsharp bands (Apple's extracted
+    /// `_raw_v9lnr_rawSharpen`). It reuses the local-contrast luma + separable-blur
+    /// pipelines to build the small-radius (sharpen) and finer-radius (detail)
+    /// blurred luminance, so only the compose stage is its own pipeline. Only
+    /// dispatched when a render requests `sharpenAmount != baseline` or
+    /// `detailAmount != baseline`.
+    private let sharpenComposePipeline: MTLComputePipelineState
     /// Final hue-preserving gamut-compression pass (Apple's extracted
     /// `_raw_gm_huePreserveGamutMap`). Only dispatched when a render requests
     /// `gamutMappingEnabled == true`; it early-returns for in-gamut pixels.
@@ -113,6 +120,9 @@ nonisolated final class MetalRAWEngine: Sendable {
         )
         localToneMapComposePipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_ltm_compose"
+        )
+        sharpenComposePipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_sharpen_compose"
         )
         gamutMapPipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_gamut_map"
@@ -400,22 +410,27 @@ nonisolated final class MetalRAWEngine: Sendable {
                 !$0.isNOP && settings.lensVignetteEnabled && !(isPreview && $0.skipsPreview)
             } ?? false
         // Post-develop working-RGB stages, applied in order:
-        //   develop → [local tone map] → [local contrast] → [gamut map] → output
+        //   develop → [local tone map] → [local contrast] → [sharpen] → [gamut map] → output
         // Each is gated at the CPU level so that when NONE apply, the develop writes
         // `output` directly and the render stays byte-identical to the plain develop (the
         // identity anchor for each of these operators). When a stage applies it develops
         // into a scratch texture the next stage reads, and the last active stage produces
         // `output`; Metal's automatic dependency tracking serialises the chain. Local tone
-        // map and local contrast are ratio-preserving luminance operators that are the
-        // identity at their baseline amount, and the gamut pass is an identity for every
-        // in-gamut pixel, so only genuinely affected pixels ever move.
+        // map, local contrast, and sharpen are ratio-preserving luminance operators that
+        // are the identity at their baseline amount, and the gamut pass is an identity for
+        // every in-gamut pixel, so only genuinely affected pixels ever move. Sharpen sits
+        // last before gamut because it is the finest-scale unsharp (a sibling of local
+        // contrast) and the gamut clamp is the final safety net for any color it lifts.
         let appliesLocalToneMap =
             settings.localToneMapAmount != MetalRAWDevelopSettings.localToneMapBaseline
         let appliesLocalContrast =
             settings.contrastAmount != MetalRAWDevelopSettings.contrastBaseline
+        let appliesSharpen =
+            settings.sharpenAmount != MetalRAWDevelopSettings.sharpenBaseline
+            || settings.detailAmount != MetalRAWDevelopSettings.detailBaseline
         let appliesGamutMap = settings.gamutMappingEnabled
         let developWritesOutput =
-            !appliesLocalToneMap && !appliesLocalContrast && !appliesGamutMap
+            !appliesLocalToneMap && !appliesLocalContrast && !appliesSharpen && !appliesGamutMap
         let developTarget =
             developWritesOutput
             ? output
@@ -474,7 +489,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         // writes `output`, so a single active stage develops straight into `output`.
         var stageSource = developTarget
         if appliesLocalToneMap {
-            let isLast = !appliesLocalContrast && !appliesGamutMap
+            let isLast = !appliesLocalContrast && !appliesSharpen && !appliesGamutMap
             let target =
                 isLast
                 ? output
@@ -489,7 +504,7 @@ nonisolated final class MetalRAWEngine: Sendable {
             stageSource = target
         }
         if appliesLocalContrast {
-            let isLast = !appliesGamutMap
+            let isLast = !appliesSharpen && !appliesGamutMap
             let target =
                 isLast
                 ? output
@@ -500,6 +515,22 @@ nonisolated final class MetalRAWEngine: Sendable {
                 output: target,
                 dimensions: dimensions,
                 contrastAmount: settings.contrastAmount
+            )
+            stageSource = target
+        }
+        if appliesSharpen {
+            let isLast = !appliesGamutMap
+            let target =
+                isLast
+                ? output
+                : try makeOutputTexture(dimensions: dimensions, label: "RAW sharpen scratch")
+            try encodeSharpen(
+                in: commandBuffer,
+                developed: stageSource,
+                output: target,
+                dimensions: dimensions,
+                sharpenAmount: settings.sharpenAmount,
+                detailAmount: settings.detailAmount
             )
             stageSource = target
         }
@@ -674,6 +705,95 @@ nonisolated final class MetalRAWEngine: Sendable {
         }
     }
 
+    /// Encodes Luce's sharpness + detail operator as a chain of full-frame compute
+    /// passes on `commandBuffer`, reading the developed working RGB in `developed`
+    /// and writing the sharpened result into `output`. Each pass is its own encoder,
+    /// so Metal's automatic dependency tracking serialises the luma → blur → compose
+    /// chain (and the reused blur temp) correctly.
+    ///
+    /// Pipeline: luminance Y0 (reusing the local-contrast luma kernel) → two
+    /// separable Gaussian blurs of Y0 — one at the small SHARPEN radius, one at the
+    /// finer DETAIL radius, reusing the local-contrast blur kernels → a compose pass
+    /// that forms each band's ratio `k = Y0 / max(Yb, 1e-4)` and applies
+    /// `mix(1, k, amount)` (Apple's `_raw_v9lnr_rawSharpen`) for both bands as one
+    /// ratio-preserving RGB gain.
+    nonisolated private func encodeSharpen(
+        in commandBuffer: MTLCommandBuffer,
+        developed: MTLTexture,
+        output: MTLTexture,
+        dimensions: RAWDimensions,
+        sharpenAmount: Float,
+        detailAmount: Float
+    ) throws {
+        let luma = try makeScalarTexture(dimensions: dimensions, label: "RAW sharpen luma Y0")
+        let blurTemp = try makeScalarTexture(dimensions: dimensions, label: "RAW sharpen blur temp")
+        let blurredSharpen = try makeScalarTexture(dimensions: dimensions, label: "RAW sharpen band")
+        let blurredDetail = try makeScalarTexture(dimensions: dimensions, label: "RAW detail band")
+
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localContrastLumaPipeline,
+            label: "RAW sharpen luma",
+            textures: [developed, luma],
+            dimensions: dimensions
+        )
+
+        // A small (acutance) radius for the sharpen band and an even finer radius for
+        // the detail band — the two frequencies the compose unsharpens. `blurTemp` is
+        // reused across both bands; each band's H→V pair is serialised by Metal's
+        // automatic dependency tracking, so the second H write never races the first V.
+        let radii = Self.sharpenRadii(for: dimensions)
+        let bands: [(radius: Int, target: MTLTexture)] = [
+            (radii.sharpen, blurredSharpen),
+            (radii.detail, blurredDetail),
+        ]
+        for band in bands {
+            let params = RawBlurParameters(
+                radius: Int32(band.radius),
+                sigma: max(Float(band.radius) / 3, 1e-3)
+            )
+            try encodeLocalContrastPass(
+                in: commandBuffer,
+                pipeline: localContrastBlurHorizontalPipeline,
+                label: "RAW sharpen blur H",
+                textures: [luma, blurTemp],
+                dimensions: dimensions
+            ) { encoder in
+                var local = params
+                encoder.setBytes(&local, length: MemoryLayout<RawBlurParameters>.stride, index: 0)
+            }
+            try encodeLocalContrastPass(
+                in: commandBuffer,
+                pipeline: localContrastBlurVerticalPipeline,
+                label: "RAW sharpen blur V",
+                textures: [blurTemp, band.target],
+                dimensions: dimensions
+            ) { encoder in
+                var local = params
+                encoder.setBytes(&local, length: MemoryLayout<RawBlurParameters>.stride, index: 0)
+            }
+        }
+
+        let parameters = RawSharpenParameters(
+            sharpenAmount: sharpenAmount,
+            detailAmount: detailAmount
+        )
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: sharpenComposePipeline,
+            label: "RAW sharpen compose",
+            textures: [developed, luma, blurredSharpen, blurredDetail, output],
+            dimensions: dimensions
+        ) { encoder in
+            var local = parameters
+            encoder.setBytes(
+                &local,
+                length: MemoryLayout<RawSharpenParameters>.stride,
+                index: 0
+            )
+        }
+    }
+
     /// Encodes the final hue-preserving gamut-map pass: a single full-frame compute
     /// dispatch of Apple's extracted `_raw_gm_huePreserveGamutMap` that reads the composed
     /// working RGB in `source` and writes the gamut-compressed result into `output`. It is
@@ -758,6 +878,26 @@ nonisolated final class MetalRAWEngine: Sendable {
             max(1, min(64, Int((fraction * diagonal).rounded())))
         }
         return (radius(0.002), radius(0.008), radius(0.032))
+    }
+
+    /// Blur radii (px) for the sharpen and detail unsharp bands, resolution-scaled
+    /// off the image diagonal so the operator looks the same at any size. Sharpen is
+    /// a small radius (~2 px at a ~1000 px diagonal — the "1-2 px" acutance band);
+    /// detail is finer still (~1 px at that diagonal), the higher-frequency companion
+    /// (`detail < sharpen` at any real resolution). Each is clamped to [1, 64] to
+    /// match the separable-blur kernels' cap. The sharpen radius sits at the
+    /// local-contrast pyramid's finest band, so the sharpen operator is the natural
+    /// high-frequency extension of that pyramid.
+    nonisolated static func sharpenRadii(
+        for dimensions: RAWDimensions
+    ) -> (sharpen: Int, detail: Int) {
+        let width = Double(dimensions.width)
+        let height = Double(dimensions.height)
+        let diagonal = (width * width + height * height).squareRoot()
+        func radius(_ fraction: Double) -> Int {
+            max(1, min(64, Int((fraction * diagonal).rounded())))
+        }
+        return (radius(0.002), radius(0.001))
     }
 
     /// Luce's own contrast→per-scale-gain mapping. Apple's exact k-mapping was
@@ -1249,4 +1389,10 @@ nonisolated private struct RawLocalToneMapParameters: BitwiseCopyable, Sendable 
     var highlightPivot: Float
     var shadowStrength: Float
     var highlightStrength: Float
+}
+
+/// Must match `RawSharpenParameters` in `RawSharpen.metal` byte-for-byte.
+nonisolated private struct RawSharpenParameters: BitwiseCopyable, Sendable {
+    var sharpenAmount: Float
+    var detailAmount: Float
 }
