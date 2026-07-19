@@ -77,6 +77,20 @@ struct RawDevelopParameters {
     float m22;
     float boostAmount;
     float boostShadowAmount;
+    // FixVignetteRadial (DNG opcode 3) radial gain, relocated into the develop kernel so
+    // it is applied to the demosaiced LINEAR image BEFORE the ProfileToneCurve. All zero
+    // (active == 0) when the file carries no enabled opcode — the develop is then
+    // byte-identical to a file without the opcode.
+    uint vignetteRadialActive;
+    float vignetteCenterPixelH;
+    float vignetteCenterPixelV;
+    float vignettePixelScaleV;
+    float vignetteInverseMaxRadiusSquared;
+    float vignetteK0;
+    float vignetteK1;
+    float vignetteK2;
+    float vignetteK3;
+    float vignetteK4;
 };
 
 // Layout MUST match RawOpcodeGainMapDescriptor in MetalRAWEngine.swift.
@@ -677,6 +691,39 @@ kernel void raw_develop(
         sourcePoint,
         p
     );
+
+    // DNG FixVignetteRadial (opcode 3): a per-pixel scalar radial gain correcting lens
+    // luminance falloff, g = 1 + k0·r² + k1·r⁴ + k2·r⁶ + k3·r⁸ + k4·r¹⁰, with r normalized
+    // so r == 1 at the active area's farthest corner (Adobe dng_lens_correction.cpp). The
+    // DNG SDK applies this on the demosaiced LINEAR stage-3 image, before any
+    // ProfileToneCurve, so it is scaled into the linear cameraRGB here — ahead of both the
+    // tone-curve and linear-matrix branches below. For the ProfileToneCurve (ProRAW) path
+    // this puts the gain on rimmRGB pre-curve (the correct domain; applying it post-curve
+    // over-brightens the compressed corner highlights). For the linear-matrix path the
+    // scalar commutes with the camera→working matrix, so the result is identical to
+    // multiplying the develop output afterwards — the geometry the removed standalone pass
+    // produced. `sourcePoint` is the same active-area coordinate the mapping above yields,
+    // so the per-output-pixel gain is bit-for-bit the one that pass used.
+    if (p.vignetteRadialActive != 0u) {
+        float2 activeLocal =
+            sourcePoint + 0.5f - float2(float(p.activeOriginX), float(p.activeOriginY));
+        float deltaH = activeLocal.x - p.vignetteCenterPixelH;
+        float deltaV = (activeLocal.y - p.vignetteCenterPixelV) * p.vignettePixelScaleV;
+        float radiusSquared =
+            (deltaH * deltaH + deltaV * deltaV) * p.vignetteInverseMaxRadiusSquared;
+        float gain = 1.0f
+            + radiusSquared * (p.vignetteK0
+            + radiusSquared * (p.vignetteK1
+            + radiusSquared * (p.vignetteK2
+            + radiusSquared * (p.vignetteK3
+            + radiusSquared * p.vignetteK4))));
+        // A valid DNG keeps the gain finite and non-negative; guard pathological
+        // coefficients by leaving the pixel unchanged. Preserves the k == 0 identity
+        // (gain is exactly 1), though an all-zero opcode is already gated off on the CPU.
+        gain = (isfinite(gain) && gain >= 0.0f) ? gain : 1.0f;
+        cameraRGB *= gain;
+    }
+
     float3 workingRGB;
     if (p.profileToneCurveIntervalCount != 0u) {
         float3 rimmRGB = float3(

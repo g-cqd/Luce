@@ -1012,6 +1012,150 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func fixVignetteRadialPreCurveGainMatchesTheRemovedPostDevelopPass() async throws {
+        // GEOMETRY-EQUIVALENCE RELOCATION PROOF. The radial gain now multiplies the
+        // demosaiced linear cameraRGB *before* the camera→working color matrix, replacing
+        // the removed standalone pass that multiplied the develop *output*. For a
+        // linear-matrix DNG (no ProfileToneCurve) the scalar gain commutes with that
+        // matrix, so the new pre-matrix result must equal the old post-develop result to
+        // within float epsilon. The oracle for that old result is `uncorrected · gain`,
+        // evaluated with the same Adobe-SDK Horner formula the pass fed its kernel.
+        let engine = try MetalRAWEngine()
+        let width = 16
+        let height = 16
+        // Per-pixel varying develop output so the equivalence is non-trivial: every pixel
+        // exercises a different gain × signal product, not a single constant.
+        let samples = (0..<(width * height * 3)).map { UInt16(2_000 + ($0 * 251) % 30_000) }
+        let opcode = DNGTestFixture.fixVignetteRadialOpcode(
+            coefficients: [0.5, -0.1, 0.05, 0, 0],
+            centerH: 0.5,
+            centerV: 0.5
+        )
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(
+                width: width,
+                height: height,
+                samples: samples,
+                extraEntries: [DNGTestFixture.opcodeList(stage: 3, opcodes: [opcode])]
+            )
+        )
+        let parsed = try #require(asset.image.fixVignetteRadial)
+        // No ProfileToneCurve ⇒ develop takes the linear-matrix branch, where the gain
+        // commutes exactly (the case the equivalence is asserted for).
+        #expect(asset.image.profileToneCurve == nil)
+
+        var uncorrectedSettings = MetalRAWDevelopSettings.identity
+        uncorrectedSettings.lensVignetteEnabled = false
+        let corrected = try await engine.renderFullResolution(asset, settings: .identity, tileSize: 64)
+        let uncorrected = try await engine.renderFullResolution(
+            asset,
+            settings: uncorrectedSettings,
+            tileSize: 64
+        )
+
+        var maxDelta = 0.0
+        for (px, py) in [
+            (0, 0), (15, 0), (0, 15), (15, 15), (8, 8), (8, 0), (0, 8), (3, 12), (12, 3), (5, 10),
+        ] {
+            let correctedPixel = try pixel(of: corrected, x: px, y: py)
+            let uncorrectedPixel = try pixel(of: uncorrected, x: px, y: py)
+            let gain = parsed.gain(
+                activeLocalX: Double(px) + 0.5,
+                activeLocalY: Double(py) + 0.5,
+                activeWidth: Double(width),
+                activeHeight: Double(height)
+            )
+            for channel in 0..<3 {
+                // What the removed post-develop pass would have written for this pixel.
+                let oldPostDevelop = Double(uncorrectedPixel[channel]) * gain
+                let new = Double(correctedPixel[channel])
+                maxDelta = max(maxDelta, abs(new - oldPostDevelop))
+                // rgba16Float readback quantizes both operands to half precision, so the
+                // bound is a few half-ULPs (~1e-3 relative), not machine-float epsilon.
+                #expect(abs(new - oldPostDevelop) <= 3e-3 * abs(oldPostDevelop) + 6e-4)
+            }
+        }
+        print("[VIGNETTE-EQUIV] linear-DNG new-vs-old-post-develop maxDelta=\(maxDelta)")
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func fixVignetteRadialPreCurveTamesCornersAToneCurveWouldOverBrighten() async throws {
+        // CORRECTNESS FIX (ProfileToneCurve / ProRAW path). The radial gain is now applied
+        // to the linear cameraRGB before the ProfileToneCurve, not to the tone-mapped
+        // develop output. A scalar gain commutes with the linear color matrix but NOT with a
+        // tone curve: multiplying the *curved* corner by a >1 gain (what the removed
+        // post-develop pass did) over-brightens the compressed highlight, whereas applying
+        // the gain *before* a highlight-compressing curve lets the corner roll off. This
+        // asserts the new pre-curve corner is materially dimmer than what the removed pass
+        // would have written, while at frame center (gain ≈ 1) the two still agree.
+        let engine = try MetalRAWEngine()
+        let width = 16
+        let height = 16
+        // Uniform mid-range signal so only the radial gain varies across the frame.
+        let samples = [UInt16](repeating: 12_000, count: width * height * 3)
+        // Concave, highlight-compressing curve (y = √x) — the shape real tone curves take.
+        let curve: [Float] = [0, 0, 0.25, 0.5, 0.5, 0.7071068, 0.75, 0.8660254, 1, 1]
+        // A strong radial gain (~3.1× at the corner, on the order of the iPhone ProRAW's).
+        let opcode = DNGTestFixture.fixVignetteRadialOpcode(
+            coefficients: [2.4, 0, 0, 0, 0],
+            centerH: 0.5,
+            centerV: 0.5
+        )
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(
+                width: width,
+                height: height,
+                samples: samples,
+                extraEntries: [
+                    DNGTestFixture.profileToneCurve(curve),
+                    DNGTestFixture.opcodeList(stage: 3, opcodes: [opcode]),
+                ]
+            )
+        )
+        let parsed = try #require(asset.image.fixVignetteRadial)
+        // A ProfileToneCurve is present ⇒ develop takes the tone-curve branch (the path the
+        // fix targets), not the linear-matrix branch the equivalence test above covers.
+        #expect(asset.image.profileToneCurve != nil)
+
+        var uncorrectedSettings = MetalRAWDevelopSettings.identity
+        uncorrectedSettings.lensVignetteEnabled = false
+        let corrected = try await engine.renderFullResolution(asset, settings: .identity, tileSize: 64)
+        let uncorrected = try await engine.renderFullResolution(
+            asset,
+            settings: uncorrectedSettings,
+            tileSize: 64
+        )
+
+        func brightness(_ px: [Float]) -> Double { (0..<3).reduce(0.0) { $0 + Double(px[$1]) } }
+        // What the removed post-develop pass would have written: the tone-mapped
+        // (uncorrected) output multiplied by the radial gain at that pixel.
+        func oldPostCurveBrightness(x: Int, y: Int) throws -> Double {
+            let gain = parsed.gain(
+                activeLocalX: Double(x) + 0.5,
+                activeLocalY: Double(y) + 0.5,
+                activeWidth: Double(width),
+                activeHeight: Double(height)
+            )
+            return brightness(try pixel(of: uncorrected, x: x, y: y)) * gain
+        }
+
+        // Corner: gain is large (~3.1×), so the removed post-curve pass over-brightened it.
+        let cornerNew = try pixel(of: corrected, x: 0, y: 0)
+        let cornerNewBrightness = brightness(cornerNew)
+        let cornerOldBrightness = try oldPostCurveBrightness(x: 0, y: 0)
+        #expect(cornerNew.allSatisfy { $0.isFinite })
+        #expect(cornerNewBrightness > 0)  // pre-curve corner is non-black
+        #expect(cornerNewBrightness < cornerOldBrightness)  // the removed pass over-brightened it
+        #expect(cornerOldBrightness > cornerNewBrightness * 1.2)  // by a wide, unambiguous margin
+
+        // Center: gain ≈ 1, so pre-curve and post-curve must still agree — the divergence is
+        // specifically the gain × curve interaction, not a systematic shift.
+        let centerNewBrightness = brightness(try pixel(of: corrected, x: 8, y: 8))
+        let centerOldBrightness = try oldPostCurveBrightness(x: 8, y: 8)
+        #expect(abs(centerNewBrightness - centerOldBrightness) < 0.02 * centerOldBrightness)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func appliesExposureCompensationInPreview() async throws {
         let engine = try MetalRAWEngine()
         let asset = try engine.prepare(DNGTestFixture.linearRaw())
