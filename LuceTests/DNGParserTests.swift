@@ -162,11 +162,10 @@ struct DNGParserTests {
         // for the required FixVignetteRadial opcode, so `canRenderNatively` was false and
         // the file fell to CIRAWFilter. Handling opcode 3 clears that blocker.
         //
-        // The check goes through `inspect` (metadata-only), which is exactly the
-        // capability gate the router consults, and — deliberately — not through the full
-        // `parse`: this particular fixture also trips a separate, pre-existing decode
-        // limitation (its lossless-JPEG SOF3 stream is 12-bit while BitsPerSample is 16),
-        // which is unrelated to opcodes and out of scope here.
+        // This check goes through `inspect` (metadata-only), which is exactly the capability
+        // gate the router consults. The full `parse` — including the 12-bit SOF3 / 16-bit
+        // container decode this fixture also exercises — is covered by
+        // `appleProRAWParsesAndDecodesInItsTwelveBitRange` below.
         let report = try DNGParser.inspect(data)
         #expect(report.canRenderNatively)
         #expect(report.nativeBlockers.contains(.opcodeList(stage: 3)) == false)
@@ -200,5 +199,38 @@ struct DNGParserTests {
             activeHeight: height
         )
         #expect(cornerGain > 1)
+    }
+
+    /// The final ProRAW un-block: the file's lossless-JPEG stream is a 12-bit SOF3 frame under
+    /// BitsPerSample=16 (12-bit sensor data in a 16-bit container). `parse` previously threw on
+    /// the precision mismatch and the file fell to CIRAWFilter; it now decodes natively.
+    @Test(.enabled(if: DNGParserTests.appleProRAWData != nil))
+    func appleProRAWParsesAndDecodesInItsTwelveBitRange() throws {
+        let data = try #require(Self.appleProRAWData)
+
+        let image = try DNGParser.parse(data)
+
+        // The container is 16-bit, but the sensor data — and WhiteLevel — are 12-bit.
+        #expect(image.bitsPerSample == 16)
+        let whiteLevel = try #require(image.whiteLevels.first)
+        #expect(
+            whiteLevel == 4_095,
+            "WhiteLevel must match the decoded 12-bit range, not the 16-bit container; got \(whiteLevel)"
+        )
+
+        // Samples are the 12-bit magnitudes written verbatim (<= 4095), NOT left-shifted to fill
+        // 16 bits — that would blow past WhiteLevel and render the image clipped/white.
+        let maxSample = image.samples.max() ?? 0
+        let minSample = image.samples.min() ?? 0
+        print(
+            "[PRORAW-RANGE] samples=\(image.samples.count) min=\(minSample) max=\(maxSample) "
+                + "whiteLevel=\(whiteLevel) bitsPerSample=\(image.bitsPerSample)"
+        )
+        #expect(
+            image.samples.allSatisfy { $0 <= 4_095 },
+            "decoded samples exceed the 12-bit range (max=\(maxSample)); they must not be scaled up"
+        )
+        // Real photographic content: non-black, using a healthy fraction of the 12-bit range.
+        #expect(maxSample > 2_048, "decoded image looks black or crushed; max sample=\(maxSample)")
     }
 }

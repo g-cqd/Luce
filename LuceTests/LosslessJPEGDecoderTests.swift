@@ -156,18 +156,50 @@ struct LosslessJPEGDecoderTests {
         #expect(decoded == samples)
     }
 
-    @Test func rejectsAFrameWhosePrecisionDoesNotMatchTheContainer() {
+    @Test(arguments: [1, 2, 3, 4, 5, 6, 7])
+    func decodesATwelveBitFrameStoredInASixteenBitContainer(_ predictor: Int) throws {
+        // iPhone ProRAW ships a 12-bit SOF3 stream under BitsPerSample=16. The frame's own
+        // precision must drive the initial predictor default (2^11) and the difference-category
+        // math; the wider container must not left-shift the samples to fill 16 bits. The extreme
+        // 0 and 4095 values prove the decode stays in the true 12-bit range.
+        let samples: [UInt16] = [
+            4_095, 0, 2_048, 1_000,
+            1_015, 1_090, 960, 1_180,
+            0, 4_095, 940, 1_250,
+        ]
+        let encoded = LosslessJPEGTestFixture.make(
+            width: 4,
+            height: 3,
+            components: 1,
+            precision: 12,
+            predictor: predictor,
+            samples: samples
+        )
+
+        let decoded = try LosslessJPEGDecoder.decode(
+            encoded,
+            expectedSampleCount: samples.count,
+            expectedPrecision: 16
+        )
+
+        #expect(decoded == samples)
+        #expect(decoded.allSatisfy { $0 <= 4_095 })
+    }
+
+    @Test func rejectsAFrameWhosePrecisionExceedsTheContainer() {
+        // The F3 clipping guard: a frame wider than the declared container would decode into
+        // samples that exceed the container range, so precision > expectedPrecision fails closed.
         let encoded = LosslessJPEGTestFixture.make(
             width: 2,
             height: 2,
             components: 1,
-            precision: 12,
+            precision: 16,
             predictor: 1,
             samples: [100, 200, 300, 400]
         )
 
         #expect(throws: DNGError.self) {
-            try LosslessJPEGDecoder.decode(encoded, expectedSampleCount: 4, expectedPrecision: 16)
+            try LosslessJPEGDecoder.decode(encoded, expectedSampleCount: 4, expectedPrecision: 12)
         }
     }
 

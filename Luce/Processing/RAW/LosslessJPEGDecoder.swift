@@ -138,11 +138,15 @@ nonisolated private struct Decoder {
         guard (2...16).contains(precision) else {
             throw DNGError.invalidLosslessJPEG("SOF3 precision \(precision) is outside 2...16")
         }
-        // The container's declared bit depth is the color contract; a mismatched frame
-        // would decode into plausible-but-wrong sample magnitudes, so it fails closed.
-        guard precision == expectedPrecision else {
+        // A frame may legitimately carry fewer bits than the container: iPhone ProRAW
+        // ships a 12-bit SOF3 stream under BitsPerSample=16. Those samples decode to their
+        // true `frame.precision` magnitude (the predictor default and difference-category
+        // math below key off `frame.precision`, never `expectedPrecision`) and are written
+        // verbatim — WhiteLevel handles the range downstream. A frame *wider* than the
+        // container still fails closed: its samples would exceed the declared range and clip.
+        guard precision <= expectedPrecision else {
             throw DNGError.invalidLosslessJPEG(
-                "SOF3 precision \(precision) does not match the declared \(expectedPrecision)-bit samples"
+                "SOF3 precision \(precision) exceeds the declared \(expectedPrecision)-bit samples"
             )
         }
         let height = Int(try reader.uint16(context: "SOF3 height"))

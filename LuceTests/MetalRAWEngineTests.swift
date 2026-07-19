@@ -275,6 +275,32 @@ struct MetalRAWEngineTests {
         try expectFirstPixel(of: full, equals: [expected.0, expected.1, expected.2])
     }
 
+    @Test(
+        .enabled(
+            if: MTLCreateSystemDefaultDevice() != nil && DNGParserTests.appleProRAWData != nil
+        ))
+    func rendersAppleProRAWNativelyEndToEnd() async throws {
+        let data = try #require(DNGParserTests.appleProRAWData)
+
+        // The 12-bit-SOF3-in-16-bit-container un-block routes the real iPhone ProRAW file to the
+        // native engine (parse now succeeds) instead of the CIRAWFilter compatibility path.
+        guard case .native(let source) = RAWRenderRouter.shared.prepare(data) else {
+            Issue.record("apple ProRAW did not route to the native engine")
+            return
+        }
+
+        // Smoke render: a small preview must produce finite, non-black output.
+        let preview = try await RAWRenderRouter.shared.renderPreview(
+            source,
+            canvasWidth: 64,
+            canvasHeight: 64,
+            settings: RAWDevelopSettings()
+        )
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: preview)
+        #expect(allFinite, "native ProRAW render produced non-finite samples")
+        #expect(maxChannel > 0, "native ProRAW render is black (max channel \(maxChannel))")
+    }
+
     @Test func rejectsOutOfBoundsStripBeforeReadingIt() {
         let malformed = DNGTestFixture.replacingStripOffset(
             in: DNGTestFixture.colorFilterArray(),
@@ -1882,6 +1908,63 @@ struct MetalRAWEngineTests {
             }
         }
         return words
+    }
+
+    /// Reads back an RGBA16Float texture and reports the maximum channel value and whether every
+    /// sample is finite — enough to smoke-test that a render is non-black and numerically sane.
+    private static func textureStatistics(of texture: MTLTexture) throws -> (maxChannel: Float, allFinite: Bool) {
+        let width = texture.width
+        let height = texture.height
+        let bytesPerPixel = 8  // RGBA16Float
+        let bytesPerRow = ((width * bytesPerPixel + 255) / 256) * 256
+        guard
+            let buffer = texture.device.makeBuffer(
+                length: bytesPerRow * height,
+                options: .storageModeShared
+            ),
+            let queue = texture.device.makeCommandQueue(),
+            let commandBuffer = queue.makeCommandBuffer(),
+            let blit = commandBuffer.makeBlitCommandEncoder()
+        else {
+            throw MetalRAWEngineError.bufferCreationFailed
+        }
+        blit.copy(
+            from: texture,
+            sourceSlice: 0,
+            sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: width, height: height, depth: 1),
+            to: buffer,
+            destinationOffset: 0,
+            destinationBytesPerRow: bytesPerRow,
+            destinationBytesPerImage: bytesPerRow * height
+        )
+        blit.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else {
+            throw MetalRAWEngineError.commandExecutionFailed(
+                commandBuffer.error?.localizedDescription ?? "texture readback failed"
+            )
+        }
+        var maxChannel: Float = 0
+        var allFinite = true
+        let base = buffer.contents()
+        for y in 0..<height {
+            let row = base.advanced(by: y * bytesPerRow).bindMemory(
+                to: UInt16.self,
+                capacity: width * 4
+            )
+            for component in 0..<(width * 4) {
+                let value = Float(Float16(bitPattern: row[component]))
+                if value.isFinite {
+                    maxChannel = max(maxChannel, value)
+                } else {
+                    allFinite = false
+                }
+            }
+        }
+        return (maxChannel, allFinite)
     }
 
     private func firstPixel(of texture: MTLTexture) throws -> [Float] {
