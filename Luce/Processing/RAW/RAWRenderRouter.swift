@@ -170,12 +170,12 @@ nonisolated final class RAWRenderRouter: Sendable {
         // operator in the develop pipeline, so it no longer forces the
         // compatibility decoder. `nil` maps to the identity anchor (no-op).
         if settings.localToneMap != baseline.localToneMap { unsupported.append(.localToneMap) }
-        // `nil` leaves lens handling to the backend and `false` explicitly asks
-        // for the unwarped sensor geometry the native engine already produces.
-        // Only an enabled correction promises work that Metal does not yet do.
-        if settings.lensCorrectionEnabled == true {
-            unsupported.append(.lensCorrection)
-        }
+        // Lens vignette (DNG FixVignetteRadial, opcode 3) is now corrected natively in
+        // the develop pipeline, so `lensCorrectionEnabled` no longer forces the
+        // compatibility decoder. `nil`/`true` apply the camera's correction by default;
+        // `false` maps to `lensVignetteEnabled == false` (the uncorrected sensor
+        // geometry). Geometric distortion / chromatic-aberration warp opcodes remain
+        // unsupported and still surface as an `.opcodeList` file blocker upstream.
         if settings.moireReduction != baseline.moireReduction {
             unsupported.append(.moireReduction)
         }
@@ -193,7 +193,8 @@ nonisolated final class RAWRenderRouter: Sendable {
                 boostShadowAmount: settings.boostShadowAmount,
                 targetTemperatureK: settings.temperature,
                 tint: settings.tint,
-                contrastAmount: Self.contrastAmount(for: settings.rawContrast)
+                contrastAmount: Self.contrastAmount(for: settings.rawContrast),
+                lensVignetteEnabled: settings.lensCorrectionEnabled != false
             ),
             unsupportedFeatures: unsupported
         )

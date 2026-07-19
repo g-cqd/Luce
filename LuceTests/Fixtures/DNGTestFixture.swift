@@ -105,7 +105,8 @@ nonisolated enum DNGTestFixture {
     nonisolated static func linearRawImage(
         width: Int,
         height: Int,
-        samples: [UInt16]
+        samples: [UInt16],
+        extraEntries: [Entry] = []
     ) -> Data {
         precondition(samples.count == width * height * 3)
         let pixels = samples.flatMap(littleEndianBytes)
@@ -116,7 +117,7 @@ nonisolated enum DNGTestFixture {
             compression: 1,
             photometricInterpretation: 34_892,
             samplesPerPixel: 3,
-            extraEntries: [],
+            extraEntries: extraEntries,
             pixels: pixels
         )
     }
@@ -565,6 +566,22 @@ nonisolated enum DNGTestFixture {
             + bigEndianLongs([mapPlanes])
             + bigEndianFloats(gains)
         return Opcode(id: 9, flags: flags, payload: payload)
+    }
+
+    /// A `FixVignetteRadial` opcode (ID 3): seven big-endian float64 values,
+    /// `[k0, k1, k2, k3, k4, cx, cy]`.
+    nonisolated static func fixVignetteRadialOpcode(
+        coefficients: [Double] = [0, 0, 0, 0, 0],
+        centerH: Double = 0.5,
+        centerV: Double = 0.5,
+        flags: UInt32 = 0,
+        trailingBytes: [UInt8] = []
+    ) -> Opcode {
+        Opcode(
+            id: 3,
+            flags: flags,
+            payload: bigEndianDoubles(coefficients + [centerH, centerV]) + trailingBytes
+        )
     }
 
     nonisolated static func profileGainTableMap(

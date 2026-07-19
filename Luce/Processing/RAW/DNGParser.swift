@@ -173,6 +173,7 @@ nonisolated enum DNGParser {
             profileToneCurvePointCount: profileToneCurvePointCount,
             profileGainTableMapVersion: profileGainTableMapVersion,
             opcodeCounts: opcodeAnalysis.counts,
+            fixVignetteRadial: opcodeAnalysis.fixVignetteRadial,
             nativeBlockers: blockers
         )
     }
@@ -391,6 +392,7 @@ nonisolated enum DNGParser {
             cropHeight: geometry.cropHeight,
             baselineExposure: baselineExposure,
             stageTwoGainMaps: opcodeAnalysis.stageTwoGainMaps,
+            fixVignetteRadial: opcodeAnalysis.fixVignetteRadial,
             profileGainTableMap: profileGainMap,
             profileToneCurve: profileToneCurve,
             cameraToRIMMRGB: colorTransforms.cameraToRIMM,
@@ -1048,6 +1050,7 @@ nonisolated enum DNGParser {
     ) throws -> OpcodeAnalysis {
         var counts: [Int] = []
         var stageTwoGainMaps: [DNGGainMapOpcode] = []
+        var fixVignetteRadial: DNGFixVignetteRadialOpcode?
         var unsupportedStages: [Int] = []
         var totalGainSamples = 0
 
@@ -1063,6 +1066,11 @@ nonisolated enum DNGParser {
             if list.hasRequiredUnsupportedOpcode {
                 unsupportedStages.append(stage)
             }
+            // The DNG spec carries FixVignetteRadial in OpcodeList3; keep the first
+            // occurrence if a writer ever repeats it across stages.
+            if fixVignetteRadial == nil {
+                fixVignetteRadial = list.fixVignetteRadial
+            }
             for gainMap in list.stageTwoGainMaps {
                 let total = totalGainSamples.addingReportingOverflow(gainMap.gains.count)
                 guard total.overflow == false, total.partialValue <= maximumOpcodeGainSamples else {
@@ -1075,6 +1083,7 @@ nonisolated enum DNGParser {
         return OpcodeAnalysis(
             counts: counts,
             stageTwoGainMaps: stageTwoGainMaps,
+            fixVignetteRadial: fixVignetteRadial,
             unsupportedStages: unsupportedStages
         )
     }
@@ -1108,6 +1117,7 @@ nonisolated enum DNGParser {
 
         var cursor = 4
         var stageTwoGainMaps: [DNGGainMapOpcode] = []
+        var fixVignetteRadial: DNGFixVignetteRadialOpcode?
         var hasRequiredUnsupportedOpcode = false
         for _ in 0..<count {
             let opcodeID = try opcodeUInt32(bytes, at: cursor, tag: tag, context: "ID")
@@ -1139,6 +1149,14 @@ nonisolated enum DNGParser {
                         tag: tag
                     )
                 )
+            } else if opcodeID == 3, isVersionSupported {
+                fixVignetteRadial = try fixVignetteRadialOpcode(
+                    bytes,
+                    offset: payloadOffset,
+                    count: payloadCount,
+                    flags: flags,
+                    tag: tag
+                )
             } else if !isOptional {
                 hasRequiredUnsupportedOpcode = true
             }
@@ -1150,6 +1168,7 @@ nonisolated enum DNGParser {
         return ParsedOpcodeList(
             count: count,
             stageTwoGainMaps: stageTwoGainMaps,
+            fixVignetteRadial: fixVignetteRadial,
             hasRequiredUnsupportedOpcode: hasRequiredUnsupportedOpcode
         )
     }
@@ -1257,6 +1276,47 @@ nonisolated enum DNGParser {
             originH: originH,
             mapPlanes: mapPlanes,
             gains: gains,
+            flags: flags
+        )
+    }
+
+    /// Parses a `FixVignetteRadial` opcode (ID 3): seven big-endian float64 values,
+    /// `[k0, k1, k2, k3, k4, cx, cy]`. `cx`/`cy` are the optical-center fractions of
+    /// the active area and must lie in `[0, 1]` per the DNG spec.
+    nonisolated private static func fixVignetteRadialOpcode(
+        _ bytes: ArraySlice<UInt8>,
+        offset: Int,
+        count: Int,
+        flags: UInt32,
+        tag: UInt16
+    ) throws -> DNGFixVignetteRadialOpcode {
+        guard count >= 56 else {
+            throw DNGError.invalidTag(tag, "a FixVignetteRadial opcode needs a 56-byte payload")
+        }
+        var values: [Double] = []
+        values.reserveCapacity(7)
+        for index in 0..<7 {
+            let bits = try opcodeUInt64(
+                bytes,
+                at: offset + index * 8,
+                tag: tag,
+                context: "FixVignetteRadial value"
+            )
+            let value = Double(bitPattern: bits)
+            guard value.isFinite else {
+                throw DNGError.invalidTag(tag, "FixVignetteRadial values must be finite")
+            }
+            values.append(value)
+        }
+        let centerH = values[5]
+        let centerV = values[6]
+        guard (0...1).contains(centerH), (0...1).contains(centerV) else {
+            throw DNGError.invalidTag(tag, "FixVignetteRadial optical center must lie in [0, 1]")
+        }
+        return DNGFixVignetteRadialOpcode(
+            coefficients: Array(values[0..<5]),
+            centerH: centerH,
+            centerV: centerV,
             flags: flags
         )
     }
@@ -2654,21 +2714,25 @@ nonisolated private struct DNGEncodedTile: Sendable {
 nonisolated private struct OpcodeAnalysis: Sendable {
     let counts: [Int]
     let stageTwoGainMaps: [DNGGainMapOpcode]
+    let fixVignetteRadial: DNGFixVignetteRadialOpcode?
     let unsupportedStages: [Int]
 }
 
 nonisolated private struct ParsedOpcodeList: Sendable {
     let count: Int
     let stageTwoGainMaps: [DNGGainMapOpcode]
+    let fixVignetteRadial: DNGFixVignetteRadialOpcode?
     let hasRequiredUnsupportedOpcode: Bool
 
     nonisolated init(
         count: Int = 0,
         stageTwoGainMaps: [DNGGainMapOpcode] = [],
+        fixVignetteRadial: DNGFixVignetteRadialOpcode? = nil,
         hasRequiredUnsupportedOpcode: Bool = false
     ) {
         self.count = count
         self.stageTwoGainMaps = stageTwoGainMaps
+        self.fixVignetteRadial = fixVignetteRadial
         self.hasRequiredUnsupportedOpcode = hasRequiredUnsupportedOpcode
     }
 }

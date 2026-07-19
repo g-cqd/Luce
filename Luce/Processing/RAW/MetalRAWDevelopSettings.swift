@@ -38,5 +38,13 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// the engine performs zero extra work and the output is byte-exact.
     nonisolated static let contrastBaseline: Float = 0
 
+    /// Whether the DNG's built-in lens-vignette correction (FixVignetteRadial,
+    /// opcode 3) is applied. The camera ships this as part of a correct render, so the
+    /// default is `true` and the pass runs whenever the image actually carries the
+    /// opcode; the router maps `RAWDevelopSettings.lensCorrectionEnabled == false` to
+    /// `false` (the uncorrected sensor geometry). Files without the opcode never encode
+    /// the pass, so this flag cannot perturb the default render of an un-vignetted file.
+    var lensVignetteEnabled: Bool = true
+
     nonisolated static let identity = MetalRAWDevelopSettings()
 }

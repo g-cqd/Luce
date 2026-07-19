@@ -7,13 +7,38 @@ struct RAWRenderRouterTests {
     @Test func forwardsExposureWhenAllOtherControlsAreAtTheirBaseline() {
         var settings = RAWDevelopSettings()
         settings.exposure = 1.25
+        // `lensCorrectionEnabled == false` asks for the uncorrected sensor geometry,
+        // which the native engine now honors by skipping the vignette pass.
         settings.lensCorrectionEnabled = false
 
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively)
-        #expect(plan.metalSettings == MetalRAWDevelopSettings(exposureEV: 1.25))
+        #expect(
+            plan.metalSettings == MetalRAWDevelopSettings(exposureEV: 1.25, lensVignetteEnabled: false)
+        )
         #expect(plan.unsupportedFeatures.isEmpty)
+    }
+
+    @Test func appliesTheLensVignetteCorrectionByDefaultAndForwardsTheDecision() {
+        // Default (as-shot) and an explicit enable both apply the camera's correction
+        // natively — neither forces the compatibility decoder anymore.
+        for lensCorrection in [Bool?.none, true] {
+            var settings = RAWDevelopSettings()
+            settings.lensCorrectionEnabled = lensCorrection
+
+            let plan = RAWRenderRouter.plan(for: settings)
+
+            #expect(plan.canRenderNatively)
+            #expect(plan.metalSettings.lensVignetteEnabled)
+            #expect(plan.unsupportedFeatures.contains(.lensCorrection) == false)
+        }
+
+        var uncorrected = RAWDevelopSettings()
+        uncorrected.lensCorrectionEnabled = false
+        let uncorrectedPlan = RAWRenderRouter.plan(for: uncorrected)
+        #expect(uncorrectedPlan.canRenderNatively)
+        #expect(uncorrectedPlan.metalSettings.lensVignetteEnabled == false)
     }
 
     @Test func rendersToneCurveBoostNativelyAndForwardsTheStrengthToTheMetalRecipe() {
@@ -80,6 +105,8 @@ struct RAWRenderRouterTests {
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively == false)
+        // `.lensCorrection` is no longer a blocker: the DNG vignette correction is
+        // applied natively, so `lensCorrectionEnabled == true` renders on Metal.
         #expect(
             plan.unsupportedFeatures == [
                 .shadowBias,
@@ -90,7 +117,6 @@ struct RAWRenderRouterTests {
                 .sharpness,
                 .detail,
                 .localToneMap,
-                .lensCorrection,
                 .moireReduction,
                 .gamutMapping,
                 .highlightRecovery,

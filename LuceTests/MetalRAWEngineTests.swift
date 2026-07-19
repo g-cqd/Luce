@@ -896,6 +896,96 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func zeroCoefficientFixVignetteRadialRendersByteIdenticalToNoOpcode() async throws {
+        // IDENTITY ANCHOR: an all-zero FixVignetteRadial is a NOP, so the engine must
+        // encode no vignette pass and produce the exact bytes of the opcode-free develop.
+        let engine = try MetalRAWEngine()
+        let width = 8
+        let height = 8
+        let samples = (0..<(width * height * 3)).map { UInt16(4_096 + ($0 * 137) % 20_000) }
+
+        let base = try engine.prepare(
+            DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+        )
+        let withZeroOpcode = try engine.prepare(
+            DNGTestFixture.linearRawImage(
+                width: width,
+                height: height,
+                samples: samples,
+                extraEntries: [
+                    DNGTestFixture.opcodeList(
+                        stage: 3,
+                        opcodes: [DNGTestFixture.fixVignetteRadialOpcode()]
+                    )
+                ]
+            )
+        )
+        // The opcode is genuinely present (so this proves NOP-skip, not mere absence).
+        #expect(withZeroOpcode.image.fixVignetteRadial?.isNOP == true)
+        #expect(base.image.fixVignetteRadial == nil)
+
+        let baseFull = try await engine.renderFullResolution(base, tileSize: 64)
+        let zeroFull = try await engine.renderFullResolution(withZeroOpcode, tileSize: 64)
+        #expect(try rgba16Words(of: baseFull) == rgba16Words(of: zeroFull))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func fixVignetteRadialAppliesTheVerifiedRadialGain() async throws {
+        // A spatially uniform develop output makes the per-pixel corrected/uncorrected
+        // ratio equal the radial gain, so the GPU pass can be checked against the Swift
+        // mirror of the DNG spec formula.
+        let engine = try MetalRAWEngine()
+        let width = 16
+        let height = 16
+        let samples = [UInt16](repeating: 20_000, count: width * height * 3)
+        let opcode = DNGTestFixture.fixVignetteRadialOpcode(
+            coefficients: [0.4, 0.15, 0, 0, 0],
+            centerH: 0.5,
+            centerV: 0.5
+        )
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(
+                width: width,
+                height: height,
+                samples: samples,
+                extraEntries: [DNGTestFixture.opcodeList(stage: 3, opcodes: [opcode])]
+            )
+        )
+        let parsed = try #require(asset.image.fixVignetteRadial)
+
+        var uncorrectedSettings = MetalRAWDevelopSettings.identity
+        uncorrectedSettings.lensVignetteEnabled = false
+        let corrected = try await engine.renderFullResolution(asset, settings: .identity, tileSize: 64)
+        let uncorrected = try await engine.renderFullResolution(
+            asset,
+            settings: uncorrectedSettings,
+            tileSize: 64
+        )
+
+        for (px, py) in [(0, 0), (15, 0), (15, 15), (8, 0), (3, 12)] {
+            let correctedPixel = try pixel(of: corrected, x: px, y: py)
+            let uncorrectedPixel = try pixel(of: uncorrected, x: px, y: py)
+            let predicted = parsed.gain(
+                activeLocalX: Double(px) + 0.5,
+                activeLocalY: Double(py) + 0.5,
+                activeWidth: Double(width),
+                activeHeight: Double(height)
+            )
+            #expect(uncorrectedPixel[1] > 0.05)
+            #expect(abs(Double(correctedPixel[1] / uncorrectedPixel[1]) - predicted) < 0.01)
+        }
+        // Sanity: the correction actually brightens the corners (gain > 1 there).
+        #expect(
+            parsed.gain(
+                activeLocalX: 0.5,
+                activeLocalY: 0.5,
+                activeWidth: Double(width),
+                activeHeight: Double(height)
+            ) > 1.2
+        )
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func appliesExposureCompensationInPreview() async throws {
         let engine = try MetalRAWEngine()
         let asset = try engine.prepare(DNGTestFixture.linearRaw())
@@ -1742,6 +1832,56 @@ struct MetalRAWEngineTests {
             matrix.m10, matrix.m11, matrix.m12,
             matrix.m20, matrix.m21, matrix.m22,
         ]
+    }
+
+    /// Reads back every pixel as raw `rgba16Float` bit patterns for byte-exact
+    /// comparison. Rows are padded to a 256-byte alignment for the blit; only the
+    /// populated `width * 4` words per row are returned.
+    private func rgba16Words(of texture: MTLTexture) throws -> [UInt16] {
+        let width = texture.width
+        let height = texture.height
+        let bytesPerRow = ((width * 8) + 255) / 256 * 256
+        guard
+            let buffer = texture.device.makeBuffer(
+                length: bytesPerRow * height,
+                options: .storageModeShared
+            ),
+            let queue = texture.device.makeCommandQueue(),
+            let commandBuffer = queue.makeCommandBuffer(),
+            let blit = commandBuffer.makeBlitCommandEncoder()
+        else {
+            throw MetalRAWEngineError.bufferCreationFailed
+        }
+        blit.copy(
+            from: texture,
+            sourceSlice: 0,
+            sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceSize: MTLSize(width: width, height: height, depth: 1),
+            to: buffer,
+            destinationOffset: 0,
+            destinationBytesPerRow: bytesPerRow,
+            destinationBytesPerImage: bytesPerRow * height
+        )
+        blit.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else {
+            throw MetalRAWEngineError.commandExecutionFailed(
+                commandBuffer.error?.localizedDescription ?? "texture readback failed"
+            )
+        }
+        let base = buffer.contents()
+        var words: [UInt16] = []
+        words.reserveCapacity(width * height * 4)
+        for row in 0..<height {
+            let rowPointer = base.advanced(by: row * bytesPerRow)
+                .bindMemory(to: UInt16.self, capacity: width * 4)
+            for index in 0..<(width * 4) {
+                words.append(rowPointer[index])
+            }
+        }
+        return words
     }
 
     private func firstPixel(of texture: MTLTexture) throws -> [Float] {

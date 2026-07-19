@@ -26,6 +26,8 @@ nonisolated struct DNGImage: Sendable {
     let cropHeight: Float
     let baselineExposure: Float
     let stageTwoGainMaps: [DNGGainMapOpcode]
+    /// DNG OpcodeList `FixVignetteRadial` (opcode 3) lens-vignette correction, when present.
+    let fixVignetteRadial: DNGFixVignetteRadialOpcode?
     let profileGainTableMap: DNGProfileGainTableMap?
     let profileToneCurve: DNGProfileToneCurve?
     let cameraToRIMMRGB: RAWMatrix3x3

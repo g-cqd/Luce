@@ -12,6 +12,10 @@ nonisolated struct DNGCapabilityReport: Equatable, Sendable {
     let profileToneCurvePointCount: Int
     let profileGainTableMapVersion: DNGProfileGainTableMapVersion?
     let opcodeCounts: [Int]
+    /// The DNG lens-vignette correction (FixVignetteRadial, opcode 3) the metadata
+    /// carries, when present. Detected during preflight so it can be surfaced without a
+    /// full decode; `nil` when the file has no such opcode.
+    let fixVignetteRadial: DNGFixVignetteRadialOpcode?
     let nativeBlockers: [DNGNativeBlocker]
 
     /// Whether metadata preflight found a feature that requires the rollback path.

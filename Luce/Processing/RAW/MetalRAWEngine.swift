@@ -75,6 +75,9 @@ nonisolated final class MetalRAWEngine: Sendable {
     private let localContrastBlurHorizontalPipeline: MTLComputePipelineState
     private let localContrastBlurVerticalPipeline: MTLComputePipelineState
     private let localContrastComposePipeline: MTLComputePipelineState
+    /// DNG FixVignetteRadial (opcode 3) radial gain. Only dispatched when a render's
+    /// image carries the opcode and lens-vignette correction is enabled.
+    private let vignetteRadialPipeline: MTLComputePipelineState
 
     nonisolated init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) throws {
         guard let device else { throw MetalRAWEngineError.metalUnavailable }
@@ -100,6 +103,9 @@ nonisolated final class MetalRAWEngine: Sendable {
         )
         localContrastComposePipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_lc_compose"
+        )
+        vignetteRadialPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_vignette_radial"
         )
         previewQueue.label = "com.luce.raw.preview"
         exportQueue.label = "com.luce.raw.export"
@@ -372,15 +378,21 @@ nonisolated final class MetalRAWEngine: Sendable {
         else {
             throw MetalRAWEngineError.commandEncodingFailed
         }
-        // IDENTITY ANCHOR: when contrast is at baseline the whole local-contrast
-        // multi-pass is skipped and develop writes straight to `output`, so the
-        // default render is structurally unchanged and byte-identical. Only a
-        // non-baseline request develops into a scratch texture the local-contrast
-        // passes then read to produce `output`.
+        // IDENTITY ANCHOR: with no post-develop pass, develop writes straight to
+        // `output`, so the default render is structurally unchanged and byte-identical.
+        // A DNG lens-vignette correction and/or a non-baseline local contrast develop
+        // into a scratch texture the extra passes read to produce `output`. A file
+        // without the FixVignetteRadial opcode (or an all-zero NOP one) encodes no
+        // vignette pass, so its render is exactly as before.
+        let vignette = asset.image.fixVignetteRadial
+        let appliesVignette =
+            vignette.map {
+                !$0.isNOP && settings.lensVignetteEnabled && !(isPreview && $0.skipsPreview)
+            } ?? false
         let appliesLocalContrast =
             settings.contrastAmount != MetalRAWDevelopSettings.contrastBaseline
         let developTarget =
-            appliesLocalContrast
+            appliesVignette || appliesLocalContrast
             ? try makeOutputTexture(dimensions: dimensions, label: "RAW develop scratch")
             : output
         encoder.label = "RAW develop"
@@ -431,10 +443,26 @@ nonisolated final class MetalRAWEngine: Sendable {
             y += tileHeight
         }
         encoder.endEncoding()
+        var developed = developTarget
+        if appliesVignette, let vignette {
+            let vignetteTarget =
+                appliesLocalContrast
+                ? try makeOutputTexture(dimensions: dimensions, label: "RAW vignette scratch")
+                : output
+            try encodeVignetteRadial(
+                in: commandBuffer,
+                opcode: vignette,
+                image: asset.image,
+                source: developed,
+                destination: vignetteTarget,
+                dimensions: dimensions
+            )
+            developed = vignetteTarget
+        }
         if appliesLocalContrast {
             try encodeLocalContrast(
                 in: commandBuffer,
-                developed: developTarget,
+                developed: developed,
                 output: output,
                 dimensions: dimensions,
                 contrastAmount: settings.contrastAmount
@@ -442,6 +470,56 @@ nonisolated final class MetalRAWEngine: Sendable {
         }
         try Task.checkCancellation()
         try await commitAndWait(commandBuffer)
+    }
+
+    /// Encodes the DNG FixVignetteRadial (opcode 3) radial gain as a single
+    /// full-frame pass reading `source` (the developed working RGB) and writing the
+    /// vignette-corrected result into `destination`.
+    ///
+    /// The pass runs on the develop output — oriented, cropped, and (for previews)
+    /// downscaled — so the kernel inverts that mapping to recover each pixel's
+    /// active-area coordinate, then multiplies every channel by
+    /// `g = 1 + k0·r² + k1·r⁴ + k2·r⁶ + k3·r⁸ + k4·r¹⁰`, with `r` normalized to the
+    /// active area's center-to-farthest-corner distance (Adobe dng_lens_correction.cpp).
+    ///
+    /// Space: FixVignetteRadial is a DNG stage-3 (post-demosaic) linear-domain
+    /// correction. Running it here, after develop, is exact for DNGs rendered through the
+    /// linear camera→working matrix (the scalar gain commutes with that matrix). For DNGs
+    /// whose develop bakes in a ProfileToneCurve (ProRAW), the DNG SDK applies the gain
+    /// before the curve, so applying it on the tone-mapped output is an approximation for
+    /// those files — see the report/README note. It has no effect on the current corpus:
+    /// the only opcode-carrying fixture (iPhone ProRAW) is separately blocked from native
+    /// decode, so no ProfileToneCurve file reaches this pass today.
+    nonisolated private func encodeVignetteRadial(
+        in commandBuffer: MTLCommandBuffer,
+        opcode: DNGFixVignetteRadialOpcode,
+        image: DNGImage,
+        source: MTLTexture,
+        destination: MTLTexture,
+        dimensions: RAWDimensions
+    ) throws {
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalRAWEngineError.commandEncodingFailed
+        }
+        encoder.label = "RAW vignette radial"
+        encoder.setComputePipelineState(vignetteRadialPipeline)
+        encoder.setTexture(source, index: 0)
+        encoder.setTexture(destination, index: 1)
+        var parameters = RawVignetteRadialParameters(
+            opcode: opcode,
+            image: image,
+            dimensions: dimensions
+        )
+        encoder.setBytes(
+            &parameters,
+            length: MemoryLayout<RawVignetteRadialParameters>.stride,
+            index: 0
+        )
+        encoder.dispatchThreads(
+            MTLSize(width: dimensions.width, height: dimensions.height, depth: 1),
+            threadsPerThreadgroup: threadgroupSize(for: vignetteRadialPipeline)
+        )
+        encoder.endEncoding()
     }
 
     /// Encodes Luce's multi-scale local-contrast operator as a chain of
@@ -932,4 +1010,59 @@ nonisolated private struct RawLocalContrastParameters: BitwiseCopyable, Sendable
     var k1: Float
     var k2: Float
     var k4: Float
+}
+
+/// Must match `RawVignetteRadialParameters` in `RawVignetteRadial.metal` byte-for-byte.
+nonisolated private struct RawVignetteRadialParameters: BitwiseCopyable, Sendable {
+    var outputWidth: UInt32
+    var outputHeight: UInt32
+    var orientation: UInt32
+    var activeOriginX: UInt32
+    var activeOriginY: UInt32
+    var cropOriginX: Float
+    var cropOriginY: Float
+    var cropWidth: Float
+    var cropHeight: Float
+    var centerPixelH: Float
+    var centerPixelV: Float
+    var pixelScaleV: Float
+    var inverseMaxRadiusSquared: Float
+    var k0: Float
+    var k1: Float
+    var k2: Float
+    var k3: Float
+    var k4: Float
+
+    nonisolated init(
+        opcode: DNGFixVignetteRadialOpcode,
+        image: DNGImage,
+        dimensions: RAWDimensions
+    ) {
+        let geometry = opcode.geometry(
+            activeWidth: Double(image.activeWidth),
+            activeHeight: Double(image.activeHeight)
+        )
+        let coefficients = opcode.coefficients
+        func coefficient(_ index: Int) -> Float {
+            index < coefficients.count ? Float(coefficients[index]) : 0
+        }
+        outputWidth = UInt32(dimensions.width)
+        outputHeight = UInt32(dimensions.height)
+        orientation = image.orientation
+        activeOriginX = UInt32(image.activeOriginX)
+        activeOriginY = UInt32(image.activeOriginY)
+        cropOriginX = image.cropOriginX
+        cropOriginY = image.cropOriginY
+        cropWidth = image.cropWidth
+        cropHeight = image.cropHeight
+        centerPixelH = Float(geometry.centerPixelH)
+        centerPixelV = Float(geometry.centerPixelV)
+        pixelScaleV = Float(geometry.pixelScaleV)
+        inverseMaxRadiusSquared = Float(geometry.inverseMaxRadiusSquared)
+        k0 = coefficient(0)
+        k1 = coefficient(1)
+        k2 = coefficient(2)
+        k3 = coefficient(3)
+        k4 = coefficient(4)
+    }
 }
