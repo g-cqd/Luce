@@ -2267,6 +2267,210 @@ struct MetalRAWEngineTests {
         #expect(maxChannel > 0, "highlight-recovery ProRAW-path render is black (max \(maxChannel))")
     }
 
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func shadowBiasBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: 384, height: 128, edgeX: 192, dark: 4_096, bright: 40_000)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(shadowBias: MetalRAWDevelopSettings.shadowBiasBaseline)
+        )
+
+        // The default settings already carry the baseline shadow bias, so both renders take the
+        // identity path — the develop kernel gates the black-point remap behind
+        // `shadowBias != 0`, so no remap runs and the two frames are byte-identical.
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func shadowBiasLiftsTheShadowFloorWhileLeavingTheSensorWhiteFixed() async throws {
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        // A deep-shadow half (≈0.03 of the normalized white level) and a sensor-white half
+        // (65535 → camera RGB 1.0 exactly). The remap pivots at 1.0, so the white half is the
+        // fixed point and the shadow half is where the black-point move is observable.
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: width, height: height, edgeX: edgeX, dark: 2_048, bright: 65_535)
+        )
+
+        let baseline = try await engine.renderFullResolution(asset)
+        var lifted = MetalRAWDevelopSettings.identity
+        lifted.shadowBias = 1
+        let liftedRender = try await engine.renderFullResolution(asset, settings: lifted)
+        var crushed = MetalRAWDevelopSettings.identity
+        crushed.shadowBias = -1
+        let crushedRender = try await engine.renderFullResolution(asset, settings: crushed)
+        var half = MetalRAWDevelopSettings.identity
+        half.shadowBias = 0.5
+        let halfRender = try await engine.renderFullResolution(asset, settings: half)
+
+        let row = height / 2
+        let darkColumn = 48  // flat interior of the shadow half
+        let brightColumn = 336  // flat interior of the sensor-white half
+        let baseDark = try pixel(of: baseline, x: darkColumn, y: row)
+        let liftDark = try pixel(of: liftedRender, x: darkColumn, y: row)
+        let crushDark = try pixel(of: crushedRender, x: darkColumn, y: row)
+        let halfDark = try pixel(of: halfRender, x: darkColumn, y: row)
+        let baseBright = try pixel(of: baseline, x: brightColumn, y: row)
+        let liftBright = try pixel(of: liftedRender, x: brightColumn, y: row)
+        let crushBright = try pixel(of: crushedRender, x: brightColumn, y: row)
+
+        // Precondition: the shadow half is a genuine non-black shadow so the lift has room.
+        #expect(Self.luminance(baseDark) > 0)
+
+        // Directional — the defining black-point behaviour: +shadowBias lifts the shadow floor
+        // (near-black brightens), −shadowBias crushes it (near-black darkens), monotone in the
+        // amount.
+        #expect(Self.luminance(liftDark) > Self.luminance(baseDark))
+        #expect(Self.luminance(crushDark) < Self.luminance(baseDark))
+        #expect(Self.luminance(halfDark) > Self.luminance(baseDark))
+        #expect(Self.luminance(halfDark) < Self.luminance(liftDark))
+
+        // Highlights fixed: the affine remap pivots at the sensor white (camera RGB == 1), so
+        // the white half is unchanged bit-for-bit under either bias sign.
+        for channel in 0..<3 {
+            #expect(abs(liftBright[channel] - baseBright[channel]) < 1e-4)
+            #expect(abs(crushBright[channel] - baseBright[channel]) < 1e-4)
+        }
+
+        // Ratio-preserving (a neutral shadow stays neutral): every channel scales by one
+        // factor, so no hue is introduced by the lift.
+        let liftFactor = Self.luminance(liftDark) / Self.luminance(baseDark)
+        #expect(liftFactor > 1)
+        for channel in 0..<3 {
+            #expect(abs(liftDark[channel] - baseDark[channel] * liftFactor) < 0.01)
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func shadowBiasKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // ProRAW parity: a ProfileToneCurve asset exercises the ProRAW develop path. The
+        // black-point remap runs on the linear camera RGB ahead of the tone curve, so iPhone
+        // ProRAW keeps rendering natively with shadow bias applied (either sign) rather than
+        // routing to CIRAWFilter — a lift stays non-black, and a crush (which drives the toe
+        // negative, clamped by the tone curve) stays finite.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var lift = MetalRAWDevelopSettings.identity
+        lift.shadowBias = 1
+        var crush = MetalRAWDevelopSettings.identity
+        crush.shadowBias = -1
+
+        let lifted = try await engine.renderFullResolution(asset, settings: lift, tileSize: 64)
+        let crushed = try await engine.renderFullResolution(asset, settings: crush, tileSize: 64)
+        let (liftMax, liftFinite) = try Self.textureStatistics(of: lifted)
+        let (_, crushFinite) = try Self.textureStatistics(of: crushed)
+        #expect(liftFinite, "shadow-bias-lift ProRAW-path render produced non-finite samples")
+        #expect(liftMax > 0, "shadow-bias-lift ProRAW-path render is black (max \(liftMax))")
+        #expect(crushFinite, "shadow-bias-crush ProRAW-path render produced non-finite samples")
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func extendedDynamicRangeBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: 384, height: 128, edgeX: 192, dark: 4_096, bright: 40_000)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(edrAmount: MetalRAWDevelopSettings.edrBaseline)
+        )
+
+        // The default settings already carry the baseline EDR amount, so both renders take the
+        // identity path — the develop kernel gates the highlight rolloff behind
+        // `edrAmount != 0`, so no rolloff runs and the two frames are byte-identical.
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func extendedDynamicRangePullsHighlightsBackFromClippingLeavingShadowsFixed() async throws {
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        // A deep-shadow half and a sensor-white half; a strong positive exposure lifts the
+        // white half's working luminance well above the EDR knee (a clipping HDR highlight)
+        // while the shadow half stays far below it, so the two branches are cleanly separated.
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: width, height: height, edgeX: edgeX, dark: 1_024, bright: 65_535)
+        )
+
+        var baseSettings = MetalRAWDevelopSettings.identity
+        baseSettings.exposureEV = 3
+        let baseline = try await engine.renderFullResolution(asset, settings: baseSettings)
+        var edrSettings = baseSettings
+        edrSettings.edrAmount = 1
+        let edrRender = try await engine.renderFullResolution(asset, settings: edrSettings)
+
+        let row = height / 2
+        let darkColumn = 48  // flat interior of the shadow half (sub-knee)
+        let brightColumn = 336  // flat interior of the highlight half (supra-knee)
+        let baseDark = try pixel(of: baseline, x: darkColumn, y: row)
+        let edrDark = try pixel(of: edrRender, x: darkColumn, y: row)
+        let baseBright = try pixel(of: baseline, x: brightColumn, y: row)
+        let edrBright = try pixel(of: edrRender, x: brightColumn, y: row)
+        let baseBrightY = Self.luminance(baseBright)
+        let baseDarkY = Self.luminance(baseDark)
+        print(
+            "[EDR] baseDarkY=\(baseDarkY) baseBrightY=\(baseBrightY) "
+                + "edrBrightY=\(Self.luminance(edrBright)) knee=\(MetalRAWDevelopSettings.edrKnee)"
+        )
+
+        // Precondition: the knee genuinely separates the two patches (the highlight is a
+        // clipping supra-knee value, the shadow a sub-knee one), or the test would be vacuous.
+        #expect(baseBrightY > MetalRAWDevelopSettings.edrKnee)
+        #expect(baseBrightY > 1)  // it really is clipping past display white
+        #expect(baseDarkY < MetalRAWDevelopSettings.edrKnee)
+
+        // Directional — the defining EDR behaviour: the highlight is pulled back (its
+        // luminance drops, opening headroom) while the shadow is untouched bit-for-bit
+        // (sub-knee → the rolloff block is skipped entirely).
+        #expect(Self.luminance(edrBright) < baseBrightY)
+        for channel in 0..<3 {
+            #expect(abs(edrDark[channel] - baseDark[channel]) < 1e-4)
+        }
+
+        // Ratio-preserving on the highlight (chroma untouched): every channel scales by the
+        // same luminance factor.
+        let compress = Self.luminance(edrBright) / baseBrightY
+        #expect(compress < 1)
+        for channel in 0..<3 {
+            #expect(abs(edrBright[channel] - baseBright[channel] * compress) < 0.02)
+        }
+
+        // Exact soft-knee math on the highlight luminance:
+        // Yc = knee + x / (1 + amount * strengthScale * x), x = Y - knee.
+        let x = baseBrightY - MetalRAWDevelopSettings.edrKnee
+        let strength = 1 * MetalRAWDevelopSettings.edrStrengthScale
+        let expectedYc = MetalRAWDevelopSettings.edrKnee + x / (1 + strength * x)
+        #expect(abs(Self.luminance(edrBright) - expectedYc) < 0.01)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func extendedDynamicRangeKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // ProRAW parity: a ProfileToneCurve asset exercises the ProRAW develop path, and
+        // enabling EDR on it must keep the render finite and non-black — the rolloff is a
+        // bounded, ratio-preserving luminance compression, so iPhone ProRAW keeps rendering
+        // natively with EDR on rather than routing to CIRAWFilter.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var edrOn = MetalRAWDevelopSettings.identity
+        edrOn.edrAmount = 2
+
+        let full = try await engine.renderFullResolution(asset, settings: edrOn, tileSize: 64)
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: full)
+        #expect(allFinite, "EDR ProRAW-path render produced non-finite samples")
+        #expect(maxChannel > 0, "EDR ProRAW-path render is black (max \(maxChannel))")
+    }
+
     /// A vertical hard luminance edge: neutral `dark` on the left of `edgeX`,
     /// neutral `bright` on the right. Both halves are wide enough to hold a flat
     /// region beyond the operator's largest blur radius.

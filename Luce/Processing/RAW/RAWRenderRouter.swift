@@ -151,8 +151,12 @@ nonisolated final class RAWRenderRouter: Sendable {
         // (Apple's extracted `_raw_boost_lut` shadow gain — a per-channel
         // smoothstep-masked lift of the tone curve's shadow leg) are both applied
         // natively in the develop kernel, so neither forces the compatibility decoder.
-        if settings.shadowBias != baseline.shadowBias { unsupported.append(.shadowBias) }
-        if settings.edrAmount != baseline.edrAmount { unsupported.append(.extendedDynamicRange) }
+        // `shadowBias` (a black-point remap of the linear camera RGB, pivoting at the sensor
+        // white) and `edrAmount` (a ratio-preserving soft-knee highlight rolloff on the
+        // working RGB) are likewise native develop-kernel operators now, so neither forces the
+        // compatibility decoder — both are forwarded to the recipe, clamped to their documented
+        // ranges. Their 0 defaults map to the engine's identity anchors (the kernel gates each
+        // block behind `!= 0`), so the as-shot recipe stays byte-identical.
         if !supportsNativeWhiteBalance,
             settings.temperature != baseline.temperature || settings.tint != baseline.tint
         {
@@ -212,10 +216,27 @@ nonisolated final class RAWRenderRouter: Sendable {
                 detailAmount: Self.detailAmount(for: settings.detail),
                 lensVignetteEnabled: settings.lensCorrectionEnabled != false,
                 gamutMappingEnabled: settings.gamutMappingEnabled,
-                highlightRecoveryEnabled: settings.highlightRecoveryEnabled == true
+                highlightRecoveryEnabled: settings.highlightRecoveryEnabled == true,
+                shadowBias: Self.shadowBias(for: settings.shadowBias),
+                edrAmount: Self.edrAmount(for: settings.edrAmount)
             ),
             unsupportedFeatures: unsupported
         )
+    }
+
+    /// Maps the semantic `shadowBias` control (CIRAWFilter.shadowBias, default 0) to the
+    /// develop engine's `shadowBias`, clamped to the documented -1…1 range. The 0 default is
+    /// the identity anchor → the engine skips the black-point remap and stays byte-identical.
+    nonisolated private static func shadowBias(for value: Float) -> Float {
+        min(max(value, -1), 1)
+    }
+
+    /// Maps the semantic `edrAmount` control (CIRAWFilter.extendedDynamicRangeAmount, default
+    /// 0) to the develop engine's `edrAmount`, clamped to the documented 0…2 range. The 0
+    /// default is the identity anchor → the engine skips the highlight rolloff and stays
+    /// byte-identical.
+    nonisolated private static func edrAmount(for value: Float) -> Float {
+        min(max(value, 0), 2)
     }
 
     /// Maps the semantic `rawContrast` control (nil = as-shot) to the develop

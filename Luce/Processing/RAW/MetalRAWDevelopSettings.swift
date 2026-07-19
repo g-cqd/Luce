@@ -122,5 +122,49 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// natively rather than forcing the compatibility decoder).
     var highlightRecoveryEnabled: Bool = false
 
+    /// Black-point bias at the RAW stage, mirroring `CIRAWFilter.shadowBias` (-1…1). The
+    /// develop kernel relocates the DNG black-level/range move post-demosaic (so the
+    /// Malvar-He-Cutler stencils stay linear) as an affine remap of the linear camera RGB
+    /// pivoting at the sensor white (1.0): `out = (c - k) / (1 - k)`, with the black point
+    /// `k = -clamp(shadowBias,-1,1) * shadowBiasBlackPointScale`. Positive lifts the shadow
+    /// floor (a near-black value brightens while white is fixed exactly); negative crushes it.
+    /// `shadowBiasBaseline` (0) is the identity anchor: `k == 0` makes the remap `(c - 0)/1`,
+    /// and the develop kernel additionally gates the whole block behind `shadowBias != 0`, so
+    /// the default render is byte-identical. The router clamps `RAWDevelopSettings.shadowBias`
+    /// into -1…1. The black-point scale is Luce's own (Apple's exact coefficient was not
+    /// extracted).
+    var shadowBias: Float = MetalRAWDevelopSettings.shadowBiasBaseline
+
+    /// The identity value of `shadowBias`. When `shadowBias` equals this, the engine performs
+    /// zero extra work and the output is byte-exact.
+    nonisolated static let shadowBiasBaseline: Float = 0
+
+    /// The black-point offset (as a fraction of the normalized sensor range) applied at
+    /// `|shadowBias| == 1`. Luce's own tuning, documented rather than extracted.
+    nonisolated static let shadowBiasBlackPointScale: Float = 0.2
+
+    /// Extended-dynamic-range highlight rolloff, mirroring
+    /// `CIRAWFilter.extendedDynamicRangeAmount` (0…2, 0 = SDR). The develop kernel applies a
+    /// ratio-preserving soft-knee compression to the working RGB: above `edrKnee` the
+    /// Display-P3 luminance rolls off toward a bounded ceiling,
+    /// `Yc = knee + x / (1 + amount * edrStrengthScale * x)`, pulling highlights back from the
+    /// clip ceiling so they gain headroom while chroma is untouched. `edrBaseline` (0) is the
+    /// identity anchor: the kernel gates the whole block behind `edrAmount != 0`, so the
+    /// default render is byte-identical, and pixels below the knee are always left untouched.
+    /// The router clamps `RAWDevelopSettings.edrAmount` into 0…2. The knee and strength are
+    /// Luce's own documented constants (Apple's exact EDR shoulder was not extracted).
+    var edrAmount: Float = MetalRAWDevelopSettings.edrBaseline
+
+    /// The identity value of `edrAmount`. When `edrAmount` equals this, the engine performs
+    /// zero extra work and the output is byte-exact.
+    nonisolated static let edrBaseline: Float = 0
+
+    /// The working-luminance knee above which EDR rolls highlights off. Below it every pixel
+    /// is returned untouched, so shadows and midtones never move.
+    nonisolated static let edrKnee: Float = 0.75
+
+    /// The soft-knee rolloff strength per unit `edrAmount`.
+    nonisolated static let edrStrengthScale: Float = 2.0
+
     nonisolated static let identity = MetalRAWDevelopSettings()
 }

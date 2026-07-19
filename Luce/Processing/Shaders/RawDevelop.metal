@@ -99,6 +99,23 @@ struct RawDevelopParameters {
     float hrNeutralR;
     float hrNeutralG;
     float hrNeutralB;
+    // shadowBias (CIRAWFilter.shadowBias): a black-point remap on the demosaiced LINEAR
+    // camera RGB. `active == 0` (shadowBias == 0) skips it so the develop is byte-identical.
+    // `k` is the CPU-precomputed black point (k = -clamp(shadowBias,-1,1) * scale, |k| < 1),
+    // applied as out = (c - k) / (1 - k) — an affine remap pivoting at the sensor white (1.0),
+    // so a lift (k < 0) raises the floor while white stays fixed bit-for-bit, and a crush
+    // (k > 0) lowers it. The scale is Luce's own (Apple's exact coefficient was not extracted).
+    uint shadowBiasActive;
+    float shadowBiasK;
+    // extendedDynamicRange (CIRAWFilter.extendedDynamicRangeAmount): a ratio-preserving
+    // soft-knee highlight rolloff on the working RGB. `active == 0` (edrAmount == 0) skips it
+    // so the develop is byte-identical. Above `edrKnee` the Display-P3 luminance is compressed
+    // toward a bounded ceiling, Yc = knee + x / (1 + edrStrength * x); below it (and at
+    // baseline) the pixel is untouched. The knee and strength are Luce's own documented
+    // constants (Apple's exact EDR shoulder was not extracted).
+    uint edrActive;
+    float edrKnee;
+    float edrStrength;
 };
 
 // Layout MUST match RawOpcodeGainMapDescriptor in MetalRAWEngine.swift.
@@ -835,6 +852,20 @@ kernel void raw_develop(
         cameraRGB *= gain;
     }
 
+    // shadowBias (CIRAWFilter.shadowBias): relocate the DNG black-level/range move
+    // post-demosaic (so the Malvar-He-Cutler stencils keep operating on the untouched
+    // linear signal) as an affine remap of the LINEAR camera RGB pivoting at the sensor
+    // white (1.0): out = (c - k) / (1 - k). The CPU precomputes the black point `k` with
+    // |k| < 1, so 1 - k is never 0. k < 0 (shadowBias > 0) lifts the floor — a near-black
+    // channel rises while c == 1 is fixed bit-for-bit (both numerator and denominator are
+    // 1 - k, so the ratio is exactly 1) — and k > 0 crushes it. It runs after highlight
+    // recovery / vignette so those operators see the pristine sensor clip point, and ahead
+    // of both color-transform branches so the black point is set in the linear camera space.
+    // `active == 0` (shadowBias == 0) skips the block so the develop is byte-identical.
+    if (p.shadowBiasActive != 0u) {
+        cameraRGB = (cameraRGB - p.shadowBiasK) / (1.0f - p.shadowBiasK);
+    }
+
     float3 workingRGB;
     if (p.profileToneCurveIntervalCount != 0u) {
         float3 rimmRGB = float3(
@@ -872,6 +903,24 @@ kernel void raw_develop(
             dot(float3(p.m20, p.m21, p.m22), cameraRGB)
         ) * p.exposureScale;
     }
+
+    // extendedDynamicRange (CIRAWFilter.extendedDynamicRangeAmount): a ratio-preserving
+    // soft-knee highlight rolloff on the working RGB that pulls highlights back from the clip
+    // ceiling to open headroom. Above `edrKnee` the Display-P3 luminance is compressed toward
+    // a bounded ceiling, Yc = knee + x / (1 + edrStrength * x), and the RGB is rescaled by
+    // Yc / Y so chroma is untouched (matching Luce's other tonal operators). Below the knee —
+    // and when `active == 0` (edrAmount == 0) — the pixel is written untouched, so shadows and
+    // midtones stay put and the develop is byte-identical at baseline; only genuine highlights
+    // move. The luminance weights are the Display-P3 Y row the develop already emits into.
+    if (p.edrActive != 0u) {
+        float edrY = dot(workingRGB, float3(0.2289746f, 0.6917385f, 0.0792869f));
+        if (edrY > p.edrKnee) {
+            float edrX = edrY - p.edrKnee;
+            float edrYc = p.edrKnee + edrX / (1.0f + p.edrStrength * edrX);
+            workingRGB *= edrYc / max(edrY, 1e-4f);
+        }
+    }
+
     output.write(float4(workingRGB, 1.0f), outputPosition);
 }
 

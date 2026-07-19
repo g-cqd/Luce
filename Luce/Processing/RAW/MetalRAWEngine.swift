@@ -1071,6 +1071,11 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var hrNeutralR: Float
     var hrNeutralG: Float
     var hrNeutralB: Float
+    var shadowBiasActive: UInt32
+    var shadowBiasK: Float
+    var edrActive: UInt32
+    var edrKnee: Float
+    var edrStrength: Float
 
     nonisolated init(
         image: DNGImage,
@@ -1229,6 +1234,33 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
             hrNeutralR = 1
             hrNeutralG = 1
             hrNeutralB = 1
+        }
+
+        // shadowBias black point. The develop kernel remaps the linear camera RGB by
+        // `(c - k) / (1 - k)`; `k` is the black point in normalized camera space, precomputed
+        // here so the shader stays trivial and the tuning constant lives on the CPU (the same
+        // ownership the local-contrast / tone-map / sharpen parameters use). `active == 0`
+        // (shadowBias == baseline) skips the block so the develop is byte-identical.
+        if settings.shadowBias != MetalRAWDevelopSettings.shadowBiasBaseline {
+            let clamped = min(max(settings.shadowBias, -1), 1)
+            shadowBiasActive = 1
+            shadowBiasK = -clamped * MetalRAWDevelopSettings.shadowBiasBlackPointScale
+        } else {
+            shadowBiasActive = 0
+            shadowBiasK = 0
+        }
+
+        // EDR soft-knee highlight rolloff. `edrStrength` is the CPU-composed rolloff strength
+        // (`amount * strengthScale`) and `edrKnee` the working-luminance knee; both are passed
+        // through so the test suite and shader share one source of truth. `active == 0`
+        // (edrAmount == baseline) skips the block so the develop is byte-identical.
+        edrKnee = MetalRAWDevelopSettings.edrKnee
+        if settings.edrAmount != MetalRAWDevelopSettings.edrBaseline {
+            edrActive = 1
+            edrStrength = max(settings.edrAmount, 0) * MetalRAWDevelopSettings.edrStrengthScale
+        } else {
+            edrActive = 0
+            edrStrength = 0
         }
     }
 

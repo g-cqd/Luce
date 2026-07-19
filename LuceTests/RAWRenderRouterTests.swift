@@ -154,27 +154,77 @@ struct RAWRenderRouterTests {
 
         #expect(plan.canRenderNatively == false)
         // `.lensCorrection`, `.gamutMapping`, `.highlightRecovery`, `.localToneMap`,
-        // `.sharpness`, and `.detail` are no longer blockers: the DNG vignette correction, the
-        // hue-preserving gamut map, highlight recovery, the local tone map, and the sharpen +
-        // detail unsharp are all applied natively, so `lensCorrectionEnabled == true`, a toggled
-        // `gamutMappingEnabled`, `highlightRecoveryEnabled == true`, a set `localToneMap`, and a
-        // changed `sharpness`/`detail` render on Metal. The disabled gamut toggle, the enabled
-        // highlight recovery, the local-tone-map amount, and the sharpen + detail amounts are
-        // forwarded to the recipe (sharpness 0.8 → (0.8−0.5)/0.5 = 0.6; detail 0.4 → 0.4).
+        // `.sharpness`, `.detail`, `.shadowBias`, and `.extendedDynamicRange` are no longer
+        // blockers: the DNG vignette correction, the hue-preserving gamut map, highlight
+        // recovery, the local tone map, the sharpen + detail unsharp, the RAW-stage black-point
+        // remap, and the soft-knee EDR highlight rolloff are all applied natively, so a toggled
+        // `gamutMappingEnabled`, `highlightRecoveryEnabled == true`, a set `localToneMap`, a
+        // changed `sharpness`/`detail`, a non-zero `shadowBias`, and a non-zero `edrAmount`
+        // render on Metal. Those amounts are forwarded to the recipe (sharpness 0.8 →
+        // (0.8−0.5)/0.5 = 0.6; detail 0.4 → 0.4; shadowBias 0.1 → 0.1; edrAmount 1 → 1).
         #expect(plan.metalSettings.gamutMappingEnabled == false)
         #expect(plan.metalSettings.highlightRecoveryEnabled)
         #expect(plan.metalSettings.localToneMapAmount == 0.5)
         #expect(abs(plan.metalSettings.sharpenAmount - 0.6) < 1e-6)
         #expect(plan.metalSettings.detailAmount == 0.4)
+        #expect(plan.metalSettings.shadowBias == 0.1)
+        #expect(plan.metalSettings.edrAmount == 1)
+        // Only white balance and the still-gated spatial denoisers (luminance/color NR, moiré)
+        // keep this recipe on the compatibility decoder now.
         #expect(
             plan.unsupportedFeatures == [
-                .shadowBias,
-                .extendedDynamicRange,
                 .whiteBalance,
                 .luminanceNoiseReduction,
                 .colorNoiseReduction,
                 .moireReduction,
             ])
+    }
+
+    @Test func rendersShadowBiasNativelyAndForwardsTheClampedAmount() {
+        // A non-zero `shadowBias` now renders natively (Luce's native black-point remap of the
+        // linear camera RGB) and forwards the clamped amount rather than routing to `CIRAWFilter`.
+        var biased = RAWDevelopSettings()
+        biased.shadowBias = 0.4
+        let plan = RAWRenderRouter.plan(for: biased)
+        #expect(plan.canRenderNatively)
+        #expect(plan.metalSettings.shadowBias == 0.4)
+        #expect(plan.unsupportedFeatures.contains(.shadowBias) == false)
+
+        // Out-of-range values clamp into the documented -1…1 range (both signs).
+        var high = RAWDevelopSettings()
+        high.shadowBias = 1.8
+        #expect(RAWRenderRouter.plan(for: high).metalSettings.shadowBias == 1)
+        var low = RAWDevelopSettings()
+        low.shadowBias = -1.8
+        #expect(RAWRenderRouter.plan(for: low).metalSettings.shadowBias == -1)
+
+        // The as-shot default (0) lands on the engine's identity anchor and still renders natively.
+        let defaultPlan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+        #expect(defaultPlan.canRenderNatively)
+        #expect(defaultPlan.metalSettings.shadowBias == MetalRAWDevelopSettings.shadowBiasBaseline)
+        #expect(defaultPlan.unsupportedFeatures.contains(.shadowBias) == false)
+    }
+
+    @Test func rendersExtendedDynamicRangeNativelyAndForwardsTheClampedAmount() {
+        // A non-zero `edrAmount` now renders natively (Luce's native soft-knee highlight
+        // rolloff) and forwards the clamped amount rather than routing to `CIRAWFilter`.
+        var edr = RAWDevelopSettings()
+        edr.edrAmount = 1.5
+        let plan = RAWRenderRouter.plan(for: edr)
+        #expect(plan.canRenderNatively)
+        #expect(plan.metalSettings.edrAmount == 1.5)
+        #expect(plan.unsupportedFeatures.contains(.extendedDynamicRange) == false)
+
+        // Out-of-range values clamp into the documented 0…2 range.
+        var overdriven = RAWDevelopSettings()
+        overdriven.edrAmount = 3.5
+        #expect(RAWRenderRouter.plan(for: overdriven).metalSettings.edrAmount == 2)
+
+        // The as-shot default (0) lands on the engine's identity anchor and still renders natively.
+        let defaultPlan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+        #expect(defaultPlan.canRenderNatively)
+        #expect(defaultPlan.metalSettings.edrAmount == MetalRAWDevelopSettings.edrBaseline)
+        #expect(defaultPlan.unsupportedFeatures.contains(.extendedDynamicRange) == false)
     }
 
     @Test func rendersLocalToneMapNativelyAndForwardsTheAmount() {
