@@ -14,8 +14,16 @@ struct RAWRenderRouterTests {
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively)
+        // `gamutMappingEnabled` defaults to `true` on `RAWDevelopSettings` and is forwarded
+        // straight into the Metal recipe (the hue-preserving gamut pass is an identity for
+        // in-gamut pixels), so the baseline recipe carries it explicitly.
         #expect(
-            plan.metalSettings == MetalRAWDevelopSettings(exposureEV: 1.25, lensVignetteEnabled: false)
+            plan.metalSettings
+                == MetalRAWDevelopSettings(
+                    exposureEV: 1.25,
+                    lensVignetteEnabled: false,
+                    gamutMappingEnabled: true
+                )
         )
         #expect(plan.unsupportedFeatures.isEmpty)
     }
@@ -105,8 +113,11 @@ struct RAWRenderRouterTests {
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively == false)
-        // `.lensCorrection` is no longer a blocker: the DNG vignette correction is
-        // applied natively, so `lensCorrectionEnabled == true` renders on Metal.
+        // `.lensCorrection` and `.gamutMapping` are no longer blockers: the DNG vignette
+        // correction and the hue-preserving gamut map are both applied natively, so
+        // `lensCorrectionEnabled == true` and a toggled `gamutMappingEnabled` render on
+        // Metal. The disabled gamut toggle is instead forwarded to the Metal recipe.
+        #expect(plan.metalSettings.gamutMappingEnabled == false)
         #expect(
             plan.unsupportedFeatures == [
                 .shadowBias,
@@ -118,9 +129,26 @@ struct RAWRenderRouterTests {
                 .detail,
                 .localToneMap,
                 .moireReduction,
-                .gamutMapping,
                 .highlightRecovery,
             ])
+    }
+
+    @Test func rendersGamutMappingNativelyAndForwardsTheToggleBothWays() {
+        // The default (as-shot) recipe enables the gamut pass — matching
+        // `CIRAWFilter.isGamutMappingEnabled` — and renders natively.
+        let enabledPlan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+        #expect(enabledPlan.canRenderNatively)
+        #expect(enabledPlan.metalSettings.gamutMappingEnabled)
+        #expect(enabledPlan.unsupportedFeatures.contains(.gamutMapping) == false)
+
+        // Disabling gamut mapping (wide-gamut workflow) also renders natively now — it maps
+        // to a skipped pass rather than the compatibility decoder.
+        var disabled = RAWDevelopSettings()
+        disabled.gamutMappingEnabled = false
+        let disabledPlan = RAWRenderRouter.plan(for: disabled)
+        #expect(disabledPlan.canRenderNatively)
+        #expect(disabledPlan.metalSettings.gamutMappingEnabled == false)
+        #expect(disabledPlan.unsupportedFeatures.contains(.gamutMapping) == false)
     }
 
     @Test func preparesSupportedDNGForTheNativeBackend() throws {

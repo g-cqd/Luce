@@ -75,6 +75,10 @@ nonisolated final class MetalRAWEngine: Sendable {
     private let localContrastBlurHorizontalPipeline: MTLComputePipelineState
     private let localContrastBlurVerticalPipeline: MTLComputePipelineState
     private let localContrastComposePipeline: MTLComputePipelineState
+    /// Final hue-preserving gamut-compression pass (Apple's extracted
+    /// `_raw_gm_huePreserveGamutMap`). Only dispatched when a render requests
+    /// `gamutMappingEnabled == true`; it early-returns for in-gamut pixels.
+    private let gamutMapPipeline: MTLComputePipelineState
 
     nonisolated init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) throws {
         guard let device else { throw MetalRAWEngineError.metalUnavailable }
@@ -100,6 +104,9 @@ nonisolated final class MetalRAWEngine: Sendable {
         )
         localContrastComposePipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_lc_compose"
+        )
+        gamutMapPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_gamut_map"
         )
         previewQueue.label = "com.luce.raw.preview"
         exportQueue.label = "com.luce.raw.export"
@@ -387,10 +394,20 @@ nonisolated final class MetalRAWEngine: Sendable {
             } ?? false
         let appliesLocalContrast =
             settings.contrastAmount != MetalRAWDevelopSettings.contrastBaseline
+        // When gamut mapping is disabled, `colorTarget` IS `output`, so the develop (and
+        // any local-contrast) pipeline is structurally unchanged and the render stays
+        // byte-identical. When enabled, the color stages write a scratch texture and the
+        // final hue-preserving gamut pass reads it to produce `output`; that pass is itself
+        // an identity for every in-gamut pixel, so only genuinely out-of-[0,1] colors move.
+        let appliesGamutMap = settings.gamutMappingEnabled
+        let colorTarget =
+            appliesGamutMap
+            ? try makeOutputTexture(dimensions: dimensions, label: "RAW pre-gamut color")
+            : output
         let developTarget =
             appliesLocalContrast
             ? try makeOutputTexture(dimensions: dimensions, label: "RAW develop scratch")
-            : output
+            : colorTarget
         encoder.label = "RAW develop"
         encoder.setComputePipelineState(developPipeline)
         encoder.setBuffer(asset.sampleBuffer, offset: 0, index: 0)
@@ -444,9 +461,17 @@ nonisolated final class MetalRAWEngine: Sendable {
             try encodeLocalContrast(
                 in: commandBuffer,
                 developed: developTarget,
-                output: output,
+                output: colorTarget,
                 dimensions: dimensions,
                 contrastAmount: settings.contrastAmount
+            )
+        }
+        if appliesGamutMap {
+            try encodeGamutMap(
+                in: commandBuffer,
+                source: colorTarget,
+                output: output,
+                dimensions: dimensions
             )
         }
         try Task.checkCancellation()
@@ -532,6 +557,32 @@ nonisolated final class MetalRAWEngine: Sendable {
                 index: 0
             )
         }
+    }
+
+    /// Encodes the final hue-preserving gamut-map pass: a single full-frame compute
+    /// dispatch of Apple's extracted `_raw_gm_huePreserveGamutMap` that reads the composed
+    /// working RGB in `source` and writes the gamut-compressed result into `output`. It is
+    /// its own encoder, so Metal's automatic dependency tracking serialises it after the
+    /// develop (and any local-contrast) pass that produced `source`. The kernel is an
+    /// identity for in-gamut pixels, so this only moves genuinely out-of-[0,1] colors.
+    nonisolated private func encodeGamutMap(
+        in commandBuffer: MTLCommandBuffer,
+        source: MTLTexture,
+        output: MTLTexture,
+        dimensions: RAWDimensions
+    ) throws {
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalRAWEngineError.commandEncodingFailed
+        }
+        encoder.label = "RAW gamut map"
+        encoder.setComputePipelineState(gamutMapPipeline)
+        encoder.setTexture(source, index: 0)
+        encoder.setTexture(output, index: 1)
+        encoder.dispatchThreads(
+            MTLSize(width: dimensions.width, height: dimensions.height, depth: 1),
+            threadsPerThreadgroup: threadgroupSize(for: gamutMapPipeline)
+        )
+        encoder.endEncoding()
     }
 
     nonisolated private func encodeLocalContrastPass(

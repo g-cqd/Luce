@@ -1811,6 +1811,115 @@ struct MetalRAWEngineTests {
         }
     }
 
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func gamutMappingIsAByteIdenticalNoOpForInGamutContent() async throws {
+        // IDENTITY ANCHOR. A uniform, moderate neutral sensor develops to a single in-[0,1]
+        // working color, so Apple's hue-preserving map early-returns for every texel:
+        // enabling the pass is byte-identical to leaving it off, which itself skips the pass
+        // entirely. Proves both no-op conditions — feature-disabled and in-gamut-pixel.
+        let engine = try MetalRAWEngine()
+        let width = 8
+        let height = 8
+        let samples = [UInt16](repeating: 9_000, count: width * height * 3)
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+        )
+
+        var gamutOn = MetalRAWDevelopSettings.identity
+        gamutOn.gamutMappingEnabled = true
+        let off = try await engine.renderFullResolution(asset, settings: .identity, tileSize: 64)
+        let on = try await engine.renderFullResolution(asset, settings: gamutOn, tileSize: 64)
+
+        // Precondition: the develop really is in-gamut (otherwise the no-op is vacuous).
+        let offFirst = try firstPixel(of: off)
+        for channel in 0..<3 {
+            #expect(offFirst[channel] >= 0 && offFirst[channel] <= 1)
+        }
+        // Enabling the gamut pass changes nothing bit-for-bit across the whole frame.
+        #expect(try rgba16Words(of: on) == rgba16Words(of: off))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func gamutMappingCompressesOutOfGamutColorIntoGamutPreservingHue() async throws {
+        // A strongly saturated (orange-red) uniform sensor plus a positive exposure pushes
+        // the brightest working channel well past 1.0 while the others stay low — an
+        // out-of-[0,1] color with a real hue for Apple's map to compress. Rendering with the
+        // pass off vs on isolates exactly the gamut compression.
+        let engine = try MetalRAWEngine()
+        let width = 8
+        let height = 8
+        var samples = [UInt16](repeating: 0, count: width * height * 3)
+        for pixelIndex in 0..<(width * height) {
+            samples[pixelIndex * 3 + 0] = 58_000  // R
+            samples[pixelIndex * 3 + 1] = 12_000  // G
+            samples[pixelIndex * 3 + 2] = 2_000  // B
+        }
+        let asset = try engine.prepare(
+            DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+        )
+
+        var settingsOff = MetalRAWDevelopSettings.identity
+        settingsOff.exposureEV = 2
+        var settingsOn = settingsOff
+        settingsOn.gamutMappingEnabled = true
+
+        let off = try await engine.renderFullResolution(asset, settings: settingsOff, tileSize: 64)
+        let on = try await engine.renderFullResolution(asset, settings: settingsOn, tileSize: 64)
+        let pOff = try firstPixel(of: off)
+        let pOn = try firstPixel(of: on)
+
+        func maxChannel(_ p: [Float]) -> Float { max(p[0], max(p[1], p[2])) }
+        func minChannel(_ p: [Float]) -> Float { min(p[0], min(p[1], p[2])) }
+        func chroma(_ p: [Float]) -> Float { maxChannel(p) - minChannel(p) }
+        // Hue angle in the RGB chroma plane. A uniform scale toward a grey pivot scales the
+        // numerator and denominator identically, so this angle is invariant — the exact
+        // property the hue-preserving map guarantees, and the one a per-channel hard clip
+        // (clamp) would violate by swinging it toward the clipped face of the cube.
+        func hueAngle(_ p: [Float]) -> Double {
+            atan2(
+                3.0.squareRoot() * Double(p[1] - p[2]),
+                Double(2 * p[0] - p[1] - p[2])
+            )
+        }
+
+        // Precondition: the un-mapped color is genuinely out of gamut and genuinely colored.
+        #expect(maxChannel(pOff) > 1.0)
+        #expect(chroma(pOff) > 0.2)
+
+        // Mapped into the [0,1] cube (half-float readback epsilon tolerated).
+        #expect(maxChannel(pOn) <= 1.0 + 1e-3)
+        #expect(minChannel(pOn) >= -1e-3)
+        // Not a hard clip to pure white/black: the color stays chromatic (a clip-to-white
+        // would collapse chroma toward 0) and non-black.
+        #expect(chroma(pOn) > 0.05)
+        #expect(maxChannel(pOn) > 0.1)
+        // Chroma is compressed toward the pivot, never amplified.
+        #expect(chroma(pOn) < chroma(pOff))
+        // Hue angle is preserved. The tolerance (~2.9°) is far tighter than the swing a hard
+        // clamp would produce for this color (>13°), so it discriminates the two behaviors.
+        var hueDelta = abs(hueAngle(pOn) - hueAngle(pOff))
+        if hueDelta > Double.pi { hueDelta = 2 * Double.pi - hueDelta }
+        #expect(hueDelta < 0.05)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func gamutMappingKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // Stand-in for the fixture-gated real iPhone ProRAW end-to-end test: a ProfileToneCurve
+        // asset exercises the ProRAW develop path, and the router enables the gamut pass by
+        // default. With the pass ON the render must stay finite and non-black — the
+        // hue-preserving map only compresses out-of-gamut colors (identity for in-gamut ones),
+        // never producing NaN or collapsing a pixel to black — so ProRAW keeps rendering native.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var gamutOn = MetalRAWDevelopSettings.identity
+        gamutOn.gamutMappingEnabled = true
+
+        let full = try await engine.renderFullResolution(asset, settings: gamutOn, tileSize: 64)
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: full)
+        #expect(allFinite, "gamut-mapped ProRAW-path render produced non-finite samples")
+        #expect(maxChannel > 0, "gamut-mapped ProRAW-path render is black (max \(maxChannel))")
+    }
+
     /// A vertical hard luminance edge: neutral `dark` on the left of `edgeX`,
     /// neutral `bright` on the right. Both halves are wide enough to hold a flat
     /// region beyond the operator's largest blur radius.

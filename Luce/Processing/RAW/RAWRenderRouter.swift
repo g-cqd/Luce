@@ -179,9 +179,12 @@ nonisolated final class RAWRenderRouter: Sendable {
         if settings.moireReduction != baseline.moireReduction {
             unsupported.append(.moireReduction)
         }
-        if settings.gamutMappingEnabled != baseline.gamutMappingEnabled {
-            unsupported.append(.gamutMapping)
-        }
+        // Gamut mapping (Apple's extracted hue-preserving `_raw_gm_huePreserveGamutMap`) is
+        // now a native develop pass, so it no longer forces the compatibility decoder — the
+        // toggle is forwarded straight through. `true` (the default, matching
+        // `CIRAWFilter.isGamutMappingEnabled`) enables the pass, which is still an identity
+        // for every in-gamut pixel; `false` skips it for wide-gamut workflows and now also
+        // renders natively instead of routing to `CIRAWFilter`.
         if settings.highlightRecoveryEnabled != baseline.highlightRecoveryEnabled {
             unsupported.append(.highlightRecovery)
         }
@@ -194,7 +197,8 @@ nonisolated final class RAWRenderRouter: Sendable {
                 targetTemperatureK: settings.temperature,
                 tint: settings.tint,
                 contrastAmount: Self.contrastAmount(for: settings.rawContrast),
-                lensVignetteEnabled: settings.lensCorrectionEnabled != false
+                lensVignetteEnabled: settings.lensCorrectionEnabled != false,
+                gamutMappingEnabled: settings.gamutMappingEnabled
             ),
             unsupportedFeatures: unsupported
         )

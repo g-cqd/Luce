@@ -46,5 +46,18 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// the pass, so this flag cannot perturb the default render of an un-vignetted file.
     var lensVignetteEnabled: Bool = true
 
+    /// Whether the final hue-preserving gamut-map pass runs. It ports Apple's extracted
+    /// `_raw_gm_huePreserveGamutMap` CoreImage kernel: out-of-[0,1] working-RGB colors are
+    /// compressed along the line toward an achromatic pivot, landing on the Display-P3
+    /// boundary with their HSV hue angle preserved (a soft desaturation, not a per-channel
+    /// hard clip). `false` is the identity anchor: the engine skips the pass so the render
+    /// is byte-identical, and iPhone ProRAW keeps its native scene-linear (wide) output.
+    /// When `true` the pass still early-returns for every already-in-gamut pixel, so only
+    /// genuinely out-of-gamut colors move. The router maps `RAWDevelopSettings`'
+    /// `gamutMappingEnabled` straight through (its default, `true`, enables the pass —
+    /// matching `CIRAWFilter.isGamutMappingEnabled`; disabling it now renders natively too
+    /// instead of forcing the compatibility decoder).
+    var gamutMappingEnabled: Bool = false
+
     nonisolated static let identity = MetalRAWDevelopSettings()
 }

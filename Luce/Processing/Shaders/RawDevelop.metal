@@ -763,3 +763,74 @@ kernel void raw_develop(
     }
     output.write(float4(workingRGB, 1.0f), outputPosition);
 }
+
+// Hue-preserving gamut map, a faithful Metal port of Apple's CoreImage RAW kernel
+// `_raw_gm_huePreserveGamutMap`, whose CIKL source was extracted verbatim from the
+// CoreImage binary in the dyld shared cache (the same reverse-engineering used for the
+// `_raw_boost_lut` shadow gain). Apple's source:
+//
+//   kernel vec4 _raw_gm_huePreserveGamutMap(vec4 src) {
+//     vec4 t = src;
+//     float tmax = max(max(t.r, t.g), t.b);
+//     float tmin = min(min(t.r, t.g), t.b);
+//     vec3 tc = clamp(t.rgb, 0.0, 1.0);
+//     float k = dot(tc, vec3(3.330000e-01));
+//     k = k * compare(k - 0.5, 1.0 - k, k);          // compare(x,a,b) = (x < 0) ? a : b
+//     float scale = 1.0;
+//     float scaleMax = (1.0 - k) / (tmax - k);
+//     scaleMax = min(scaleMax, scale);
+//     scale = compare(tmax - 1.0, scale, scaleMax);
+//     float scaleMin = (0.0 - k) / (tmin - k);
+//     scaleMin = min(scaleMin, scale);
+//     scale = compare(tmin, scaleMin, scale);
+//     vec4 _new = ((t - k) * scale) + k;
+//     _new.a = t.a;
+//     return _new;
+//   }
+//
+// The operation scales the colour along the straight line toward an achromatic pivot
+// `k` (a grey R=G=B point). Because `new = (t - k) * scale + k` scales every channel
+// difference by the same positive `scale`, the ratio `(mid-min)/(max-min)` and the
+// argmax/argmin ordering are invariant — i.e. the HSV hue angle is preserved exactly —
+// while `scale < 1` pulls the out-of-[0,1] channel(s) onto the gamut boundary (a soft
+// desaturation toward `k`, never a per-channel hard clip). `k` is a mean-brightness
+// pivot, so the compression moves the colour toward its own luminance, not toward white
+// or black.
+static inline float3 huePreserveGamutMap(float3 t) {
+    float tmax = max(max(t.r, t.g), t.b);
+    float tmin = min(min(t.r, t.g), t.b);
+    // IDENTITY ANCHOR: an already in-[0,1] colour is returned bit-for-bit with no
+    // arithmetic. Apple's kernel evaluates `(t - k) * 1 + k` for in-gamut colours, which
+    // can round away from `t` by a ULP; returning `t` directly keeps in-gamut pixels
+    // byte-identical whether or not this pass runs (only out-of-gamut colours move).
+    if (tmax <= 1.0f && tmin >= 0.0f) return t;
+    // Achromatic pivot: mean of the clamped channels, remapped by Apple's
+    // `k * ((k < 0.5) ? (1 - k) : k)`. The 0.333 (not 1/3) constant keeps `k < 1`
+    // strictly, so the divisions below never hit 0/0.
+    float3 tc = clamp(t, 0.0f, 1.0f);
+    float k = dot(tc, float3(0.333f));
+    k = k * (k < 0.5f ? (1.0f - k) : k);
+    // Largest scale toward `k` that lands the offending extreme on the boundary. Divisions
+    // are guarded to the out-of-gamut side only: when `tmax > 1` then `tmax - k > 0`
+    // (since `k < 1`), and when `tmin < 0` then `tmin - k < 0` — never zero. `min` folds
+    // simultaneous high/low violations, and the result is analytically within [0,1].
+    float scaleMax = (tmax > 1.0f) ? (1.0f - k) / (tmax - k) : 1.0f;
+    float scaleMin = (tmin < 0.0f) ? (0.0f - k) / (tmin - k) : 1.0f;
+    float scale = min(min(scaleMax, scaleMin), 1.0f);
+    return (t - k) * scale + k;
+}
+
+// Final full-frame gamut-compression pass, applied to the working (Display-P3) RGB after
+// the develop and any local-contrast stage. Dispatched only when gamut mapping is enabled
+// (`MetalRAWDevelopSettings.gamutMappingEnabled`); when disabled the engine skips it
+// entirely so the render is byte-identical. Reads a separate source texture and writes the
+// output (no in-place read/write, so it needs only plain read + write and is Tier-1 safe).
+kernel void raw_gamut_map(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::write> output [[texture(1)]],
+    uint2 gid [[thread_position_in_grid]]
+) {
+    if (gid.x >= output.get_width() || gid.y >= output.get_height()) return;
+    float4 color = source.read(gid);
+    output.write(float4(huePreserveGamutMap(color.rgb), color.a), gid);
+}
