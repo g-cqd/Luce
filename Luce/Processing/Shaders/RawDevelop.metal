@@ -75,6 +75,7 @@ struct RawDevelopParameters {
     float m20;
     float m21;
     float m22;
+    float boostAmount;
 };
 
 // Layout MUST match RawOpcodeGainMapDescriptor in MetalRAWEngine.swift.
@@ -682,7 +683,18 @@ kernel void raw_develop(
             dot(float3(p.rimm10, p.rimm11, p.rimm12), cameraRGB),
             dot(float3(p.rimm20, p.rimm21, p.rimm22), cameraRGB)
         ) * p.exposureScale;
-        workingRGB = rimmToWorkingRGB(applyProfileToneCurve(profileToneCurve, rimmRGB, p));
+        // boostAmount is CIRAWFilter's semantic tone-curve strength: 1 applies the
+        // full DNG ProfileToneCurve, 0 leaves linear scene RIMM. The blend is
+        // component-wise in linear RIMM/ROMM — the space the curve is defined in.
+        // rimmToWorkingRGB is linear, so this is equivalently a blend between the
+        // linear and fully toned working-RGB endpoints. The boostAmount == 1 guard
+        // keeps the default render byte-identical to the pre-boost output, because
+        // mix(x, y, 1) evaluates x + (y - x) and can round away from y.
+        float3 curvedRIMM = applyProfileToneCurve(profileToneCurve, rimmRGB, p);
+        float3 tonedRIMM = p.boostAmount == 1.0f
+            ? curvedRIMM
+            : mix(rimmRGB, curvedRIMM, p.boostAmount);
+        workingRGB = rimmToWorkingRGB(tonedRIMM);
     } else {
         workingRGB = float3(
             dot(float3(p.m00, p.m01, p.m02), cameraRGB),

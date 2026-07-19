@@ -1075,6 +1075,88 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func boostAmountOfOneReproducesTheFullToneCurveRender() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let curvedAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileToneCurve(Self.squareProfileToneCurve)
+            ]))
+        let curve = try #require(curvedAsset.image.profileToneCurve)
+
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let defaultBoostFull = try await engine.renderFullResolution(curvedAsset, tileSize: 64)
+        let explicitFullBoost = try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(boostAmount: 1),
+            tileSize: 64
+        )
+        let expectedFullCurve = try expectedToneMappedWorkingPixel(
+            try firstPixel(of: baselineFull),
+            curve: curve
+        )
+
+        // Identity anchor: the default settings carry boostAmount == 1, so both the
+        // implicit default and an explicit full boost equal the full-curve render.
+        try expectFirstPixel(of: defaultBoostFull, equals: expectedFullCurve)
+        try expectFirstPixel(of: explicitFullBoost, equals: expectedFullCurve)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func boostAmountBlendsLinearlyFromLinearSceneToTheFullToneCurve() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let curvedAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileToneCurve(Self.squareProfileToneCurve)
+            ]))
+        let curve = try #require(curvedAsset.image.profileToneCurve)
+
+        let linearWorking = try firstPixel(
+            of: try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        )
+        let fullCurveWorking = try expectedToneMappedWorkingPixel(linearWorking, curve: curve)
+
+        let boostOff = try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(boostAmount: 0),
+            tileSize: 64
+        )
+        let boostHalf = try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(boostAmount: 0.5),
+            tileSize: 64
+        )
+        let boostFull = try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(boostAmount: 1),
+            tileSize: 64
+        )
+
+        // The curve must actually move this pixel, otherwise the blend is untested.
+        #expect(zip(linearWorking, fullCurveWorking).contains { abs($0 - $1) > 0.01 })
+        // boost 0 leaves linear scene RIMM (the un-curved working pixel); boost 1 is
+        // the full curve; boost 0.5 is their exact midpoint because rimmToWorkingRGB
+        // is linear, so raising boost blends monotonically toward the tone curve.
+        try expectFirstPixel(of: boostOff, equals: linearWorking)
+        try expectFirstPixel(of: boostFull, equals: fullCurveWorking)
+        try expectFirstPixel(
+            of: boostHalf,
+            equals: zip(linearWorking, fullCurveWorking).map { ($0 + $1) / 2 }
+        )
+    }
+
+    /// A monotonic `y = x^2` profile curve: it darkens every interior value, so the
+    /// boost blend has a measurable, single-signed direction to assert against.
+    private nonisolated static let squareProfileToneCurve: [Float] = [
+        0, 0,
+        0.25, 0.0625,
+        0.5, 0.25,
+        0.75, 0.5625,
+        1, 1,
+    ]
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func appliesStageTwoGainMapInBothPreviewAndFullResolution() async throws {
         let engine = try MetalRAWEngine()
         let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())

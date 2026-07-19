@@ -147,7 +147,11 @@ nonisolated final class RAWRenderRouter: Sendable {
         let baseline = RAWDevelopSettings()
         var unsupported: [RAWNativeUnsupportedFeature] = []
 
-        if settings.boostAmount != baseline.boostAmount { unsupported.append(.boostAmount) }
+        // `boostAmount` (the semantic tone-curve strength) is now applied natively.
+        // `boostShadowAmount` stays a blocker: it modulates the shadow *leg* of
+        // Apple's parametric curve, which is not recoverable from the single baked
+        // DNG ProfileToneCurve the native engine holds, so it keeps routing to
+        // `CIRAWFilter` rather than shipping guessed shadow color math.
         if settings.boostShadowAmount != baseline.boostShadowAmount {
             unsupported.append(.boostShadowAmount)
         }
@@ -187,6 +191,7 @@ nonisolated final class RAWRenderRouter: Sendable {
         return RAWNativeSettingsPlan(
             metalSettings: MetalRAWDevelopSettings(
                 exposureEV: settings.exposure,
+                boostAmount: settings.boostAmount,
                 targetTemperatureK: settings.temperature,
                 tint: settings.tint
             ),

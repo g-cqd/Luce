@@ -503,6 +503,7 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     var m20: Float
     var m21: Float
     var m22: Float
+    var boostAmount: Float
 
     nonisolated init(
         image: DNGImage,
@@ -604,6 +605,7 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         m20 = matrix.m20
         m21 = matrix.m21
         m22 = matrix.m22
+        boostAmount = settings.boostAmount
     }
 
     nonisolated private static func padded<T>(

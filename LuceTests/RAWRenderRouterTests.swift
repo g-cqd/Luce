@@ -16,6 +16,17 @@ struct RAWRenderRouterTests {
         #expect(plan.unsupportedFeatures.isEmpty)
     }
 
+    @Test func rendersToneCurveBoostNativelyAndForwardsTheStrengthToTheMetalRecipe() {
+        var settings = RAWDevelopSettings()
+        settings.boostAmount = 0.4
+
+        let plan = RAWRenderRouter.plan(for: settings)
+
+        #expect(plan.canRenderNatively)
+        #expect(plan.unsupportedFeatures.contains(.boostAmount) == false)
+        #expect(plan.metalSettings.boostAmount == 0.4)
+    }
+
     @Test func identifiesEveryChangedControlThatTheMetalRecipeDoesNotYetImplement() {
         var settings = RAWDevelopSettings()
         settings.boostAmount = 0.8
@@ -40,7 +51,6 @@ struct RAWRenderRouterTests {
         #expect(plan.canRenderNatively == false)
         #expect(
             plan.unsupportedFeatures == [
-                .boostAmount,
                 .boostShadowAmount,
                 .shadowBias,
                 .extendedDynamicRange,
