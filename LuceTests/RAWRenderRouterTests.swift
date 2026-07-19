@@ -38,6 +38,26 @@ struct RAWRenderRouterTests {
         #expect(plan.metalSettings.boostShadowAmount == 1.6)
     }
 
+    @Test func rendersLocalContrastNativelyAndForwardsTheAmountToTheMetalRecipe() {
+        var settings = RAWDevelopSettings()
+        settings.rawContrast = 0.4
+
+        let plan = RAWRenderRouter.plan(for: settings)
+
+        #expect(plan.canRenderNatively)
+        #expect(plan.unsupportedFeatures.contains(.contrast) == false)
+        #expect(plan.metalSettings.contrastAmount == 0.4)
+    }
+
+    @Test func mapsAsShotContrastToTheIdentityAnchorSoTheDefaultRecipeSkipsTheMultiPass() {
+        let plan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+
+        // `rawContrast == nil` (as-shot) must land exactly on the baseline so the
+        // engine's `contrastAmount != baseline` gate skips every local-contrast pass.
+        #expect(plan.metalSettings.contrastAmount == MetalRAWDevelopSettings.contrastBaseline)
+        #expect(plan.unsupportedFeatures.contains(.contrast) == false)
+    }
+
     @Test func identifiesEveryChangedControlThatTheMetalRecipeDoesNotYetImplement() {
         var settings = RAWDevelopSettings()
         settings.boostAmount = 0.8
@@ -69,7 +89,6 @@ struct RAWRenderRouterTests {
                 .colorNoiseReduction,
                 .sharpness,
                 .detail,
-                .contrast,
                 .localToneMap,
                 .lensCorrection,
                 .moireReduction,

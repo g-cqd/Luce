@@ -166,7 +166,9 @@ nonisolated final class RAWRenderRouter: Sendable {
         }
         if settings.sharpness != baseline.sharpness { unsupported.append(.sharpness) }
         if settings.detail != baseline.detail { unsupported.append(.detail) }
-        if settings.rawContrast != baseline.rawContrast { unsupported.append(.contrast) }
+        // `rawContrast` now drives Luce's native multi-scale local-contrast
+        // operator in the develop pipeline, so it no longer forces the
+        // compatibility decoder. `nil` maps to the identity anchor (no-op).
         if settings.localToneMap != baseline.localToneMap { unsupported.append(.localToneMap) }
         // `nil` leaves lens handling to the backend and `false` explicitly asks
         // for the unwarped sensor geometry the native engine already produces.
@@ -190,9 +192,19 @@ nonisolated final class RAWRenderRouter: Sendable {
                 boostAmount: settings.boostAmount,
                 boostShadowAmount: settings.boostShadowAmount,
                 targetTemperatureK: settings.temperature,
-                tint: settings.tint
+                tint: settings.tint,
+                contrastAmount: Self.contrastAmount(for: settings.rawContrast)
             ),
             unsupportedFeatures: unsupported
         )
+    }
+
+    /// Maps the semantic `rawContrast` control (nil = as-shot) to the develop
+    /// engine's `contrastAmount`. `nil` becomes the identity anchor so the
+    /// default recipe skips the local-contrast passes entirely; a set value is
+    /// clamped to the documented 0…1 strength range.
+    nonisolated private static func contrastAmount(for rawContrast: Float?) -> Float {
+        guard let rawContrast else { return MetalRAWDevelopSettings.contrastBaseline }
+        return min(max(rawContrast, 0), 1)
     }
 }

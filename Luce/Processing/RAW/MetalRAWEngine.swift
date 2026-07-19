@@ -68,6 +68,13 @@ nonisolated final class MetalRAWEngine: Sendable {
     private let previewQueue: MTLCommandQueue
     private let exportQueue: MTLCommandQueue
     private let developPipeline: MTLComputePipelineState
+    /// Local-contrast multi-pass: luminance extraction, separable blur (H/V),
+    /// and the multi-scale unsharp compose. Only dispatched when a render
+    /// requests `contrastAmount != baseline`.
+    private let localContrastLumaPipeline: MTLComputePipelineState
+    private let localContrastBlurHorizontalPipeline: MTLComputePipelineState
+    private let localContrastBlurVerticalPipeline: MTLComputePipelineState
+    private let localContrastComposePipeline: MTLComputePipelineState
 
     nonisolated init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) throws {
         guard let device else { throw MetalRAWEngineError.metalUnavailable }
@@ -77,23 +84,40 @@ nonisolated final class MetalRAWEngine: Sendable {
         guard let library = device.makeDefaultLibrary() else {
             throw MetalRAWEngineError.libraryUnavailable
         }
-        let functionName = "raw_develop"
-        guard let function = library.makeFunction(name: functionName) else {
-            throw MetalRAWEngineError.functionUnavailable(functionName)
-        }
-        let pipeline: MTLComputePipelineState
-        do {
-            pipeline = try device.makeComputePipelineState(function: function)
-        } catch {
-            throw MetalRAWEngineError.pipelineCreationFailed(functionName)
-        }
 
         self.device = device
         self.previewQueue = previewQueue
         self.exportQueue = exportQueue
-        developPipeline = pipeline
+        developPipeline = try Self.makePipeline(device: device, library: library, function: "raw_develop")
+        localContrastLumaPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_lc_luma"
+        )
+        localContrastBlurHorizontalPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_lc_blur_h"
+        )
+        localContrastBlurVerticalPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_lc_blur_v"
+        )
+        localContrastComposePipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_lc_compose"
+        )
         previewQueue.label = "com.luce.raw.preview"
         exportQueue.label = "com.luce.raw.export"
+    }
+
+    nonisolated private static func makePipeline(
+        device: MTLDevice,
+        library: MTLLibrary,
+        function name: String
+    ) throws -> MTLComputePipelineState {
+        guard let function = library.makeFunction(name: name) else {
+            throw MetalRAWEngineError.functionUnavailable(name)
+        }
+        do {
+            return try device.makeComputePipelineState(function: function)
+        } catch {
+            throw MetalRAWEngineError.pipelineCreationFailed(name)
+        }
     }
 
     /// Validates and unpacks a DNG, then uploads immutable samples into unified memory.
@@ -348,6 +372,17 @@ nonisolated final class MetalRAWEngine: Sendable {
         else {
             throw MetalRAWEngineError.commandEncodingFailed
         }
+        // IDENTITY ANCHOR: when contrast is at baseline the whole local-contrast
+        // multi-pass is skipped and develop writes straight to `output`, so the
+        // default render is structurally unchanged and byte-identical. Only a
+        // non-baseline request develops into a scratch texture the local-contrast
+        // passes then read to produce `output`.
+        let appliesLocalContrast =
+            settings.contrastAmount != MetalRAWDevelopSettings.contrastBaseline
+        let developTarget =
+            appliesLocalContrast
+            ? try makeOutputTexture(dimensions: dimensions, label: "RAW develop scratch")
+            : output
         encoder.label = "RAW develop"
         encoder.setComputePipelineState(developPipeline)
         encoder.setBuffer(asset.sampleBuffer, offset: 0, index: 0)
@@ -356,7 +391,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         encoder.setBuffer(asset.stageTwoGainMapBuffer, offset: 0, index: 4)
         encoder.setBuffer(asset.stageTwoGainBuffer, offset: 0, index: 5)
         encoder.setBuffer(asset.profileToneCurveBuffer, offset: 0, index: 6)
-        encoder.setTexture(output, index: 0)
+        encoder.setTexture(developTarget, index: 0)
 
         let threadgroup = threadgroupSize(for: developPipeline)
         var y = 0
@@ -396,8 +431,174 @@ nonisolated final class MetalRAWEngine: Sendable {
             y += tileHeight
         }
         encoder.endEncoding()
+        if appliesLocalContrast {
+            try encodeLocalContrast(
+                in: commandBuffer,
+                developed: developTarget,
+                output: output,
+                dimensions: dimensions,
+                contrastAmount: settings.contrastAmount
+            )
+        }
         try Task.checkCancellation()
         try await commitAndWait(commandBuffer)
+    }
+
+    /// Encodes Luce's multi-scale local-contrast operator as a chain of
+    /// full-frame compute passes on `commandBuffer`, reading the developed
+    /// working RGB in `developed` and writing the contrast-enhanced result into
+    /// `output`. Each pass is its own encoder, so Metal's automatic dependency
+    /// tracking serialises the pyramid (and the reused blur temp) correctly.
+    ///
+    /// Pipeline: luminance Y0 → separable Gaussian blur of Y0 at three
+    /// increasing scales (Y1, Y2, Y4) → compose
+    /// `Yprime = Y0 + k1*(Y0-Y1) + k2*(Y1-Y2) + k4*(Y2-Y4)`, then
+    /// `rgb *= Yprime / max(Y0, 1e-4)`.
+    nonisolated private func encodeLocalContrast(
+        in commandBuffer: MTLCommandBuffer,
+        developed: MTLTexture,
+        output: MTLTexture,
+        dimensions: RAWDimensions,
+        contrastAmount: Float
+    ) throws {
+        let lumaBase = try makeScalarTexture(dimensions: dimensions, label: "RAW LC luma Y0")
+        let blurTemp = try makeScalarTexture(dimensions: dimensions, label: "RAW LC blur temp")
+        let blurredFine = try makeScalarTexture(dimensions: dimensions, label: "RAW LC luma Y1")
+        let blurredMid = try makeScalarTexture(dimensions: dimensions, label: "RAW LC luma Y2")
+        let blurredCoarse = try makeScalarTexture(dimensions: dimensions, label: "RAW LC luma Y4")
+
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localContrastLumaPipeline,
+            label: "RAW LC luma",
+            textures: [developed, lumaBase],
+            dimensions: dimensions
+        )
+
+        let radii = Self.localContrastRadii(for: dimensions)
+        let scales: [(radius: Int, target: MTLTexture)] = [
+            (radii.fine, blurredFine),
+            (radii.mid, blurredMid),
+            (radii.coarse, blurredCoarse),
+        ]
+        for scale in scales {
+            let params = RawBlurParameters(
+                radius: Int32(scale.radius),
+                sigma: max(Float(scale.radius) / 3, 1e-3)
+            )
+            try encodeLocalContrastPass(
+                in: commandBuffer,
+                pipeline: localContrastBlurHorizontalPipeline,
+                label: "RAW LC blur H",
+                textures: [lumaBase, blurTemp],
+                dimensions: dimensions
+            ) { encoder in
+                var local = params
+                encoder.setBytes(&local, length: MemoryLayout<RawBlurParameters>.stride, index: 0)
+            }
+            try encodeLocalContrastPass(
+                in: commandBuffer,
+                pipeline: localContrastBlurVerticalPipeline,
+                label: "RAW LC blur V",
+                textures: [blurTemp, scale.target],
+                dimensions: dimensions
+            ) { encoder in
+                var local = params
+                encoder.setBytes(&local, length: MemoryLayout<RawBlurParameters>.stride, index: 0)
+            }
+        }
+
+        let gains = Self.localContrastGains(for: contrastAmount)
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localContrastComposePipeline,
+            label: "RAW LC compose",
+            textures: [developed, lumaBase, blurredFine, blurredMid, blurredCoarse, output],
+            dimensions: dimensions
+        ) { encoder in
+            var local = gains
+            encoder.setBytes(
+                &local,
+                length: MemoryLayout<RawLocalContrastParameters>.stride,
+                index: 0
+            )
+        }
+    }
+
+    nonisolated private func encodeLocalContrastPass(
+        in commandBuffer: MTLCommandBuffer,
+        pipeline: MTLComputePipelineState,
+        label: String,
+        textures: [MTLTexture],
+        dimensions: RAWDimensions,
+        setBytes: ((MTLComputeCommandEncoder) -> Void)? = nil
+    ) throws {
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalRAWEngineError.commandEncodingFailed
+        }
+        encoder.label = label
+        encoder.setComputePipelineState(pipeline)
+        for (index, texture) in textures.enumerated() {
+            encoder.setTexture(texture, index: index)
+        }
+        setBytes?(encoder)
+        encoder.dispatchThreads(
+            MTLSize(width: dimensions.width, height: dimensions.height, depth: 1),
+            threadsPerThreadgroup: threadgroupSize(for: pipeline)
+        )
+        encoder.endEncoding()
+    }
+
+    nonisolated private func makeScalarTexture(
+        dimensions: RAWDimensions,
+        label: String
+    ) throws -> MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r16Float,
+            width: dimensions.width,
+            height: dimensions.height,
+            mipmapped: false
+        )
+        descriptor.storageMode = .private
+        descriptor.usage = [.shaderRead, .shaderWrite]
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            throw MetalRAWEngineError.textureCreationFailed
+        }
+        texture.label = label
+        return texture
+    }
+
+    /// Blur radii (px) for the three luminance-pyramid scales, resolution-scaled
+    /// off the image diagonal. At a ~1000 px diagonal these evaluate to ~2/8/32 px
+    /// (fine < mid < coarse, the ratios the reversed kernel implies) and scale
+    /// linearly with resolution so the operator looks the same at any size. Each
+    /// is clamped to [1, 64] to match the separable-blur kernels' cap.
+    nonisolated static func localContrastRadii(
+        for dimensions: RAWDimensions
+    ) -> (fine: Int, mid: Int, coarse: Int) {
+        let width = Double(dimensions.width)
+        let height = Double(dimensions.height)
+        let diagonal = (width * width + height * height).squareRoot()
+        func radius(_ fraction: Double) -> Int {
+            max(1, min(64, Int((fraction * diagonal).rounded())))
+        }
+        return (radius(0.002), radius(0.008), radius(0.032))
+    }
+
+    /// Luce's own contrast→per-scale-gain mapping. Apple's exact k-mapping was
+    /// not extracted, so this is a documented, tuned choice: finer scales get
+    /// more gain (a1 > a2 > a4) so crisp micro-contrast dominates while the
+    /// broad, halo-prone coarse band stays gentle. `contrastAmount == 0` yields
+    /// all-zero gains — the identity anchor.
+    nonisolated private static func localContrastGains(
+        for contrastAmount: Float
+    ) -> RawLocalContrastParameters {
+        let amount = min(max(contrastAmount, 0), 1)
+        return RawLocalContrastParameters(
+            k1: 0.90 * amount,
+            k2: 0.50 * amount,
+            k4: 0.25 * amount
+        )
     }
 
     nonisolated private func threadgroupSize(for pipeline: MTLComputePipelineState) -> MTLSize {
@@ -718,4 +919,17 @@ nonisolated private struct RawOpcodeGainMapDescriptor: BitwiseCopyable, Sendable
         originV = gainMap.originV
         originH = gainMap.originH
     }
+}
+
+/// Must match `RawBlurParameters` in `RawLocalContrast.metal` byte-for-byte.
+nonisolated private struct RawBlurParameters: BitwiseCopyable, Sendable {
+    var radius: Int32
+    var sigma: Float
+}
+
+/// Must match `RawLocalContrastParameters` in `RawLocalContrast.metal` byte-for-byte.
+nonisolated private struct RawLocalContrastParameters: BitwiseCopyable, Sendable {
+    var k1: Float
+    var k2: Float
+    var k4: Float
 }

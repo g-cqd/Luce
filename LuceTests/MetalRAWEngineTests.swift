@@ -1478,6 +1478,140 @@ struct MetalRAWEngineTests {
         try expectFirstPixel(of: raised, equalsScaled: identity, scale: 2)
     }
 
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func localContrastBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: 384, height: 128, edgeX: 192, dark: 4_096, bright: 40_000)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(
+                contrastAmount: MetalRAWDevelopSettings.contrastBaseline
+            )
+        )
+
+        // The default settings already carry the baseline contrast, so both
+        // renders take the identity path — the engine gates the entire
+        // local-contrast multi-pass behind `contrastAmount != baseline`, so no
+        // luminance/blur/compose pass runs and the two frames are byte-identical.
+        for (x, y) in [(0, 0), (191, 64), (192, 64), (383, 127), (48, 64), (336, 64)] {
+            let expected = try pixel(of: defaultRender, x: x, y: y)
+            let actual = try pixel(of: explicitBaseline, x: x, y: y)
+            #expect(actual == expected)
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func localContrastRaisesEdgeGradientButLeavesFlatRegionsUnchanged() async throws {
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: width, height: height, edgeX: edgeX, dark: 4_096, bright: 40_000)
+        )
+
+        let baseline = try await engine.renderFullResolution(asset)
+        let boosted = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(contrastAmount: 0.8)
+        )
+
+        let row = height / 2
+        let darkColumn = edgeX - 1
+        let brightColumn = edgeX
+        let baseDark = Self.luminance(try pixel(of: baseline, x: darkColumn, y: row))
+        let baseBright = Self.luminance(try pixel(of: baseline, x: brightColumn, y: row))
+        let boostDark = Self.luminance(try pixel(of: boosted, x: darkColumn, y: row))
+        let boostBright = Self.luminance(try pixel(of: boosted, x: brightColumn, y: row))
+
+        // Precondition: develop already emits a bright-over-dark luminance step.
+        #expect(baseBright > baseDark)
+
+        // A multi-scale unsharp overshoots the bright side of the edge and
+        // undershoots the dark side, so the across-edge gradient grows — the
+        // defining behaviour of a local-contrast operator.
+        let baselineGradient = baseBright - baseDark
+        let boostedGradient = boostBright - boostDark
+        #expect(boostBright > baseBright)
+        #expect(boostDark < baseDark)
+        #expect(boostedGradient > baselineGradient)
+
+        // Flat regions well beyond the largest blur radius are untouched, proving
+        // the operator is LOCAL (surround-dependent), not a global tone shift.
+        for flatColumn in [48, 336] {
+            let base = try pixel(of: baseline, x: flatColumn, y: row)
+            let boost = try pixel(of: boosted, x: flatColumn, y: row)
+            for channel in 0..<3 {
+                #expect(abs(boost[channel] - base[channel]) < 0.002)
+            }
+        }
+    }
+
+    /// A vertical hard luminance edge: neutral `dark` on the left of `edgeX`,
+    /// neutral `bright` on the right. Both halves are wide enough to hold a flat
+    /// region beyond the operator's largest blur radius.
+    private nonisolated static func edgeFixture(
+        width: Int,
+        height: Int,
+        edgeX: Int,
+        dark: UInt16,
+        bright: UInt16
+    ) -> Data {
+        var samples: [UInt16] = []
+        samples.reserveCapacity(width * height * 3)
+        for _ in 0..<height {
+            for x in 0..<width {
+                let value = x < edgeX ? dark : bright
+                samples.append(value)
+                samples.append(value)
+                samples.append(value)
+            }
+        }
+        return DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+    }
+
+    /// Display-P3 (D65) luminance — the weights the develop pipeline and the
+    /// local-contrast kernels use.
+    private nonisolated static func luminance(_ pixel: [Float]) -> Float {
+        pixel[0] * 0.2289746 + pixel[1] * 0.6917385 + pixel[2] * 0.0792869
+    }
+
+    private func pixel(of texture: MTLTexture, x: Int, y: Int) throws -> [Float] {
+        let bytesPerRow = 256
+        guard let buffer = texture.device.makeBuffer(length: bytesPerRow, options: .storageModeShared),
+            let queue = texture.device.makeCommandQueue(),
+            let commandBuffer = queue.makeCommandBuffer(),
+            let blit = commandBuffer.makeBlitCommandEncoder()
+        else {
+            throw MetalRAWEngineError.bufferCreationFailed
+        }
+        blit.copy(
+            from: texture,
+            sourceSlice: 0,
+            sourceLevel: 0,
+            sourceOrigin: MTLOrigin(x: x, y: y, z: 0),
+            sourceSize: MTLSize(width: 1, height: 1, depth: 1),
+            to: buffer,
+            destinationOffset: 0,
+            destinationBytesPerRow: bytesPerRow,
+            destinationBytesPerImage: bytesPerRow
+        )
+        blit.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        guard commandBuffer.status == .completed else {
+            throw MetalRAWEngineError.commandExecutionFailed(
+                commandBuffer.error?.localizedDescription ?? "texture readback failed"
+            )
+        }
+        let words = buffer.contents().bindMemory(to: UInt16.self, capacity: 4)
+        return (0..<4).map { Float(Float16(bitPattern: words[$0])) }
+    }
+
     private func expectFirstPixel(
         of actual: MTLTexture,
         equalsScaled expected: MTLTexture,

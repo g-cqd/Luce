@@ -24,5 +24,19 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// Target green–magenta tint in UI units. `nil` = as-shot.
     var tint: Float? = nil
 
+    /// Multi-scale local-contrast strength (0…1). This drives Luce's own
+    /// operator built on the reversed structure of Apple's `_raw_v9lnr_contrast`
+    /// kernel: it amplifies luminance detail bands `(Y0-Y1)`, `(Y1-Y2)`,
+    /// `(Y2-Y4)` from a 3-scale blur pyramid, ratio-preservingly (chroma is
+    /// untouched). `contrastBaseline` (0) is the identity anchor: the per-scale
+    /// gains k1=k2=k4=0, so `MetalRAWEngine` skips the entire local-contrast
+    /// multi-pass at the CPU level and the render is byte-identical to the plain
+    /// develop. Tracks `RAWDevelopSettings.rawContrast` (nil → baseline).
+    var contrastAmount: Float = MetalRAWDevelopSettings.contrastBaseline
+
+    /// The identity value of `contrastAmount`. When `contrastAmount` equals this,
+    /// the engine performs zero extra work and the output is byte-exact.
+    nonisolated static let contrastBaseline: Float = 0
+
     nonisolated static let identity = MetalRAWDevelopSettings()
 }

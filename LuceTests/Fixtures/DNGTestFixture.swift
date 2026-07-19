@@ -97,6 +97,30 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    /// An uncompressed LinearRaw DNG of arbitrary size with caller-supplied,
+    /// plane-interleaved 16-bit samples (`width * height * 3`, row-major, RGB per
+    /// pixel). Reuses `makeDNG`'s identity color defaults, so it parses and
+    /// renders natively exactly like `linearRaw()` — used to build synthetic
+    /// edge/gradient fixtures for the native develop pipeline.
+    nonisolated static func linearRawImage(
+        width: Int,
+        height: Int,
+        samples: [UInt16]
+    ) -> Data {
+        precondition(samples.count == width * height * 3)
+        let pixels = samples.flatMap(littleEndianBytes)
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: 1,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            extraEntries: [],
+            pixels: pixels
+        )
+    }
+
     nonisolated static func losslessJPEGLinearRaw(
         predictor: Int = 4,
         pointTransform: Int = 0,
