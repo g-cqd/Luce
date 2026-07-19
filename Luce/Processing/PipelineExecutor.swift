@@ -58,6 +58,24 @@ enum PipelineExecutor {
     ///     match the magnified base preview; `nil` means use the input
     ///     texture's own diagonal (the coordinator's only mode, and the
     ///     full-frame base/export default).
+    ///
+    /// `layers` is the effect-layer system's opt-in (design
+    /// `Docs/Design/EffectLayerSystem.md`, §4.2):
+    ///   - `nil` (both production call sites, this slice): run the legacy flat
+    ///     `effects` chain, unchanged and byte-for-byte as before.
+    ///   - non-`nil`: run the ordered `[EffectLayer]` instead — each layer's
+    ///     ``EffectKind`` is resolved to its effect via ``EffectRegistry`` and
+    ///     applied in order, gated first by `layer.isEnabled` then by the
+    ///     effect's own `isActive(for:)`. This slice honors only the
+    ///     full-opacity / ``BlendMode/normal`` **fast path** (a layer's output
+    ///     becomes the next input, exactly like the flat chain), so
+    ///     ``EffectRegistry/defaultStack()`` renders byte-identically to the
+    ///     flat path. Opacity/blend compositing (a `layer_composite` kernel)
+    ///     is a later slice; a non-default value trips a debug assertion and
+    ///     otherwise no-ops onto the fast path.
+    ///
+    /// The terminal `frames` stage runs identically in both modes — frames are
+    /// not layer kinds this slice (design §4.4).
     nonisolated static func run(
         inputTexture: MTLTexture,
         snapshot: EditSnapshot,
@@ -66,6 +84,7 @@ enum PipelineExecutor {
         metal: MetalContext,
         depthData: DepthData?,
         referenceDiagonal: Float? = nil,
+        layers: [EffectLayer]? = nil,
         heapCapacity: Int = PipelineExecutor.heapCapacity
     ) async throws -> CIImage {
         let commandBuffer = try metal.makeCommandBuffer()
@@ -98,15 +117,41 @@ enum PipelineExecutor {
 
         var current = inputTexture
 
-        for effect in effects {
-            guard effect.isActive(for: snapshot) else { continue }
-            current = try effect.apply(input: current, snapshot: snapshot, context: context)
-            // Every previously-live intermediate other than `current` is
-            // consumed once `apply` returns. Marking them aliasable lets
-            // the heap reuse their slots for the next effect. Aliasing
-            // happens at chain granularity — mid-apply would race the
-            // composite's in-flight reads.
-            allocator.releaseAll(except: current)
+        if let layers {
+            // Layered path (design §4.2). For the default stack — every layer
+            // enabled, opacity 1, blend `.normal` — this loop issues exactly
+            // the same `apply` / `releaseAll` sequence as the flat `effects`
+            // loop below, so it renders byte-identically. It diverges only
+            // when a layer is reordered, duplicated, or disabled (later
+            // slices), or once opacity/blend compositing exists.
+            for layer in layers {
+                guard layer.isEnabled else { continue }
+                // Fast path only this slice: there is no `layer_composite`
+                // kernel yet, so a non-default opacity/blend cannot be
+                // honored. Assert so a caller that sets one before that slice
+                // fails loudly in debug rather than shipping a silently-wrong
+                // image; release builds no-op onto the full-opacity fast path.
+                assert(
+                    layer.opacity >= 1 && layer.blendMode == .normal,
+                    "EffectLayer opacity/blend compositing lands in a later slice; "
+                        + "PipelineExecutor.run honors only opacity 1 / .normal this slice."
+                )
+                let effect = EffectRegistry.makeEffect(for: layer.kind)
+                guard effect.isActive(for: snapshot) else { continue }
+                current = try effect.apply(input: current, snapshot: snapshot, context: context)
+                allocator.releaseAll(except: current)
+            }
+        } else {
+            for effect in effects {
+                guard effect.isActive(for: snapshot) else { continue }
+                current = try effect.apply(input: current, snapshot: snapshot, context: context)
+                // Every previously-live intermediate other than `current` is
+                // consumed once `apply` returns. Marking them aliasable lets
+                // the heap reuse their slots for the next effect. Aliasing
+                // happens at chain granularity — mid-apply would race the
+                // composite's in-flight reads.
+                allocator.releaseAll(except: current)
+            }
         }
 
         // Frames composite onto the same command buffer but skip
