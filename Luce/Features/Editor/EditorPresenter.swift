@@ -82,7 +82,7 @@ final class EditorPresenter {
     /// extended-range output color space.
     var isCanvasHDR: Bool {
         document.parameters.sourceHasHDRData
-            && document.photoEdit.snapshot.hdrEnabled
+            && document.parameters.hdrEnabled
             && !appSettings.disableHDRRendering
             && !EDRDisplay.lacksHeadroom
     }

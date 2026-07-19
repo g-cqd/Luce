@@ -351,7 +351,7 @@ final class EditorSession {
     /// canvas style admits via `Image.allowedDynamicRange(.high)`.
     private var isCanvasHDR: Bool {
         document.parameters.sourceHasHDRData
-            && document.photoEdit.snapshot.hdrEnabled
+            && document.parameters.hdrEnabled
             && !appSettings.disableHDRRendering
             && !EDRDisplay.lacksHeadroom
     }
