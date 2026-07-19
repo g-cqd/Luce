@@ -76,6 +76,7 @@ struct RawDevelopParameters {
     float m21;
     float m22;
     float boostAmount;
+    float boostShadowAmount;
 };
 
 // Layout MUST match RawOpcodeGainMapDescriptor in MetalRAWEngine.swift.
@@ -691,6 +692,17 @@ kernel void raw_develop(
         // keeps the default render byte-identical to the pre-boost output, because
         // mix(x, y, 1) evaluates x + (y - x) and can round away from y.
         float3 curvedRIMM = applyProfileToneCurve(profileToneCurve, rimmRGB, p);
+        // Shadow-gain lifted from Apple's extracted `_raw_boost_lut` kernel, applied
+        // to the curved (LUT-output) value in linear RIMM/ROMM. `mixer` is a
+        // per-channel smoothstep shadow mask over the LUT input (Apple's colorIn),
+        // so `shadowGain` is `boostShadowAmount` deep in shadow and ramps to 1 above
+        // the 0.1 knee — highlights are left exactly untouched. The `!= 1` guard makes
+        // boostShadowAmount == 1 a byte-identical no-op (shadowGain == 1 everywhere).
+        if (p.boostShadowAmount != 1.0f) {
+            float3 mixer = smoothstep(0.0f, 0.1f, rimmRGB);
+            float3 shadowGain = mix(float3(p.boostShadowAmount), float3(1.0f), mixer);
+            curvedRIMM *= shadowGain;
+        }
         float3 tonedRIMM = p.boostAmount == 1.0f
             ? curvedRIMM
             : mix(rimmRGB, curvedRIMM, p.boostAmount);

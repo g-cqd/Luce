@@ -1,3 +1,4 @@
+import Foundation
 import Metal
 import Testing
 
@@ -1155,6 +1156,123 @@ struct MetalRAWEngineTests {
         0.75, 0.5625,
         1, 1,
     ]
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func boostShadowAmountOfOneReproducesTheUnshadowedToneCurveRender() async throws {
+        let engine = try MetalRAWEngine()
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let curvedAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileToneCurve(Self.squareProfileToneCurve)
+            ]))
+        let curve = try #require(curvedAsset.image.profileToneCurve)
+
+        let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
+        let defaultShadowFull = try await engine.renderFullResolution(curvedAsset, tileSize: 64)
+        let explicitOneFull = try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(boostShadowAmount: 1),
+            tileSize: 64
+        )
+        let unshadowedCurve = try expectedToneMappedWorkingPixel(
+            try firstPixel(of: baselineFull),
+            curve: curve
+        )
+
+        // Identity anchor: boostShadowAmount == 1 makes shadowGain == 1 everywhere, so
+        // the shader's `!= 1` guard skips the block and the operator is a no-op. Both the
+        // implicit default and an explicit 1 reproduce the plain tone-curve render with no
+        // shadow gain applied — byte-identical to the pre-shadow output.
+        try expectFirstPixel(of: defaultShadowFull, equals: unshadowedCurve)
+        try expectFirstPixel(of: explicitOneFull, equals: unshadowedCurve)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func boostShadowAmountLiftsShadowsWhileLeavingHighlightsUntouched() async throws {
+        let engine = try MetalRAWEngine()
+        // An identity tone curve makes the LUT a no-op, so curvedRIMM == rimmRGB and the
+        // shadow gain is the only operator acting on the pixel — its sign is directly
+        // observable in the working output.
+        let baselineAsset = try engine.prepare(DNGTestFixture.linearRaw())
+        let curvedAsset = try engine.prepare(
+            DNGTestFixture.linearRaw(extraEntries: [
+                DNGTestFixture.profileToneCurve([0, 0, 1, 1])
+            ]))
+        let curve = try #require(curvedAsset.image.profileToneCurve)
+        let workingToRIMM = try RAWColorSpace.rimmToWorkingRGB.inverse()
+
+        // Each rimmToWorkingRGB column sums positive, so the working-channel total is a
+        // faithful brightness proxy when every RIMM channel scales the same direction.
+        func brightness(_ pixel: [Float]) -> Float { pixel[0] + pixel[1] + pixel[2] }
+        func smoothstepShadow(_ x: Float) -> Float {
+            let t = min(max(x / 0.1, 0), 1)
+            return t * t * (3 - 2 * t)
+        }
+        // The reference kernel: shadowGain = mix(boost, 1, smoothstep(0, 0.1, colorIn))
+        // applied per channel to the curved (LUT-output) value.
+        func expectedShadowed(_ rimm: (Float, Float, Float), boost: Float) -> [Float] {
+            let curved = curve.applyingHuePreservingly(to: [rimm.0, rimm.1, rimm.2])
+            let channels = [rimm.0, rimm.1, rimm.2]
+            let shadowed = zip(curved, channels).map { curvedChannel, rimmChannel -> Float in
+                let gain = boost + (1 - boost) * smoothstepShadow(rimmChannel)
+                return curvedChannel * gain
+            }
+            let working = RAWColorSpace.rimmToWorkingRGB.applying(
+                to: (shadowed[0], shadowed[1], shadowed[2])
+            )
+            return [working.0, working.1, working.2]
+        }
+        func expectClose(_ actual: [Float], _ expected: [Float]) {
+            for channel in 0..<3 {
+                #expect(abs(actual[channel] - expected[channel]) < 0.003)
+            }
+        }
+
+        // Recover the first pixel's linear-scene RIMM. The fixture sits naturally in deep
+        // shadow: every channel is a positive value below the 0.1 smoothstep knee.
+        let shadowPixel = try firstPixel(of: try await engine.renderFullResolution(baselineAsset, tileSize: 64))
+        let shadowRIMM = workingToRIMM.applying(to: (shadowPixel[0], shadowPixel[1], shadowPixel[2]))
+        let shadowMin = min(shadowRIMM.0, min(shadowRIMM.1, shadowRIMM.2))
+        let shadowMax = max(shadowRIMM.0, max(shadowRIMM.1, shadowRIMM.2))
+        #expect(shadowMin > 0)
+        #expect(shadowMax < 0.1)
+
+        let shadowDark = try firstPixel(of: try await engine.renderFullResolution(
+            curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 0.5), tileSize: 64))
+        let shadowNeutral = try firstPixel(of: try await engine.renderFullResolution(
+            curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 1), tileSize: 64))
+        let shadowBright = try firstPixel(of: try await engine.renderFullResolution(
+            curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 2), tileSize: 64))
+
+        // Directional: 2.0 lifts the shadow (brighter), 0.5 crushes it (darker).
+        #expect(brightness(shadowBright) > brightness(shadowNeutral))
+        #expect(brightness(shadowDark) < brightness(shadowNeutral))
+        // Exact reference-kernel math on the deep-shadow sample.
+        expectClose(shadowBright, expectedShadowed(shadowRIMM, boost: 2))
+        expectClose(shadowDark, expectedShadowed(shadowRIMM, boost: 0.5))
+
+        // Push the same pixel above the knee (every channel > 0.1) with a positive
+        // exposure. There the smoothstep mask is 1, so shadowGain == 1 and the operator
+        // is inert regardless of boostShadowAmount — highlights are left untouched.
+        let highlightScale = 0.3 / shadowMin
+        let highlightEV = log2(highlightScale)
+        let highlightMin = min(
+            shadowRIMM.0 * highlightScale,
+            min(shadowRIMM.1 * highlightScale, shadowRIMM.2 * highlightScale)
+        )
+        #expect(highlightMin > 0.1)
+
+        let highlightNeutral = try firstPixel(of: try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 1),
+            tileSize: 64))
+        let highlightBoosted = try firstPixel(of: try await engine.renderFullResolution(
+            curvedAsset,
+            settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 2),
+            tileSize: 64))
+
+        expectClose(highlightBoosted, highlightNeutral)
+    }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func appliesStageTwoGainMapInBothPreviewAndFullResolution() async throws {

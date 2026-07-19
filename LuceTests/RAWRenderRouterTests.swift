@@ -27,6 +27,17 @@ struct RAWRenderRouterTests {
         #expect(plan.metalSettings.boostAmount == 0.4)
     }
 
+    @Test func rendersShadowBoostNativelyAndForwardsTheAmountToTheMetalRecipe() {
+        var settings = RAWDevelopSettings()
+        settings.boostShadowAmount = 1.6
+
+        let plan = RAWRenderRouter.plan(for: settings)
+
+        #expect(plan.canRenderNatively)
+        #expect(plan.unsupportedFeatures.contains(.boostShadowAmount) == false)
+        #expect(plan.metalSettings.boostShadowAmount == 1.6)
+    }
+
     @Test func identifiesEveryChangedControlThatTheMetalRecipeDoesNotYetImplement() {
         var settings = RAWDevelopSettings()
         settings.boostAmount = 0.8
@@ -51,7 +62,6 @@ struct RAWRenderRouterTests {
         #expect(plan.canRenderNatively == false)
         #expect(
             plan.unsupportedFeatures == [
-                .boostShadowAmount,
                 .shadowBias,
                 .extendedDynamicRange,
                 .whiteBalance,
