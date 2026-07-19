@@ -14,10 +14,12 @@ import Testing
 /// distinctive value) and fails the test.
 ///
 /// Covered here: the memberwise `init`, `masked()` (both its fast path
-/// and its ~200-line explicit constructor), and the keyed decoder.
-/// `EditSnapshot(from: EditParameters)` is exercised by
-/// `EditSnapshotTests`; note `PhotoEdit.apply(to:)` intentionally copies
-/// only a subset, so it can't drive a full round-trip.
+/// and its ~200-line explicit constructor), the keyed decoder, and the
+/// `PhotoEdit.apply(to:)` / `PhotoEdit.rebased(from:to:)` positional
+/// paths — both must copy every user-editable field (source metadata and
+/// the app-wide `hslImplementation` excepted), or a preset / clipboard /
+/// undo silently drops effects.
+/// `EditSnapshot(from: EditParameters)` is exercised by `EditSnapshotTests`.
 @Suite("EditSnapshot round-trip drift guard")
 struct EditSnapshotRoundTripTests {
     @Test func everyFieldSurvivesInitCodableAndMaskedRoundTrips() throws {
@@ -43,6 +45,68 @@ struct EditSnapshotRoundTripTests {
         #expect(clearedExposure.masked() == Self.distinctive(exposure: 0))
     }
 
+    /// `PhotoEdit.apply(to:)` must copy *every* user-editable field into
+    /// `EditParameters` — dropping one is the "silent effect drop" bug on
+    /// preset / clipboard / undo. Round-trip a fully non-default snapshot
+    /// through `apply` and back; any forgotten field resurfaces as its
+    /// default and fails the compare.
+    ///
+    /// `apply` deliberately does not copy source metadata
+    /// (`sourceTemperature` / `sourceHasHDRData` belong to the *target*
+    /// photo) nor the app-wide `hslImplementation` (not an `EditParameters`
+    /// field), so `expected` pins those to the fresh-parameters values that
+    /// `EditSnapshot(from:)` reports back.
+    @MainActor
+    @Test func applyToParametersRestoresEveryUserEditableField() {
+        let curve = ToneCurveData(
+            composite: ToneCurveChannel(outputs: [0, 0.3, 0.55, 0.8, 1]),
+            red: ToneCurveChannel(outputs: [0.05, 0.25, 0.5, 0.75, 0.95]),
+            green: .identity,
+            blue: .identity
+        )
+        var hsl = HSLAdjustments.identity
+        hsl[.red] = HSLAdjustment(hue: 0.5, saturation: -0.3, luminance: 0.2)
+        hsl[.blue] = HSLAdjustment(hue: -0.4, saturation: 0.6, luminance: -0.1)
+
+        let original = Self.distinctive(toneCurve: curve, hslAdjustments: hsl)
+        let parameters = EditParameters()
+        PhotoEdit(snapshot: original).apply(to: parameters)
+        let roundTrip = EditSnapshot(from: parameters)
+
+        let expected = Self.distinctive(
+            sourceTemperature: 6500,
+            sourceHasHDRData: false,
+            toneCurve: curve,
+            hslAdjustments: hsl,
+            hslImplementation: .colorCube
+        )
+        #expect(roundTrip == expected)
+    }
+
+    /// `PhotoEdit.rebased(from:to:)` (diff-mode preset apply) must preserve
+    /// every field. Rebasing a snapshot against *its own* baseline on both
+    /// sides is exactly the identity transform: `to + (cur - from)` with
+    /// `from == to == cur` is `cur + 0 == cur` bit-for-bit (no Float drift,
+    /// unlike rebasing against a different baseline). So a field dropped from
+    /// the ~180-argument constructor call resurfaces as its default and fails
+    /// the exact compare — which is what this guards.
+    @Test func rebasedAcrossIdenticalBaselinesIsIdentity() {
+        var hsl = HSLAdjustments.identity
+        hsl[.green] = HSLAdjustment(hue: 0.2, saturation: -0.5, luminance: 0.3)
+        let original = Self.distinctive(
+            toneCurve: ToneCurveData(
+                composite: ToneCurveChannel(outputs: [0.1, 0.3, 0.5, 0.7, 0.9]),
+                red: .identity, green: .identity, blue: .identity),
+            hslAdjustments: hsl
+        )
+
+        let rebased = PhotoEdit(snapshot: original)
+            .rebased(from: original, to: original)
+            .snapshot
+
+        #expect(rebased == original)
+    }
+
     /// Every field a distinctive, non-default, in-range value.
     /// `toneCurve` / `hslAdjustments` stay identity — their codecs have
     /// dedicated suites (`EditSnapshotCurveCodecTests`, `HSLAdjustmentsTests`).
@@ -50,11 +114,16 @@ struct EditSnapshotRoundTripTests {
     /// can vary just those two.
     private static func distinctive(
         exposure: Float = -3.5,
+        sourceTemperature: Float = 5200,
+        sourceHasHDRData: Bool = true,
+        toneCurve: ToneCurveData = .identity,
+        hslAdjustments: HSLAdjustments = .identity,
+        hslImplementation: HSLImplementation = .metalKernel,
         enabledMask: EditSnapshot.ParameterMask = .all
     ) -> EditSnapshot {
         EditSnapshot(
-            sourceTemperature: 5200,
-            sourceHasHDRData: true,
+            sourceTemperature: sourceTemperature,
+            sourceHasHDRData: sourceHasHDRData,
             rawExposure: 1.25,
             rawTemperatureEnabled: true,
             rawTemperature: 4800,
@@ -229,7 +298,9 @@ struct EditSnapshotRoundTripTests {
             polaroidBorderAgedness: 0.7,
             sprocketHoleEnabled: true,
             sprocketHoleIntensity: 0.2,
-            hslImplementation: .metalKernel,
+            toneCurve: toneCurve,
+            hslAdjustments: hslAdjustments,
+            hslImplementation: hslImplementation,
             enabledMask: enabledMask
         )
     }

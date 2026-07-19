@@ -172,6 +172,197 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
         set(.chromaticAberrationBlueShift) {
             parameters.chromaticAberrationBlueShift = snapshot.chromaticAberrationBlueShift
         }
+
+        // Film / optics primitives — one bit governs each whole effect
+        // (enable toggle + master intensity + ancillaries), matching the
+        // preset-mask granularity in `ParameterMask` and `masked()`.
+        set(.anamorphic) {
+            parameters.anamorphicEnabled = snapshot.anamorphicEnabled
+            parameters.anamorphic = snapshot.anamorphic
+            parameters.anamorphicStreakRatio = snapshot.anamorphicStreakRatio
+            parameters.anamorphicTint = snapshot.anamorphicTint
+        }
+        set(.lightLeaks) {
+            parameters.lightLeaksEnabled = snapshot.lightLeaksEnabled
+            parameters.lightLeaksIntensity = snapshot.lightLeaksIntensity
+            parameters.lightLeaksEdge = snapshot.lightLeaksEdge
+            parameters.lightLeaksColor = snapshot.lightLeaksColor
+            parameters.lightLeaksFalloff = snapshot.lightLeaksFalloff
+            parameters.lightLeaksNoiseScale = snapshot.lightLeaksNoiseScale
+            parameters.lightLeaksSeed = snapshot.lightLeaksSeed
+        }
+        set(.petzvalSwirl) {
+            parameters.petzvalSwirlEnabled = snapshot.petzvalSwirlEnabled
+            parameters.petzvalSwirl = snapshot.petzvalSwirl
+            parameters.petzvalSwirlStrength = snapshot.petzvalSwirlStrength
+            parameters.petzvalFocusRadius = snapshot.petzvalFocusRadius
+            parameters.petzvalBokehSize = snapshot.petzvalBokehSize
+        }
+        set(.dustHairScratches) {
+            parameters.dustHairScratchesEnabled = snapshot.dustHairScratchesEnabled
+            parameters.dustHairScratches = snapshot.dustHairScratches
+            parameters.dustDensity = snapshot.dustDensity
+            parameters.hairCount = snapshot.hairCount
+            parameters.scratchCount = snapshot.scratchCount
+            parameters.artifactPolarity = snapshot.artifactPolarity
+            parameters.dustHairScratchesSeed = snapshot.dustHairScratchesSeed
+        }
+        set(.crossProcess) {
+            parameters.crossProcessEnabled = snapshot.crossProcessEnabled
+            parameters.crossProcess = snapshot.crossProcess
+            parameters.crossProcessShadowBias = snapshot.crossProcessShadowBias
+            parameters.crossProcessHighlightBias = snapshot.crossProcessHighlightBias
+            parameters.crossProcessSaturationBoost = snapshot.crossProcessSaturationBoost
+            parameters.crossProcessContrastBoost = snapshot.crossProcessContrastBoost
+        }
+        set(.shoulderRolloff) {
+            parameters.shoulderRolloffEnabled = snapshot.shoulderRolloffEnabled
+            parameters.shoulderRolloff = snapshot.shoulderRolloff
+            parameters.shoulderKneePoint = snapshot.shoulderKneePoint
+            parameters.shoulderStrength = snapshot.shoulderStrength
+            parameters.shoulderWarmth = snapshot.shoulderWarmth
+        }
+        set(.veilingGlare) {
+            parameters.veilingGlareEnabled = snapshot.veilingGlareEnabled
+            parameters.veilingGlare = snapshot.veilingGlare
+            parameters.veilingGlareBlurRatio = snapshot.veilingGlareBlurRatio
+            parameters.veilingGlareTint = snapshot.veilingGlareTint
+            parameters.veilingGlareContrastReduction = snapshot.veilingGlareContrastReduction
+        }
+
+        // Depth primitives. QuickBokeh + Aperture share `depthBokeh`.
+        set(.depthBokeh) {
+            parameters.quickBokehEnabled = snapshot.quickBokehEnabled
+            parameters.quickBokeh = snapshot.quickBokeh
+            parameters.quickBokehAperture = snapshot.quickBokehAperture
+            parameters.quickBokehFocusPoint = snapshot.quickBokehFocusPoint
+            parameters.quickBokehUseDepth = snapshot.quickBokehUseDepth
+            parameters.apertureEnabled = snapshot.apertureEnabled
+            parameters.aperture = snapshot.aperture
+            parameters.apertureValue = snapshot.apertureValue
+            parameters.apertureFocusDisparity = snapshot.apertureFocusDisparity
+            parameters.apertureTransitionRange = snapshot.apertureTransitionRange
+            parameters.apertureShape = snapshot.apertureShape
+            parameters.apertureHighlightBoost = snapshot.apertureHighlightBoost
+            parameters.apertureSwirlAmount = snapshot.apertureSwirlAmount
+            parameters.apertureUseDepth = snapshot.apertureUseDepth
+        }
+        set(.subjectIsolation) {
+            parameters.subjectIsolationEnabled = snapshot.subjectIsolationEnabled
+            parameters.subjectIsolation = snapshot.subjectIsolation
+            parameters.subjectIsolationSubjectSat = snapshot.subjectIsolationSubjectSat
+            parameters.subjectIsolationBackgroundSat = snapshot.subjectIsolationBackgroundSat
+            parameters.subjectIsolationSubjectExp = snapshot.subjectIsolationSubjectExp
+            parameters.subjectIsolationBackgroundExp = snapshot.subjectIsolationBackgroundExp
+            parameters.subjectIsolationSubjectHue = snapshot.subjectIsolationSubjectHue
+            parameters.subjectIsolationBackgroundHue = snapshot.subjectIsolationBackgroundHue
+            parameters.subjectIsolationFeather = snapshot.subjectIsolationFeather
+            parameters.subjectIsolationInvert = snapshot.subjectIsolationInvert
+            parameters.subjectIsolationUseDepth = snapshot.subjectIsolationUseDepth
+        }
+        set(.depthAtmosphere) {
+            parameters.depthAtmosphereEnabled = snapshot.depthAtmosphereEnabled
+            parameters.depthAtmosphere = snapshot.depthAtmosphere
+            parameters.depthAtmosphereDensity = snapshot.depthAtmosphereDensity
+            parameters.depthAtmosphereHazeColor = snapshot.depthAtmosphereHazeColor
+            parameters.depthAtmosphereNearDisparity = snapshot.depthAtmosphereNearDisparity
+            parameters.depthAtmosphereFarDisparity = snapshot.depthAtmosphereFarDisparity
+            parameters.depthAtmosphereUseDepth = snapshot.depthAtmosphereUseDepth
+        }
+        set(.tiltShift) {
+            parameters.tiltShiftEnabled = snapshot.tiltShiftEnabled
+            parameters.tiltShift = snapshot.tiltShift
+            parameters.tiltShiftFocusBandY = snapshot.tiltShiftFocusBandY
+            parameters.tiltShiftBandWidth = snapshot.tiltShiftBandWidth
+            parameters.tiltShiftTransitionWidth = snapshot.tiltShiftTransitionWidth
+            parameters.tiltShiftTiltAngle = snapshot.tiltShiftTiltAngle
+            parameters.tiltShiftMaxBlurRadius = snapshot.tiltShiftMaxBlurRadius
+            parameters.tiltShiftUseDepth = snapshot.tiltShiftUseDepth
+            parameters.tiltShiftDepthBlendStrength = snapshot.tiltShiftDepthBlendStrength
+            parameters.tiltShiftFocusDisparity = snapshot.tiltShiftFocusDisparity
+            parameters.tiltShiftDepthTransitionRange = snapshot.tiltShiftDepthTransitionRange
+        }
+
+        // Depth-gating overlays on existing effects.
+        set(.halationDepth) {
+            parameters.halationUseDepth = snapshot.halationUseDepth
+            parameters.halationDepthGateMin = snapshot.halationDepthGateMin
+            parameters.halationDepthGateMax = snapshot.halationDepthGateMax
+            parameters.halationDepthFeather = snapshot.halationDepthFeather
+        }
+        set(.grainDepth) {
+            parameters.grainUseDepth = snapshot.grainUseDepth
+            parameters.grainFocusDisparity = snapshot.grainFocusDisparity
+            parameters.grainFocusGrainScale = snapshot.grainFocusGrainScale
+            parameters.grainDefocusGrainScale = snapshot.grainDefocusGrainScale
+        }
+        set(.chromaticAberrationDepth) {
+            parameters.chromaticAberrationUseDepth = snapshot.chromaticAberrationUseDepth
+            parameters.chromaticAberrationFocusDisparity =
+                snapshot.chromaticAberrationFocusDisparity
+            parameters.chromaticAberrationOutOfFocusBoost =
+                snapshot.chromaticAberrationOutOfFocusBoost
+        }
+
+        // Stylistic accents.
+        set(.sabattier) {
+            parameters.sabattierEnabled = snapshot.sabattierEnabled
+            parameters.sabattier = snapshot.sabattier
+            parameters.sabattierReverseThreshold = snapshot.sabattierReverseThreshold
+            parameters.sabattierReverseStrength = snapshot.sabattierReverseStrength
+            parameters.sabattierEdgeThreshold = snapshot.sabattierEdgeThreshold
+            parameters.sabattierEdgeBoost = snapshot.sabattierEdgeBoost
+        }
+        set(.reticulation) {
+            parameters.reticulationEnabled = snapshot.reticulationEnabled
+            parameters.reticulation = snapshot.reticulation
+            parameters.reticulationCellSize = snapshot.reticulationCellSize
+            parameters.reticulationEdgeWidth = snapshot.reticulationEdgeWidth
+            parameters.reticulationBumpStrength = snapshot.reticulationBumpStrength
+            parameters.reticulationDarkAmount = snapshot.reticulationDarkAmount
+            parameters.reticulationSeed = snapshot.reticulationSeed
+        }
+        set(.newtonRings) {
+            parameters.newtonRingsEnabled = snapshot.newtonRingsEnabled
+            parameters.newtonRings = snapshot.newtonRings
+            parameters.newtonRingsCenterX = snapshot.newtonRingsCenterX
+            parameters.newtonRingsCenterY = snapshot.newtonRingsCenterY
+            parameters.newtonRingsSpacing = snapshot.newtonRingsSpacing
+            parameters.newtonRingsStrength = snapshot.newtonRingsStrength
+            parameters.newtonRingsFlatRegionSensitivity = snapshot.newtonRingsFlatRegionSensitivity
+        }
+        set(.irAerochrome) {
+            parameters.irAerochromeEnabled = snapshot.irAerochromeEnabled
+            parameters.irAerochrome = snapshot.irAerochrome
+            parameters.irAerochromeFoliageStrength = snapshot.irAerochromeFoliageStrength
+            parameters.irAerochromeSkyStrength = snapshot.irAerochromeSkyStrength
+            parameters.irAerochromeSkinStrength = snapshot.irAerochromeSkinStrength
+            parameters.irAerochromeFoliageDetectThreshold =
+                snapshot.irAerochromeFoliageDetectThreshold
+        }
+
+        // Frames.
+        set(.polaroidBorder) {
+            parameters.polaroidBorderEnabled = snapshot.polaroidBorderEnabled
+            parameters.polaroidBorderAgedness = snapshot.polaroidBorderAgedness
+        }
+        set(.sprocketHole) {
+            parameters.sprocketHoleEnabled = snapshot.sprocketHoleEnabled
+            parameters.sprocketHoleIntensity = snapshot.sprocketHoleIntensity
+        }
+
+        // Tone curve & Color Mix (each one preset bit).
+        set(.toneCurve) { parameters.toneCurve = snapshot.toneCurve }
+        set(.hslAdjustments) { parameters.hslAdjustments = snapshot.hslAdjustments }
+
+        // Enable-mask (bypass state). Transfer only the *included* bits so a
+        // selective preset apply doesn't stomp the target's bypass flags for
+        // effects it isn't copying; a full apply (`m == .all`) copies it
+        // wholesale. `hslImplementation` is an app-wide setting, not an
+        // `EditParameters` field, so it is deliberately not applied here.
+        parameters.enabledMask =
+            parameters.enabledMask.subtracting(m)
+            .union(snapshot.enabledMask.intersection(m))
     }
 
     /// Re-anchors every Float parameter onto a new baseline so the
@@ -272,6 +463,137 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
             chromaticAberrationBlueShift: rebase(
                 s.chromaticAberrationBlueShift, fromBaseline.chromaticAberrationBlueShift,
                 toBaseline.chromaticAberrationBlueShift),
+            // Film / optics / depth / stylistic / frame primitives and the
+            // tone-curve / HSL data copy absolute. Their "baseline" is a
+            // photo-independent default (effects off), so re-anchoring a
+            // delta is a no-op — and their difference (a bool/enum/SIMD/seed,
+            // or an absolute stylistic amount) has no arithmetic meaning.
+            anamorphicEnabled: s.anamorphicEnabled,
+            anamorphic: s.anamorphic,
+            anamorphicStreakRatio: s.anamorphicStreakRatio,
+            anamorphicTint: s.anamorphicTint,
+            lightLeaksEnabled: s.lightLeaksEnabled,
+            lightLeaksIntensity: s.lightLeaksIntensity,
+            lightLeaksEdge: s.lightLeaksEdge,
+            lightLeaksColor: s.lightLeaksColor,
+            lightLeaksFalloff: s.lightLeaksFalloff,
+            lightLeaksNoiseScale: s.lightLeaksNoiseScale,
+            lightLeaksSeed: s.lightLeaksSeed,
+            petzvalSwirlEnabled: s.petzvalSwirlEnabled,
+            petzvalSwirl: s.petzvalSwirl,
+            petzvalSwirlStrength: s.petzvalSwirlStrength,
+            petzvalFocusRadius: s.petzvalFocusRadius,
+            petzvalBokehSize: s.petzvalBokehSize,
+            dustHairScratchesEnabled: s.dustHairScratchesEnabled,
+            dustHairScratches: s.dustHairScratches,
+            dustDensity: s.dustDensity,
+            hairCount: s.hairCount,
+            scratchCount: s.scratchCount,
+            artifactPolarity: s.artifactPolarity,
+            dustHairScratchesSeed: s.dustHairScratchesSeed,
+            crossProcessEnabled: s.crossProcessEnabled,
+            crossProcess: s.crossProcess,
+            crossProcessShadowBias: s.crossProcessShadowBias,
+            crossProcessHighlightBias: s.crossProcessHighlightBias,
+            crossProcessSaturationBoost: s.crossProcessSaturationBoost,
+            crossProcessContrastBoost: s.crossProcessContrastBoost,
+            shoulderRolloffEnabled: s.shoulderRolloffEnabled,
+            shoulderRolloff: s.shoulderRolloff,
+            shoulderKneePoint: s.shoulderKneePoint,
+            shoulderStrength: s.shoulderStrength,
+            shoulderWarmth: s.shoulderWarmth,
+            veilingGlareEnabled: s.veilingGlareEnabled,
+            veilingGlare: s.veilingGlare,
+            veilingGlareBlurRatio: s.veilingGlareBlurRatio,
+            veilingGlareTint: s.veilingGlareTint,
+            veilingGlareContrastReduction: s.veilingGlareContrastReduction,
+            quickBokehEnabled: s.quickBokehEnabled,
+            quickBokeh: s.quickBokeh,
+            quickBokehAperture: s.quickBokehAperture,
+            quickBokehFocusPoint: s.quickBokehFocusPoint,
+            quickBokehUseDepth: s.quickBokehUseDepth,
+            apertureEnabled: s.apertureEnabled,
+            aperture: s.aperture,
+            apertureValue: s.apertureValue,
+            apertureFocusDisparity: s.apertureFocusDisparity,
+            apertureTransitionRange: s.apertureTransitionRange,
+            apertureShape: s.apertureShape,
+            apertureHighlightBoost: s.apertureHighlightBoost,
+            apertureSwirlAmount: s.apertureSwirlAmount,
+            apertureUseDepth: s.apertureUseDepth,
+            subjectIsolationEnabled: s.subjectIsolationEnabled,
+            subjectIsolation: s.subjectIsolation,
+            subjectIsolationSubjectSat: s.subjectIsolationSubjectSat,
+            subjectIsolationBackgroundSat: s.subjectIsolationBackgroundSat,
+            subjectIsolationSubjectExp: s.subjectIsolationSubjectExp,
+            subjectIsolationBackgroundExp: s.subjectIsolationBackgroundExp,
+            subjectIsolationSubjectHue: s.subjectIsolationSubjectHue,
+            subjectIsolationBackgroundHue: s.subjectIsolationBackgroundHue,
+            subjectIsolationFeather: s.subjectIsolationFeather,
+            subjectIsolationInvert: s.subjectIsolationInvert,
+            subjectIsolationUseDepth: s.subjectIsolationUseDepth,
+            depthAtmosphereEnabled: s.depthAtmosphereEnabled,
+            depthAtmosphere: s.depthAtmosphere,
+            depthAtmosphereDensity: s.depthAtmosphereDensity,
+            depthAtmosphereHazeColor: s.depthAtmosphereHazeColor,
+            depthAtmosphereNearDisparity: s.depthAtmosphereNearDisparity,
+            depthAtmosphereFarDisparity: s.depthAtmosphereFarDisparity,
+            depthAtmosphereUseDepth: s.depthAtmosphereUseDepth,
+            tiltShiftEnabled: s.tiltShiftEnabled,
+            tiltShift: s.tiltShift,
+            tiltShiftFocusBandY: s.tiltShiftFocusBandY,
+            tiltShiftBandWidth: s.tiltShiftBandWidth,
+            tiltShiftTransitionWidth: s.tiltShiftTransitionWidth,
+            tiltShiftTiltAngle: s.tiltShiftTiltAngle,
+            tiltShiftMaxBlurRadius: s.tiltShiftMaxBlurRadius,
+            tiltShiftUseDepth: s.tiltShiftUseDepth,
+            tiltShiftDepthBlendStrength: s.tiltShiftDepthBlendStrength,
+            tiltShiftFocusDisparity: s.tiltShiftFocusDisparity,
+            tiltShiftDepthTransitionRange: s.tiltShiftDepthTransitionRange,
+            halationUseDepth: s.halationUseDepth,
+            halationDepthGateMin: s.halationDepthGateMin,
+            halationDepthGateMax: s.halationDepthGateMax,
+            halationDepthFeather: s.halationDepthFeather,
+            grainUseDepth: s.grainUseDepth,
+            grainFocusDisparity: s.grainFocusDisparity,
+            grainFocusGrainScale: s.grainFocusGrainScale,
+            grainDefocusGrainScale: s.grainDefocusGrainScale,
+            chromaticAberrationUseDepth: s.chromaticAberrationUseDepth,
+            chromaticAberrationFocusDisparity: s.chromaticAberrationFocusDisparity,
+            chromaticAberrationOutOfFocusBoost: s.chromaticAberrationOutOfFocusBoost,
+            sabattierEnabled: s.sabattierEnabled,
+            sabattier: s.sabattier,
+            sabattierReverseThreshold: s.sabattierReverseThreshold,
+            sabattierReverseStrength: s.sabattierReverseStrength,
+            sabattierEdgeThreshold: s.sabattierEdgeThreshold,
+            sabattierEdgeBoost: s.sabattierEdgeBoost,
+            reticulationEnabled: s.reticulationEnabled,
+            reticulation: s.reticulation,
+            reticulationCellSize: s.reticulationCellSize,
+            reticulationEdgeWidth: s.reticulationEdgeWidth,
+            reticulationBumpStrength: s.reticulationBumpStrength,
+            reticulationDarkAmount: s.reticulationDarkAmount,
+            reticulationSeed: s.reticulationSeed,
+            newtonRingsEnabled: s.newtonRingsEnabled,
+            newtonRings: s.newtonRings,
+            newtonRingsCenterX: s.newtonRingsCenterX,
+            newtonRingsCenterY: s.newtonRingsCenterY,
+            newtonRingsSpacing: s.newtonRingsSpacing,
+            newtonRingsStrength: s.newtonRingsStrength,
+            newtonRingsFlatRegionSensitivity: s.newtonRingsFlatRegionSensitivity,
+            irAerochromeEnabled: s.irAerochromeEnabled,
+            irAerochrome: s.irAerochrome,
+            irAerochromeFoliageStrength: s.irAerochromeFoliageStrength,
+            irAerochromeSkyStrength: s.irAerochromeSkyStrength,
+            irAerochromeSkinStrength: s.irAerochromeSkinStrength,
+            irAerochromeFoliageDetectThreshold: s.irAerochromeFoliageDetectThreshold,
+            polaroidBorderEnabled: s.polaroidBorderEnabled,
+            polaroidBorderAgedness: s.polaroidBorderAgedness,
+            sprocketHoleEnabled: s.sprocketHoleEnabled,
+            sprocketHoleIntensity: s.sprocketHoleIntensity,
+            toneCurve: s.toneCurve,
+            hslAdjustments: s.hslAdjustments,
+            hslImplementation: s.hslImplementation,
             enabledMask: s.enabledMask
         )
         return PhotoEdit(snapshot: newSnapshot)
