@@ -1560,11 +1560,13 @@ nonisolated enum DNGParser {
     ) {
         switch try dualCalibrationState(lookup: lookup, reader: reader) {
             case .supported(let calibration):
-                // Dual-illuminant recompute is not modeled in this pass, so the file
-                // carries no white-balance model and its WB edits stay on the
-                // compatibility decoder (see `RAWWhiteBalanceModel`).
+                // Dual-illuminant files now carry a native white-balance model too, so a
+                // temperature/tint edit recomputes `cameraToWorkingRGB` on the engine's
+                // identity-anchored relative-gain path instead of the compatibility decoder
+                // (see `RAWWhiteBalanceModel` / `dualCameraToWorking`).
                 let transforms = try dualIlluminantColorTransforms(calibration)
-                return (transforms.cameraToRIMM, transforms.cameraToWorking, nil)
+                let whiteBalanceModel = dualWhiteBalanceModel(calibration: calibration)
+                return (transforms.cameraToRIMM, transforms.cameraToWorking, whiteBalanceModel)
             case .unsupported:
                 throw DNGError.unsupportedFeature(
                     DNGNativeBlocker.multipleCalibrationIlluminants.featureDescription
@@ -1672,6 +1674,35 @@ nonisolated enum DNGParser {
         return (Float(min(max(temperature, 2000), 25000)), 0)
     }
 
+    /// Builds the dual-illuminant native white-balance model.
+    ///
+    /// The representative `colorMatrix` that the engine's relative-gain path feeds through
+    /// `cameraNeutral` is `calibration.first.combinedColorMatrix` (the same dual
+    /// representative the transforms use). The recompute itself re-runs the full dual solve
+    /// via `dualCameraToWorking`, and the stored `asShotNeutral` is the exact AsShotNeutral
+    /// tuple, so recomposing at the as-shot neutral reproduces `cameraToWorkingRGB`
+    /// byte-for-byte (the dual identity anchor).
+    nonisolated private static func dualWhiteBalanceModel(
+        calibration: DualCalibration
+    ) -> RAWWhiteBalanceModel {
+        let colorMatrix = calibration.first.combinedColorMatrix
+        let anchor = asShotWhiteBalancePoint(
+            colorMatrix: colorMatrix,
+            asShotNeutral: calibration.asShotNeutral
+        )
+        return RAWWhiteBalanceModel(
+            asShotNeutral: SIMD3(
+                calibration.asShotNeutral.0,
+                calibration.asShotNeutral.1,
+                calibration.asShotNeutral.2
+            ),
+            colorMatrix: colorMatrix,
+            asShotTemperatureK: anchor.temperatureK,
+            asShotTint: anchor.tint,
+            configuration: .dual(calibration: calibration)
+        )
+    }
+
     /// Applies the fixed RIMM/D50 → D65 → Display P3 tail shared by every profile path.
     ///
     /// Exposed to `RAWWhiteBalanceModel`, which recomposes `cameraToXYZD50` for a target
@@ -1708,7 +1739,46 @@ nonisolated enum DNGParser {
     nonisolated private static func dualIlluminantColorTransforms(
         _ calibration: DualCalibration
     ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
-        let white = try dualIlluminantWhite(calibration)
+        // The as-shot camera neutral is the recorded AsShotNeutral; both outputs share the
+        // one `cameraToXYZD50`, so the RIMM and Working matrices stay mutually consistent.
+        let cameraToXYZD50 = try dualCameraToXYZD50(
+            calibration: calibration,
+            cameraNeutral: calibration.asShotNeutral
+        )
+        return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+    }
+
+    /// Rebuilds the dual-illuminant `cameraToWorkingRGB` for a supplied raw-camera neutral.
+    ///
+    /// The parse-time path calls this with the recorded AsShotNeutral; the native
+    /// white-balance model (`RAWWhiteBalanceModel.dual`) calls it with a shifted target
+    /// neutral. Both go through the identical `dualCameraToXYZD50` + `outputColorTransforms`
+    /// composition, so recomputing at the as-shot neutral reproduces the parsed matrix
+    /// bit-for-bit (the dual identity anchor).
+    nonisolated static func dualCameraToWorking(
+        calibration: DualCalibration,
+        cameraNeutral: SIMD3<Float>
+    ) throws -> RAWMatrix3x3 {
+        let cameraToXYZD50 = try dualCameraToXYZD50(
+            calibration: calibration,
+            cameraNeutral: (cameraNeutral.x, cameraNeutral.y, cameraNeutral.z)
+        )
+        return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50).cameraToWorking
+    }
+
+    /// Composes `cameraToXYZD50` for a dual-illuminant calibration at a raw-camera neutral.
+    ///
+    /// Solves the white chromaticity the interpolated combined ColorMatrix inverse-maps
+    /// `cameraNeutral` to (`dualIlluminantWhite`), interpolates the calibration at that
+    /// reciprocal-temperature weight, re-derives the normalized camera white, and composes
+    /// `ForwardMatrix · whiteBalance · cameraToReference` (or the ColorMatrix adaptation
+    /// fallback). Extracted from the parse-time transforms so the white-balance model can
+    /// retarget it from an arbitrary neutral while the as-shot call stays byte-exact.
+    nonisolated private static func dualCameraToXYZD50(
+        calibration: DualCalibration,
+        cameraNeutral: (Float, Float, Float)
+    ) throws -> RAWMatrix3x3 {
+        let white = try dualIlluminantWhite(calibration, cameraNeutral: cameraNeutral)
         let weight = try calibrationWeight(for: white, calibration: calibration)
         let colorMatrix = RAWMatrix3x3.interpolating(
             calibration.first.combinedColorMatrix,
@@ -1741,7 +1811,6 @@ nonisolated enum DNGParser {
             min(max(unscaledCameraWhite.2 / maximumWhite, 0.001), 1)
         )
 
-        let cameraToXYZD50: RAWMatrix3x3
         if let forwardMatrix {
             let referenceToCamera = calibration.analogBalance.multiplied(by: cameraCalibration)
             let cameraToReference = try referenceToCamera.inverse()
@@ -1754,17 +1823,15 @@ nonisolated enum DNGParser {
                 1 / referenceNeutral.1,
                 1 / referenceNeutral.2
             )
-            cameraToXYZD50 =
+            return
                 forwardMatrix
                 .multiplied(by: whiteBalance)
                 .multiplied(by: cameraToReference)
-        } else {
-            cameraToXYZD50 = try colorMatrixCameraToXYZD50(
-                colorMatrix: colorMatrix,
-                white: white
-            )
         }
-        return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+        return try colorMatrixCameraToXYZD50(
+            colorMatrix: colorMatrix,
+            white: white
+        )
     }
 
     /// DNG's adapt-in-XYZ fallback when a three-channel profile has no ForwardMatrix.
@@ -1809,7 +1876,8 @@ nonisolated enum DNGParser {
     }
 
     nonisolated private static func dualIlluminantWhite(
-        _ calibration: DualCalibration
+        _ calibration: DualCalibration,
+        cameraNeutral: (Float, Float, Float)
     ) throws -> Chromaticity {
         var last = Chromaticity(x: 0.3457, y: 0.3585)
         for pass in 0..<30 {
@@ -1819,7 +1887,7 @@ nonisolated enum DNGParser {
                 calibration.second.combinedColorMatrix,
                 weight: weight
             )
-            let xyz = try colorMatrix.inverse().applying(to: calibration.asShotNeutral)
+            let xyz = try colorMatrix.inverse().applying(to: cameraNeutral)
             var next = try xyzToXY(xyz)
             if abs(next.x - last.x) + abs(next.y - last.y) < 0.000_000_1 {
                 return next
@@ -2501,14 +2569,18 @@ nonisolated private enum DualCalibrationState: Sendable {
     case unsupported
 }
 
-nonisolated private struct DualCalibration: Sendable {
+/// Dual-illuminant calibration carried into `RAWWhiteBalanceModel.Configuration.dual` so
+/// the native white-balance recompute can re-run the reciprocal-temperature interpolation
+/// for a retargeted neutral. `internal` (not `private`) for that cross-file reference; the
+/// stored matrices are value types, so the model copies it by value.
+nonisolated struct DualCalibration: Sendable {
     let asShotNeutral: (Float, Float, Float)
     let analogBalance: RAWMatrix3x3
     let first: DualCalibrationPoint
     let second: DualCalibrationPoint
 }
 
-nonisolated private struct DualCalibrationPoint: Sendable {
+nonisolated struct DualCalibrationPoint: Sendable {
     let temperature: Double
     let combinedColorMatrix: RAWMatrix3x3
     let cameraCalibration: RAWMatrix3x3

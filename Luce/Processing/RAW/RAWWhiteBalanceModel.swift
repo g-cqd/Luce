@@ -7,9 +7,11 @@ import Foundation
 /// on the CPU for a new target neutral; the Metal `raw_develop` kernel is unchanged (it
 /// already consumes `m00..m22`).
 ///
-/// Only the single-illuminant profile is modeled here. Dual-illuminant files build no
-/// model (`DNGParser` stores `nil`), so their white-balance edits stay on the
-/// compatibility decoder — see the notes in `DNGParser.cameraColorTransforms`.
+/// Both single- and dual-illuminant profiles are modeled. The single path recomposes
+/// `ForwardMatrix · whiteBalance · cameraToReference` directly; the dual path re-runs the
+/// reciprocal-temperature interpolation through `DNGParser.dualCameraToWorking`. Only files
+/// whose profile is still unmodelable build no model (`DNGParser` stores `nil`) and keep
+/// their white-balance edits on the compatibility decoder.
 nonisolated struct RAWWhiteBalanceModel: Sendable {
     /// The per-illuminant data needed to rebuild `cameraToWorkingRGB` for a target neutral.
     nonisolated enum Configuration: Sendable {
@@ -19,6 +21,14 @@ nonisolated struct RAWWhiteBalanceModel: Sendable {
         ///   exactly as `cameraColorTransforms` composed it so the anchor is byte-exact.
         /// - `cameraToReference`: `inverse(AnalogBalance · CameraCalibration1)`.
         case single(forward: RAWMatrix3x3, cameraToReference: RAWMatrix3x3)
+
+        /// Dual-illuminant profile.
+        ///
+        /// Carries the whole `DualCalibration` so `cameraToWorking(forTargetNeutral:)` can
+        /// re-run the reciprocal-temperature interpolation for a retargeted neutral through
+        /// `DNGParser.dualCameraToWorking`. Recomposing at the as-shot neutral reproduces the
+        /// parsed matrix bit-for-bit (both go through the identical parser composition).
+        case dual(calibration: DualCalibration)
     }
 
     /// AsShotNeutral (tag 50728): the raw camera neutral recorded in-camera.
@@ -54,9 +64,9 @@ nonisolated struct RAWWhiteBalanceModel: Sendable {
 
     /// Rebuilds `cameraToWorkingRGB` so that `targetNeutral` maps to display neutral.
     ///
-    /// The single path mirrors `DNGParser.cameraColorTransforms` step for step, so
-    /// passing the original `asShotNeutral` reproduces the parse-time matrix
-    /// byte-for-byte (the identity anchor).
+    /// The single path mirrors `DNGParser.cameraColorTransforms` step for step and the dual
+    /// path re-runs `DNGParser.dualCameraToWorking`; either way, passing the original
+    /// `asShotNeutral` reproduces the parse-time matrix byte-for-byte (the identity anchor).
     nonisolated func cameraToWorking(
         forTargetNeutral targetNeutral: SIMD3<Float>
     ) throws -> RAWMatrix3x3 {
@@ -78,6 +88,14 @@ nonisolated struct RAWWhiteBalanceModel: Sendable {
                     .multiplied(by: whiteBalance)
                     .multiplied(by: cameraToReference)
                 return try DNGParser.outputColorTransforms(cameraToXYZD50: cameraToXYZD50).cameraToWorking
+            case .dual(let calibration):
+                // The dual solve re-runs the full reciprocal-temperature interpolation for
+                // `targetNeutral`; passing the as-shot neutral reproduces the parse-time
+                // matrix bit-for-bit (identical parser composition).
+                return try DNGParser.dualCameraToWorking(
+                    calibration: calibration,
+                    cameraNeutral: targetNeutral
+                )
         }
     }
 
