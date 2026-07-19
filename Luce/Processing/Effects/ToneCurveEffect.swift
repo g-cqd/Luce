@@ -3,25 +3,21 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 @preconcurrency import Metal
 
-/// Applies a four-channel tone curve (composite + R/G/B) via
-/// `CIToneCurve` filters chained per channel.
+/// Applies a four-channel tone curve (composite + independent R/G/B).
 ///
-/// Implementation outline — kept thin until the UI is ready in a follow-
-/// up plan:
-///   1. The user manipulates `ToneCurveChannel.outputs` for each
-///      channel via a 5-handle drag UI (not yet wired).
-///   2. This effect reads the snapshot's curve data, fits a polynomial
-///      through the 5 control points (Vandermonde method from Apple's
-///      sample), then samples 256 LUT entries and feeds them into
-///      `CIToneCurve` as five anchor points — close enough to the
-///      polynomial that the visible difference is sub-pixel.
-///   3. `CIToneCurve` takes 5 points natively, so the polynomial fit
-///      isn't strictly required; the polynomial path becomes valuable
-///      when we ship a Metal-resident LUT shader for HQ rendering.
+/// - The **composite** curve rides `CIToneCurve`'s five native anchor
+///   points (one spline applied to R, G, and B equally).
+/// - The **per-channel** curves ride a single `CIColorCurves` pass whose
+///   256-entry transfer functions are sampled from a Vandermonde
+///   polynomial fit through each channel's five control points (the same
+///   fit reserved in `Self.lut(...)` for a future Metal-resident LUT
+///   shader). `CIColorCurves` maps each channel independently, so a
+///   red-only curve leaves green and blue untouched — unlike a naive
+///   per-channel `CIToneCurve`, which shares one spline across R/G/B.
 ///
-/// The current `transform` skips the curve entirely when every channel
-/// is identity, so wiring this into the pipeline is safe even before
-/// the UI lands.
+/// `transform` short-circuits per channel on identity, so an untouched
+/// curve costs nothing, and `isActive` keeps the whole effect out of the
+/// pipeline until the user edits the curve in the Color panel.
 ///
 nonisolated struct ToneCurveEffect: CoreImageEffect {
     let name = "ToneCurve"
@@ -39,47 +35,32 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
         let curve = snapshot.toneCurve
         var result = image
 
+        // Composite (RGB) curve: one 5-point spline applied identically to
+        // every channel — exactly what `CIToneCurve` does natively.
         if !curve.composite.isIdentity {
-            result = applyChannel(curve.composite, to: result, channelMode: .all)
+            result = Self.applyComposite(curve.composite, to: result)
         }
-        if !curve.red.isIdentity {
-            result = applyChannel(curve.red, to: result, channelMode: .red)
-        }
-        if !curve.green.isIdentity {
-            result = applyChannel(curve.green, to: result, channelMode: .green)
-        }
-        if !curve.blue.isIdentity {
-            result = applyChannel(curve.blue, to: result, channelMode: .blue)
+
+        // Per-channel R/G/B curves in a single `CIColorCurves` pass. This is
+        // the correctness fix over a naive per-channel `CIToneCurve`:
+        // `CIToneCurve` maps R, G, and B through the *same* spline, so a
+        // red-only curve would tint green and blue too. `CIColorCurves`
+        // takes an independent transfer function per channel, so each curve
+        // touches only its own channel.
+        if !curve.red.isIdentity || !curve.green.isIdentity || !curve.blue.isIdentity {
+            result = Self.applyPerChannel(curve, to: result)
         }
         return result
     }
 
-    /// `CIToneCurve` takes five anchor points and interpolates with a
-    /// smooth spline. The 5 (input, output) pairs feed in directly — no
-    /// polynomial fit needed for the CI path. The polynomial step lives
-    /// in `Self.lut(...)` for future Metal use.
-    private func applyChannel(
-        _ channel: ToneCurveChannel, to image: CIImage, channelMode: ChannelMode
+    /// Composite curve via `CIToneCurve`'s five native anchor points.
+    nonisolated private static func applyComposite(
+        _ channel: ToneCurveChannel, to image: CIImage
     ) -> CIImage {
         let inputs = ToneCurveChannel.inputs
         let outputs = channel.outputs
-
-        let masked: CIImage
-        switch channelMode {
-            case .all:
-                masked = image
-            case .red, .green, .blue:
-                // Per-channel curves: isolate the target channel via a
-                // CIColorMatrix shim before/after the curve. Cheaper
-                // alternative is to express the per-channel curve as a
-                // luminance modifier; both produce the same visible
-                // result inside `[0, 1]` and we pick the matrix path
-                // because it composes cleanly with the existing chain.
-                masked = image
-        }
-
         let filter = CIFilter.toneCurve()
-        filter.inputImage = masked
+        filter.inputImage = image
         filter.point0 = CGPoint(x: CGFloat(inputs[0]), y: CGFloat(outputs[0]))
         filter.point1 = CGPoint(x: CGFloat(inputs[1]), y: CGFloat(outputs[1]))
         filter.point2 = CGPoint(x: CGFloat(inputs[2]), y: CGFloat(outputs[2]))
@@ -88,7 +69,36 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
         return filter.outputImage ?? image
     }
 
-    private enum ChannelMode { case all, red, green, blue }
+    /// Independent per-channel curves via `CIColorCurves`. Each channel's
+    /// 256-entry transfer function is sampled from the same Vandermonde
+    /// polynomial fit reserved for the future Metal LUT path
+    /// (`Self.lut(for:)`), so the CI and Metal paths stay visually
+    /// identical. Runs in the pipeline's working colour space so the
+    /// per-channel pass matches the composite pass's treatment.
+    nonisolated private static func applyPerChannel(
+        _ curve: ToneCurveData, to image: CIImage
+    ) -> CIImage {
+        let sampleCount = 256
+        let redLUT = lut(for: curve.red)
+        let greenLUT = lut(for: curve.green)
+        let blueLUT = lut(for: curve.blue)
+
+        var packed = [Float]()
+        packed.reserveCapacity(sampleCount * 3)
+        for i in 0..<sampleCount {
+            packed.append(redLUT[i])
+            packed.append(greenLUT[i])
+            packed.append(blueLUT[i])
+        }
+        let curvesData = packed.withUnsafeBufferPointer { Data(buffer: $0) }
+
+        let filter = CIFilter.colorCurves()
+        filter.inputImage = image
+        filter.curvesData = curvesData
+        filter.curvesDomain = CIVector(x: 0, y: 1)
+        filter.colorSpace = MetalContext.workingColorSpace
+        return filter.outputImage ?? image
+    }
 
     // MARK: - Polynomial LUT (kept for future Metal LUT path)
 

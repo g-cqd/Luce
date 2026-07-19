@@ -285,33 +285,89 @@ final class AdjustmentPresenter {
         session.document.photoEdit.snapshot[keyPath: keyPath] != baseline[keyPath: keyPath]
     }
 
-    // MARK: - Tone curve / Color Mix bindings
+    // MARK: - Tone curve intents (debounced history)
 
-    /// Two-way binding into a single tone-curve channel (composite /
-    /// R / G / B). The setter triggers a snapshot enqueue + history
-    /// commit just like a slider edit.
-    func toneCurveBinding(
-        for keyPath: WritableKeyPath<ToneCurveData, ToneCurveChannel>
-    ) -> Binding<ToneCurveChannel> {
+    /// Live control-point outputs for one tone-curve channel — the editor's
+    /// read path.
+    func toneCurveOutputs(
+        for channel: WritableKeyPath<ToneCurveData, ToneCurveChannel>
+    ) -> [Float] {
+        session.document.parameters.toneCurve[keyPath: channel].outputs
+    }
+
+    /// Whether the whole tone curve is untouched.
+    var isToneCurveIdentity: Bool {
+        session.document.parameters.toneCurve.isIdentity
+    }
+
+    /// Moves one control point of a tone-curve channel. Enqueues a live
+    /// preview immediately and *debounces* the history commit (100 ms), so a
+    /// handle drag coalesces into a single undo step rather than one entry
+    /// per frame — matching the coalescing `updateRenderedParameter` gives
+    /// slider drags.
+    func updateToneCurve(
+        channel: WritableKeyPath<ToneCurveData, ToneCurveChannel>,
+        pointIndex: Int,
+        output: Float
+    ) {
+        var data = session.document.parameters.toneCurve
+        guard pointIndex >= 0, pointIndex < data[keyPath: channel].outputs.count else { return }
+        let clamped = min(max(output, 0), 1)
+        guard abs(data[keyPath: channel].outputs[pointIndex] - clamped) > 1e-5 else { return }
+        data[keyPath: channel].outputs[pointIndex] = clamped
+        session.document.parameters.toneCurve = data
+        session.scheduleSnapshotEnqueue()
+        scheduleHistoryCommit()
+    }
+
+    /// Resets one tone-curve channel to identity (immediate commit — a
+    /// discrete gesture with nothing to coalesce).
+    func resetToneCurve(channel: WritableKeyPath<ToneCurveData, ToneCurveChannel>) {
+        guard !session.document.parameters.toneCurve[keyPath: channel].isIdentity else { return }
+        session.document.parameters.toneCurve[keyPath: channel] = .identity
+        session.scheduleSnapshotEnqueue()
+        commitCurrentSnapshotToHistory()
+    }
+
+    // MARK: - HSL / Color Mix intents (debounced history)
+
+    /// Two-way binding into one component (hue / saturation / luminance) of
+    /// one HSL band. Writes enqueue a live preview and debounce the history
+    /// commit, so a slider drag is a single undo step.
+    func hslBinding(
+        _ band: HSLBand,
+        _ component: WritableKeyPath<HSLAdjustment, Float>
+    ) -> Binding<Float> {
         Binding(
-            get: { self.session.document.parameters.toneCurve[keyPath: keyPath] },
-            set: { newValue in
-                self.session.document.parameters.toneCurve[keyPath: keyPath] = newValue
-                self.session.enqueueCurrentSnapshot()
-                self.commitCurrentSnapshotToHistory()
-            }
+            get: { self.session.document.parameters.hslAdjustments[band][keyPath: component] },
+            set: { self.updateHSL(band, component, to: $0) }
         )
     }
 
-    /// Two-way binding into a single HSL band's adjustment.
-    func hslBinding(for band: HSLBand) -> Binding<HSLAdjustment> {
-        Binding(
-            get: { self.session.document.parameters.hslAdjustments[band] },
-            set: { newValue in
-                self.session.document.parameters.hslAdjustments[band] = newValue
-                self.session.enqueueCurrentSnapshot()
-                self.commitCurrentSnapshotToHistory()
-            }
-        )
+    func updateHSL(
+        _ band: HSLBand,
+        _ component: WritableKeyPath<HSLAdjustment, Float>,
+        to value: Float
+    ) {
+        var adjustment = session.document.parameters.hslAdjustments[band]
+        let clamped = min(max(value, -1), 1)
+        guard abs(adjustment[keyPath: component] - clamped) > 1e-5 else { return }
+        adjustment[keyPath: component] = clamped
+        session.document.parameters.hslAdjustments[band] = adjustment
+        session.scheduleSnapshotEnqueue()
+        scheduleHistoryCommit()
+    }
+
+    /// Resets one HSL band to identity (immediate commit).
+    func resetHSLBand(_ band: HSLBand) {
+        guard !session.document.parameters.hslAdjustments[band].isIdentity else { return }
+        session.document.parameters.hslAdjustments[band] = .identity
+        session.scheduleSnapshotEnqueue()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// Whether a given band is untouched — drives per-band reset chrome.
+    func isHSLBandIdentity(_ band: HSLBand) -> Bool {
+        session.document.parameters.hslAdjustments[band].isIdentity
     }
 }

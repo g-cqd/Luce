@@ -62,4 +62,53 @@ struct ToneCurveEffectTests {
         // gets composed — the call site relies on this to skip allocation.
         #expect(output.extent == input.extent)
     }
+
+    /// Regression guard for the per-channel isolation bug: the old code
+    /// applied a per-channel curve through `CIToneCurve`, which maps R, G,
+    /// and B through the *same* spline — so a red-only curve tinted green
+    /// and blue too. The fix routes per-channel curves through
+    /// `CIColorCurves`. Rendering baseline vs a red-only lift in the working
+    /// colour space (no cross-channel matrix) must move red and leave green
+    /// and blue put.
+    @Test("A red-only curve changes only the red channel")
+    func perChannelCurveTouchesOnlyItsChannel() {
+        let effect = ToneCurveEffect()
+        let context = CIContext(options: [
+            .workingColorSpace: MetalContext.workingColorSpace
+        ])
+        // Distinct channels so a leak into green/blue is unambiguous.
+        let input = CIImage(color: CIColor(red: 0.3, green: 0.6, blue: 0.9))
+            .cropped(to: CGRect(x: 0, y: 0, width: 2, height: 2))
+
+        let base = Self.sample(
+            effect.transform(input, snapshot: .identity, width: 2, height: 2), context: context)
+
+        var curve = ToneCurveData.identity
+        curve.red.outputs = [0.0, 0.6, 0.85, 0.95, 1.0]  // strong red lift
+        let redLift = Self.sample(
+            effect.transform(
+                input, snapshot: EditSnapshot(toneCurve: curve), width: 2, height: 2),
+            context: context)
+
+        #expect(abs(redLift.r - base.r) > 0.02)  // red moved
+        #expect(abs(redLift.g - base.g) < 0.01)  // green untouched
+        #expect(abs(redLift.b - base.b) < 0.01)  // blue untouched
+    }
+
+    /// Renders a CIImage's top-left pixel to RGBA float in the working
+    /// colour space (so channels are read back without a gamut matrix mix).
+    private static func sample(
+        _ image: CIImage, context: CIContext
+    ) -> (r: Float, g: Float, b: Float) {
+        var pixel = [Float](repeating: 0, count: 4)
+        context.render(
+            image,
+            toBitmap: &pixel,
+            rowBytes: 16,
+            bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            format: .RGBAf,
+            colorSpace: MetalContext.workingColorSpace
+        )
+        return (pixel[0], pixel[1], pixel[2])
+    }
 }
