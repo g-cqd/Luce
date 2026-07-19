@@ -61,17 +61,27 @@ nonisolated final class ProcessingCoordinator: Sendable {
     /// direct-construction / test call sites that don't observe failures.
     private let onRenderError: (@Sendable (any Error) async -> Void)?
 
+    /// Fired (off the main actor) when an enqueued snapshot is skipped as a
+    /// duplicate of the frame already on screen. `enqueue` callers set the
+    /// owner's "processing" flag optimistically at enqueue time, but a no-op
+    /// enqueue produces no frame to clear it — so the owner wires this to
+    /// reset the flag and stop the spinner latching. `nil` for the
+    /// direct-construction / test call sites.
+    private let onNoWorkNeeded: (@Sendable () async -> Void)?
+
     // MARK: - Initialization
 
     init(
         effects: ContiguousArray<AnyImageEffect>,
         metal: MetalContext? = nil,
         frames: ContiguousArray<AnyFrame> = ImagePipeline.defaultFrames(),
-        onRenderError: (@Sendable (any Error) async -> Void)? = nil
+        onRenderError: (@Sendable (any Error) async -> Void)? = nil,
+        onNoWorkNeeded: (@Sendable () async -> Void)? = nil
     ) {
         self.effects = effects
         self.frames = frames
         self.onRenderError = onRenderError
+        self.onNoWorkNeeded = onNoWorkNeeded
         if let metal {
             self.metal = metal
         } else {
@@ -121,13 +131,23 @@ nonisolated final class ProcessingCoordinator: Sendable {
             // effects consume a fully-effective snapshot.
             let snapshot = rawSnapshot.masked()
 
-            // Deduplicate: skip if identical to last processed snapshot
-            let isDuplicate = lastProcessedSnapshot.withLock { last in
-                if last == snapshot { return true }
-                last = snapshot
-                return false
+            // Deduplicate against the last snapshot that actually reached
+            // the render stream. Compare only — do NOT advance the memory
+            // here. Advancing eagerly (before the frame is produced) is a
+            // latent bug: a render that then throws (transient GPU failure)
+            // or whose downstream conversion is cancelled yields no frame,
+            // yet the memory would record this snapshot as "processed" — so
+            // the settled, identical re-enqueue is skipped as a duplicate
+            // and the canvas never updates until a *distinct* value nudges
+            // it. That is the "touch the slider twice to see the change" bug.
+            let isDuplicate = lastProcessedSnapshot.withLock { $0 == snapshot }
+            if isDuplicate {
+                // The identical frame is already on screen. Clear the owner's
+                // optimistic "processing" flag so a no-op enqueue can't latch
+                // the spinner.
+                await onNoWorkNeeded?()
+                continue
             }
-            if isDuplicate { continue }
 
             do {
                 let result = try await processSnapshot(
@@ -136,11 +156,17 @@ nonisolated final class ProcessingCoordinator: Sendable {
                     cachedInput: inputTexture,
                     textureIsAuthoritative: sourceTexture != nil
                 )
+                // Commit the dedup memory only now that a frame is on its way
+                // to the UI, so a failed / cancelled render leaves the settled
+                // value eligible to re-render on the next identical enqueue.
+                lastProcessedSnapshot.withLock { $0 = snapshot }
                 renderContinuation.yield(result)
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
                 // Surface the failure so the owner can clear any "processing"
-                // state — no frame will reach `renderStream` to do it.
+                // state — no frame will reach `renderStream` to do it. The
+                // dedup memory is intentionally NOT advanced, so re-enqueuing
+                // the same snapshot retries rather than silently skips.
                 await onRenderError?(error)
             }
         }

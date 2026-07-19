@@ -222,6 +222,9 @@ final class EditorSession {
             metal: self.metal,
             onRenderError: { [weak self] _ in
                 await self?.handleRenderFailure()
+            },
+            onNoWorkNeeded: { [weak self] in
+                await self?.handleRenderFailure()
             }
         )
         // Pre-seed in case depth resolved during a no-pipeline window
@@ -397,10 +400,11 @@ final class EditorSession {
         enqueueCurrentSnapshot()
     }
 
-    /// Wired into `ProcessingCoordinator.onRenderError`. `isProcessing` is
-    /// set true at enqueue and reset in the conversion loop once a frame
-    /// arrives; a render that throws yields no frame, so without this reset
-    /// the flag latches true and the UI spinner never clears.
+    /// Wired into `ProcessingCoordinator.onRenderError` *and*
+    /// `onNoWorkNeeded`. `isProcessing` is set true at enqueue and reset in
+    /// the conversion loop once a frame arrives; a render that throws — or a
+    /// duplicate enqueue that produces no new frame — would otherwise latch
+    /// the flag true and the UI spinner never clears.
     private func handleRenderFailure() {
         isProcessing = false
     }
