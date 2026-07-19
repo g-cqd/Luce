@@ -318,78 +318,27 @@ final class ImagePipeline: Sendable {
         )
     }
 
-    /// Worst-case live-set across the chain: `LocalContrastEffect` peaks
-    /// at six concurrent temps inside one `apply`; +1 for the input
-    /// surviving the same scope; +1 for transient overlap when an
-    /// effect's output is allocated before its inputs are aliased. The
-    /// allocator falls back to direct `makeTexture` per allocation when
-    /// the heap is unavailable.
-    private nonisolated static let heapCapacity = 8
-
     private nonisolated func processMasked(
         inputTexture: MTLTexture,
         snapshot: EditSnapshot,
         depthData: DepthData? = nil,
         referenceDiagonal: Float? = nil
     ) async throws -> CIImage {
-        let commandBuffer = try metal.makeCommandBuffer()
-
-        let w = inputTexture.width
-        let h = inputTexture.height
-
-        // Per-process heap pools intermediate temps in one contiguous
-        // VM region. `makeHeap` returns nil under memory pressure; the
-        // allocator falls back to direct `makeTexture` transparently.
-        let heap = metal.makeHeap(width: w, height: h, capacity: Self.heapCapacity)
-        let allocator = HeapTextureAllocator(metal: metal, heap: heap, width: w, height: h)
-
-        // Size-scaled effects (grain, halation, blur radii, …) key off the
-        // *full image* diagonal so they render at the same relative scale
-        // regardless of the tile being processed. For a full-frame render
-        // (base preview, export) that is the input texture's own diagonal;
-        // for an HQ zoom crop the caller passes the full source diagonal so
-        // the overlay matches the magnified base preview instead of
-        // re-scaling every film/lens effect to the crop.
-        let context = EffectContext(
+        // The effect/frame execution loop lives in `PipelineExecutor.run`,
+        // the single home shared with `ProcessingCoordinator` so the two
+        // paths cannot drift (same order, same allocator lifecycle, same
+        // command buffer, same error handling). Masking already happened
+        // upstream in the `process(...)` entry points, so `snapshot` here
+        // is fully effective.
+        try await PipelineExecutor.run(
+            inputTexture: inputTexture,
+            snapshot: snapshot,
+            effects: effects,
+            frames: frames,
             metal: metal,
-            commandBuffer: commandBuffer,
-            width: w,
-            height: h,
-            imageDiagonal: referenceDiagonal ?? sqrtf(Float(w * w + h * h)),
-            allocator: allocator,
-            depthData: depthData
+            depthData: depthData,
+            referenceDiagonal: referenceDiagonal
         )
-
-        var current = inputTexture
-
-        for effect in effects {
-            guard effect.isActive(for: snapshot) else { continue }
-            current = try effect.apply(input: current, snapshot: snapshot, context: context)
-            // Every previously-live intermediate other than `current` is
-            // consumed once `apply` returns. Marking them aliasable lets
-            // the heap reuse their slots for the next effect. Aliasing
-            // happens at chain granularity — mid-apply would race the
-            // composite's in-flight reads.
-            allocator.releaseAll(except: current)
-        }
-
-        // Frames composite onto the same command buffer but skip
-        // `allocator`: their output textures are larger than the input
-        // (image centred inside a border or perforation) and the heap
-        // was sized to input dimensions. No `releaseAll` between
-        // iterations because each frame emits a fresh larger texture
-        // that the heap couldn't alias anyway.
-        for frame in frames {
-            guard frame.isActive(for: snapshot) else { continue }
-            current = try frame.apply(input: current, snapshot: snapshot, context: context)
-        }
-
-        try await metal.commitAndWait(commandBuffer)
-
-        guard let result = metal.makeCIImage(from: current) else {
-            throw ImagePipelineError.outputConversionFailed
-        }
-        return result
     }
 
     // MARK: - Process (Legacy API)

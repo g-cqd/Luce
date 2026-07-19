@@ -229,56 +229,27 @@ nonisolated final class ProcessingCoordinator: Sendable {
         } else {
             inputTexture = try await metal.makeTexture(from: image)
         }
-        let width = inputTexture.width
-        let height = inputTexture.height
 
-        let commandBuffer = try metal.makeCommandBuffer()
-
-        // Capacity mirrors `ImagePipeline.heapCapacity` (worst-case
-        // live set). Allocator falls back to direct `makeTexture` when
-        // the heap is unavailable.
-        let heap = metal.makeHeap(width: width, height: height, capacity: 8)
-        let allocator = HeapTextureAllocator(
-            metal: metal, heap: heap, width: width, height: height
-        )
-
+        // Depth is a render input; read the latest payload under lock and
+        // thread it into the shared executor (the pipeline threads its own
+        // depth in through `process(...)`).
         let depthData = currentDepthData.withLock { $0 }
-        let context = EffectContext(
+
+        // The effect/frame execution loop is shared with
+        // `ImagePipeline.processMasked` via `PipelineExecutor.run`, so the
+        // live canvas renders identically to export and the HQ overlay
+        // (WYSIWYG parity): same effect order, same allocator lifecycle,
+        // same single command buffer, same terminal frame stage, same
+        // error handling. The coordinator always renders at the input's
+        // own diagonal (`referenceDiagonal` nil) and pools at the shared
+        // `heapCapacity`.
+        return try await PipelineExecutor.run(
+            inputTexture: inputTexture,
+            snapshot: snapshot,
+            effects: effects,
+            frames: frames,
             metal: metal,
-            commandBuffer: commandBuffer,
-            width: width,
-            height: height,
-            imageDiagonal: sqrtf(Float(width * width + height * height)),
-            allocator: allocator,
             depthData: depthData
         )
-
-        var current = inputTexture
-
-        for effect in effects {
-            guard effect.isActive(for: snapshot) else { continue }
-            current = try effect.apply(input: current, snapshot: snapshot, context: context)
-            // Consumed intermediates become aliasable for the next
-            // effect's allocations.
-            allocator.releaseAll(except: current)
-        }
-
-        // Frames composite onto the same command buffer but skip the
-        // allocator: their output textures are larger than the input (the
-        // heap is sized to input dims), and each frame emits a fresh
-        // larger texture the heap couldn't alias anyway. Mirrors
-        // `ImagePipeline.processMasked` so the live canvas renders frames
-        // identically to export and the HQ overlay (WYSIWYG parity).
-        for frame in frames {
-            guard frame.isActive(for: snapshot) else { continue }
-            current = try frame.apply(input: current, snapshot: snapshot, context: context)
-        }
-
-        try await metal.commitAndWait(commandBuffer)
-
-        guard let result = metal.makeCIImage(from: current) else {
-            throw ImagePipelineError.outputConversionFailed
-        }
-        return result
     }
 }
