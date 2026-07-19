@@ -59,12 +59,18 @@ nonisolated final class HeapTextureAllocator: Sendable {
         return fallback
     }
 
-    /// Marks every tracked texture aliasable except `keep` (the "current"
-    /// live texture handed off to the next effect). Called by the pipeline
-    /// between effect boundaries.
+    /// Marks every tracked *heap* texture aliasable except `keep` (the
+    /// "current" live texture handed off to the next effect). Called by the
+    /// pipeline between effect boundaries.
     ///
-    /// `makeAliasable()` is a no-op for textures allocated outside the
-    /// heap, so the fallback path is naturally safe.
+    /// Only heap-allocated textures are aliased: `makeAliasable()` on a
+    /// direct-allocation fallback (heap unavailable under memory pressure, or
+    /// a single texture larger than the heap cap) trips a Metal validation
+    /// assertion — "This resource was not allocated on a heap" — which aborts
+    /// a Debug run on large images. Non-heap fallbacks are simply dropped from
+    /// tracking here and reclaimed by ARC when this scope exits, so aliasing
+    /// them was never necessary. (The prior "no-op for non-heap textures"
+    /// assumption was false under the validation layer.)
     nonisolated func releaseAll(except keep: MTLTexture) {
         live.withLock { textures in
             var next: [MTLTexture] = []
@@ -72,7 +78,7 @@ nonisolated final class HeapTextureAllocator: Sendable {
             for texture in textures {
                 if texture === keep {
                     next.append(texture)
-                } else {
+                } else if texture.heap != nil {
                     texture.makeAliasable()
                 }
             }
@@ -97,7 +103,12 @@ nonisolated struct EffectContext: ~Copyable {
     nonisolated let width: Int
     nonisolated let height: Int
 
-    /// Diagonal of the image in pixels, used for resolution-independent radius scaling.
+    /// Diagonal (px) of the *full image* the current tile belongs to, used
+    /// for resolution-independent radius scaling. Equals the input texture's
+    /// own diagonal on a full-frame render (base preview, export); on an HQ
+    /// zoom crop the pipeline is handed the full source diagonal so grain,
+    /// halation, and blur radii match the magnified base preview instead of
+    /// rescaling to the crop.
     nonisolated let imageDiagonal: Float
 
     /// Pool that backs `makeTemp()`. Routed through a heap when the

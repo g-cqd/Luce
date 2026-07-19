@@ -215,7 +215,13 @@ struct ExportSettings: Sendable, Equatable {
     var embedHDRGainMap: Bool = true
 
     /// The target color space for export.
-    var colorSpace: ExportColorSpace = .sRGB
+    ///
+    /// Defaults to Display P3 to match the on-screen preview
+    /// (`AppSettings.previewColorSpace` also defaults to `.displayP3`), so a
+    /// fresh export is WYSIWYG rather than silently narrowing wide-gamut
+    /// edits to sRGB. Users who need sRGB for compatibility still select it
+    /// in the export sheet; the choice persists.
+    var colorSpace: ExportColorSpace = .displayP3
 
     // MARK: - Persistence
 

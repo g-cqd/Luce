@@ -42,10 +42,22 @@ struct ExportSheetContent: View {
                 guard let presenter,
                     let originalImage = presenter.document.originalImage
                 else { return nil }
+                // Mirror the live preview's snapshot post-processing so the
+                // exported file matches what the canvas showed (WYSIWYG).
+                // `EditorSession.enqueueCurrentSnapshot` injects the app-wide
+                // HSL strategy and honors the HDR preference; the raw
+                // `photoEdit.snapshot` is hard-pinned to `.colorCube` and
+                // carries the per-photo `hdrEnabled` unfiltered, so replicate
+                // both here.
+                var snapshot = presenter.document.photoEdit.snapshot
+                snapshot.hslImplementation = appSettings.hslImplementation
+                if appSettings.disableHDRRendering {
+                    snapshot.hdrEnabled = false
+                }
                 return ExportRequest(
                     image: originalImage,
                     rawData: presenter.document.rawData,
-                    snapshot: presenter.document.photoEdit.snapshot,
+                    snapshot: snapshot,
                     metadata: presenter.document.sourceMetadata,
                     settings: currentSettings,
                     baseName: presenter.exportBaseName,

@@ -309,10 +309,12 @@ final class ImagePipeline: Sendable {
     nonisolated func process(
         inputTexture: MTLTexture,
         snapshot rawSnapshot: EditSnapshot,
-        depthData: DepthData? = nil
+        depthData: DepthData? = nil,
+        referenceDiagonal: Float? = nil
     ) async throws -> CIImage {
         try await processMasked(
-            inputTexture: inputTexture, snapshot: rawSnapshot.masked(), depthData: depthData
+            inputTexture: inputTexture, snapshot: rawSnapshot.masked(),
+            depthData: depthData, referenceDiagonal: referenceDiagonal
         )
     }
 
@@ -327,7 +329,8 @@ final class ImagePipeline: Sendable {
     private nonisolated func processMasked(
         inputTexture: MTLTexture,
         snapshot: EditSnapshot,
-        depthData: DepthData? = nil
+        depthData: DepthData? = nil,
+        referenceDiagonal: Float? = nil
     ) async throws -> CIImage {
         let commandBuffer = try metal.makeCommandBuffer()
 
@@ -340,12 +343,19 @@ final class ImagePipeline: Sendable {
         let heap = metal.makeHeap(width: w, height: h, capacity: Self.heapCapacity)
         let allocator = HeapTextureAllocator(metal: metal, heap: heap, width: w, height: h)
 
+        // Size-scaled effects (grain, halation, blur radii, …) key off the
+        // *full image* diagonal so they render at the same relative scale
+        // regardless of the tile being processed. For a full-frame render
+        // (base preview, export) that is the input texture's own diagonal;
+        // for an HQ zoom crop the caller passes the full source diagonal so
+        // the overlay matches the magnified base preview instead of
+        // re-scaling every film/lens effect to the crop.
         let context = EffectContext(
             metal: metal,
             commandBuffer: commandBuffer,
             width: w,
             height: h,
-            imageDiagonal: sqrtf(Float(w * w + h * h)),
+            imageDiagonal: referenceDiagonal ?? sqrtf(Float(w * w + h * h)),
             allocator: allocator,
             depthData: depthData
         )

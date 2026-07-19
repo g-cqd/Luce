@@ -15,7 +15,10 @@ struct ExportSettingsTests {
         #expect(settings.bitDepth == 16)
         #expect(settings.embedColorProfile == true)
         #expect(settings.preserveMetadata == true)
-        #expect(settings.colorSpace == .sRGB)
+        // Defaults to Display P3 to match the on-screen preview
+        // (`AppSettings.previewColorSpace` default), so a fresh export is
+        // WYSIWYG rather than silently narrowing wide-gamut edits to sRGB.
+        #expect(settings.colorSpace == .displayP3)
     }
 
     // MARK: - ExportFormat Properties

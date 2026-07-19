@@ -437,6 +437,7 @@ final class EditorPresenter {
         let frameActive = parameters.polaroidBorderEnabled || parameters.sprocketHoleEnabled
         if session.isScrubbing
             || frameActive
+            || Self.hasViewportAnchoredEffect(parameters)
             || appSettings.forceNativeRAWEngine && session.document.hasRAWData
         {
             hqViewportController.invalidate()
@@ -447,6 +448,12 @@ final class EditorPresenter {
         if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
             snapshot.hdrEnabled = false
         }
+        // App-wide, not per-photo: inject the current HSL strategy so the HQ
+        // overlay renders Color Mix identically to the base preview (which
+        // does the same in `EditorSession.enqueueCurrentSnapshot`). Without
+        // this the zoomed crop is hard-pinned to `.colorCube` and diverges
+        // from fit-view when the user picks another strategy.
+        snapshot.hslImplementation = appSettings.hslImplementation
 
         let isHDR = isCanvasHDR
         hqViewportController.updateViewport(
@@ -459,6 +466,35 @@ final class EditorPresenter {
             targetHeadroom: isHDR ? EDRDisplay.currentHeadroom : 1.0,
             depthData: session.currentDepthData
         )
+    }
+
+    /// Effects whose spatial placement is anchored to the *full image*
+    /// (a center, an edge, a focus band) or that sample the full-image
+    /// depth / matte at normalized coordinates. Rendering them on a zoomed
+    /// HQ crop re-anchors them to the crop — a vignette darkens the crop's
+    /// own corners, a tilt-shift band jumps, depth samples misalign — so the
+    /// overlay is dropped and the magnified base preview (which places them
+    /// correctly, just softer) shows through. Size-only effects (grain,
+    /// halation, clarity, …) keep the sharp overlay; they are scale-matched
+    /// to the base preview via the pipeline's `referenceDiagonal`.
+    ///
+    /// Deliberately over-inclusive: gating an effect that *might* be visible
+    /// only costs a softer zoom, whereas missing one shows a wrong render.
+    private static func hasViewportAnchoredEffect(_ p: EditParameters) -> Bool {
+        p.vignetteIntensity > 0
+            || p.chromaticAberrationIntensity > 0
+            || (p.lightLeaksEnabled && p.lightLeaksIntensity > 0)
+            || (p.reticulationEnabled && p.reticulation > 0)
+            || (p.newtonRingsEnabled && p.newtonRings > 0)
+            || (p.tiltShiftEnabled && p.tiltShift > 0)
+            || (p.petzvalSwirlEnabled && p.petzvalSwirl > 0)
+            || (p.apertureEnabled && p.aperture > 0)
+            || (p.quickBokehEnabled && p.quickBokeh > 0)
+            || (p.subjectIsolationEnabled && p.subjectIsolation > 0)
+            || (p.depthAtmosphereEnabled && p.depthAtmosphere > 0)
+            || p.halationUseDepth
+            || p.grainUseDepth
+            || p.chromaticAberrationUseDepth
     }
 
     // MARK: - Undo / Redo

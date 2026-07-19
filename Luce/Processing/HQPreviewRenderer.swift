@@ -185,10 +185,21 @@ actor HQPreviewRenderer {
         // CoreImage's auto-tiling no longer has a chance to bound peak
         // memory on this path, but the texture is sized to the crop —
         // typically a fraction of the full image at any zoom level.
+        //
+        // Size-scaled effects must key off the *full* image diagonal, not
+        // this crop's: `source.extent` is the whole image and the crop is a
+        // sub-rect of it. Passing the crop diagonal would render grain /
+        // halation / blur at a different scale than the magnified base
+        // preview underneath, so the look visibly shifts as the overlay
+        // fades in. This is the on-screen-consistency half of the zoom fix.
+        let extentW = Float(source.extent.width)
+        let extentH = Float(source.extent.height)
+        let fullImageDiagonal = sqrtf(extentW * extentW + extentH * extentH)
         let processed = try await pipeline.process(
             inputTexture: inputTexture,
             snapshot: request.snapshot,
-            depthData: request.depthData
+            depthData: request.depthData,
+            referenceDiagonal: fullImageDiagonal
         )
 
         // Drop the result if a newer request arrived while we were rendering.
