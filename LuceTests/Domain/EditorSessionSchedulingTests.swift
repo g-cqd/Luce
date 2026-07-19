@@ -88,6 +88,87 @@ struct EditorSessionSchedulingTests {
         }
     }
 
+    // MARK: - Baseline native RAW attempt
+
+    /// The from-scratch native engine is now the DEFAULT preview for a
+    /// freshly-opened, native-capable RAW: the baseline attempt installs a
+    /// native texture with `forceNativeRAWEngine == false` (no override) and
+    /// neutral settings — no slider move required.
+    @MainActor
+    @Test func nativeCapableRAWBaselineAttemptInstallsNativeTexture() async throws {
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(90))
+        let session = makeSession(clock: TestClock(), taskProvider: spy)
+        let payload = try #require(
+            ImageDocument.makeLoadPayload(
+                from: DNGTestFixture.linearRaw(),
+                forceNativeRAWEngine: true
+            )
+        )
+        session.document = ImageDocument(payload: payload)
+
+        session.scheduleBaselineNativeRAWAttempt()
+        #expect(spy.spawnedTaskCount == 1)
+
+        // Awaits the attempt (`.work`) plus the baseline render it spawns on
+        // success; the three pipeline observation loops are excluded from
+        // `waitForAllTasks` by their `.observation` role.
+        try await spy.waitForAllTasks()
+
+        #expect(session.document.nativePreviewTexture != nil)
+
+        // Teardown: stop the pipeline the attempt started and cancel the
+        // observation loops so they don't outlive the test.
+        session.stopProcessingPipeline()
+        spy.cancelObservations()
+        spy.cancelPendingWork()
+    }
+
+    /// A proprietary RAW edit the native engine does not model must fall
+    /// back to the compatibility decoder gracefully when
+    /// `forceNativeRAWEngine == false`: no native texture, no thrown error,
+    /// and the on-screen thumbnail / CIRAWFilter render is left untouched.
+    @MainActor
+    @Test func proprietaryEditBaselineAttemptFallsBackGracefully() async throws {
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(30))
+        let session = makeSession(clock: TestClock(), taskProvider: spy)
+        let payload = try #require(
+            ImageDocument.makeLoadPayload(
+                from: DNGTestFixture.linearRaw(),
+                forceNativeRAWEngine: true
+            )
+        )
+        session.document = ImageDocument(payload: payload)
+        // Luminance noise reduction keeps `canRenderNatively == false`.
+        session.document.rawSettings.noiseReduction = 0.75
+        let failure = StringBox()
+        session.onNativeRAWEngineFailure = { failure.value = $0 }
+
+        session.scheduleBaselineNativeRAWAttempt()
+        #expect(spy.spawnedTaskCount == 1)
+
+        // The graceful path does no pipeline restart and no baseline render,
+        // so only the attempt task exists — it settles into a no-op.
+        try await spy.waitForAllTasks()
+
+        #expect(session.document.nativePreviewTexture == nil)
+        #expect(failure.value == nil)
+    }
+
+    /// A non-RAW document (no `nativeRAWSource`, `hasRAWData == false`) must
+    /// not even spawn the attempt task — standard/HEIC/JPEG opens are
+    /// unaffected by the new baseline routing.
+    @MainActor
+    @Test func nonRAWBaselineAttemptNoOps() async throws {
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let session = makeSession(clock: TestClock(), taskProvider: spy)
+        session.document = ImageDocument(payload: Self.makePayload())
+
+        session.scheduleBaselineNativeRAWAttempt()
+
+        #expect(spy.spawnedTaskCount == 0)
+        #expect(session.document.nativePreviewTexture == nil)
+    }
+
     // MARK: - Persistence debounce
 
     @MainActor

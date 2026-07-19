@@ -499,6 +499,11 @@ final class EditorSession {
         await restorePersistedEditIfAvailable()
         startProcessingPipeline()
         scheduleBaselineRender()
+        // Prefer the native RAW engine for the baseline render too, not
+        // just the first slider move. Runs async after the thumbnail is
+        // already on screen; graceful CIRAWFilter fallback is preserved.
+        // No-ops for non-RAW and compatibility-only RAW documents.
+        scheduleBaselineNativeRAWAttempt()
 
         onDocumentInstalled?(document.photoEdit.snapshot)
     }
@@ -625,6 +630,10 @@ final class EditorSession {
         // frame land on the cleared canvas (the guard in the loop only
         // fires once this task is actually cancelled).
         conversionTask?.cancel()
+        // Cancel the RAW-decode / baseline-native attempt too: it is now
+        // spawned eagerly on every RAW open, so a drop-to-empty must not
+        // leave it running a demosaic against the torn-down document.
+        rawDecodeTask?.cancel()
         baselineRenderTask?.cancel()
         depthLoadTask?.cancel()
         currentDepthData = nil
@@ -772,6 +781,64 @@ final class EditorSession {
                 // (slider scrub) since the user isn't viewing before/after.
                 self.scheduleBaselineRender()
                 onNonDraftCommitted?()
+            }
+        }
+    }
+
+    /// Baseline-open native attempt: makes the from-scratch native RAW
+    /// engine the DEFAULT preview render. After a RAW document installs
+    /// and its embedded-thumbnail first pixel is already on screen, this
+    /// tries the native engine and — on success — swaps the canvas from
+    /// the thumbnail / CIRAWFilter render to the native render.
+    ///
+    /// Without this, a freshly-opened RAW only reached the native engine
+    /// on the first slider move (`scheduleRAWRedecode`); the baseline now
+    /// attempts native too.
+    ///
+    /// First-pixel latency is unchanged: the thumbnail is already
+    /// showing, and this runs on its own `.work` task, swapping in
+    /// progressively when the demosaic completes.
+    ///
+    /// - No-ops for non-RAW documents and for RAW files that stay on the
+    ///   compatibility decoder (`nativeRAWSource == nil`) — no task is
+    ///   even spawned.
+    /// - `.compatibilityAllowed` (proprietary edit or unmodelable file,
+    ///   `forceNativeRAWEngine == false`) is a graceful no-op: the
+    ///   CIRAWFilter / thumbnail render already on screen is left as-is,
+    ///   with no redecode and no error.
+    /// - Shares the `rawDecodeTask` handle with `scheduleRAWRedecode`, so
+    ///   a slider-driven redecode scheduled right after open cancels this
+    ///   attempt (and vice-versa) — cancel-latest-wins, never a double
+    ///   render or a race between the two native paths.
+    func scheduleBaselineNativeRAWAttempt() {
+        guard document.hasRAWData, document.nativeRAWSource != nil else { return }
+
+        rawDecodeTask?.cancel()
+        rawDecodeTask = taskProvider.task(role: .work) { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            let attempt = await self.renderNativeRAWPreviewIfPossible()
+            guard !Task.isCancelled else { return }
+            switch attempt {
+                case .rendered:
+                    // The native texture is installed. Restart the pipeline
+                    // so the coordinator consumes it (thumbnail → native),
+                    // and refresh the cached before/after baseline so the
+                    // "before" view matches the new native source.
+                    self.startProcessingPipeline()
+                    self.scheduleBaselineRender()
+                case .compatibilityAllowed:
+                    // Graceful fallback: leave the thumbnail / CIRAWFilter
+                    // render already on screen untouched. No redecode, no
+                    // pipeline restart, no error.
+                    break
+                case .nativeRequiredFailure(let message):
+                    // Only reachable under `forceNativeRAWEngine == true`,
+                    // which this path never sets. Preserve the strict-mode
+                    // contract so the presenter can surface the failure.
+                    self.isProcessing = false
+                    self.onNativeRAWEngineFailure?(message)
+                case .cancelled:
+                    break
             }
         }
     }
