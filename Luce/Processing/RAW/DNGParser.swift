@@ -394,7 +394,8 @@ nonisolated enum DNGParser {
             profileGainTableMap: profileGainMap,
             profileToneCurve: profileToneCurve,
             cameraToRIMMRGB: colorTransforms.cameraToRIMM,
-            cameraToWorkingRGB: colorTransforms.cameraToWorking
+            cameraToWorkingRGB: colorTransforms.cameraToWorking,
+            whiteBalanceModel: colorTransforms.whiteBalanceModel
         )
     }
 
@@ -1552,10 +1553,18 @@ nonisolated enum DNGParser {
     nonisolated private static func cameraColorTransforms(
         lookup: MetadataLookup,
         reader: TIFFReader
-    ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
+    ) throws -> (
+        cameraToRIMM: RAWMatrix3x3,
+        cameraToWorking: RAWMatrix3x3,
+        whiteBalanceModel: RAWWhiteBalanceModel?
+    ) {
         switch try dualCalibrationState(lookup: lookup, reader: reader) {
             case .supported(let calibration):
-                return try dualIlluminantColorTransforms(calibration)
+                // Dual-illuminant recompute is not modeled in this pass, so the file
+                // carries no white-balance model and its WB edits stay on the
+                // compatibility decoder (see `RAWWhiteBalanceModel`).
+                let transforms = try dualIlluminantColorTransforms(calibration)
+                return (transforms.cameraToRIMM, transforms.cameraToWorking, nil)
             case .unsupported:
                 throw DNGError.unsupportedFeature(
                     DNGNativeBlocker.multipleCalibrationIlluminants.featureDescription
@@ -1602,10 +1611,72 @@ nonisolated enum DNGParser {
         )
         let cameraToXYZD50 = forwardMatrix.multiplied(by: whiteBalance).multiplied(by: cameraToReference)
 
-        return try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+        let transforms = try outputColorTransforms(cameraToXYZD50: cameraToXYZD50)
+        let whiteBalanceModel = singleWhiteBalanceModel(
+            lookup: lookup,
+            reader: reader,
+            asShotNeutral: (neutralValues[0], neutralValues[1], neutralValues[2]),
+            forward: forwardMatrix,
+            cameraToReference: cameraToReference
+        )
+        return (transforms.cameraToRIMM, transforms.cameraToWorking, whiteBalanceModel)
     }
 
-    nonisolated private static func outputColorTransforms(
+    /// Builds the single-illuminant native white-balance model.
+    ///
+    /// Returns `nil` when ColorMatrix1 (tag 50721) is absent or malformed: the file
+    /// still renders natively at its as-shot neutral, but WB edits fall back to the
+    /// compatibility decoder. Reuses the `forward` / `cameraToReference` that
+    /// `cameraColorTransforms` already composed so recomputing at the as-shot neutral is
+    /// byte-exact against `cameraToWorkingRGB`.
+    nonisolated private static func singleWhiteBalanceModel(
+        lookup: MetadataLookup,
+        reader: TIFFReader,
+        asShotNeutral: (Float, Float, Float),
+        forward: RAWMatrix3x3,
+        cameraToReference: RAWMatrix3x3
+    ) -> RAWWhiteBalanceModel? {
+        // Defensive read: a malformed ColorMatrix1 must not regress a file that parses
+        // today (the single path never consumed this tag before).
+        guard
+            let colorMatrixValues = (try? optionalFloats(tag: 50_721, lookup: lookup, reader: reader))
+                .flatMap({ $0 }),
+            let colorMatrix = try? RAWMatrix3x3(values: colorMatrixValues)
+        else {
+            return nil
+        }
+        let anchor = asShotWhiteBalancePoint(colorMatrix: colorMatrix, asShotNeutral: asShotNeutral)
+        return RAWWhiteBalanceModel(
+            asShotNeutral: SIMD3(asShotNeutral.0, asShotNeutral.1, asShotNeutral.2),
+            colorMatrix: colorMatrix,
+            asShotTemperatureK: anchor.temperatureK,
+            asShotTint: anchor.tint,
+            configuration: .single(forward: forward, cameraToReference: cameraToReference)
+        )
+    }
+
+    /// Derives the as-shot white point (CCT, tint) from the recorded neutral, reusing the
+    /// DNG reference CCT machinery. Falls back to D65 / no tint on any failure so a model
+    /// is always available. Tint is modeled as on-locus (0) in this pass.
+    nonisolated private static func asShotWhiteBalancePoint(
+        colorMatrix: RAWMatrix3x3,
+        asShotNeutral: (Float, Float, Float)
+    ) -> (temperatureK: Float, tint: Float) {
+        guard
+            let cameraToXYZ = try? colorMatrix.inverse(),
+            let chromaticity = try? xyzToXY(cameraToXYZ.applying(to: asShotNeutral)),
+            let temperature = try? correlatedColorTemperature(chromaticity)
+        else {
+            return (6504, 0)
+        }
+        return (Float(min(max(temperature, 2000), 25000)), 0)
+    }
+
+    /// Applies the fixed RIMM/D50 → D65 → Display P3 tail shared by every profile path.
+    ///
+    /// Exposed to `RAWWhiteBalanceModel`, which recomposes `cameraToXYZD50` for a target
+    /// neutral and reuses this exact tail so the as-shot recompute is byte-exact.
+    nonisolated static func outputColorTransforms(
         cameraToXYZD50: RAWMatrix3x3
     ) throws -> (cameraToRIMM: RAWMatrix3x3, cameraToWorking: RAWMatrix3x3) {
         // RIMM/ROMM RGB is the linear D50 space required by ProfileGainTableMap.

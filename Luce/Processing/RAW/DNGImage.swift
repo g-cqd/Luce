@@ -30,4 +30,7 @@ nonisolated struct DNGImage: Sendable {
     let profileToneCurve: DNGProfileToneCurve?
     let cameraToRIMMRGB: RAWMatrix3x3
     let cameraToWorkingRGB: RAWMatrix3x3
+    /// Native white-balance recompute data, or `nil` when the profile is not modeled
+    /// (dual-illuminant / unmodelable files, which keep WB on the compatibility decoder).
+    let whiteBalanceModel: RAWWhiteBalanceModel?
 }

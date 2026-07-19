@@ -527,7 +527,7 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
         let gainMap = image.profileGainTableMap
         let gainWeights = Self.padded(gainMap?.inputWeights ?? [], count: 5, defaultValue: 0)
         let rimmMatrix = image.cameraToRIMMRGB
-        let matrix = image.cameraToWorkingRGB
+        let matrix = Self.resolvedCameraToWorking(image: image, settings: settings)
 
         sourceWidth = UInt32(image.width)
         sourceHeight = UInt32(image.height)
@@ -613,6 +613,43 @@ nonisolated private struct RawDevelopParameters: BitwiseCopyable, Sendable {
     ) -> [T] {
         guard values.count < count else { return Array(values.prefix(count)) }
         return values + Array(repeating: values.last ?? defaultValue, count: count - values.count)
+    }
+
+    /// The `cameraToWorkingRGB` to feed the kernel for these settings.
+    ///
+    /// Identity-anchored relative gain: with no model, no requested target, or a target
+    /// equal to the as-shot point, this returns the parsed `image.cameraToWorkingRGB`
+    /// unchanged (byte-exact identity). Otherwise it recomputes the matrix for the target
+    /// neutral, shifting the as-shot neutral by the per-channel ratio of the as-shot and
+    /// target camera neutrals. Any recompute failure falls back to the parsed matrix so a
+    /// render never fails on a white-balance edit.
+    nonisolated private static func resolvedCameraToWorking(
+        image: DNGImage,
+        settings: MetalRAWDevelopSettings
+    ) -> RAWMatrix3x3 {
+        guard let model = image.whiteBalanceModel else {
+            return image.cameraToWorkingRGB
+        }
+        let targetTemperatureK = settings.targetTemperatureK ?? model.asShotTemperatureK
+        let targetTint = settings.tint ?? model.asShotTint
+        guard targetTemperatureK != model.asShotTemperatureK || targetTint != model.asShotTint else {
+            return image.cameraToWorkingRGB
+        }
+
+        let asShotCameraNeutral = model.cameraNeutral(
+            temperatureK: model.asShotTemperatureK,
+            tint: model.asShotTint
+        )
+        let targetCameraNeutral = model.cameraNeutral(
+            temperatureK: targetTemperatureK,
+            tint: targetTint
+        )
+        let ratio = asShotCameraNeutral / targetCameraNeutral
+        let targetNeutral = model.asShotNeutral * ratio
+        guard let matrix = try? model.cameraToWorking(forTargetNeutral: targetNeutral) else {
+            return image.cameraToWorkingRGB
+        }
+        return matrix
     }
 }
 

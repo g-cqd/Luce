@@ -100,7 +100,10 @@ nonisolated final class RAWRenderRouter: Sendable {
         canvasHeight: Double,
         settings: RAWDevelopSettings
     ) async throws -> MTLTexture {
-        let plan = Self.plan(for: settings)
+        let plan = Self.plan(
+            for: settings,
+            supportsNativeWhiteBalance: source.asset.image.whiteBalanceModel != nil
+        )
         guard plan.canRenderNatively else {
             throw RAWRenderRouterError.unsupportedSettings(plan.unsupportedFeatures)
         }
@@ -117,7 +120,10 @@ nonisolated final class RAWRenderRouter: Sendable {
         _ source: RAWNativeSource,
         settings: RAWDevelopSettings
     ) async throws -> MTLTexture {
-        let plan = Self.plan(for: settings)
+        let plan = Self.plan(
+            for: settings,
+            supportsNativeWhiteBalance: source.asset.image.whiteBalanceModel != nil
+        )
         guard plan.canRenderNatively else {
             throw RAWRenderRouterError.unsupportedSettings(plan.unsupportedFeatures)
         }
@@ -128,7 +134,16 @@ nonisolated final class RAWRenderRouter: Sendable {
         )
     }
 
-    nonisolated static func plan(for settings: RAWDevelopSettings) -> RAWNativeSettingsPlan {
+    /// Decides which controls force the compatibility decoder.
+    ///
+    /// `supportsNativeWhiteBalance` reflects whether the prepared source carries a
+    /// `RAWWhiteBalanceModel`. When it does, a temperature/tint edit is rendered natively;
+    /// otherwise (dual-illuminant / unmodelable files) white balance stays a blocker so
+    /// those edits keep routing to `CIRAWFilter` rather than silently rendering as-shot.
+    nonisolated static func plan(
+        for settings: RAWDevelopSettings,
+        supportsNativeWhiteBalance: Bool = false
+    ) -> RAWNativeSettingsPlan {
         let baseline = RAWDevelopSettings()
         var unsupported: [RAWNativeUnsupportedFeature] = []
 
@@ -138,7 +153,9 @@ nonisolated final class RAWRenderRouter: Sendable {
         }
         if settings.shadowBias != baseline.shadowBias { unsupported.append(.shadowBias) }
         if settings.edrAmount != baseline.edrAmount { unsupported.append(.extendedDynamicRange) }
-        if settings.temperature != baseline.temperature || settings.tint != baseline.tint {
+        if !supportsNativeWhiteBalance,
+            settings.temperature != baseline.temperature || settings.tint != baseline.tint
+        {
             unsupported.append(.whiteBalance)
         }
         if settings.noiseReduction != baseline.noiseReduction {
@@ -168,7 +185,11 @@ nonisolated final class RAWRenderRouter: Sendable {
         }
 
         return RAWNativeSettingsPlan(
-            metalSettings: MetalRAWDevelopSettings(exposureEV: settings.exposure),
+            metalSettings: MetalRAWDevelopSettings(
+                exposureEV: settings.exposure,
+                targetTemperatureK: settings.temperature,
+                tint: settings.tint
+            ),
             unsupportedFeatures: unsupported
         )
     }
