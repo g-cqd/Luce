@@ -80,6 +80,12 @@ struct ImageCanvas: View {
     @State private var zoom: CGFloat = 1.0
     @State private var offset: CGSize = .zero
 
+    /// Debounced mirror of `isProcessing`. Flipped true only once a render
+    /// has outlived `processingIndicatorDelay`, so sub-150 ms renders never
+    /// flash the indicator. Owned here (not passed in) because the debounce
+    /// is a view concern; `isProcessing` is the raw pipeline signal.
+    @State private var showsProcessingIndicator = false
+
     @GestureState private var gestureZoom: CGFloat = 1.0
     @GestureState private var gestureOffset: CGSize = .zero
     @GestureState private var isGestureActive: Bool = false
@@ -87,6 +93,11 @@ struct ImageCanvas: View {
 
     private static let maxZoom: CGFloat = 10.0
     private static let zoomEpsilon: CGFloat = 0.01
+
+    /// How long a render must persist before the processing indicator
+    /// appears. Fast previews finish well inside this window and cancel
+    /// the pending reveal, so the canvas stays flash-free during a scrub.
+    private static let processingIndicatorDelay: Duration = .milliseconds(150)
 
     /// Below this zoom, the Tier 0 preview is as sharp as any overlay at
     /// the current viewport density, so we skip the HQ render entirely.
@@ -216,6 +227,11 @@ struct ImageCanvas: View {
         GeometryReader { geo in
             let displayed = displayedOffset(viewport: geo.size)
             let baseFrame = image.map { baseContentFrame(viewport: geo.size, image: $0) } ?? .zero
+            // Zero when the canvas already sits below the safe area
+            // (windowed); the Dynamic Island height when the canvas bleeds
+            // under it (fullscreen). Keeps the top-centered indicator clear
+            // of the island in both hosts.
+            let topInset = geo.safeAreaInsets.top
 
             let configuration = ImageCanvasStyleConfiguration(
                 image: image,
@@ -265,6 +281,36 @@ struct ImageCanvas: View {
                     }
                 }
                 .animation(.easeInOut(duration: 0.15), value: focusReticle)
+                // Subtle Liquid Glass render indicator, top-centered in the
+                // gap between the leading histogram and the trailing
+                // fullscreen exit button. Non-interactive so it never
+                // intercepts a pinch / drag / tap on the canvas beneath it.
+                .overlay(alignment: .top) {
+                    if showsProcessingIndicator {
+                        CanvasProcessingIndicator()
+                            .padding(.top, topInset + 12)
+                            .transition(.opacity)
+                    }
+                }
+                // Debounce driven by `.task(id:)`: any change to
+                // `isProcessing` cancels the in-flight task. A render that
+                // completes inside `processingIndicatorDelay` cancels the
+                // pending reveal before it fires (no flash); one that
+                // outlives it reveals the indicator; and when processing
+                // ends the else-branch clears it promptly.
+                .task(id: isProcessing) {
+                    if isProcessing {
+                        try? await Task.sleep(for: Self.processingIndicatorDelay)
+                        guard !Task.isCancelled else { return }
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            showsProcessingIndicator = true
+                        }
+                    } else {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            showsProcessingIndicator = false
+                        }
+                    }
+                }
                 .onChange(of: isPreviewingBefore) { _, isActive in
                     onPreviewBefore?(isActive)
                     if isActive {
