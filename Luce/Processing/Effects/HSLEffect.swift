@@ -2,6 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 @preconcurrency import Metal
 import ObjectiveC.runtime
+import Synchronization
 
 /// Per-band HSL adjustment (Color Mix) effect.
 ///
@@ -85,14 +86,38 @@ nonisolated struct HSLEffect: CoreImageEffect {
         _ image: CIImage,
         adjustments: HSLAdjustments
     ) -> CIImage {
-        let lutData = bakeCube(dimension: cubeDimension, adjustments: adjustments)
         let filter = CIFilter.colorCubeWithColorSpace()
         filter.inputImage = image
         filter.cubeDimension = Float(cubeDimension)
-        filter.cubeData = lutData
+        filter.cubeData = bakedCube(for: adjustments)
         filter.colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
         return filter.outputImage ?? image
     }
+
+    /// Single-entry memo for the baked cube. The cube is a pure function of
+    /// `adjustments`, so an edit that doesn't touch Color Mix — the common
+    /// case, e.g. dragging exposure while an HSL grade is set — reuses the
+    /// last bake instead of re-running the 4096-cell loop every frame
+    /// (measured ~0.56 ms/bake). `Mutex` because the base-preview and HQ
+    /// overlay pipelines can bake from different tasks. Bakes outside the
+    /// lock so a rare concurrent miss doesn't serialize.
+    private static let cubeCache = Mutex<(adjustments: HSLAdjustments, data: Data)?>(nil)
+
+    nonisolated private static func bakedCube(for adjustments: HSLAdjustments) -> Data {
+        if let hit = cubeCache.withLock({ entry -> Data? in
+            entry?.adjustments == adjustments ? entry?.data : nil
+        }) {
+            return hit
+        }
+        let data = bakeCube(dimension: cubeDimension, adjustments: adjustments)
+        cubeCache.withLock { $0 = (adjustments, data) }
+        return data
+    }
+
+    /// Fixed band order + center hues, hoisted out of the per-cell bake loop
+    /// where they were re-allocated 4096× per bake.
+    private static let bandOrder = HSLBand.allCases
+    private static let bandCenters = HSLBand.allCases.map(\.centerHue)
 
     /// 16 = 4096 cells × 16 bytes (RGBA float32) = 64 KB. Larger cubes
     /// trade memory for smoother gradients; 16 is the sweet spot in
@@ -105,13 +130,16 @@ nonisolated struct HSLEffect: CoreImageEffect {
     ) -> Data {
         var floats = [Float](repeating: 0, count: n * n * n * 4)
         let step = 1.0 / Float(n - 1)
+        // Resolve the 8 band deltas once (8 dictionary lookups) instead of
+        // twice per cell (8192 lookups), and index them by ordinal below.
+        let deltas = bandOrder.map { adjustments[$0] }
 
         for b in 0..<n {
             for g in 0..<n {
                 for r in 0..<n {
                     let rgb = SIMD3<Float>(Float(r) * step, Float(g) * step, Float(b) * step)
                     let hsl = rgbToHSL(rgb)
-                    let shifted = shiftHSL(hsl, adjustments: adjustments)
+                    let shifted = shiftHSL(hsl, deltas: deltas)
                     let outRGB = hslToRGB(shifted)
 
                     let idx = (b * n * n + g * n + r) * 4
@@ -131,7 +159,7 @@ nonisolated struct HSLEffect: CoreImageEffect {
     /// places it between two of the 8 bands; the two bands' deltas are
     /// linearly interpolated and applied.
     nonisolated private static func shiftHSL(
-        _ hsl: SIMD3<Float>, adjustments: HSLAdjustments
+        _ hsl: SIMD3<Float>, deltas: [HSLAdjustment]
     ) -> SIMD3<Float> {
         var h = hsl.x  // [0, 360)
         var s = hsl.y  // [0, 1]
@@ -139,8 +167,8 @@ nonisolated struct HSLEffect: CoreImageEffect {
 
         // Find the two bands whose centerHue brackets `h`. Bands are
         // sorted by centerHue so we can binary-walk in O(n) — n is 8.
-        let bands = HSLBand.allCases
-        let centers = bands.map(\.centerHue)
+        // `bandCenters` / `deltas` share the fixed `bandOrder` indexing.
+        let centers = bandCenters
         var lowerIdx = 0
         for i in 0..<centers.count {
             guard centers[i] <= h else {
@@ -151,7 +179,7 @@ nonisolated struct HSLEffect: CoreImageEffect {
         // Wrap: if hue is below the first band's center or above the
         // last's, the bracket wraps around the wheel (e.g. red at 0°
         // brackets between magenta at 330° and red at 0°).
-        let upperIdx = (lowerIdx + 1) % bands.count
+        let upperIdx = (lowerIdx + 1) % centers.count
         let lowerHue = centers[lowerIdx]
         let upperHue =
             upperIdx == 0
@@ -161,8 +189,8 @@ nonisolated struct HSLEffect: CoreImageEffect {
         let span = max(0.001, upperHue - lowerHue)
         let t = min(1.0, max(0.0, (h - lowerHue) / span))
 
-        let lowerAdj = adjustments[bands[lowerIdx]]
-        let upperAdj = adjustments[bands[upperIdx]]
+        let lowerAdj = deltas[lowerIdx]
+        let upperAdj = deltas[upperIdx]
 
         let dh = lowerAdj.hue * (1 - t) + upperAdj.hue * t
         let ds = lowerAdj.saturation * (1 - t) + upperAdj.saturation * t
