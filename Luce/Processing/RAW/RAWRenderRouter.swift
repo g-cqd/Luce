@@ -169,7 +169,11 @@ nonisolated final class RAWRenderRouter: Sendable {
         // `rawContrast` now drives Luce's native multi-scale local-contrast
         // operator in the develop pipeline, so it no longer forces the
         // compatibility decoder. `nil` maps to the identity anchor (no-op).
-        if settings.localToneMap != baseline.localToneMap { unsupported.append(.localToneMap) }
+        // `localToneMap` likewise now drives Luce's native local-tone-map operator
+        // (Apple's reversed `_raw_localHighlightAndShadow` / `_raw_processControl`
+        // structure — a blurred-surround-modulated shadow lift + highlight
+        // compression), so it no longer forces the compatibility decoder either;
+        // `nil` maps to the identity anchor (the pass is skipped).
         // Lens vignette (DNG FixVignetteRadial, opcode 3) is now corrected natively in
         // the develop pipeline, so `lensCorrectionEnabled` no longer forces the
         // compatibility decoder. `nil`/`true` apply the camera's correction by default;
@@ -199,6 +203,7 @@ nonisolated final class RAWRenderRouter: Sendable {
                 targetTemperatureK: settings.temperature,
                 tint: settings.tint,
                 contrastAmount: Self.contrastAmount(for: settings.rawContrast),
+                localToneMapAmount: Self.localToneMapAmount(for: settings.localToneMap),
                 lensVignetteEnabled: settings.lensCorrectionEnabled != false,
                 gamutMappingEnabled: settings.gamutMappingEnabled,
                 highlightRecoveryEnabled: settings.highlightRecoveryEnabled == true
@@ -214,5 +219,14 @@ nonisolated final class RAWRenderRouter: Sendable {
     nonisolated private static func contrastAmount(for rawContrast: Float?) -> Float {
         guard let rawContrast else { return MetalRAWDevelopSettings.contrastBaseline }
         return min(max(rawContrast, 0), 1)
+    }
+
+    /// Maps the semantic `localToneMap` control (nil = as-shot) to the develop
+    /// engine's `localToneMapAmount`. `nil` becomes the identity anchor so the
+    /// default recipe skips the local-tone-map passes entirely; a set value is
+    /// clamped to the documented 0…1 strength range.
+    nonisolated private static func localToneMapAmount(for localToneMap: Float?) -> Float {
+        guard let localToneMap else { return MetalRAWDevelopSettings.localToneMapBaseline }
+        return min(max(localToneMap, 0), 1)
     }
 }

@@ -1812,6 +1812,106 @@ struct MetalRAWEngineTests {
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func localToneMapBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: 384, height: 128, edgeX: 192, dark: 4_096, bright: 40_000)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(
+                localToneMapAmount: MetalRAWDevelopSettings.localToneMapBaseline
+            )
+        )
+
+        // The default settings already carry the baseline local-tone-map amount, so both
+        // renders take the identity path — the engine gates the entire local-tone-map
+        // multi-pass behind `localToneMapAmount != baseline`, so no luma/blur/compose pass
+        // runs and the two frames are byte-identical across the whole frame.
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func localToneMapLiftsShadowRegionAndCompressesHighlightRegion() async throws {
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        // A high-dynamic-range synthetic: a deep-shadow half and a bright-highlight half,
+        // each wide enough to hold a flat interior far beyond the operator's surround-blur
+        // radius (~24 px here), so the sampled surround is that region's own luminance.
+        let asset = try engine.prepare(
+            Self.edgeFixture(width: width, height: height, edgeX: edgeX, dark: 1_500, bright: 55_000)
+        )
+
+        let baseline = try await engine.renderFullResolution(asset)
+        let toneMapped = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(localToneMapAmount: 1)
+        )
+
+        let row = height / 2
+        let darkColumn = 48  // flat interior of the shadow half
+        let brightColumn = 336  // flat interior of the highlight half
+        let baseDarkPixel = try pixel(of: baseline, x: darkColumn, y: row)
+        let baseBrightPixel = try pixel(of: baseline, x: brightColumn, y: row)
+        let tmDarkPixel = try pixel(of: toneMapped, x: darkColumn, y: row)
+        let tmBrightPixel = try pixel(of: toneMapped, x: brightColumn, y: row)
+        let baseDark = Self.luminance(baseDarkPixel)
+        let baseBright = Self.luminance(baseBrightPixel)
+        let tmDark = Self.luminance(tmDarkPixel)
+        let tmBright = Self.luminance(tmBrightPixel)
+        print(
+            "[LOCAL-TONE-MAP] baseDark=\(baseDark) tmDark=\(tmDark) "
+                + "baseBright=\(baseBright) tmBright=\(tmBright)"
+        )
+
+        // Precondition: the develop straddles the operator's surround pivots (the shadow
+        // half's surround < 0.25, the highlight half's > 0.5), so the shadow-lift and
+        // highlight-compression branches are both genuinely active (otherwise vacuous).
+        #expect(baseDark < 0.25)
+        #expect(baseBright > 0.5)
+
+        // Directional — the defining behaviour of local tone mapping: the shadow region
+        // brightens (its blurred surround is dark → shadow lift) and the highlight region
+        // compresses (its blurred surround is bright → highlight compression).
+        #expect(tmDark > baseDark)
+        #expect(tmBright < baseBright)
+
+        // Ratio-preserving: the operator is a single per-pixel luminance gain, so every
+        // channel in a region moves by the SAME factor (no hue shift). Reconstruct each
+        // channel from the luminance factor to prove the chroma is untouched.
+        let liftFactor = tmDark / baseDark
+        let compressFactor = tmBright / baseBright
+        #expect(liftFactor > 1)
+        #expect(compressFactor < 1)
+        for channel in 0..<3 {
+            #expect(abs(tmDarkPixel[channel] - baseDarkPixel[channel] * liftFactor) < 0.01)
+            #expect(abs(tmBrightPixel[channel] - baseBrightPixel[channel] * compressFactor) < 0.02)
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func localToneMapKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // ProRAW parity: a ProfileToneCurve asset exercises the ProRAW develop path, and
+        // enabling the local tone map on it must keep the render finite and non-black — the
+        // operator is a bounded (≤ 2× lift, ≥ 0.5× compression), ratio-preserving luminance
+        // gain, so iPhone ProRAW keeps rendering natively with the local tone map on rather
+        // than routing to CIRAWFilter.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var toneMapOn = MetalRAWDevelopSettings.identity
+        toneMapOn.localToneMapAmount = 1
+
+        let full = try await engine.renderFullResolution(asset, settings: toneMapOn, tileSize: 64)
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: full)
+        #expect(allFinite, "local-tone-map ProRAW-path render produced non-finite samples")
+        #expect(maxChannel > 0, "local-tone-map ProRAW-path render is black (max \(maxChannel))")
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
     func gamutMappingIsAByteIdenticalNoOpForInGamutContent() async throws {
         // IDENTITY ANCHOR. A uniform, moderate neutral sensor develops to a single in-[0,1]
         // working color, so Apple's hue-preserving map early-returns for every texel:

@@ -38,6 +38,22 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// the engine performs zero extra work and the output is byte-exact.
     nonisolated static let contrastBaseline: Float = 0
 
+    /// Local-tone-map strength (0…1). This drives Luce's own operator built on the
+    /// reversed structure of Apple's RAW `_raw_localHighlightAndShadow` /
+    /// `_raw_processControl` kernels (`CIRAWFilter.localToneMapAmount`): a
+    /// large-radius blurred working-RGB luminance (the local *surround*) modulates a
+    /// per-pixel luminance gain that lifts shadow regions (dark surround) and
+    /// compresses highlight regions (bright surround), applied ratio-preservingly so
+    /// chroma is untouched. `localToneMapBaseline` (0) is the identity anchor: the
+    /// per-pixel gain is 1 everywhere, so `MetalRAWEngine` skips the entire
+    /// local-tone-map multi-pass at the CPU level and the render is byte-identical to
+    /// the plain develop. Tracks `RAWDevelopSettings.localToneMap` (nil → baseline).
+    var localToneMapAmount: Float = MetalRAWDevelopSettings.localToneMapBaseline
+
+    /// The identity value of `localToneMapAmount`. When `localToneMapAmount` equals
+    /// this, the engine performs zero extra work and the output is byte-exact.
+    nonisolated static let localToneMapBaseline: Float = 0
+
     /// Whether the DNG's built-in lens-vignette correction (FixVignetteRadial,
     /// opcode 3) is applied. The camera ships this as part of a correct render, so the
     /// default is `true` and the pass runs whenever the image actually carries the

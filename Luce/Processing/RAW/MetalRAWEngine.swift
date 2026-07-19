@@ -75,6 +75,12 @@ nonisolated final class MetalRAWEngine: Sendable {
     private let localContrastBlurHorizontalPipeline: MTLComputePipelineState
     private let localContrastBlurVerticalPipeline: MTLComputePipelineState
     private let localContrastComposePipeline: MTLComputePipelineState
+    /// Local tone map: a surround-modulated shadow-lift/highlight-compression
+    /// compose. It reuses the local-contrast luma + separable-blur pipelines to
+    /// build a large-radius blurred surround, so only the compose stage is its own
+    /// pipeline. Only dispatched when a render requests
+    /// `localToneMapAmount != baseline`.
+    private let localToneMapComposePipeline: MTLComputePipelineState
     /// Final hue-preserving gamut-compression pass (Apple's extracted
     /// `_raw_gm_huePreserveGamutMap`). Only dispatched when a render requests
     /// `gamutMappingEnabled == true`; it early-returns for in-gamut pixels.
@@ -104,6 +110,9 @@ nonisolated final class MetalRAWEngine: Sendable {
         )
         localContrastComposePipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_lc_compose"
+        )
+        localToneMapComposePipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_ltm_compose"
         )
         gamutMapPipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_gamut_map"
@@ -379,35 +388,38 @@ nonisolated final class MetalRAWEngine: Sendable {
         else {
             throw MetalRAWEngineError.commandEncodingFailed
         }
-        // IDENTITY ANCHOR: with no non-baseline local contrast, develop writes straight to
-        // `output`, so the default render is structurally unchanged and byte-identical. The
+        // IDENTITY ANCHOR: with no non-baseline post-develop stage, develop writes straight
+        // to `output`, so the default render is structurally unchanged and byte-identical. The
         // DNG lens-vignette correction (FixVignetteRadial, opcode 3) is now applied inside
         // the develop kernel, before the ProfileToneCurve; a file without the opcode (or
         // with an all-zero NOP one, or with lens correction disabled) leaves the develop's
-        // vignette gain gated off, so its render is exactly as before. Only a non-baseline
-        // local contrast develops into a scratch texture the compose pass reads to produce
-        // `output`.
+        // vignette gain gated off, so its render is exactly as before.
         let vignette = asset.image.fixVignetteRadial
         let appliesVignette =
             vignette.map {
                 !$0.isNOP && settings.lensVignetteEnabled && !(isPreview && $0.skipsPreview)
             } ?? false
+        // Post-develop working-RGB stages, applied in order:
+        //   develop → [local tone map] → [local contrast] → [gamut map] → output
+        // Each is gated at the CPU level so that when NONE apply, the develop writes
+        // `output` directly and the render stays byte-identical to the plain develop (the
+        // identity anchor for each of these operators). When a stage applies it develops
+        // into a scratch texture the next stage reads, and the last active stage produces
+        // `output`; Metal's automatic dependency tracking serialises the chain. Local tone
+        // map and local contrast are ratio-preserving luminance operators that are the
+        // identity at their baseline amount, and the gamut pass is an identity for every
+        // in-gamut pixel, so only genuinely affected pixels ever move.
+        let appliesLocalToneMap =
+            settings.localToneMapAmount != MetalRAWDevelopSettings.localToneMapBaseline
         let appliesLocalContrast =
             settings.contrastAmount != MetalRAWDevelopSettings.contrastBaseline
-        // When gamut mapping is disabled, `colorTarget` IS `output`, so the develop (and
-        // any local-contrast) pipeline is structurally unchanged and the render stays
-        // byte-identical. When enabled, the color stages write a scratch texture and the
-        // final hue-preserving gamut pass reads it to produce `output`; that pass is itself
-        // an identity for every in-gamut pixel, so only genuinely out-of-[0,1] colors move.
         let appliesGamutMap = settings.gamutMappingEnabled
-        let colorTarget =
-            appliesGamutMap
-            ? try makeOutputTexture(dimensions: dimensions, label: "RAW pre-gamut color")
-            : output
+        let developWritesOutput =
+            !appliesLocalToneMap && !appliesLocalContrast && !appliesGamutMap
         let developTarget =
-            appliesLocalContrast
-            ? try makeOutputTexture(dimensions: dimensions, label: "RAW develop scratch")
-            : colorTarget
+            developWritesOutput
+            ? output
+            : try makeOutputTexture(dimensions: dimensions, label: "RAW develop scratch")
         encoder.label = "RAW develop"
         encoder.setComputePipelineState(developPipeline)
         encoder.setBuffer(asset.sampleBuffer, offset: 0, index: 0)
@@ -457,19 +469,44 @@ nonisolated final class MetalRAWEngine: Sendable {
             y += tileHeight
         }
         encoder.endEncoding()
+        // Walk the active post-develop stages in order. `stageSource` holds the previous
+        // stage's output; each non-final stage writes a fresh scratch and the final one
+        // writes `output`, so a single active stage develops straight into `output`.
+        var stageSource = developTarget
+        if appliesLocalToneMap {
+            let isLast = !appliesLocalContrast && !appliesGamutMap
+            let target =
+                isLast
+                ? output
+                : try makeOutputTexture(dimensions: dimensions, label: "RAW local-tone-map scratch")
+            try encodeLocalToneMap(
+                in: commandBuffer,
+                developed: stageSource,
+                output: target,
+                dimensions: dimensions,
+                amount: settings.localToneMapAmount
+            )
+            stageSource = target
+        }
         if appliesLocalContrast {
+            let isLast = !appliesGamutMap
+            let target =
+                isLast
+                ? output
+                : try makeOutputTexture(dimensions: dimensions, label: "RAW local-contrast scratch")
             try encodeLocalContrast(
                 in: commandBuffer,
-                developed: developTarget,
-                output: colorTarget,
+                developed: stageSource,
+                output: target,
                 dimensions: dimensions,
                 contrastAmount: settings.contrastAmount
             )
+            stageSource = target
         }
         if appliesGamutMap {
             try encodeGamutMap(
                 in: commandBuffer,
-                source: colorTarget,
+                source: stageSource,
                 output: output,
                 dimensions: dimensions
             )
@@ -554,6 +591,84 @@ nonisolated final class MetalRAWEngine: Sendable {
             encoder.setBytes(
                 &local,
                 length: MemoryLayout<RawLocalContrastParameters>.stride,
+                index: 0
+            )
+        }
+    }
+
+    /// Encodes Luce's local-tone-map operator as a chain of full-frame compute
+    /// passes on `commandBuffer`, reading the developed working RGB in `developed`
+    /// and writing the tone-mapped result into `output`. Each pass is its own
+    /// encoder, so Metal's automatic dependency tracking serialises the
+    /// luma → blur → compose chain (and the reused blur temp) correctly.
+    ///
+    /// Pipeline: luminance Y0 (reusing the local-contrast luma kernel) → a single
+    /// large-radius separable Gaussian blur of Y0 — the low-frequency *surround*,
+    /// reusing the local-contrast blur kernels → a compose pass that derives a
+    /// per-pixel luminance gain from the surround (lifting shadow regions where the
+    /// surround is dark, compressing highlight regions where it is bright) and
+    /// re-applies it ratio-preservingly to the developed RGB.
+    nonisolated private func encodeLocalToneMap(
+        in commandBuffer: MTLCommandBuffer,
+        developed: MTLTexture,
+        output: MTLTexture,
+        dimensions: RAWDimensions,
+        amount: Float
+    ) throws {
+        let luma = try makeScalarTexture(dimensions: dimensions, label: "RAW LTM luma")
+        let blurTemp = try makeScalarTexture(dimensions: dimensions, label: "RAW LTM blur temp")
+        let surround = try makeScalarTexture(dimensions: dimensions, label: "RAW LTM surround")
+
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localContrastLumaPipeline,
+            label: "RAW LTM luma",
+            textures: [developed, luma],
+            dimensions: dimensions
+        )
+
+        // A single large-radius separable Gaussian is the operator's *surround*
+        // scale — larger than any local-contrast band so it captures the broad,
+        // low-frequency tonal region the shadow lift / highlight compression is
+        // modulated by.
+        let radius = Self.localToneMapSurroundRadius(for: dimensions)
+        let blurParameters = RawBlurParameters(
+            radius: Int32(radius),
+            sigma: max(Float(radius) / 3, 1e-3)
+        )
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localContrastBlurHorizontalPipeline,
+            label: "RAW LTM blur H",
+            textures: [luma, blurTemp],
+            dimensions: dimensions
+        ) { encoder in
+            var local = blurParameters
+            encoder.setBytes(&local, length: MemoryLayout<RawBlurParameters>.stride, index: 0)
+        }
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localContrastBlurVerticalPipeline,
+            label: "RAW LTM blur V",
+            textures: [blurTemp, surround],
+            dimensions: dimensions
+        ) { encoder in
+            var local = blurParameters
+            encoder.setBytes(&local, length: MemoryLayout<RawBlurParameters>.stride, index: 0)
+        }
+
+        let parameters = Self.localToneMapParameters(for: amount)
+        try encodeLocalContrastPass(
+            in: commandBuffer,
+            pipeline: localToneMapComposePipeline,
+            label: "RAW LTM compose",
+            textures: [developed, surround, output],
+            dimensions: dimensions
+        ) { encoder in
+            var local = parameters
+            encoder.setBytes(
+                &local,
+                length: MemoryLayout<RawLocalToneMapParameters>.stride,
                 index: 0
             )
         }
@@ -658,6 +773,42 @@ nonisolated final class MetalRAWEngine: Sendable {
             k1: 0.90 * amount,
             k2: 0.50 * amount,
             k4: 0.25 * amount
+        )
+    }
+
+    /// The blur radius (px) for the local-tone-map *surround* — the low-frequency
+    /// luminance that modulates the shadow lift / highlight compression. It is a
+    /// larger fraction of the image diagonal than any local-contrast band (a broad
+    /// tonal region, not an edge), resolution-scaled so the operator looks the same
+    /// at any size, and clamped to [1, 64] to match the separable-blur kernels' cap.
+    /// (The cap keeps the surround finite-cost; a true multi-scale pyramid surround
+    /// over a downsampled luminance is deferred future work.)
+    nonisolated static func localToneMapSurroundRadius(
+        for dimensions: RAWDimensions
+    ) -> Int {
+        let width = Double(dimensions.width)
+        let height = Double(dimensions.height)
+        let diagonal = (width * width + height * height).squareRoot()
+        return max(1, min(64, Int((0.06 * diagonal).rounded())))
+    }
+
+    /// Luce's own local-tone-map parameters. The pivots split the surround-luminance
+    /// range into a shadow leg (< `shadowPivot`, lifted), an untouched midtone band,
+    /// and a highlight leg (> `highlightPivot`, compressed); the strengths cap the
+    /// deep-shadow lift and bright-highlight compression at the surround multipliers'
+    /// ceilings (Apple's `_raw_processControl` peaks at 2×, so 1.0 here). These are a
+    /// documented, tuned choice — the exact CIRAWFilter coefficients are spatial/2-D
+    /// and were not reversed. `amount == 0` yields all-identity gains (scale == 1) —
+    /// the identity anchor — and the CPU orchestration never dispatches the pass there.
+    nonisolated private static func localToneMapParameters(
+        for amount: Float
+    ) -> RawLocalToneMapParameters {
+        RawLocalToneMapParameters(
+            amount: min(max(amount, 0), 1),
+            shadowPivot: 0.25,
+            highlightPivot: 0.5,
+            shadowStrength: 1.0,
+            highlightStrength: 1.0
         )
     }
 
@@ -1089,4 +1240,13 @@ nonisolated private struct RawLocalContrastParameters: BitwiseCopyable, Sendable
     var k1: Float
     var k2: Float
     var k4: Float
+}
+
+/// Must match `RawLocalToneMapParameters` in `RawLocalToneMap.metal` byte-for-byte.
+nonisolated private struct RawLocalToneMapParameters: BitwiseCopyable, Sendable {
+    var amount: Float
+    var shadowPivot: Float
+    var highlightPivot: Float
+    var shadowStrength: Float
+    var highlightStrength: Float
 }

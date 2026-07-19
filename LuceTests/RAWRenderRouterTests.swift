@@ -113,13 +113,15 @@ struct RAWRenderRouterTests {
         let plan = RAWRenderRouter.plan(for: settings)
 
         #expect(plan.canRenderNatively == false)
-        // `.lensCorrection`, `.gamutMapping`, and `.highlightRecovery` are no longer blockers:
-        // the DNG vignette correction, the hue-preserving gamut map, and highlight recovery
-        // are all applied natively, so `lensCorrectionEnabled == true`, a toggled
-        // `gamutMappingEnabled`, and `highlightRecoveryEnabled == true` render on Metal. The
-        // disabled gamut toggle and the enabled highlight recovery are forwarded to the recipe.
+        // `.lensCorrection`, `.gamutMapping`, `.highlightRecovery`, and `.localToneMap` are no
+        // longer blockers: the DNG vignette correction, the hue-preserving gamut map, highlight
+        // recovery, and the local tone map are all applied natively, so `lensCorrectionEnabled
+        // == true`, a toggled `gamutMappingEnabled`, `highlightRecoveryEnabled == true`, and a
+        // set `localToneMap` render on Metal. The disabled gamut toggle, the enabled highlight
+        // recovery, and the local-tone-map amount are forwarded to the recipe.
         #expect(plan.metalSettings.gamutMappingEnabled == false)
         #expect(plan.metalSettings.highlightRecoveryEnabled)
+        #expect(plan.metalSettings.localToneMapAmount == 0.5)
         #expect(
             plan.unsupportedFeatures == [
                 .shadowBias,
@@ -129,9 +131,34 @@ struct RAWRenderRouterTests {
                 .colorNoiseReduction,
                 .sharpness,
                 .detail,
-                .localToneMap,
                 .moireReduction,
             ])
+    }
+
+    @Test func rendersLocalToneMapNativelyAndForwardsTheAmount() {
+        // A set `localToneMap` now renders natively (Luce's native local-tone-map operator —
+        // Apple's reversed `_raw_localHighlightAndShadow` / `_raw_processControl` structure)
+        // and forwards the clamped amount rather than routing to `CIRAWFilter`.
+        var enabled = RAWDevelopSettings()
+        enabled.localToneMap = 0.7
+        let enabledPlan = RAWRenderRouter.plan(for: enabled)
+        #expect(enabledPlan.canRenderNatively)
+        #expect(enabledPlan.metalSettings.localToneMapAmount == 0.7)
+        #expect(enabledPlan.unsupportedFeatures.contains(.localToneMap) == false)
+
+        // An out-of-range value is clamped to the documented 0…1 strength range.
+        var overdriven = RAWDevelopSettings()
+        overdriven.localToneMap = 1.8
+        #expect(RAWRenderRouter.plan(for: overdriven).metalSettings.localToneMapAmount == 1)
+
+        // The as-shot default (`nil`) leaves the pass off — the identity anchor — and still
+        // renders natively.
+        let defaultPlan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+        #expect(defaultPlan.canRenderNatively)
+        #expect(
+            defaultPlan.metalSettings.localToneMapAmount == MetalRAWDevelopSettings.localToneMapBaseline
+        )
+        #expect(defaultPlan.unsupportedFeatures.contains(.localToneMap) == false)
     }
 
     @Test func rendersHighlightRecoveryNativelyAndForwardsTheToggle() {
