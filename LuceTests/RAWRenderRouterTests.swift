@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import Luce
@@ -436,5 +437,63 @@ struct RAWRenderRouterTests {
             Issue.record("Expected malformed DNG data to fail closed")
             return
         }
+    }
+
+    // MARK: - Native white balance is live for WB-modelable sources
+
+    nonisolated static let appleProRAWData: Data? = {
+        let index = CorpusIndex.shared
+        guard
+            let file = index.files(format: "dng").first(where: {
+                $0.name == "apple-iphone-xs-16bit.dng"
+            })
+        else { return nil }
+        return try? index.data(for: file)
+    }()
+
+    /// Real mosaiced ProRAW carries AsShotNeutral + color matrices, so the parser
+    /// builds a `RAWWhiteBalanceModel`. `EditorSession`/`ExportService` now thread
+    /// `source.supportsNativeWhiteBalance` into `plan(for:)`, so a custom
+    /// temperature/tint renders natively instead of forcing the compatibility decoder.
+    @Test(.enabled(if: RAWRenderRouterTests.appleProRAWData != nil))
+    func customWhiteBalanceRendersNativelyForWBModelableSources() throws {
+        let router = RAWRenderRouter()
+        let data = try #require(Self.appleProRAWData)
+
+        guard case .native(let proSource) = router.prepare(data) else {
+            Issue.record("Expected the ProRAW corpus file to prepare natively")
+            return
+        }
+        #expect(proSource.supportsNativeWhiteBalance)
+
+        var custom = RAWDevelopSettings()
+        custom.temperature = 8000
+        #expect(
+            RAWRenderRouter.plan(
+                for: custom,
+                supportsNativeWhiteBalance: proSource.supportsNativeWhiteBalance
+            ).canRenderNatively
+        )
+    }
+
+    /// The linearized synthetic fixture has white balance baked in (no model), so a
+    /// custom WB correctly still falls back there — which is exactly why the
+    /// export/session fallback tests use it as their unsupported trigger.
+    @Test func linearFixtureHasNoWhiteBalanceModelSoCustomWBFallsBack() {
+        let router = RAWRenderRouter()
+        guard case .native(let source) = router.prepare(DNGTestFixture.linearRaw()) else {
+            Issue.record("Expected the linear fixture to prepare natively")
+            return
+        }
+        #expect(source.supportsNativeWhiteBalance == false)
+
+        var custom = RAWDevelopSettings()
+        custom.temperature = 8000
+        #expect(
+            !RAWRenderRouter.plan(
+                for: custom,
+                supportsNativeWhiteBalance: source.supportsNativeWhiteBalance
+            ).canRenderNatively
+        )
     }
 }

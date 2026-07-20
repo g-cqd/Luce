@@ -40,7 +40,10 @@ final class ExportService: ExportServicing {
                 guard let nativeRAWSource, let rawDevelopSettings else {
                     throw ExportServiceError.nativeRAWSourceUnavailable
                 }
-                let plan = RAWRenderRouter.plan(for: rawDevelopSettings)
+                let plan = RAWRenderRouter.plan(
+                    for: rawDevelopSettings,
+                    supportsNativeWhiteBalance: nativeRAWSource.supportsNativeWhiteBalance
+                )
                 guard plan.canRenderNatively else {
                     throw ExportServiceError.nativeRAWSettingsUnsupported(plan.unsupportedFeatures)
                 }
@@ -54,7 +57,10 @@ final class ExportService: ExportServicing {
                     depthData: depthData
                 )
             } else if let nativeRAWSource, let rawDevelopSettings,
-                RAWRenderRouter.plan(for: rawDevelopSettings).canRenderNatively
+                RAWRenderRouter.plan(
+                    for: rawDevelopSettings,
+                    supportsNativeWhiteBalance: nativeRAWSource.supportsNativeWhiteBalance
+                ).canRenderNatively
             {
                 do {
                     let texture = try await RAWRenderRouter.shared.renderFullResolution(

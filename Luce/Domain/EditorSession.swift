@@ -920,7 +920,10 @@ final class EditorSession {
                 )
                 : .compatibilityAllowed
         }
-        let plan = RAWRenderRouter.plan(for: document.rawSettings)
+        let plan = RAWRenderRouter.plan(
+            for: document.rawSettings,
+            supportsNativeWhiteBalance: source.supportsNativeWhiteBalance
+        )
         guard plan.canRenderNatively else {
             return isRequired
                 ? .nativeRequiredFailure(

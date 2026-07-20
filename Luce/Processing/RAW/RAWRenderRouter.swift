@@ -49,6 +49,13 @@ nonisolated struct RAWNativeSource: Sendable {
             orientation: image.orientation
         )
     }
+
+    /// Whether this prepared source carries a `RAWWhiteBalanceModel`, i.e. a
+    /// temperature/tint edit can be rendered natively (the router forwards it and
+    /// `MetalRAWEngine` applies it from the model). Non-modelable sources fall back
+    /// for a custom white balance. Live callers thread this into `plan(for:…)` so
+    /// custom WB is not conservatively treated as unsupported.
+    var supportsNativeWhiteBalance: Bool { asset.image.whiteBalanceModel != nil }
 }
 
 nonisolated enum RAWNativePreparation: Sendable {
