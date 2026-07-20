@@ -169,15 +169,119 @@ struct RAWRenderRouterTests {
         #expect(plan.metalSettings.detailAmount == 0.4)
         #expect(plan.metalSettings.shadowBias == 0.1)
         #expect(plan.metalSettings.edrAmount == 1)
-        // Only white balance and the still-gated spatial denoisers (luminance/color NR, moiré)
-        // keep this recipe on the compatibility decoder now.
+        // Luminance/color NR and moiré now render natively too (Luce's hard-range-bilateral
+        // NR operators + the HF-chroma moiré approximation), so ONLY white balance keeps this
+        // recipe on the compatibility decoder — the genuinely-conditional case, because this
+        // file carries no `RAWWhiteBalanceModel`. Their amounts are forwarded, rebased around
+        // their defaults: noiseReduction 0.7 → (0.7−0.5)/0.5 = 0.4; colorNoiseReduction 0.2 is
+        // below its 0.5 default → 0; moireReduction 0.2 → 0.2.
+        #expect(abs(plan.metalSettings.luminanceNoiseReductionAmount - 0.4) < 1e-6)
+        #expect(plan.metalSettings.colorNoiseReductionAmount == 0)
+        #expect(plan.metalSettings.moireReductionAmount == 0.2)
+        #expect(plan.unsupportedFeatures == [.whiteBalance])
+    }
+
+    @Test func reachesAnEmptyUnsupportedListWhenEveryControlIsSetOnADecodableWhiteBalanceableFile() {
+        // The router-empty-list proof: with every control pushed off its baseline AND a file
+        // that carries a `RAWWhiteBalanceModel` (so temperature/tint render natively), the
+        // plan's unsupported list is EMPTY — nothing routes to `CIRAWFilter` for a supported
+        // control anymore. (`supportsNativeWhiteBalance: false` would keep exactly the one
+        // genuinely-conditional `.whiteBalance` entry, which is asserted elsewhere.)
+        var settings = RAWDevelopSettings()
+        settings.exposure = 0.5
+        settings.boostAmount = 0.8
+        settings.boostShadowAmount = 1.2
+        settings.shadowBias = 0.1
+        settings.edrAmount = 1
+        settings.temperature = 5_200
+        settings.tint = 4
+        settings.noiseReduction = 0.9
+        settings.colorNoiseReduction = 0.8
+        settings.sharpness = 0.8
+        settings.detail = 0.4
+        settings.rawContrast = 0.3
+        settings.localToneMap = 0.5
+        settings.lensCorrectionEnabled = false
+        settings.moireReduction = 0.6
+        settings.gamutMappingEnabled = false
+        settings.highlightRecoveryEnabled = true
+
+        let plan = RAWRenderRouter.plan(for: settings, supportsNativeWhiteBalance: true)
+
+        #expect(plan.canRenderNatively)
+        #expect(plan.unsupportedFeatures.isEmpty)
+        // The spatial denoisers are forwarded, rebased: noiseReduction 0.9 → 0.8,
+        // colorNoiseReduction 0.8 → 0.6, moireReduction 0.6 → 0.6.
+        #expect(abs(plan.metalSettings.luminanceNoiseReductionAmount - 0.8) < 1e-6)
+        #expect(abs(plan.metalSettings.colorNoiseReductionAmount - 0.6) < 1e-6)
+        #expect(plan.metalSettings.moireReductionAmount == 0.6)
+    }
+
+    @Test func rendersLuminanceAndColorNoiseReductionNativelyAndForwardsRebasedAmounts() {
+        // A changed `noiseReduction` / `colorNoiseReduction` now renders natively and forwards
+        // the amount rebased around its 0.5 default rather than routing to `CIRAWFilter`.
+        var denoised = RAWDevelopSettings()
+        denoised.noiseReduction = 1  // (1 − 0.5) / 0.5 = 1
+        denoised.colorNoiseReduction = 0.75  // (0.75 − 0.5) / 0.5 = 0.5
+        let plan = RAWRenderRouter.plan(for: denoised)
+        #expect(plan.canRenderNatively)
+        #expect(plan.metalSettings.luminanceNoiseReductionAmount == 1)
+        #expect(abs(plan.metalSettings.colorNoiseReductionAmount - 0.5) < 1e-6)
+        #expect(plan.unsupportedFeatures.contains(.luminanceNoiseReduction) == false)
+        #expect(plan.unsupportedFeatures.contains(.colorNoiseReduction) == false)
+
+        // Below-default values clamp to 0 (no over-smoothing on the native path).
+        var soft = RAWDevelopSettings()
+        soft.noiseReduction = 0.2
+        soft.colorNoiseReduction = 0
+        let softPlan = RAWRenderRouter.plan(for: soft)
+        #expect(softPlan.metalSettings.luminanceNoiseReductionAmount == 0)
+        #expect(softPlan.metalSettings.colorNoiseReductionAmount == 0)
+    }
+
+    @Test func mapsAsShotNoiseReductionToTheIdentityAnchorSoTheDefaultRecipeSkipsThePasses() {
+        let plan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+
+        // The `noiseReduction` / `colorNoiseReduction` 0.5 defaults and the `moireReduction`
+        // 0 default must all land exactly on the engine baselines so its
+        // `amount != baseline` gates skip every NR pass and the default recipe stays
+        // byte-identical.
         #expect(
-            plan.unsupportedFeatures == [
-                .whiteBalance,
-                .luminanceNoiseReduction,
-                .colorNoiseReduction,
-                .moireReduction,
-            ])
+            plan.metalSettings.luminanceNoiseReductionAmount
+                == MetalRAWDevelopSettings.luminanceNoiseReductionBaseline
+        )
+        #expect(
+            plan.metalSettings.colorNoiseReductionAmount
+                == MetalRAWDevelopSettings.colorNoiseReductionBaseline
+        )
+        #expect(
+            plan.metalSettings.moireReductionAmount
+                == MetalRAWDevelopSettings.moireReductionBaseline
+        )
+        #expect(plan.unsupportedFeatures.contains(.luminanceNoiseReduction) == false)
+        #expect(plan.unsupportedFeatures.contains(.colorNoiseReduction) == false)
+        #expect(plan.unsupportedFeatures.contains(.moireReduction) == false)
+    }
+
+    @Test func rendersMoireReductionNativelyAndForwardsTheClampedAmount() {
+        // A non-zero `moireReduction` now renders natively (Luce's HF-chroma moiré operator)
+        // and forwards the clamped amount rather than routing to `CIRAWFilter`.
+        var moire = RAWDevelopSettings()
+        moire.moireReduction = 0.4
+        let plan = RAWRenderRouter.plan(for: moire)
+        #expect(plan.canRenderNatively)
+        #expect(plan.metalSettings.moireReductionAmount == 0.4)
+        #expect(plan.unsupportedFeatures.contains(.moireReduction) == false)
+
+        // Out-of-range values clamp into 0…1.
+        var overdriven = RAWDevelopSettings()
+        overdriven.moireReduction = 1.8
+        #expect(RAWRenderRouter.plan(for: overdriven).metalSettings.moireReductionAmount == 1)
+
+        // The as-shot default (0) is the identity anchor and still renders natively.
+        let defaultPlan = RAWRenderRouter.plan(for: RAWDevelopSettings())
+        #expect(defaultPlan.canRenderNatively)
+        #expect(defaultPlan.unsupportedFeatures.contains(.moireReduction) == false)
     }
 
     @Test func rendersShadowBiasNativelyAndForwardsTheClampedAmount() {

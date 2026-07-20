@@ -2471,6 +2471,344 @@ struct MetalRAWEngineTests {
         #expect(maxChannel > 0, "EDR ProRAW-path render is black (max \(maxChannel))")
     }
 
+    // MARK: - Noise reduction (luminance NR / color NR / moiré)
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func luminanceNoiseReductionBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.noiseFixture(width: 128, height: 128, base: 24_000, amplitude: 800, seed: 7)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(
+                luminanceNoiseReductionAmount: MetalRAWDevelopSettings
+                    .luminanceNoiseReductionBaseline
+            )
+        )
+
+        // The default settings already carry the baseline luminance-NR amount, so both
+        // renders take the identity path — the engine gates the entire bilateral pass behind
+        // `luminanceNoiseReductionAmount != baseline`, so no pass runs and the two frames are
+        // byte-identical across the whole frame.
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func colorNoiseReductionBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(
+            Self.colorSpeckleEdgeFixture(width: 384, height: 128, edgeX: 192, seed: 13)
+        )
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(
+                colorNoiseReductionAmount: MetalRAWDevelopSettings.colorNoiseReductionBaseline
+            )
+        )
+
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func moireReductionBaselineIsAByteIdenticalNoOp() async throws {
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(Self.highFrequencyChromaFixture(width: 128, height: 128))
+
+        let defaultRender = try await engine.renderFullResolution(asset)
+        let explicitBaseline = try await engine.renderFullResolution(
+            asset,
+            settings: MetalRAWDevelopSettings(
+                moireReductionAmount: MetalRAWDevelopSettings.moireReductionBaseline
+            )
+        )
+
+        #expect(try rgba16Words(of: defaultRender) == rgba16Words(of: explicitBaseline))
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func luminanceNoiseReductionDropsFlatRegionVarianceButPreservesEdges() async throws {
+        let engine = try MetalRAWEngine()
+
+        // Part 1 — a flat mid-grey with per-channel additive noise. Luminance NR must reduce
+        // the region's luminance variance (a bilateral averages neighbors within the range
+        // gate; the noise sits far inside it).
+        let noiseAsset = try engine.prepare(
+            Self.noiseFixture(width: 128, height: 128, base: 24_000, amplitude: 800, seed: 11)
+        )
+        let noiseBaseline = try await engine.renderFullResolution(noiseAsset)
+        var nr = MetalRAWDevelopSettings.identity
+        nr.luminanceNoiseReductionAmount = 1
+        let denoised = try await engine.renderFullResolution(noiseAsset, settings: nr)
+
+        let baseVariance = try regionLuminanceVariance(
+            of: noiseBaseline, x0: 16, y0: 16, x1: 112, y1: 112
+        )
+        let nrVariance = try regionLuminanceVariance(
+            of: denoised, x0: 16, y0: 16, x1: 112, y1: 112
+        )
+        print("[LUMA-NR] baseVariance=\(baseVariance) nrVariance=\(nrVariance)")
+        #expect(baseVariance > 0)  // the fixture genuinely carries noise
+        #expect(nrVariance < baseVariance * 0.5)  // a clear, unambiguous variance drop
+
+        // Part 2 — a hard luminance edge (no noise). A bilateral (unlike a plain Gaussian)
+        // preserves the step: each flat side only averages its own side (the far side fails
+        // the hard range gate), so the across-edge gradient survives.
+        let edgeAsset = try engine.prepare(
+            Self.edgeFixture(width: 384, height: 128, edgeX: 192, dark: 2_000, bright: 60_000)
+        )
+        let edgeBaseline = try await engine.renderFullResolution(edgeAsset)
+        let edgeDenoised = try await engine.renderFullResolution(edgeAsset, settings: nr)
+
+        let row = 64
+        let baseDark = Self.luminance(try pixel(of: edgeBaseline, x: 191, y: row))
+        let baseBright = Self.luminance(try pixel(of: edgeBaseline, x: 192, y: row))
+        let nrDark = Self.luminance(try pixel(of: edgeDenoised, x: 191, y: row))
+        let nrBright = Self.luminance(try pixel(of: edgeDenoised, x: 192, y: row))
+
+        #expect(baseBright > baseDark)  // the develop emits a real step
+        let baseGradient = baseBright - baseDark
+        let nrGradient = nrBright - nrDark
+        #expect(nrGradient > baseGradient * 0.85)  // edge preserved (not blurred to a ramp)
+        #expect(abs(nrDark - baseDark) < 0.03)  // the flat sides are untouched
+        #expect(abs(nrBright - baseBright) < 0.03)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func colorNoiseReductionDropsChromaVarianceButPreservesTheLumaEdge() async throws {
+        let engine = try MetalRAWEngine()
+        let width = 384
+        let height = 128
+        let edgeX = 192
+        // A flat saturated color carrying chroma speckle (R up / B down per pixel, so chroma
+        // varies while luma stays put), with a same-hue brightness step at `edgeX` (the luma
+        // edge). Color NR must smooth the chroma speckle while preserving luma exactly.
+        let asset = try engine.prepare(
+            Self.colorSpeckleEdgeFixture(width: width, height: height, edgeX: edgeX, seed: 29)
+        )
+        let baseline = try await engine.renderFullResolution(asset)
+        var nr = MetalRAWDevelopSettings.identity
+        nr.colorNoiseReductionAmount = 1
+        let denoised = try await engine.renderFullResolution(asset, settings: nr)
+
+        // Chroma variance (of R − B, a chroma quantity) in the flat left interior drops.
+        let baseChromaVariance = try regionChromaVariance(
+            of: baseline, x0: 32, y0: 16, x1: 160, y1: 112
+        )
+        let nrChromaVariance = try regionChromaVariance(
+            of: denoised, x0: 32, y0: 16, x1: 160, y1: 112
+        )
+        print("[COLOR-NR] baseChromaVariance=\(baseChromaVariance) nrChromaVariance=\(nrChromaVariance)")
+        #expect(baseChromaVariance > 0)  // the fixture genuinely carries chroma speckle
+        #expect(nrChromaVariance < baseChromaVariance * 0.5)  // clear chroma-variance drop
+
+        // The luma edge is preserved EXACTLY — color NR only averages the dot(·,w)==0 chroma
+        // residual and reconstructs with the untouched luminance, so every pixel's luma is
+        // unchanged (and the across-edge luminance step therefore survives intact).
+        let row = 64
+        let baseDarkLuma = Self.luminance(try pixel(of: baseline, x: edgeX - 1, y: row))
+        let baseBrightLuma = Self.luminance(try pixel(of: baseline, x: edgeX, y: row))
+        let nrDarkLuma = Self.luminance(try pixel(of: denoised, x: edgeX - 1, y: row))
+        let nrBrightLuma = Self.luminance(try pixel(of: denoised, x: edgeX, y: row))
+        #expect(baseBrightLuma > baseDarkLuma)  // there is a genuine luma edge
+        #expect(abs(nrDarkLuma - baseDarkLuma) < 0.01)  // luma untouched on the dark side
+        #expect(abs(nrBrightLuma - baseBrightLuma) < 0.01)  // luma untouched on the bright side
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func moireReductionDropsHighFrequencyChromaEnergyWhilePreservingLuma() async throws {
+        let engine = try MetalRAWEngine()
+        // Pixel-by-pixel alternating chroma (reddish / bluish columns) on a near-flat luma —
+        // exactly the high-frequency chroma aliasing moiré rides. The moiré pass low-passes
+        // the chroma where HF chroma energy is high, so the HF chroma energy (the variance of
+        // R − B, which for this Nyquist pattern IS its HF energy) must drop.
+        let asset = try engine.prepare(Self.highFrequencyChromaFixture(width: 128, height: 128))
+        let baseline = try await engine.renderFullResolution(asset)
+        var moire = MetalRAWDevelopSettings.identity
+        moire.moireReductionAmount = 1
+        let reduced = try await engine.renderFullResolution(asset, settings: moire)
+
+        let baseHFEnergy = try regionChromaVariance(of: baseline, x0: 16, y0: 16, x1: 112, y1: 112)
+        let reducedHFEnergy = try regionChromaVariance(
+            of: reduced, x0: 16, y0: 16, x1: 112, y1: 112
+        )
+        print("[MOIRE] baseHFEnergy=\(baseHFEnergy) reducedHFEnergy=\(reducedHFEnergy)")
+        #expect(baseHFEnergy > 0)  // the fixture genuinely carries HF chroma
+        #expect(reducedHFEnergy < baseHFEnergy * 0.5)  // HF chroma energy is suppressed
+
+        // Luma is preserved: the pass only averages the dot(·,w)==0 chroma residual, so the
+        // per-pixel luminance is untouched (sampled across the alternating pattern).
+        for (x, y) in [(40, 40), (41, 40), (64, 64), (65, 64)] {
+            let baseLuma = Self.luminance(try pixel(of: baseline, x: x, y: y))
+            let reducedLuma = Self.luminance(try pixel(of: reduced, x: x, y: y))
+            #expect(abs(reducedLuma - baseLuma) < 0.01)
+        }
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func noiseReductionKeepsAToneCurveRenderNativeFiniteAndNonBlack() async throws {
+        // ProRAW parity: a ProfileToneCurve asset exercises the ProRAW develop path, and
+        // enabling all three spatial denoisers on it must keep the render finite and
+        // non-black — each is a bounded, luma-/ratio-preserving neighborhood operator, so
+        // iPhone ProRAW keeps rendering natively with NR on rather than routing to CIRAWFilter.
+        let engine = try MetalRAWEngine()
+        let asset = try engine.prepare(DNGTestFixture.proRAWLike())
+        var nrOn = MetalRAWDevelopSettings.identity
+        nrOn.luminanceNoiseReductionAmount = 1
+        nrOn.colorNoiseReductionAmount = 1
+        nrOn.moireReductionAmount = 1
+
+        let full = try await engine.renderFullResolution(asset, settings: nrOn, tileSize: 64)
+        let (maxChannel, allFinite) = try Self.textureStatistics(of: full)
+        #expect(allFinite, "noise-reduction ProRAW-path render produced non-finite samples")
+        #expect(maxChannel > 0, "noise-reduction ProRAW-path render is black (max \(maxChannel))")
+    }
+
+    /// A flat mid-grey with deterministic per-channel additive noise — a synthetic
+    /// noise field for the luminance-NR variance test. Every sample is `base` plus a
+    /// reproducible pseudo-random offset in `[-amplitude, amplitude]`.
+    private nonisolated static func noiseFixture(
+        width: Int,
+        height: Int,
+        base: Int,
+        amplitude: Int,
+        seed: UInt64
+    ) -> Data {
+        var samples: [UInt16] = []
+        samples.reserveCapacity(width * height * 3)
+        for y in 0..<height {
+            for x in 0..<width {
+                for channel in 0..<3 {
+                    let span = 2 * amplitude + 1
+                    let offset = Int(hashNoise(x, y, channel, seed) % UInt64(span)) - amplitude
+                    samples.append(UInt16(clamping: base + offset))
+                }
+            }
+        }
+        return DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+    }
+
+    /// A flat saturated color with chroma speckle (R lifted / B lowered per pixel, so the
+    /// chroma R−B varies while luminance is ~fixed), plus a same-hue 2× brightness step at
+    /// `edgeX` (a pure luma edge). Feeds the color-NR directional test.
+    private nonisolated static func colorSpeckleEdgeFixture(
+        width: Int,
+        height: Int,
+        edgeX: Int,
+        seed: UInt64
+    ) -> Data {
+        var samples: [UInt16] = []
+        samples.reserveCapacity(width * height * 3)
+        for y in 0..<height {
+            for x in 0..<width {
+                let bright = x >= edgeX
+                let baseR = bright ? 60_000 : 30_000
+                let baseG = bright ? 36_000 : 18_000
+                let baseB = bright ? 12_000 : 6_000
+                let speckle = Int(hashNoise(x, y, 0, seed) % 2_001) - 1_000  // ±1000, chroma only
+                samples.append(UInt16(clamping: baseR + speckle))
+                samples.append(UInt16(clamping: baseG))
+                samples.append(UInt16(clamping: baseB - speckle))
+            }
+        }
+        return DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+    }
+
+    /// Pixel-by-pixel alternating chroma (reddish even columns, bluish odd columns) on a
+    /// near-flat luminance — the high-frequency chroma aliasing that moiré rides. Feeds the
+    /// moiré test.
+    private nonisolated static func highFrequencyChromaFixture(width: Int, height: Int) -> Data {
+        var samples: [UInt16] = []
+        samples.reserveCapacity(width * height * 3)
+        for _ in 0..<height {
+            for x in 0..<width {
+                let even = x % 2 == 0
+                samples.append(UInt16(even ? 40_000 : 16_000))  // R
+                samples.append(24_000)  // G
+                samples.append(UInt16(even ? 8_000 : 32_000))  // B
+            }
+        }
+        return DNGTestFixture.linearRawImage(width: width, height: height, samples: samples)
+    }
+
+    /// A deterministic, order-independent 16-bit hash (SplitMix64 finalizer over a mixed
+    /// coordinate/channel key) for synthetic noise fixtures.
+    private nonisolated static func hashNoise(
+        _ x: Int,
+        _ y: Int,
+        _ channel: Int,
+        _ seed: UInt64
+    ) -> UInt64 {
+        var mixed =
+            seed
+            &+ UInt64(bitPattern: Int64(x)) &* 0x9E37_79B9_7F4A_7C15
+            &+ UInt64(bitPattern: Int64(y)) &* 0xBF58_476D_1CE4_E5B9
+            &+ UInt64(bitPattern: Int64(channel)) &* 0x94D0_49BB_1331_11EB
+        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+        mixed ^= mixed >> 31
+        return mixed & 0xFFFF
+    }
+
+    /// The luminance variance over a texture sub-region (one bulk readback, computed on the
+    /// CPU) — the flat-region noise metric for the luminance-NR test.
+    private func regionLuminanceVariance(
+        of texture: MTLTexture,
+        x0: Int,
+        y0: Int,
+        x1: Int,
+        y1: Int
+    ) throws -> Float {
+        let words = try rgba16Words(of: texture)
+        let width = texture.width
+        var values: [Float] = []
+        values.reserveCapacity((x1 - x0) * (y1 - y0))
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let base = (y * width + x) * 4
+                let r = Float(Float16(bitPattern: words[base]))
+                let g = Float(Float16(bitPattern: words[base + 1]))
+                let b = Float(Float16(bitPattern: words[base + 2]))
+                values.append(r * 0.2289746 + g * 0.6917385 + b * 0.0792869)
+            }
+        }
+        return Self.variance(values)
+    }
+
+    /// The variance of the chroma quantity `R − B` over a texture sub-region — the chroma
+    /// speckle / HF-chroma metric for the color-NR and moiré tests.
+    private func regionChromaVariance(
+        of texture: MTLTexture,
+        x0: Int,
+        y0: Int,
+        x1: Int,
+        y1: Int
+    ) throws -> Float {
+        let words = try rgba16Words(of: texture)
+        let width = texture.width
+        var values: [Float] = []
+        values.reserveCapacity((x1 - x0) * (y1 - y0))
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let base = (y * width + x) * 4
+                let r = Float(Float16(bitPattern: words[base]))
+                let b = Float(Float16(bitPattern: words[base + 2]))
+                values.append(r - b)
+            }
+        }
+        return Self.variance(values)
+    }
+
+    private nonisolated static func variance(_ values: [Float]) -> Float {
+        guard !values.isEmpty else { return 0 }
+        let mean = values.reduce(0, +) / Float(values.count)
+        return values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Float(values.count)
+    }
+
     /// A vertical hard luminance edge: neutral `dark` on the left of `edgeX`,
     /// neutral `bright` on the right. Both halves are wide enough to hold a flat
     /// region beyond the operator's largest blur radius.

@@ -162,12 +162,13 @@ nonisolated final class RAWRenderRouter: Sendable {
         {
             unsupported.append(.whiteBalance)
         }
-        if settings.noiseReduction != baseline.noiseReduction {
-            unsupported.append(.luminanceNoiseReduction)
-        }
-        if settings.colorNoiseReduction != baseline.colorNoiseReduction {
-            unsupported.append(.colorNoiseReduction)
-        }
+        // `noiseReduction` (luminance NR) and `colorNoiseReduction` now drive Luce's native
+        // hard-range-bilateral NR operators (Apple's reversed `_raw_nr_powerBlur` structure —
+        // a bilateral on luminance for luma NR, on the opponent chroma residual for color
+        // NR), so neither forces the compatibility decoder. Both are rebased around their 0.5
+        // defaults so the as-shot recipe maps to the engine's identity anchor (amount 0) and
+        // the default render stays byte-identical; above-default strength maps into the
+        // engine's 0…1 range (below-default clamps to 0 — no over-smoothing on the native path).
         // `sharpness` and `detail` now drive Luce's native sharpen operator
         // (Apple's extracted `_raw_v9lnr_rawSharpen` — a single-scale
         // luminance-ratio unsharp, with `detail` a second finer band), so neither
@@ -188,9 +189,11 @@ nonisolated final class RAWRenderRouter: Sendable {
         // `false` maps to `lensVignetteEnabled == false` (the uncorrected sensor
         // geometry). Geometric distortion / chromatic-aberration warp opcodes remain
         // unsupported and still surface as an `.opcodeList` file blocker upstream.
-        if settings.moireReduction != baseline.moireReduction {
-            unsupported.append(.moireReduction)
-        }
+        // `moireReduction` now drives Luce's native moiré operator (the documented
+        // HF-chroma-targeted opponent smoothing — the same machinery as color NR, per the
+        // NR assessment), so it no longer forces the compatibility decoder. Its 0 default is
+        // already the engine's identity anchor, so the as-shot recipe skips the pass and
+        // stays byte-identical; a set value is clamped into the engine's 0…1 range.
         // Gamut mapping (Apple's extracted hue-preserving `_raw_gm_huePreserveGamutMap`) is
         // now a native develop pass, so it no longer forces the compatibility decoder — the
         // toggle is forwarded straight through. `true` (the default, matching
@@ -218,10 +221,41 @@ nonisolated final class RAWRenderRouter: Sendable {
                 gamutMappingEnabled: settings.gamutMappingEnabled,
                 highlightRecoveryEnabled: settings.highlightRecoveryEnabled == true,
                 shadowBias: Self.shadowBias(for: settings.shadowBias),
-                edrAmount: Self.edrAmount(for: settings.edrAmount)
+                edrAmount: Self.edrAmount(for: settings.edrAmount),
+                luminanceNoiseReductionAmount: Self.luminanceNoiseReductionAmount(
+                    for: settings.noiseReduction
+                ),
+                colorNoiseReductionAmount: Self.colorNoiseReductionAmount(
+                    for: settings.colorNoiseReduction
+                ),
+                moireReductionAmount: Self.moireReductionAmount(for: settings.moireReduction)
             ),
             unsupportedFeatures: unsupported
         )
+    }
+
+    /// Maps the semantic `noiseReduction` control (0…1, default 0.5) to the develop engine's
+    /// `luminanceNoiseReductionAmount`. The 0.5 default is the identity anchor → 0, so the
+    /// default recipe skips the luma-NR pass and stays byte-identical; denoising grows as
+    /// `noiseReduction` rises above 0.5, rescaled to the engine's 0…1 range. Below-default
+    /// values map to 0 (no over-smoothing on the native path).
+    nonisolated private static func luminanceNoiseReductionAmount(for value: Float) -> Float {
+        min(max((value - 0.5) / 0.5, 0), 1)
+    }
+
+    /// Maps the semantic `colorNoiseReduction` control (0…1, default 0.5) to the develop
+    /// engine's `colorNoiseReductionAmount`, rebased around its 0.5 default exactly like
+    /// `noiseReduction`: 0.5 → 0 (identity anchor, byte-identical default), above-default
+    /// rescaled into 0…1, below-default → 0.
+    nonisolated private static func colorNoiseReductionAmount(for value: Float) -> Float {
+        min(max((value - 0.5) / 0.5, 0), 1)
+    }
+
+    /// Maps the semantic `moireReduction` control (0…1, default 0) to the develop engine's
+    /// `moireReductionAmount`, clamped to 0…1. The 0 default is the identity anchor → the
+    /// engine skips the moiré pass and stays byte-identical.
+    nonisolated private static func moireReductionAmount(for value: Float) -> Float {
+        min(max(value, 0), 1)
     }
 
     /// Maps the semantic `shadowBias` control (CIRAWFilter.shadowBias, default 0) to the

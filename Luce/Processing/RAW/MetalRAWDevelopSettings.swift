@@ -166,5 +166,57 @@ nonisolated struct MetalRAWDevelopSettings: Equatable, Sendable {
     /// The soft-knee rolloff strength per unit `edrAmount`.
     nonisolated static let edrStrengthScale: Float = 2.0
 
+    /// Luminance noise-reduction strength (0…1). This drives Luce's own operator built
+    /// on the reversed STRUCTURE of Apple's `_raw_nr_powerBlur` kernel: a HARD-RANGE
+    /// BILATERAL on the P3 luminance Y (spatial Gaussian × a hard `|Yn − Yc|` range gate
+    /// — Apple's `dot(v.rgb − c.rgb, w)` test), recombined ratio-preservingly so chroma
+    /// is untouched. Flat regions collapse toward their mean (noise variance drops) while
+    /// a step edge is preserved (its far side fails the range gate). `amount` maps to the
+    /// range threshold + the blend (Luce's own documented mapping, computed in
+    /// `MetalRAWEngine`). `luminanceNoiseReductionBaseline` (0) is the identity anchor:
+    /// `MetalRAWEngine` skips the entire pass at the CPU level, so the default render is
+    /// byte-identical. The router rebases `RAWDevelopSettings.noiseReduction` (default
+    /// 0.5) around its default so the as-shot recipe lands on the anchor.
+    var luminanceNoiseReductionAmount: Float = MetalRAWDevelopSettings.luminanceNoiseReductionBaseline
+
+    /// The identity value of `luminanceNoiseReductionAmount`. When it equals this, the
+    /// engine performs zero extra work and the output is byte-exact.
+    nonisolated static let luminanceNoiseReductionBaseline: Float = 0
+
+    /// Color noise-reduction strength (0…1). This drives Luce's own operator built on the
+    /// same reversed `_raw_nr_powerBlur` structure, but the hard-range bilateral averages
+    /// the OPPONENT CHROMA residual `c = rgb − Y` (which satisfies `dot(c, w) == 0`, so a
+    /// weighted mean of it keeps the luminance Y EXACT) gated on chroma distance, then
+    /// reconstructs `rgb = Y + c'`. Chroma speckle is smoothed while every luma edge /
+    /// detail survives untouched. `amount` maps to the range threshold + the blend
+    /// (Luce's own documented mapping). `colorNoiseReductionBaseline` (0) is the identity
+    /// anchor: the pass is skipped at the CPU level, so the default render is
+    /// byte-identical. The router rebases `RAWDevelopSettings.colorNoiseReduction`
+    /// (default 0.5) around its default so the as-shot recipe lands on the anchor.
+    var colorNoiseReductionAmount: Float = MetalRAWDevelopSettings.colorNoiseReductionBaseline
+
+    /// The identity value of `colorNoiseReductionAmount`. When it equals this, the engine
+    /// performs zero extra work and the output is byte-exact.
+    nonisolated static let colorNoiseReductionBaseline: Float = 0
+
+    /// Moiré-reduction strength (0…1). The NR assessment says moiré rides the same
+    /// machinery as color NR (there is no standalone moiré kernel), so this drives Luce's
+    /// own DOCUMENTED CHROMA APPROXIMATION — an intensified, HF-chroma-targeted opponent
+    /// smoothing (NOT the full Gabor directional-coherence field, which is deferred as too
+    /// large to ship safely here): it low-passes the chroma toward the local mean, but
+    /// only where the local high-frequency chroma energy is high (a smoothstep gate on
+    /// `|c − meanChroma|`), so smooth color and single chroma edges are left alone while
+    /// the pixel-to-pixel chroma aliasing moiré rides is suppressed. Luma is preserved
+    /// exactly, as in color NR. `amount` maps to the blend (Luce's own documented
+    /// mapping). `moireReductionBaseline` (0) is the identity anchor: the pass is skipped
+    /// at the CPU level, so the default render is byte-identical. The router clamps
+    /// `RAWDevelopSettings.moireReduction` (default 0) straight through — its 0 default is
+    /// already the anchor.
+    var moireReductionAmount: Float = MetalRAWDevelopSettings.moireReductionBaseline
+
+    /// The identity value of `moireReductionAmount`. When it equals this, the engine
+    /// performs zero extra work and the output is byte-exact.
+    nonisolated static let moireReductionBaseline: Float = 0
+
     nonisolated static let identity = MetalRAWDevelopSettings()
 }

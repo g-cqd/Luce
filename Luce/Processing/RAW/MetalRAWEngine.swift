@@ -92,6 +92,16 @@ nonisolated final class MetalRAWEngine: Sendable {
     /// `_raw_gm_huePreserveGamutMap`). Only dispatched when a render requests
     /// `gamutMappingEnabled == true`; it early-returns for in-gamut pixels.
     private let gamutMapPipeline: MTLComputePipelineState
+    /// Noise-reduction operators built on Apple's reversed `_raw_nr_powerBlur`
+    /// hard-range-bilateral structure: luminance NR (bilateral on Y, ratio-preserving),
+    /// color NR (bilateral on the opponent chroma residual, luma-preserving), and moiré
+    /// (HF-chroma-targeted opponent smoothing — the documented chroma approximation).
+    /// Each is a single full-frame compute pass, only dispatched when its amount is
+    /// non-baseline; at baseline the whole pass is gated off at the CPU level so the
+    /// default render stays byte-identical.
+    private let luminanceNoiseReductionPipeline: MTLComputePipelineState
+    private let colorNoiseReductionPipeline: MTLComputePipelineState
+    private let moireReductionPipeline: MTLComputePipelineState
 
     nonisolated init(device: MTLDevice? = MTLCreateSystemDefaultDevice()) throws {
         guard let device else { throw MetalRAWEngineError.metalUnavailable }
@@ -126,6 +136,15 @@ nonisolated final class MetalRAWEngine: Sendable {
         )
         gamutMapPipeline = try Self.makePipeline(
             device: device, library: library, function: "raw_gamut_map"
+        )
+        luminanceNoiseReductionPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_nr_luma"
+        )
+        colorNoiseReductionPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_nr_color"
+        )
+        moireReductionPipeline = try Self.makePipeline(
+            device: device, library: library, function: "raw_nr_moire"
         )
         previewQueue.label = "com.luce.raw.preview"
         exportQueue.label = "com.luce.raw.export"
@@ -410,7 +429,8 @@ nonisolated final class MetalRAWEngine: Sendable {
                 !$0.isNOP && settings.lensVignetteEnabled && !(isPreview && $0.skipsPreview)
             } ?? false
         // Post-develop working-RGB stages, applied in order:
-        //   develop → [local tone map] → [local contrast] → [sharpen] → [gamut map] → output
+        //   develop → [luma NR] → [color NR] → [moiré] → [local tone map]
+        //           → [local contrast] → [sharpen] → [gamut map] → output
         // Each is gated at the CPU level so that when NONE apply, the develop writes
         // `output` directly and the render stays byte-identical to the plain develop (the
         // identity anchor for each of these operators). When a stage applies it develops
@@ -420,7 +440,18 @@ nonisolated final class MetalRAWEngine: Sendable {
         // are the identity at their baseline amount, and the gamut pass is an identity for
         // every in-gamut pixel, so only genuinely affected pixels ever move. Sharpen sits
         // last before gamut because it is the finest-scale unsharp (a sibling of local
-        // contrast) and the gamut clamp is the final safety net for any color it lifts.
+        // contrast) and the gamut clamp is the final safety net for any color it lifts. The
+        // NR passes (luma / color / moiré) run FIRST — denoise before contrast/sharpen so
+        // those operators don't amplify noise — and each is the identity at amount 0, so
+        // the whole chain is skipped at baseline (byte-identical default render).
+        let appliesLuminanceNoiseReduction =
+            settings.luminanceNoiseReductionAmount
+            != MetalRAWDevelopSettings.luminanceNoiseReductionBaseline
+        let appliesColorNoiseReduction =
+            settings.colorNoiseReductionAmount
+            != MetalRAWDevelopSettings.colorNoiseReductionBaseline
+        let appliesMoireReduction =
+            settings.moireReductionAmount != MetalRAWDevelopSettings.moireReductionBaseline
         let appliesLocalToneMap =
             settings.localToneMapAmount != MetalRAWDevelopSettings.localToneMapBaseline
         let appliesLocalContrast =
@@ -430,7 +461,9 @@ nonisolated final class MetalRAWEngine: Sendable {
             || settings.detailAmount != MetalRAWDevelopSettings.detailBaseline
         let appliesGamutMap = settings.gamutMappingEnabled
         let developWritesOutput =
-            !appliesLocalToneMap && !appliesLocalContrast && !appliesSharpen && !appliesGamutMap
+            !appliesLuminanceNoiseReduction && !appliesColorNoiseReduction
+            && !appliesMoireReduction && !appliesLocalToneMap && !appliesLocalContrast
+            && !appliesSharpen && !appliesGamutMap
         let developTarget =
             developWritesOutput
             ? output
@@ -488,6 +521,69 @@ nonisolated final class MetalRAWEngine: Sendable {
         // stage's output; each non-final stage writes a fresh scratch and the final one
         // writes `output`, so a single active stage develops straight into `output`.
         var stageSource = developTarget
+        if appliesLuminanceNoiseReduction {
+            let isLast =
+                !appliesColorNoiseReduction && !appliesMoireReduction && !appliesLocalToneMap
+                && !appliesLocalContrast && !appliesSharpen && !appliesGamutMap
+            let target =
+                isLast
+                ? output
+                : try makeOutputTexture(dimensions: dimensions, label: "RAW luma NR scratch")
+            try encodeNoiseReduction(
+                in: commandBuffer,
+                pipeline: luminanceNoiseReductionPipeline,
+                label: "RAW luma NR",
+                developed: stageSource,
+                output: target,
+                dimensions: dimensions,
+                parameters: Self.noiseReductionParameters(
+                    for: settings.luminanceNoiseReductionAmount,
+                    maxRange: Self.luminanceNoiseReductionMaxRange,
+                    dimensions: dimensions
+                )
+            )
+            stageSource = target
+        }
+        if appliesColorNoiseReduction {
+            let isLast =
+                !appliesMoireReduction && !appliesLocalToneMap && !appliesLocalContrast
+                && !appliesSharpen && !appliesGamutMap
+            let target =
+                isLast
+                ? output
+                : try makeOutputTexture(dimensions: dimensions, label: "RAW color NR scratch")
+            try encodeNoiseReduction(
+                in: commandBuffer,
+                pipeline: colorNoiseReductionPipeline,
+                label: "RAW color NR",
+                developed: stageSource,
+                output: target,
+                dimensions: dimensions,
+                parameters: Self.noiseReductionParameters(
+                    for: settings.colorNoiseReductionAmount,
+                    maxRange: Self.colorNoiseReductionMaxRange,
+                    dimensions: dimensions
+                )
+            )
+            stageSource = target
+        }
+        if appliesMoireReduction {
+            let isLast =
+                !appliesLocalToneMap && !appliesLocalContrast && !appliesSharpen
+                && !appliesGamutMap
+            let target =
+                isLast
+                ? output
+                : try makeOutputTexture(dimensions: dimensions, label: "RAW moiré scratch")
+            try encodeMoireReduction(
+                in: commandBuffer,
+                developed: stageSource,
+                output: target,
+                dimensions: dimensions,
+                amount: settings.moireReductionAmount
+            )
+            stageSource = target
+        }
         if appliesLocalToneMap {
             let isLast = !appliesLocalContrast && !appliesSharpen && !appliesGamutMap
             let target =
@@ -820,6 +916,63 @@ nonisolated final class MetalRAWEngine: Sendable {
         encoder.endEncoding()
     }
 
+    /// Encodes a single-pass hard-range-bilateral NR operator (luma or color) as one
+    /// full-frame compute dispatch reading the developed working RGB in `developed` and
+    /// writing the denoised result into `output`. Both share the `raw_nr_*` kernel shape
+    /// (a scaled neighborhood + a hard range gate); only the pipeline and the range metric
+    /// differ. It is its own encoder, so Metal's automatic dependency tracking serialises
+    /// it after the pass that produced `developed`.
+    nonisolated private func encodeNoiseReduction(
+        in commandBuffer: MTLCommandBuffer,
+        pipeline: MTLComputePipelineState,
+        label: String,
+        developed: MTLTexture,
+        output: MTLTexture,
+        dimensions: RAWDimensions,
+        parameters: RawNoiseReductionParameters
+    ) throws {
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalRAWEngineError.commandEncodingFailed
+        }
+        encoder.label = label
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(developed, index: 0)
+        encoder.setTexture(output, index: 1)
+        var local = parameters
+        encoder.setBytes(&local, length: MemoryLayout<RawNoiseReductionParameters>.stride, index: 0)
+        encoder.dispatchThreads(
+            MTLSize(width: dimensions.width, height: dimensions.height, depth: 1),
+            threadsPerThreadgroup: threadgroupSize(for: pipeline)
+        )
+        encoder.endEncoding()
+    }
+
+    /// Encodes the moiré pass (the documented HF-chroma-targeted opponent smoothing) as one
+    /// full-frame compute dispatch reading `developed` and writing `output`. Its own
+    /// encoder, so Metal serialises it after the pass that produced `developed`.
+    nonisolated private func encodeMoireReduction(
+        in commandBuffer: MTLCommandBuffer,
+        developed: MTLTexture,
+        output: MTLTexture,
+        dimensions: RAWDimensions,
+        amount: Float
+    ) throws {
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalRAWEngineError.commandEncodingFailed
+        }
+        encoder.label = "RAW moiré"
+        encoder.setComputePipelineState(moireReductionPipeline)
+        encoder.setTexture(developed, index: 0)
+        encoder.setTexture(output, index: 1)
+        var local = Self.moireParameters(for: amount, dimensions: dimensions)
+        encoder.setBytes(&local, length: MemoryLayout<RawMoireParameters>.stride, index: 0)
+        encoder.dispatchThreads(
+            MTLSize(width: dimensions.width, height: dimensions.height, depth: 1),
+            threadsPerThreadgroup: threadgroupSize(for: moireReductionPipeline)
+        )
+        encoder.endEncoding()
+    }
+
     nonisolated private func encodeLocalContrastPass(
         in commandBuffer: MTLCommandBuffer,
         pipeline: MTLComputePipelineState,
@@ -949,6 +1102,63 @@ nonisolated final class MetalRAWEngine: Sendable {
             highlightPivot: 0.5,
             shadowStrength: 1.0,
             highlightStrength: 1.0
+        )
+    }
+
+    /// The neighborhood half-width (px) for the hard-range-bilateral NR passes,
+    /// resolution-scaled off the image diagonal so the operator looks the same at any
+    /// size and clamped to [3, 6] to bound the O(radius²) 2-D bilateral cost. At a ~1000 px
+    /// diagonal this is ~8 px (clamped to 6); on the small synthetic fixtures it is 3.
+    nonisolated static func noiseReductionRadius(for dimensions: RAWDimensions) -> Int {
+        let width = Double(dimensions.width)
+        let height = Double(dimensions.height)
+        let diagonal = (width * width + height * height).squareRoot()
+        return max(3, min(6, Int((0.008 * diagonal).rounded())))
+    }
+
+    /// The maximum luminance-difference range gate (working-luminance units) for luma NR,
+    /// reached at amount == 1. It sits well above sensor noise (so flat regions average)
+    /// and well below a real luminance step edge (so edges survive the hard gate). Luce's
+    /// own tuning, documented rather than extracted.
+    nonisolated static let luminanceNoiseReductionMaxRange: Float = 0.15
+
+    /// The maximum chroma-distance range gate (working-chroma units) for color NR, reached
+    /// at amount == 1 — above chroma speckle, below a saturated chroma edge. Luce's own tuning.
+    nonisolated static let colorNoiseReductionMaxRange: Float = 0.12
+
+    /// Luce's own NR amount → (range, blend) mapping for the hard-range bilateral. The
+    /// clamped amount scales BOTH the hard range gate (a wider neighborhood is admitted as
+    /// strength rises) and the blend toward the denoised result, so `amount == 0` is the
+    /// exact identity (range 0, blend 0 — and the CPU never dispatches the pass there) and
+    /// `amount == 1` is the full-strength denoise at `maxRange`.
+    nonisolated private static func noiseReductionParameters(
+        for amount: Float,
+        maxRange: Float,
+        dimensions: RAWDimensions
+    ) -> RawNoiseReductionParameters {
+        let clamped = min(max(amount, 0), 1)
+        return RawNoiseReductionParameters(
+            radius: Int32(noiseReductionRadius(for: dimensions)),
+            range: maxRange * clamped,
+            blend: clamped
+        )
+    }
+
+    /// Luce's own moiré amount → parameters mapping. The clamped amount drives the blend
+    /// toward the local chroma mean; the HF-energy smoothstep gate (`hfLow`, `hfHigh`, in
+    /// working-chroma units) restricts that blend to pixels sitting in high-frequency
+    /// chroma structure (where moiré lives), leaving smooth color and single chroma edges
+    /// alone. `amount == 0` is the exact identity (blend 0 — and the pass is skipped at the
+    /// CPU level). The HF thresholds are Luce's own documented tuning.
+    nonisolated private static func moireParameters(
+        for amount: Float,
+        dimensions: RAWDimensions
+    ) -> RawMoireParameters {
+        RawMoireParameters(
+            radius: Int32(noiseReductionRadius(for: dimensions)),
+            blend: min(max(amount, 0), 1),
+            hfLow: 0.02,
+            hfHigh: 0.08
         )
     }
 
@@ -1427,4 +1637,19 @@ nonisolated private struct RawLocalToneMapParameters: BitwiseCopyable, Sendable 
 nonisolated private struct RawSharpenParameters: BitwiseCopyable, Sendable {
     var sharpenAmount: Float
     var detailAmount: Float
+}
+
+/// Must match `RawNoiseReductionParameters` in `RawNoiseReduction.metal` byte-for-byte.
+nonisolated private struct RawNoiseReductionParameters: BitwiseCopyable, Sendable {
+    var radius: Int32
+    var range: Float
+    var blend: Float
+}
+
+/// Must match `RawMoireParameters` in `RawNoiseReduction.metal` byte-for-byte.
+nonisolated private struct RawMoireParameters: BitwiseCopyable, Sendable {
+    var radius: Int32
+    var blend: Float
+    var hfLow: Float
+    var hfHigh: Float
 }
