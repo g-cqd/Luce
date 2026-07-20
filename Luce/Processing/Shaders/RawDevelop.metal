@@ -789,7 +789,20 @@ kernel void raw_develop(
     uint2 outputPosition = localID + uint2(p.tileOriginX, p.tileOriginY);
     if (outputPosition.x >= p.outputWidth || outputPosition.y >= p.outputHeight) return;
 
-    float2 displayUV = (float2(outputPosition) + 0.5f) / float2(p.outputWidth, p.outputHeight);
+    // Bridge convention (G2): the developed texture is consumed as a CIImage via
+    // `CIImage(mtlTexture:)` at MetalContext.makeCIImage, whose vertical convention
+    // matches `CIContext.render` — texture row 0 is the CIImage's BOTTOM. A compute
+    // kernel's natural origin is top-left (row 0 = display top), the OPPOSITE, so
+    // writing displayUV.y straight from the output row flipped every native develop
+    // vertically end-to-end (upside-down on screen and in exports, for all 8
+    // orientations — the compatibility/standard paths were unaffected because their
+    // `render`→`CIImage(mtlTexture:)` round-trip cancels). Invert the vertical display
+    // coordinate here so the kernel writes bottom-up, matching the bridge; the 8-case
+    // `orientedToSensorUV` mapping then composes to an upright CIImage for every value.
+    float2 displayUV = float2(
+        (float(outputPosition.x) + 0.5f) / float(p.outputWidth),
+        1.0f - (float(outputPosition.y) + 0.5f) / float(p.outputHeight)
+    );
     float2 sensorUV = orientedToSensorUV(displayUV, p.orientation);
     float2 sourcePoint = float2(p.cropOriginX, p.cropOriginY)
         + sensorUV * float2(p.cropWidth, p.cropHeight) - 0.5f;

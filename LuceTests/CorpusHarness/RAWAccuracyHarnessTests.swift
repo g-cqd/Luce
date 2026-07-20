@@ -108,7 +108,14 @@ struct RAWAccuracyHarnessTests {
         )
     }
 
-    /// Reads the first RGBA pixel of an `rgba16Float` texture via a one-pixel blit to shared memory.
+    /// Reads the RGBA pixel carrying stored sensor pixel (0, 0) via a one-pixel blit.
+    ///
+    /// The develop kernel writes bottom-up so the texture reads upright through
+    /// `CIImage(mtlTexture:)` (the `MetalContext.makeCIImage` bridge, whose vertical
+    /// convention matches `CIContext.render`): stored sensor row 0 lands on texture
+    /// row `height - 1`. This accuracy oracle compares the develop of sensor (0, 0)
+    /// against a CPU reference, so it reads there — the develop math is unchanged;
+    /// only the texture row is corrected by the orientation-convention fix.
     private nonisolated static func firstPixel(of texture: MTLTexture) -> [Float]? {
         let bytesPerRow = 256
         guard
@@ -123,7 +130,7 @@ struct RAWAccuracyHarnessTests {
             from: texture,
             sourceSlice: 0,
             sourceLevel: 0,
-            sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+            sourceOrigin: MTLOrigin(x: 0, y: texture.height - 1, z: 0),
             sourceSize: MTLSize(width: 1, height: 1, depth: 1),
             to: buffer,
             destinationOffset: 0,

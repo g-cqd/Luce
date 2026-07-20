@@ -122,6 +122,33 @@ nonisolated enum DNGTestFixture {
         )
     }
 
+    /// An uncompressed LinearRaw DNG carrying an explicit EXIF/DNG Orientation
+    /// (TIFF tag 274, values 1...8) so the develop path's 8-case rotate/mirror
+    /// can be exercised end-to-end. Identical to `linearRawImage` otherwise —
+    /// a dedicated entry point so the existing `orientation == 1` builders keep
+    /// their exact signatures (and byte-identical output).
+    nonisolated static func orientedLinearRawImage(
+        width: Int,
+        height: Int,
+        samples: [UInt16],
+        orientation: UInt16,
+        extraEntries: [Entry] = []
+    ) -> Data {
+        precondition(samples.count == width * height * 3)
+        let pixels = samples.flatMap(littleEndianBytes)
+        return makeDNG(
+            width: width,
+            height: height,
+            bitsPerSample: 16,
+            compression: 1,
+            photometricInterpretation: 34_892,
+            samplesPerPixel: 3,
+            orientation: orientation,
+            extraEntries: extraEntries,
+            pixels: pixels
+        )
+    }
+
     nonisolated static func losslessJPEGLinearRaw(
         predictor: Int = 4,
         pointTransform: Int = 0,
@@ -753,6 +780,7 @@ nonisolated enum DNGTestFixture {
         photometricInterpretation: UInt16,
         samplesPerPixel: UInt16,
         version: [UInt8] = [1, 7, 1, 0],
+        orientation: UInt16 = 1,
         extraEntries: [Entry],
         omittingTags: Set<UInt16> = [],
         pixels: [UInt8],
@@ -773,7 +801,7 @@ nonisolated enum DNGTestFixture {
             Entry(tag: 258, type: 3, count: 1, payload: shorts([bitsPerSample])),
             Entry(tag: 259, type: 3, count: 1, payload: shorts([compression])),
             Entry(tag: 262, type: 3, count: 1, payload: shorts([photometricInterpretation])),
-            Entry(tag: 274, type: 3, count: 1, payload: shorts([1])),
+            Entry(tag: 274, type: 3, count: 1, payload: shorts([orientation])),
             Entry(tag: 277, type: 3, count: 1, payload: shorts([samplesPerPixel])),
             Entry(tag: 284, type: 3, count: 1, payload: shorts([1])),
             Entry(tag: 317, type: 3, count: 1, payload: shorts([1])),

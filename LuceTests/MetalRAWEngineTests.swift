@@ -271,8 +271,8 @@ struct MetalRAWEngineTests {
         )
         let full = try await engine.renderFullResolution(asset, tileSize: 64)
 
-        try expectFirstPixel(of: preview, equals: [expected.0, expected.1, expected.2])
-        try expectFirstPixel(of: full, equals: [expected.0, expected.1, expected.2])
+        try expectSensorOriginPixel(of: preview, equals: [expected.0, expected.1, expected.2])
+        try expectSensorOriginPixel(of: full, equals: [expected.0, expected.1, expected.2])
     }
 
     @Test(
@@ -1285,8 +1285,8 @@ struct MetalRAWEngineTests {
         let baselineFull = try await engine.renderFullResolution(baselineAsset, tileSize: 64)
         let gainFull = try await engine.renderFullResolution(gainAsset, tileSize: 64)
 
-        try expectFirstPixel(of: gainPreview, equalsScaled: baselinePreview, scale: expectedGain)
-        try expectFirstPixel(of: gainFull, equalsScaled: baselineFull, scale: expectedGain)
+        try expectSensorOriginPixel(of: gainPreview, equalsScaled: baselinePreview, scale: expectedGain)
+        try expectSensorOriginPixel(of: gainFull, equalsScaled: baselineFull, scale: expectedGain)
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
@@ -1490,18 +1490,18 @@ struct MetalRAWEngineTests {
 
         // Recover the first pixel's linear-scene RIMM. The fixture sits naturally in deep
         // shadow: every channel is a positive value below the 0.1 smoothstep knee.
-        let shadowPixel = try firstPixel(of: try await engine.renderFullResolution(baselineAsset, tileSize: 64))
+        let shadowPixel = try sensorOriginPixel(of: try await engine.renderFullResolution(baselineAsset, tileSize: 64))
         let shadowRIMM = workingToRIMM.applying(to: (shadowPixel[0], shadowPixel[1], shadowPixel[2]))
         let shadowMin = min(shadowRIMM.0, min(shadowRIMM.1, shadowRIMM.2))
         let shadowMax = max(shadowRIMM.0, max(shadowRIMM.1, shadowRIMM.2))
         #expect(shadowMin > 0)
         #expect(shadowMax < 0.1)
 
-        let shadowDark = try firstPixel(of: try await engine.renderFullResolution(
+        let shadowDark = try sensorOriginPixel(of: try await engine.renderFullResolution(
             curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 0.5), tileSize: 64))
-        let shadowNeutral = try firstPixel(of: try await engine.renderFullResolution(
+        let shadowNeutral = try sensorOriginPixel(of: try await engine.renderFullResolution(
             curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 1), tileSize: 64))
-        let shadowBright = try firstPixel(of: try await engine.renderFullResolution(
+        let shadowBright = try sensorOriginPixel(of: try await engine.renderFullResolution(
             curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 2), tileSize: 64))
 
         // Directional: 2.0 lifts the shadow (brighter), 0.5 crushes it (darker).
@@ -1522,11 +1522,11 @@ struct MetalRAWEngineTests {
         )
         #expect(highlightMin > 0.1)
 
-        let highlightNeutral = try firstPixel(of: try await engine.renderFullResolution(
+        let highlightNeutral = try sensorOriginPixel(of: try await engine.renderFullResolution(
             curvedAsset,
             settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 1),
             tileSize: 64))
-        let highlightBoosted = try firstPixel(of: try await engine.renderFullResolution(
+        let highlightBoosted = try sensorOriginPixel(of: try await engine.renderFullResolution(
             curvedAsset,
             settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 2),
             tileSize: 64))
@@ -1657,8 +1657,8 @@ struct MetalRAWEngineTests {
         let preview = try await engine.renderPreview(asset, canvasWidth: 2, canvasHeight: 2)
         let full = try await engine.renderFullResolution(asset, tileSize: 64)
 
-        try expectFirstPixel(of: preview, equals: [expected.0, expected.1, expected.2])
-        try expectFirstPixel(of: full, equals: [expected.0, expected.1, expected.2])
+        try expectSensorOriginPixel(of: preview, equals: [expected.0, expected.1, expected.2])
+        try expectSensorOriginPixel(of: full, equals: [expected.0, expected.1, expected.2])
     }
 
     @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
@@ -2877,6 +2877,43 @@ struct MetalRAWEngineTests {
     ) throws {
         let actualPixel = try firstPixel(of: actual)
         let expectedPixel = try firstPixel(of: expected)
+        for channel in 0..<3 {
+            #expect(abs(actualPixel[channel] - expectedPixel[channel] * scale) < 0.003)
+        }
+    }
+
+    /// The developed texture pixel carrying stored sensor pixel (0, 0).
+    ///
+    /// The develop kernel writes its output with a bottom-up display convention
+    /// so the texture reads upright through `CIImage(mtlTexture:)` — the
+    /// `MetalContext.makeCIImage` bridge, whose vertical convention matches
+    /// `CIContext.render`, treats texture row 0 as the image bottom. Stored
+    /// sensor row 0 (the "first" pixel these develop-math tests assert on) is
+    /// therefore written to texture row `height - 1`, not row 0. Reading here
+    /// keeps the develop-math assertions on the same sensor sample after the
+    /// orientation-convention fix (`RawDevelop.metal` displayUV.y inversion) —
+    /// the values are unchanged; only the texture row they land on is corrected.
+    private func sensorOriginPixel(of texture: MTLTexture) throws -> [Float] {
+        try pixel(of: texture, x: 0, y: texture.height - 1)
+    }
+
+    private func expectSensorOriginPixel(
+        of actual: MTLTexture,
+        equals expected: [Float]
+    ) throws {
+        let actualPixel = try sensorOriginPixel(of: actual)
+        for channel in 0..<3 {
+            #expect(abs(actualPixel[channel] - expected[channel]) < 0.003)
+        }
+    }
+
+    private func expectSensorOriginPixel(
+        of actual: MTLTexture,
+        equalsScaled expected: MTLTexture,
+        scale: Float
+    ) throws {
+        let actualPixel = try sensorOriginPixel(of: actual)
+        let expectedPixel = try sensorOriginPixel(of: expected)
         for channel in 0..<3 {
             #expect(abs(actualPixel[channel] - expectedPixel[channel] * scale) < 0.003)
         }
