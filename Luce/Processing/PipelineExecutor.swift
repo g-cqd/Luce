@@ -21,15 +21,21 @@ enum PipelineExecutor {
     /// Worst-case live-set across the chain: `LocalContrastEffect` peaks
     /// at six concurrent temps inside one `apply`; +1 for the input
     /// surviving the same scope; +1 for transient overlap when an
-    /// effect's output is allocated before its inputs are aliased. The
-    /// allocator falls back to direct `makeTexture` per allocation when
-    /// the heap is unavailable.
+    /// effect's output is allocated before its inputs are aliased; **+1 for
+    /// the layer-composite temp** (design §4.3). The allocator falls back to
+    /// direct `makeTexture` per allocation when the heap is unavailable.
     ///
     /// The single source of truth for the pool size. Both call sites used
-    /// `8` before this refactor (`ImagePipeline.heapCapacity` and a
-    /// hardcoded `8` in `ProcessingCoordinator`, equal by contract); they
-    /// now share this constant.
-    nonisolated static let heapCapacity = 8
+    /// `8` before the executor unification (`ImagePipeline.heapCapacity` and a
+    /// hardcoded `8` in `ProcessingCoordinator`, equal by contract); Slice 4
+    /// bumps it `8 → 9`: a compositing layer holds its effect's output *and*
+    /// the accumulator beneath it live while it allocates the composite
+    /// destination, so the peak live set rises by exactly one temp. `releaseAll`
+    /// runs once per layer (after the composite), so peak memory stays flat with
+    /// stack depth regardless. Correctness was already safe under pressure via
+    /// the direct-`makeTexture` fallback; this bump only keeps the composite on
+    /// the fast heap path.
+    nonisolated static let heapCapacity = 9
 
     /// Runs `effects` (in array order) then the terminal `frames` stage
     /// against `snapshot` on a single command buffer, commits, and returns
@@ -66,13 +72,15 @@ enum PipelineExecutor {
     ///   - non-`nil`: run the ordered `[EffectLayer]` instead — each layer's
     ///     ``EffectKind`` is resolved to its effect via ``EffectRegistry`` and
     ///     applied in order, gated first by `layer.isEnabled` then by the
-    ///     effect's own `isActive(for:)`. This slice honors only the
-    ///     full-opacity / ``BlendMode/normal`` **fast path** (a layer's output
-    ///     becomes the next input, exactly like the flat chain), so
+    ///     effect's own `isActive(for:)`. A layer at full opacity /
+    ///     ``BlendMode/normal`` takes the **fast path** (its output becomes the
+    ///     next input, exactly like the flat chain), so
     ///     ``EffectRegistry/defaultStack()`` renders byte-identically to the
-    ///     flat path. Opacity/blend compositing (a `layer_composite` kernel)
-    ///     is a later slice; a non-default value trips a debug assertion and
-    ///     otherwise no-ops onto the fast path.
+    ///     flat path. A layer with non-default opacity or blend
+    ///     (``EffectLayer/requiresCompositing``) instead renders its effect into
+    ///     a fresh texture and composites it onto the accumulator via the
+    ///     `layer_composite` kernel (design §4.3) — one extra dispatch, paid only
+    ///     by that layer.
     ///
     /// The terminal `frames` stage runs identically in both modes — frames are
     /// not layer kinds this slice (design §4.4).
@@ -119,11 +127,11 @@ enum PipelineExecutor {
 
         if let layers {
             // Layered path (design §4.2). For the default stack — every layer
-            // enabled, opacity 1, blend `.normal` — this loop issues exactly
-            // the same `apply` / `releaseAll` sequence as the flat `effects`
-            // loop below, so it renders byte-identically. It diverges only
-            // when a layer is reordered, duplicated, or disabled (later
-            // slices), or once opacity/blend compositing exists.
+            // enabled, opacity 1, blend `.normal` — every layer takes the fast
+            // path below, so this loop issues exactly the same `apply` /
+            // `releaseAll` sequence as the flat `effects` loop and renders
+            // byte-identically. It diverges only when a layer is reordered,
+            // duplicated, disabled, or given a non-default opacity / blend.
             for layer in layers {
                 guard layer.isEnabled else { continue }
                 // Terminal (frame) kinds never run through the effect loop — they
@@ -131,22 +139,42 @@ enum PipelineExecutor {
                 // below (design §4.4). The stack may carry a frame layer for the
                 // UI, but its execution stays terminal, so skip it here (and never
                 // resolve it via `EffectRegistry.makeEffect`, which precondition-
-                // fails on terminal kinds). Keeps the layered path byte-identical:
-                // no production stack contains a terminal layer this slice.
+                // fails on terminal kinds). Frames also never expose opacity/blend
+                // in the UI, so nothing is lost by skipping them here.
                 guard !layer.kind.isTerminal else { continue }
-                // Fast path only this slice: there is no `layer_composite`
-                // kernel yet, so a non-default opacity/blend cannot be
-                // honored. Assert so a caller that sets one before that slice
-                // fails loudly in debug rather than shipping a silently-wrong
-                // image; release builds no-op onto the full-opacity fast path.
-                assert(
-                    layer.opacity >= 1 && layer.blendMode == .normal,
-                    "EffectLayer opacity/blend compositing lands in a later slice; "
-                        + "PipelineExecutor.run honors only opacity 1 / .normal this slice."
-                )
                 let effect = EffectRegistry.makeEffect(for: layer.kind)
                 guard effect.isActive(for: snapshot) else { continue }
-                current = try effect.apply(input: current, snapshot: snapshot, context: context)
+
+                // The effect always renders into a fresh texture. `base` is the
+                // accumulator *before* this layer; `out` is the layer's effect
+                // output. Both stay live across the composite below.
+                let base = current
+                let out = try effect.apply(input: base, snapshot: snapshot, context: context)
+
+                if layer.requiresCompositing {
+                    // Non-fast path (design §4.3): mix the layer output over the
+                    // accumulator with this layer's opacity + blend. One extra
+                    // dispatch, and only for a layer that actually uses a
+                    // non-default opacity/blend — the default stack pays nothing.
+                    // `base` and `out` are both read by the kernel, so neither can
+                    // be aliased until after it is encoded.
+                    let composited = try context.makeTemp()
+                    try context.metal.dispatch(
+                        functionName: "layer_composite",
+                        inputs: [base, out],
+                        output: composited,
+                        params: LayerCompositeParams(
+                            opacity: max(0, min(layer.opacity, 1)),
+                            mode: layer.blendMode.compositeSelector
+                        ),
+                        commandBuffer: context.commandBuffer
+                    )
+                    current = composited
+                } else {
+                    // Fast path — byte-identical to the flat chain: the layer's
+                    // output simply becomes the next input, no composite dispatch.
+                    current = out
+                }
                 allocator.releaseAll(except: current)
             }
         } else {
@@ -180,4 +208,20 @@ enum PipelineExecutor {
         }
         return result
     }
+}
+
+// MARK: - Layer composite parameters
+
+/// Shader parameters for the `layer_composite` kernel
+/// (`Luce/Processing/Shaders/LayerComposite.metal`).
+///
+/// `BitwiseCopyable` for `MetalContext.dispatch`'s `setBytes` binding. The field
+/// layout must match the Metal `struct LayerCompositeParams` exactly:
+/// `float opacity` at offset 0, `uint mode` at offset 4 (8 bytes, no padding).
+nonisolated struct LayerCompositeParams: BitwiseCopyable, Sendable {
+    /// Fraction of the layer's output mixed over the accumulator, `[0,1]`.
+    var opacity: Float
+    /// The blend selector — ``BlendMode/compositeSelector`` (kept in lockstep
+    /// with the `constant kBlend*` selectors in the kernel).
+    var mode: UInt32
 }

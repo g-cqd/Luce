@@ -3,13 +3,15 @@ import SwiftUI
 /// The reorderable effect-layer panel (design §5.2) — the visible surface of the
 /// effect-layer system.
 ///
-/// One row per ``EffectLayer`` in execution order: the kind's glyph, its name,
-/// an opacity affordance (a placeholder — opacity/blend are fixed at 1/normal
-/// until the compositing slice), a per-layer enable toggle, and focus/selection
-/// state. Rows drag-to-reorder (long-press, `.onMove`) with frames pinned last,
-/// swipe-to-delete (`.onDelete`), and tap-to-focus (which filters the adjustment
-/// panel below to the focused layer's kind, §5.1). A `+` menu adds a new layer
-/// from an effect picker grouped by category.
+/// One row per ``EffectLayer`` in execution order: the kind's glyph, its name, a
+/// per-layer enable toggle, focus/selection state, and — for non-frame layers — a
+/// real per-layer opacity slider and a blend-mode ``Menu`` picker (Slice 4, §5.2)
+/// that route through the one-undo-step mutation path. Rows drag-to-reorder
+/// (long-press, `.onMove`) with frames pinned last, swipe-to-delete
+/// (`.onDelete`), and tap-to-focus (which filters the adjustment panel below to
+/// the focused layer's kind, §5.1). A `+` menu adds a new layer from an effect
+/// picker grouped by category. Terminal frame layers are composited by the
+/// terminal frame stage, so they offer no opacity/blend controls (§4.4).
 ///
 /// Every mutation routes through ``AdjustmentPresenter`` → the document's owned
 /// stack, so each reorder / add / remove / toggle is exactly one undo step. This
@@ -22,10 +24,12 @@ struct LayerStackPanel: View {
     @Environment(\.haptics) private var haptics
 
     /// Fixed per-row height so the enclosed `List`'s frame is deterministic
-    /// inside the surrounding scroll view (no clipping, no trailing gap).
-    private static let rowHeight: CGFloat = 44
+    /// inside the surrounding scroll view (no clipping, no trailing gap). Tall
+    /// enough for the two-line row (title + enable on line 1, blend + opacity on
+    /// line 2, Slice 4).
+    private static let rowHeight: CGFloat = 62
     private static let rowInset: CGFloat = 6
-    private static let maxVisibleRows = 7
+    private static let maxVisibleRows = 6
 
     private var totalRowHeight: CGFloat { Self.rowHeight + Self.rowInset * 2 }
 
@@ -109,7 +113,9 @@ struct LayerStackPanel: View {
                     isEnabled: Binding(
                         get: { layer.isEnabled },
                         set: { adjustments.setLayerEnabled(layer.id, $0) }
-                    )
+                    ),
+                    opacity: adjustments.layerOpacityBinding(for: layer.id),
+                    onSetBlendMode: { adjustments.setLayerBlendMode(layer.id, $0) }
                 )
                 .listRowInsets(
                     EdgeInsets(
@@ -159,48 +165,33 @@ struct LayerStackPanel: View {
     }
 }
 
-/// A single layer row: glyph · name + opacity affordance · enable toggle, with a
-/// focus/selection highlight. Private — its chrome comes from the enclosing
-/// ``LayerStackPanel``; it needs no restylable surface of its own.
+/// A single layer row. Line 1: glyph · name · enable toggle (the focus target).
+/// Line 2 (non-frame layers): a blend-mode ``Menu`` picker and an opacity slider
+/// with a live percentage readout — the Slice 4 per-layer compositing controls.
+/// Focus/selection is shown with a tinted highlight. Private — its chrome comes
+/// from the enclosing ``LayerStackPanel``; it needs no restylable surface.
 private struct LayerRow: View {
     let layer: EffectLayer
     let isFocused: Bool
     let rowHeight: CGFloat
     let onFocus: () -> Void
     @Binding var isEnabled: Bool
+    @Binding var opacity: Float
+    let onSetBlendMode: (BlendMode) -> Void
 
     @Environment(\.designTokens) private var tokens
+    @Environment(\.haptics) private var haptics
+
+    private var opacityPercent: Int { Int((opacity * 100).rounded()) }
 
     var body: some View {
-        HStack(spacing: tokens.spacing.m) {
-            // Icon + name + opacity affordance is one focus button (tap to edit
-            // this layer). A `Button` — not `onTapGesture` — for focus, haptics,
-            // and VoiceOver for free.
-            Button(action: onFocus) {
-                HStack(spacing: tokens.spacing.m) {
-                    Image(systemName: layer.kind.iconName)
-                        .font(.body)
-                        .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .frame(width: 26)
-
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(layer.kind.displayName)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(isEnabled ? .primary : .secondary)
-                        opacityAffordance
-                    }
-
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            titleLine
+            // Frames are composited by the terminal frame stage, so they expose
+            // no opacity/blend (design §4.4).
+            if !layer.kind.isTerminal {
+                compositingLine
             }
-            .buttonStyle(.plain)
-
-            Toggle("", isOn: $isEnabled)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .accessibilityLabel("\(layer.kind.displayName) enabled")
         }
         .frame(height: rowHeight)
         .padding(.horizontal, tokens.spacing.s)
@@ -218,17 +209,92 @@ private struct LayerRow: View {
         .accessibilityHint("Tap to edit this layer. Swipe to delete. Long-press to reorder.")
     }
 
-    /// Opacity / blend are fixed at 1 / normal this slice (compositing is a
-    /// later slice), so the row shows a **disabled placeholder** that anticipates
-    /// the control without implying it is interactive yet.
-    private var opacityAffordance: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "circle.lefthalf.filled")
-                .font(.system(size: 9))
-            Text("100%")
-                .font(.caption2)
+    // MARK: - Line 1 — glyph · name · enable
+
+    private var titleLine: some View {
+        HStack(spacing: tokens.spacing.m) {
+            // Icon + name is one focus button (tap to edit this layer). A
+            // `Button` — not `onTapGesture` — for focus, haptics, and VoiceOver.
+            Button(action: onFocus) {
+                HStack(spacing: tokens.spacing.m) {
+                    Image(systemName: layer.kind.iconName)
+                        .font(.body)
+                        .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .frame(width: 26)
+
+                    Text(layer.kind.displayName)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(isEnabled ? .primary : .secondary)
+
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Toggle("", isOn: $isEnabled)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityLabel("\(layer.kind.displayName) enabled")
         }
-        .foregroundStyle(.tertiary)
-        .accessibilityHidden(true)
+    }
+
+    // MARK: - Line 2 — blend picker · opacity slider
+
+    private var compositingLine: some View {
+        HStack(spacing: tokens.spacing.s) {
+            blendMenu
+
+            Slider(value: $opacity, in: 0...1)
+                .controlSize(.small)
+                .accessibilityLabel("\(layer.kind.displayName) opacity")
+                .accessibilityValue("\(opacityPercent) percent")
+
+            Text("\(opacityPercent)%")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 34, alignment: .trailing)
+        }
+        // A disabled layer is bypassed, so its compositing controls read as
+        // inactive: dim and disable them.
+        .opacity(isEnabled ? 1 : Double(tokens.opacity.chipMuted))
+        .disabled(!isEnabled)
+    }
+
+    private var blendMenu: some View {
+        Menu {
+            ForEach(BlendMode.allCases, id: \.self) { mode in
+                Button {
+                    onSetBlendMode(mode)
+                    haptics.lightImpact()
+                } label: {
+                    if mode == layer.blendMode {
+                        Label(mode.displayName, systemImage: "checkmark")
+                    } else {
+                        Text(mode.displayName)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: tokens.spacing.hairline) {
+                Image(systemName: "square.on.square")
+                    .font(.system(size: 10))
+                Text(layer.blendMode.displayName)
+                    .font(.caption2.weight(.medium))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, tokens.spacing.xxs)
+            .padding(.vertical, tokens.spacing.hairline)
+            .background(
+                RoundedRectangle(cornerRadius: tokens.radius.xs, style: .continuous)
+                    .fill(.tint.opacity(Double(tokens.opacity.chipFill)))
+            )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("\(layer.kind.displayName) blend mode")
+        .accessibilityValue(layer.blendMode.displayName)
     }
 }

@@ -283,6 +283,44 @@ final class AdjustmentPresenter {
         commitCurrentSnapshotToHistory()
     }
 
+    /// Live binding for a layer's opacity slider (design §5.2, Slice 4). The
+    /// getter resolves against the live stack so the row always reflects the
+    /// committed value; the setter routes through ``setLayerOpacity(_:_:)``.
+    func layerOpacityBinding(for id: EffectLayer.ID) -> Binding<Float> {
+        Binding(
+            get: { self.session.document.layers.first { $0.id == id }?.opacity ?? 1 },
+            set: { self.setLayerOpacity(id, $0) }
+        )
+    }
+
+    /// Sets a layer's opacity from the per-layer slider. A **continuous drag**,
+    /// so it coalesces into exactly one undo step via the existing 100 ms
+    /// history debounce (design §7) — every mid-drag tick reschedules the pending
+    /// commit; the render re-enqueues live so the canvas tracks the drag. A
+    /// pending *parameter*-slider commit is flushed first so the two gestures
+    /// don't merge into one step.
+    func setLayerOpacity(_ id: EffectLayer.ID, _ opacity: Float) {
+        if undoController.pendingKeyPath != nil {
+            undoController.cancelScheduledCommit()
+            commitCurrentSnapshotToHistory()
+            undoController.pendingKeyPath = nil
+        }
+        session.document.setLayerOpacity(id: id, opacity: opacity)
+        session.enqueueCurrentSnapshot()
+        scheduleHistoryCommit()
+    }
+
+    /// Picks a layer's blend mode from the per-layer picker. A **discrete
+    /// gesture** (like toggle / reorder), so it commits **immediately** — exactly
+    /// one undo step (design §7).
+    func setLayerBlendMode(_ id: EffectLayer.ID, _ blendMode: BlendMode) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
+        session.document.setLayerBlendMode(id: id, blendMode: blendMode)
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
     /// The `AdjustmentCategory` whose section edits the focused layer's kind, or
     /// `nil` when nothing is focused. Drives the panel's focused-editor section
     /// filtering (§5.1).

@@ -1,11 +1,12 @@
 # Design — Reorderable Effect Layer System
 
 - **Status**: In progress — Slices 0, 1, per-layer execution + bit-identical
-  migration, **Slice 2 (persist the stack; document owns it)**, and **Slice 3
-  (reorder + add/remove + focus UI — the layer panel)** landed (see
-  **Implementation status** below); Slices 4–6 pending.
+  migration, **Slice 2 (persist the stack; document owns it)**, **Slice 3
+  (reorder + add/remove + focus UI — the layer panel)**, and **Slice 4
+  (per-layer opacity + blend — the `layer_composite` kernel)** landed (see
+  **Implementation status** below); Slices 5–6 pending.
 - **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice;
-  Slice 2; Slice 3)
+  Slice 2; Slice 3; Slice 4)
 - **Branch**: `raw/native-develop` (worktree `Luce-raw`)
 - **Scope**: Data model, pipeline execution, layer-panel UI, preset/document
   serialization, undo integration, back-compat migration, incremental build plan.
@@ -140,6 +141,62 @@
     reach the flat buffer; RAW stays flat; the untouched stack still projects).
     The Slice 0–2 suites (`EffectLayerParity` / `Execution` / `Persistence`,
     `AdjustmentPresenterTests`, `EditorPresenterHistoryTests`) stay green.
+- **Slice 4 — Per-layer opacity + blend (`layer_composite`).** DONE
+  (2026-07-20, uncommitted). Turns the reserved opacity/blend fields into real
+  HDR-correct compositing (§4.2/§4.3):
+  - **Kernel.** New `layer_composite` Metal kernel
+    (`Luce/Processing/Shaders/LayerComposite.metal`) — inputs `(base=accumulator,
+    layer=effect output)` + params `(opacity, mode)` → output, all in the working
+    `rgba16Float` **linear** space (extended-range >1 preserved). For every mode
+    it computes `blended = f(base, layer)` then `out = mix(base, blended,
+    opacity)`; `normal` sets `blended = layer` (Porter-Duff *over*). ``BlendMode``
+    grew from `normal`-only to the seven separable modes the design named
+    (`normal, multiply, screen, overlay, softLight, add, subtract`) with a stable
+    `compositeSelector` locked to the kernel's `constant` selectors.
+    Formulas (per channel, cited): multiply `b·s`; screen `b+s−b·s`; overlay
+    hard-light with the base picking the 0.5 branch; soft-light = **W3C
+    Compositing and Blending Level 1** on saturated inputs; add (linear dodge)
+    `b+s`; subtract `max(b−s,0)`. **HDR/clamp choices (documented):** the linear
+    modes (normal/multiply/screen/add) are unclamped; soft-light saturates its
+    inputs to `[0,1]` (its `D(b)` term is only defined there — HDR highlights read
+    as white in that mode); subtract floors at 0 (no negative light); overlay uses
+    a fixed 0.5 tonal pivot.
+  - **Executor non-fast path.** `PipelineExecutor.run` now branches on
+    ``EffectLayer/requiresCompositing`` (`opacity < 1 || blendMode != .normal`):
+    a compositing layer renders its effect into a fresh `makeTemp()` texture and
+    composites it onto the accumulator via `layer_composite`; every other layer
+    keeps the **byte-identical** in-place fast path (`current = out`). Textures
+    flow through the heap allocator with `releaseAll(except: accumulator)` after
+    each layer, so peak memory stays flat with stack depth. `heapCapacity`
+    bumped **8 → 9** (§4.3: a compositing layer holds its output *and* the
+    accumulator live while it allocates the composite destination, +1 temp; the
+    direct-`makeTexture` fallback already kept correctness under pressure, so the
+    bump only preserves the fast heap path).
+  - **Zero-cost anchor (proven).** The migrated default stack is entirely
+    opacity 1 / `.normal`, so `requiresCompositing` is `false` for every layer,
+    **no `layer_composite` dispatch is issued**, and the render is
+    byte-identical to the pre-Slice-4 flat chain (`LayerCompositeTests`:
+    `defaultStack()` requires no compositing; a full multi-effect stack at
+    fast-path controls == flat, raw IEEE-754 equal). GPU cost scales only with
+    layers a user actually gives a non-default opacity/blend.
+  - **UI.** `LayerRow` (`LayerStackPanel.swift`) replaces the disabled opacity
+    placeholder with a real per-layer opacity **slider** + live `%` readout and a
+    blend-mode **`Menu`** picker, on a second row line (design tokens throughout).
+    Opacity routes through the existing 100 ms history debounce (a continuous
+    drag → one undo step); a blend pick commits immediately (discrete → one
+    step) — both via new `AdjustmentPresenter` → `ImageDocument` →
+    `EffectStackOps` mutators that mark the stack user-curated. **Terminal frame
+    kinds offer no opacity/blend** (they composite in the terminal frame stage,
+    §4.4).
+  - **Tests**: `LayerCompositeTests` — fast-path byte-identity + zero-composite
+    proof, opacity 0 == accumulator-without-layer / opacity 0.5 == per-pixel
+    halfway, a **golden per blend mode** (CPU mirror of the cited formula vs a
+    1-px GPU probe, parameterized over all seven ``BlendMode`` cases, at two
+    opacities), and full-opacity blend still composites. `LayerStackEditingTests`
+    gains one-undo-step coverage for blend (immediate) and opacity (debounced).
+    `PipelineTimingTests` gains an N-layer all-composited budget (median/p95).
+    The Slice 0–3 suites (`EffectLayer*`, `PipelineExecutorParity`,
+    `ImagePipeline`, `ProcessingCoordinator`, `EffectStackOps`) stay green.
 
 ---
 
@@ -793,11 +850,18 @@ snapshot/golden UI tests.
   each one undo step, focus surfaces the right section and writes the focused
   buffer, frames stay pinned last.
 
-- **Slice 4 — Per-layer opacity + blend.** Add the `layer_composite` kernel +
-  `BlendMode`, wire the executor's non-fast path (§4.2), bump `heapCapacity` to 9.
-  UI: per-layer opacity slider + blend picker. **Ship**: opacity/blend
-  compositing. **Tests**: opacity 1/normal == fast path (parity); a golden test
-  per blend mode; `PipelineTimingTests` budget for an N-layer stack.
+- **Slice 4 — Per-layer opacity + blend.** **[DONE — 2026-07-20, uncommitted;
+  see Implementation status above.]** Added the `layer_composite` kernel + the
+  seven separable ``BlendMode`` cases, wired the executor's non-fast path
+  (§4.2/§4.3) branching on ``EffectLayer/requiresCompositing``, bumped
+  `heapCapacity` 8 → 9, and shipped the per-layer opacity slider + blend `Menu`
+  picker (terminal frame kinds excluded). **Shipped**: HDR-correct opacity/blend
+  compositing; the default stack still pays **zero** composite cost and renders
+  byte-identically. **Tests**: `LayerCompositeTests` (fast-path byte-identity +
+  zero-composite proof; opacity 0 == accumulator-without-layer, 0.5 == halfway;
+  a golden per blend mode — CPU mirror + 1-px GPU probe); `LayerStackEditingTests`
+  (one-undo-step for blend/opacity); `PipelineTimingTests` (N-layer composited
+  budget).
 
 - **Slice 5 — Preset serialization of the stack.** Absolute layer presets
   save/apply the whole ordered stack; `includedMask` generalizes to layer/kind

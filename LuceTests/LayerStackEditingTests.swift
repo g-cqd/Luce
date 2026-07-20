@@ -106,6 +106,58 @@ struct LayerStackEditingTests {
         #expect(vm.document.layers.first?.isEnabled == true)
     }
 
+    // MARK: - Blend pick (discrete → immediate one step, Slice 4)
+
+    @Test func blendModePickIsOneUndoStepAndUndoRestores() throws {
+        let (vm, _, _) = makeViewModel()
+        vm.adjustments.addLayer(kind: .grain)
+        let grainID = try #require(vm.document.layers.first?.id)
+
+        let recorder = CommitRecorder()
+        vm.undoController.onDidCommit = { recorder.record($0) }
+
+        // A discrete pick commits immediately — exactly one step.
+        vm.adjustments.setLayerBlendMode(grainID, .multiply)
+
+        #expect(vm.document.layers.first?.blendMode == .multiply)
+        #expect(vm.document.layers.first?.requiresCompositing == true)
+        #expect(recorder.count == 1)
+        #expect(recorder.last?.layers?.first?.blendMode == .multiply)
+
+        vm.undo()
+        #expect(vm.document.layers.first?.blendMode == .normal)
+    }
+
+    // MARK: - Opacity drag (continuous → debounced one step, Slice 4)
+
+    @Test func opacityDragIsOneDebouncedUndoStepAndUndoRestores() async throws {
+        let (vm, clock, _) = makeViewModel()
+        vm.adjustments.addLayer(kind: .grain)
+        let grainID = try #require(vm.document.layers.first?.id)
+
+        let recorder = CommitRecorder()
+        vm.undoController.onDidCommit = { recorder.record($0) }
+
+        // Simulate a continuous drag — several ticks in quick succession. Each
+        // reschedules the pending history commit, so they coalesce into one step.
+        vm.adjustments.setLayerOpacity(grainID, 0.8)
+        vm.adjustments.setLayerOpacity(grainID, 0.6)
+        vm.adjustments.setLayerOpacity(grainID, 0.5)
+        #expect(vm.document.layers.first?.opacity == 0.5)  // live-mutated immediately
+        #expect(recorder.count == 0)  // …but not yet committed
+
+        try await clock.waitForSleepers()
+        clock.advance(by: .milliseconds(100))
+        try await recorder.waitForNext()
+
+        #expect(recorder.count == 1)  // one debounced step for the whole drag
+        #expect(recorder.last?.layers?.first?.opacity == 0.5)
+        #expect(vm.document.layers.first?.requiresCompositing == true)
+
+        vm.undo()
+        #expect(vm.document.layers.first?.opacity == 1)
+    }
+
     // MARK: - Frames stay pinned last (O-3)
 
     @Test func reorderingAFrameOutOfLastIsRejectedWithNoUndoStep() throws {

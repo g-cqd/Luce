@@ -78,6 +78,48 @@ struct PipelineTimingTests {
         )
     }
 
+    @Test("Synthetic 4K — N-layer composited stack (opacity + blend)")
+    func syntheticCompositedStack() async throws {
+        // Every active layer forced onto the `layer_composite` non-fast path
+        // (opacity 0.7 + a rotating blend mode) so this measures the compositing
+        // cost the default stack does *not* pay. Budget for the N-layer stack:
+        // median/p95 are printed (and CSV-appended when opted in), the perf gate.
+        let metal = try MetalContext()
+        let image = Self.makeSyntheticImage(
+            width: Self.syntheticWidth, height: Self.syntheticHeight)
+        let input = try await metal.makeTexture(from: image)
+
+        // A snapshot activating a spread of stages ⇒ a multi-kind active stack.
+        let snapshot = EditSnapshot(
+            exposure: 0.5,
+            temperature: 4000,
+            tint: 20,
+            contrast: 0.15,
+            saturation: 0.3,
+            halationEnabled: true,
+            halation: 0.4,
+            clarity: 0.3,
+            texture: 0.2,
+            vignetteIntensity: 0.4,
+            grainIntensity: 0.3
+        ).masked()
+
+        // Migrate to the equivalent stack, then force *every* layer to composite.
+        let blends: [BlendMode] = [.screen, .multiply, .overlay, .softLight, .add]
+        let stack = EffectRegistry.defaultStack(for: snapshot).enumerated().map {
+            index, layer -> EffectLayer in
+            EffectLayer(
+                id: layer.id, kind: layer.kind, isEnabled: true,
+                opacity: 0.7, blendMode: blends[index % blends.count])
+        }
+        #expect(stack.allSatisfy { $0.requiresCompositing })
+        #expect(!stack.isEmpty)
+
+        try await Self.runLayeredHarness(
+            label: "synthetic-4K-composited-\(stack.count)layer",
+            metal: metal, input: input, snapshot: snapshot, layers: stack)
+    }
+
     @Test("Real DNG — all effects active (skipped when absent)")
     func realDNGAllEffects() async throws {
         guard let url = Self.dngURL() else {
@@ -154,6 +196,50 @@ struct PipelineTimingTests {
         appendCSV(label: label, stats: stats)
 
         // Sanity check — no NaN/Inf, monotone-ish samples.
+        #expect(stats.median.isFinite)
+        #expect(stats.median > 0)
+    }
+
+    /// Timing harness for the layered executor (opacity/blend compositing). Runs
+    /// `PipelineExecutor.run` with `layers` against a cached input texture.
+    private static func runLayeredHarness(
+        label: String,
+        metal: MetalContext,
+        input: MTLTexture,
+        snapshot: EditSnapshot,
+        layers: [EffectLayer]
+    ) async throws {
+        let effects = ImagePipeline.defaultEffects()
+        let frames = ImagePipeline.defaultFrames()
+
+        func runOnce() async throws {
+            _ = try await PipelineExecutor.run(
+                inputTexture: input, snapshot: snapshot,
+                effects: effects, frames: frames, metal: metal,
+                depthData: nil, layers: layers)
+        }
+
+        for _ in 0..<warmupIterations { try await runOnce() }
+
+        var samplesMs: [Double] = []
+        samplesMs.reserveCapacity(timedIterations)
+        for _ in 0..<timedIterations {
+            let t0 = CFAbsoluteTimeGetCurrent()
+            try await runOnce()
+            samplesMs.append((CFAbsoluteTimeGetCurrent() - t0) * 1000.0)
+        }
+
+        let stats = Stats(samples: samplesMs)
+        print(
+            """
+            [PipelineTiming \(label)] \
+            n=\(stats.count) median=\(stats.formatted(stats.median))ms \
+            p95=\(stats.formatted(stats.p95))ms \
+            min=\(stats.formatted(stats.min))ms \
+            max=\(stats.formatted(stats.max))ms
+            """
+        )
+        appendCSV(label: label, stats: stats)
         #expect(stats.median.isFinite)
         #expect(stats.median > 0)
     }

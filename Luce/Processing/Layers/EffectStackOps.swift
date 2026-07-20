@@ -110,4 +110,39 @@ nonisolated enum EffectStackOps {
             return updated
         }
     }
+
+    /// Sets `opacity` (clamped to `0…1`) on the layer with `id`, preserving its
+    /// position and all other fields. A no-op when `id` is absent. Drives the
+    /// per-layer opacity control (design §5.2, Slice 4) — a non-`1` value routes
+    /// that layer through the `layer_composite` kernel.
+    static func setOpacity(
+        id: EffectLayer.ID,
+        opacity: Float,
+        in layers: [EffectLayer]
+    ) -> [EffectLayer] {
+        let clamped = max(0, min(opacity, 1))
+        return layers.map { layer in
+            guard layer.id == id else { return layer }
+            var updated = layer
+            updated.opacity = clamped
+            return updated
+        }
+    }
+
+    /// Sets `blendMode` on the layer with `id`, preserving its position and all
+    /// other fields. A no-op when `id` is absent. Drives the per-layer blend
+    /// picker (design §5.2, Slice 4) — anything but ``BlendMode/normal`` routes
+    /// that layer through the `layer_composite` kernel.
+    static func setBlendMode(
+        id: EffectLayer.ID,
+        blendMode: BlendMode,
+        in layers: [EffectLayer]
+    ) -> [EffectLayer] {
+        layers.map { layer in
+            guard layer.id == id else { return layer }
+            var updated = layer
+            updated.blendMode = blendMode
+            return updated
+        }
+    }
 }

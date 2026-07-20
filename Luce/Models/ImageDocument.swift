@@ -605,6 +605,27 @@ final class ImageDocument {
         layersUserCurated = true
     }
 
+    /// Sets a layer's `opacity` (clamped `0…1`) and marks the stack
+    /// user-curated. A non-`1` value routes the layer through the
+    /// `layer_composite` kernel (design §4.3, Slice 4). A no-op when `id` is
+    /// absent or the value is unchanged.
+    func setLayerOpacity(id: EffectLayer.ID, opacity: Float) {
+        let updated = EffectStackOps.setOpacity(id: id, opacity: opacity, in: layers)
+        guard updated != layers else { return }
+        layers = updated
+        layersUserCurated = true
+    }
+
+    /// Sets a layer's `blendMode` and marks the stack user-curated. Anything but
+    /// ``BlendMode/normal`` routes the layer through the `layer_composite` kernel
+    /// (design §4.3, Slice 4). A no-op when `id` is absent or unchanged.
+    func setLayerBlendMode(id: EffectLayer.ID, blendMode: BlendMode) {
+        let updated = EffectStackOps.setBlendMode(id: id, blendMode: blendMode, in: layers)
+        guard updated != layers else { return }
+        layers = updated
+        layersUserCurated = true
+    }
+
     /// Returns the owned stack to the flat projection and clears the curated
     /// flag, so ``refreshLayers()`` resumes projecting. Used by reset-to-baseline
     /// — reset returns both the flat parameters and the layer axis to the

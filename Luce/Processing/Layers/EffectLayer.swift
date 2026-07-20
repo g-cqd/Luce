@@ -30,16 +30,31 @@ nonisolated struct EffectLayer: Identifiable, Equatable, Sendable, Codable {
     var isEnabled: Bool
 
     /// Mix of this layer's output over the accumulator beneath it, `0…1`.
-    /// **Reserved:** only `1` is honored this slice — there is no compositing
-    /// kernel yet, so the executor asserts on any other value and runs the
-    /// full-opacity fast path. Opacity compositing lands with the
-    /// `layer_composite` kernel in a later slice (design §4.3).
+    /// At `1` with ``BlendMode/normal`` the layer takes the executor's
+    /// byte-identical fast path (its output *becomes* the next input); any other
+    /// value routes through the `layer_composite` kernel, which mixes the layer
+    /// over the accumulator by this fraction (design §4.3).
     var opacity: Float
 
-    /// How this layer combines with the accumulator beneath it.
-    /// **Reserved:** only ``BlendMode/normal`` exists this slice (see
-    /// ``opacity``).
+    /// How this layer combines with the accumulator beneath it. Anything other
+    /// than ``BlendMode/normal`` composites through the `layer_composite` kernel
+    /// (design §4.3); ``BlendMode/normal`` at full ``opacity`` is the fast path.
     var blendMode: BlendMode
+
+    /// Whether this layer must composite through the `layer_composite` kernel
+    /// rather than take the executor's fast path.
+    ///
+    /// The single predicate the executor branches on and the anchor the
+    /// fast-path parity tests assert: for the migrated default stack — every
+    /// layer at ``opacity`` `1` / ``BlendMode/normal`` — this is `false` for
+    /// **every** layer, so the stack issues zero composite dispatches and renders
+    /// byte-identically to the pre-Slice-4 flat chain (design §4.3, the
+    /// zero-cost anchor). It flips `true` only for a layer the user gives a
+    /// non-default opacity or blend, and only *that* layer pays one composite
+    /// dispatch.
+    var requiresCompositing: Bool {
+        opacity < 1 || blendMode != .normal
+    }
 
     /// Creates a layer for `kind` with the identity layer-controls
     /// (enabled, full opacity, normal blend) — the values under which the
