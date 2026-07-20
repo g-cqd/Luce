@@ -68,7 +68,10 @@ struct EditorSessionSchedulingTests {
                 )
             )
             session.document = ImageDocument(payload: payload)
-            session.document.rawSettings.noiseReduction = 0.75
+            // Custom white balance is the one develop control the native engine still can't
+            // model in the session's plan(for:) context (supportsNativeWhiteBalance defaults to
+            // false); every other control now renders natively, so it's the fallback trigger.
+            session.document.rawSettings.temperature = 8000
             session.isProcessing = true
             let failure = StringBox()
             session.onNativeRAWEngineFailure = { failure.value = $0 }
@@ -78,7 +81,7 @@ struct EditorSessionSchedulingTests {
 
             #expect(
                 failure.value?.contains(
-                    RAWNativeUnsupportedFeature.luminanceNoiseReduction.rawValue
+                    RAWNativeUnsupportedFeature.whiteBalance.rawValue
                 )
                     == true
             )
@@ -138,8 +141,10 @@ struct EditorSessionSchedulingTests {
             )
         )
         session.document = ImageDocument(payload: payload)
-        // Luminance noise reduction keeps `canRenderNatively == false`.
-        session.document.rawSettings.noiseReduction = 0.75
+        // Custom white balance keeps `canRenderNatively == false` (the session's plan(for:)
+        // context defaults supportsNativeWhiteBalance to false); every other develop control
+        // now renders natively after the NR/moiré work.
+        session.document.rawSettings.temperature = 8000
         let failure = StringBox()
         session.onNativeRAWEngineFailure = { failure.value = $0 }
 
