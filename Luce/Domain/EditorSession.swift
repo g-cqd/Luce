@@ -163,9 +163,9 @@ final class EditorSession {
     var onPipelineInvalidate: (@MainActor () -> Void)?
 
     /// Fired after `install(payload:)` finishes seeding the document
-    /// and starting the pipeline; the orchestrator uses the snapshot
-    /// to seed the undo baseline.
-    var onDocumentInstalled: (@MainActor (EditSnapshot) -> Void)?
+    /// and starting the pipeline; the orchestrator uses the edit
+    /// (snapshot + owned layer stack) to seed the undo baseline.
+    var onDocumentInstalled: (@MainActor (PhotoEdit) -> Void)?
 
     /// Reports a strict native-RAW failure to the owning presenter. Automatic
     /// mode never calls this because it retains compatibility fallback.
@@ -385,6 +385,14 @@ final class EditorSession {
     /// from looking broken on SDR-only screens. See Apple's *Determining
     /// support for EDR values* sample.
     func enqueueCurrentSnapshot() {
+        // Reconcile the owned effect stack against the live parameters first —
+        // *before* the coordinator guard — so `document.photoEdit.layers` stays
+        // faithful for persistence and undo even in the no-pipeline window
+        // (between install and the first `startProcessingPipeline`). The
+        // reconcile is identity-stable, so a settled edit re-projects to a
+        // value-equal stack and undo granularity is preserved; an unchanged
+        // active set is a no-op.
+        document.refreshLayers()
         guard let coordinator else { return }
         var snapshot = document.photoEdit.snapshot
         if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
@@ -395,7 +403,12 @@ final class EditorSession {
         snapshot.hslImplementation = appSettings.hslImplementation
         isProcessing = true
         onPipelineInvalidate?()
-        coordinator.enqueue(snapshot)
+        // Thread the owned stack alongside the snapshot (atomically, through the
+        // coordinator's latest-wins stream). The executor runs the ordered
+        // `[EffectLayer]` via its byte-identical fast path, re-gating every
+        // layer by the effect's own `isActive`, so this renders exactly today's
+        // flat chain for the default stack.
+        coordinator.enqueue(snapshot, layers: document.layers)
     }
 
     /// Pass-through entry point used by intent methods (e.g.
@@ -512,7 +525,7 @@ final class EditorSession {
         // No-ops for non-RAW and compatibility-only RAW documents.
         scheduleBaselineNativeRAWAttempt()
 
-        onDocumentInstalled?(document.photoEdit.snapshot)
+        onDocumentInstalled?(document.photoEdit)
     }
 
     /// Kicks off the lazy depth load for the active document.
@@ -673,14 +686,23 @@ final class EditorSession {
         enqueueCurrentSnapshot()
     }
 
-    /// Applies a history snapshot (undo / redo) to the document. The
-    /// owning orchestrator must hold the undo-history guard so the
-    /// resulting re-render doesn't push a new history entry.
-    func applyHistorySnapshot(_ snapshot: EditSnapshot) {
+    /// Applies a history entry (undo / redo) to the document: restores the
+    /// flat parameters from `edit.snapshot` **and** reinstates the owned effect
+    /// stack from `edit.layers`, so undo/redo round-trips the layer axis
+    /// atomically with the snapshot (design §7). The owning orchestrator must
+    /// hold the undo-history guard so the resulting re-render doesn't push a new
+    /// history entry.
+    func applyHistorySnapshot(_ edit: PhotoEdit) {
         rawDecodeTask?.cancel()
         isEditingRAWAdjustment = false
 
-        PhotoEdit(snapshot: snapshot).apply(to: document.parameters)
+        let snapshot = edit.snapshot
+        edit.apply(to: document.parameters)
+        // Reinstate the exact stored stack (a legacy nil migrates to the
+        // default stack for the restored parameters). `enqueueCurrentSnapshot`
+        // then reconciles this against the just-applied parameters — a no-op in
+        // this slice, where the stack is a projection of the flat params.
+        document.setLayers(edit.layers ?? EffectRegistry.defaultStack(for: document.parameters))
 
         if document.isProRAW {
             document.reloadRAW(proRAWEnabled: snapshot.proRAWEnabled)
@@ -1058,6 +1080,11 @@ final class EditorSession {
         }
 
         savedEdit.apply(to: document.parameters)
+        // Migrate the owned stack from the saved edit: use its persisted
+        // `layers`, or synthesize the default stack for a legacy nil-layers
+        // edit (design §3.3 / §6). A migrated legacy edit therefore renders
+        // byte-identically to the pre-slice flat chain.
+        document.migrateLayers(from: savedEdit.layers)
         updateEditedBadge()
 
         if document.isProRAW {

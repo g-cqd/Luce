@@ -42,16 +42,16 @@ final class UndoController {
     /// dependency, no executor-quiescence guessing.
     private let clock: any Clock<Duration>
 
-    /// Called with the snapshot to reinstate on `undo()` / `redo()`.
+    /// Called with the edit to reinstate on `undo()` / `redo()`.
     /// Set lazily after init because the closure typically captures
     /// the owning presenter weakly.
-    private var applyHandler: (@MainActor (EditSnapshot) -> Void)?
+    private var applyHandler: (@MainActor (PhotoEdit) -> Void)?
 
     /// Test-only hook fired after every successful commit push
     /// (including the debounced `scheduleCommit(...)` path), with the
-    /// pushed snapshot. Lets tests synchronise on the commit instead
+    /// pushed edit. Lets tests synchronise on the commit instead
     /// of polling with `Task.sleep`. Production leaves it `nil`.
-    var onDidCommit: (@MainActor (EditSnapshot) -> Void)?
+    var onDidCommit: (@MainActor (PhotoEdit) -> Void)?
 
     init(clock: any Clock<Duration> = ContinuousClock()) {
         self.clock = clock
@@ -59,9 +59,9 @@ final class UndoController {
 
     // MARK: - Wiring
 
-    /// Installs the closure used to reinstate a snapshot on undo/redo.
+    /// Installs the closure used to reinstate an edit on undo/redo.
     /// Safe to set multiple times; the most recent handler wins.
-    func setApplyHandler(_ handler: @escaping @MainActor (EditSnapshot) -> Void) {
+    func setApplyHandler(_ handler: @escaping @MainActor (PhotoEdit) -> Void) {
         self.applyHandler = handler
     }
 
@@ -79,18 +79,25 @@ final class UndoController {
 
     /// Current HEAD of the in-memory stack. Exposed so tests can
     /// assert the stack moves as expected.
-    var currentSnapshot: EditSnapshot { history.current }
+    var currentEdit: PhotoEdit { history.current }
 
     // MARK: - Commit
 
     /// Immediately commits `current` to history if it differs from HEAD.
     /// On a successful push, `onCommit` fires with the previous and
-    /// current snapshots — callers typically update edited badges and
+    /// current edits — callers typically update edited badges and
     /// schedule persistence here. Returns `true` if a push happened.
+    ///
+    /// The element is `PhotoEdit` (snapshot + layer stack), so one commit
+    /// captures the whole edit. Granularity is unchanged: the document
+    /// reconciles its owned stack (identity-stable) before the caller reads
+    /// `document.photoEdit`, so a single parameter edit yields one `PhotoEdit`
+    /// distinct from HEAD — one push — and a settled no-op compares equal and
+    /// is dropped.
     @discardableResult
     func commit(
-        current: EditSnapshot,
-        onCommit: (_ previous: EditSnapshot, _ current: EditSnapshot) -> Void
+        current: PhotoEdit,
+        onCommit: (_ previous: PhotoEdit, _ current: PhotoEdit) -> Void
     ) -> Bool {
         guard !isApplyingHistory else { return false }
         let previous = history.current
@@ -149,8 +156,8 @@ final class UndoController {
 
         cancelScheduledCommit()
         pendingKeyPath = nil
-        guard let snapshot = history.undo() else { return }
-        applyUnderHistoryGuard(snapshot)
+        guard let edit = history.undo() else { return }
+        applyUnderHistoryGuard(edit)
     }
 
     /// Step forwards in history. No-op if `!canRedo` or if a redo is
@@ -167,8 +174,8 @@ final class UndoController {
 
         cancelScheduledCommit()
         pendingKeyPath = nil
-        guard let snapshot = history.redo() else { return }
-        applyUnderHistoryGuard(snapshot)
+        guard let edit = history.redo() else { return }
+        applyUnderHistoryGuard(edit)
     }
 
     // MARK: - Maintenance
@@ -180,8 +187,8 @@ final class UndoController {
         pendingKeyPath = nil
     }
 
-    func clear(to snapshot: EditSnapshot) {
-        history.clear(to: snapshot)
+    func clear(to edit: PhotoEdit) {
+        history.clear(to: edit)
         pendingKeyPath = nil
     }
 
@@ -193,13 +200,13 @@ final class UndoController {
 
     // MARK: - Internal
 
-    private func applyUnderHistoryGuard(_ snapshot: EditSnapshot) {
+    private func applyUnderHistoryGuard(_ edit: PhotoEdit) {
         isApplyingHistory = true
         defer { isApplyingHistory = false }
-        applyHandler?(snapshot)
+        applyHandler?(edit)
     }
 
-    private func registerUndo(previous: EditSnapshot, current: EditSnapshot) {
+    private func registerUndo(previous: PhotoEdit, current: PhotoEdit) {
         guard let undoManager else { return }
         undoManager.registerUndo(withTarget: self) { target in
             target.performUndoManagerUndo(to: previous, from: current)
@@ -208,38 +215,38 @@ final class UndoController {
     }
 
     private func performUndoManagerUndo(
-        to snapshot: EditSnapshot, from currentSnapshot: EditSnapshot
+        to edit: PhotoEdit, from currentEdit: PhotoEdit
     ) {
         cancelScheduledCommit()
         pendingKeyPath = nil
         if history.canUndo {
             _ = history.undo()
         } else {
-            history.clear(to: snapshot)
+            history.clear(to: edit)
         }
 
         undoManager?.registerUndo(withTarget: self) { target in
-            target.performUndoManagerRedo(to: currentSnapshot, from: snapshot)
+            target.performUndoManagerRedo(to: currentEdit, from: edit)
         }
         undoManager?.setActionName("Photo Edit")
-        applyUnderHistoryGuard(snapshot)
+        applyUnderHistoryGuard(edit)
     }
 
     private func performUndoManagerRedo(
-        to snapshot: EditSnapshot, from previousSnapshot: EditSnapshot
+        to edit: PhotoEdit, from previousEdit: PhotoEdit
     ) {
         cancelScheduledCommit()
         pendingKeyPath = nil
         if history.canRedo {
             _ = history.redo()
         } else {
-            history.push(snapshot)
+            history.push(edit)
         }
 
         undoManager?.registerUndo(withTarget: self) { target in
-            target.performUndoManagerUndo(to: previousSnapshot, from: snapshot)
+            target.performUndoManagerUndo(to: previousEdit, from: edit)
         }
         undoManager?.setActionName("Photo Edit")
-        applyUnderHistoryGuard(snapshot)
+        applyUnderHistoryGuard(edit)
     }
 }

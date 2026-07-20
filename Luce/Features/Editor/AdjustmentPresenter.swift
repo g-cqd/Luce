@@ -170,7 +170,7 @@ final class AdjustmentPresenter {
     /// repeatedly — `UndoController.commit(current:onCommit:)` dedupes
     /// against the HEAD snapshot.
     func commitCurrentSnapshotToHistory() {
-        undoController.commit(current: session.document.photoEdit.snapshot) { [weak self] _, _ in
+        undoController.commit(current: session.document.photoEdit) { [weak self] _, _ in
             self?.session.updateEditedBadge()
             self?.session.schedulePersistence()
         }

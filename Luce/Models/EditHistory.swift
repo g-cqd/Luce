@@ -2,11 +2,19 @@ import Foundation
 
 /// Undo/redo stack for editing sessions.
 ///
-/// Stores up to `maxEntries` snapshots. Push new states as the user makes
+/// Stores up to `maxEntries` edits. Push new states as the user makes
 /// significant changes (debounced — not every slider tick). Navigate with
 /// undo/redo. Codable for persistence across sessions.
+///
+/// The history **element is `PhotoEdit`** (design
+/// `Docs/Design/EffectLayerSystem.md`, §7): each entry carries both the flat
+/// `EditSnapshot` and the reorderable effect `layers`, so undo/redo round-trips
+/// the layer stack (order, add/remove, enable) atomically with the snapshot —
+/// not just the flat parameters. A single parameter edit still pushes exactly
+/// one entry: the owned stack is reconciled (identity-stable) before each
+/// commit, so an unchanged edit compares equal and the `push` dedup drops it.
 nonisolated struct EditHistory: Codable, Sendable {
-    private var snapshots: [EditSnapshot]
+    private var edits: [PhotoEdit]
     private(set) var currentIndex: Int = 0
 
     /// Maximum number of history entries to retain.
@@ -16,60 +24,60 @@ nonisolated struct EditHistory: Codable, Sendable {
     var canUndo: Bool { currentIndex > 0 }
 
     /// Whether redo is available.
-    var canRedo: Bool { currentIndex < snapshots.count - 1 }
+    var canRedo: Bool { currentIndex < edits.count - 1 }
 
-    /// The current snapshot.
-    var current: EditSnapshot { snapshots[currentIndex] }
+    /// The current edit.
+    var current: PhotoEdit { edits[currentIndex] }
 
-    init(initialSnapshot: EditSnapshot = .identity) {
-        self.snapshots = [initialSnapshot]
+    init(initial: PhotoEdit = .identity) {
+        self.edits = [initial]
         self.currentIndex = 0
     }
 
-    /// Push a new snapshot onto the history stack.
+    /// Push a new edit onto the history stack.
     ///
     /// Discards any redo entries beyond the current position.
-    mutating func push(_ snapshot: EditSnapshot) {
+    mutating func push(_ edit: PhotoEdit) {
         // Don't push if identical to current
-        guard snapshot != current else { return }
+        guard edit != current else { return }
 
         // Truncate redo history
-        if currentIndex < snapshots.count - 1 {
-            snapshots.removeSubrange((currentIndex + 1)...)
+        if currentIndex < edits.count - 1 {
+            edits.removeSubrange((currentIndex + 1)...)
         }
 
-        snapshots.append(snapshot)
-        currentIndex = snapshots.count - 1
+        edits.append(edit)
+        currentIndex = edits.count - 1
 
         // Enforce max entries
-        if snapshots.count > Self.maxEntries {
-            let overflow = snapshots.count - Self.maxEntries
-            snapshots.removeFirst(overflow)
+        if edits.count > Self.maxEntries {
+            let overflow = edits.count - Self.maxEntries
+            edits.removeFirst(overflow)
             currentIndex = max(0, currentIndex - overflow)
         }
     }
 
     /// Step back one entry.
     ///
-    /// Returns the restored snapshot, or nil if at the beginning.
-    mutating func undo() -> EditSnapshot? {
+    /// Returns the restored edit, or nil if at the beginning.
+    mutating func undo() -> PhotoEdit? {
         guard canUndo else { return nil }
         currentIndex -= 1
-        return snapshots[currentIndex]
+        return edits[currentIndex]
     }
 
     /// Step forward one entry.
     ///
-    /// Returns the restored snapshot, or nil if at the end.
-    mutating func redo() -> EditSnapshot? {
+    /// Returns the restored edit, or nil if at the end.
+    mutating func redo() -> PhotoEdit? {
         guard canRedo else { return nil }
         currentIndex += 1
-        return snapshots[currentIndex]
+        return edits[currentIndex]
     }
 
     /// Reset to initial state.
-    mutating func clear(to initialSnapshot: EditSnapshot = .identity) {
-        snapshots = [initialSnapshot]
+    mutating func clear(to initial: PhotoEdit = .identity) {
+        edits = [initial]
         currentIndex = 0
     }
 }

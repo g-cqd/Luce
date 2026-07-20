@@ -149,4 +149,60 @@ struct EditorPresenterHistoryTests {
         #expect(viewModel.document.parameters.contrast == 0.5)
         #expect(viewModel.canRedo == false)
     }
+
+    @MainActor
+    @Test func singleParameterEditIsOneStepWithPhotoEditElement() async throws {
+        // Widening the history element from `EditSnapshot` to `PhotoEdit`
+        // (snapshot + owned layer stack, design §7) must not regress
+        // granularity: one parameter edit is still exactly one undo step.
+        let clock = TestClock()
+        let spy = TaskProviderSpy(defaultTimeout: .seconds(5))
+        let viewModel = EditorPresenter(clock: clock, taskProvider: spy)
+        let recorder = CommitRecorder()
+        viewModel.undoController.onDidCommit = { recorder.record($0) }
+
+        // One rendered-parameter edit → one debounced commit.
+        viewModel.adjustments.updateRenderedParameter(\.exposure, to: 0.5)
+        // Single pending sleeper: the 100 ms commit debounce (persistence only
+        // schedules *after* the commit fires).
+        try await clock.waitForSleepers()
+        clock.advance(by: .milliseconds(100))
+        try await recorder.waitForNext()
+
+        // Exactly one commit for one edit.
+        #expect(recorder.count == 1)
+        // The committed element is a `PhotoEdit` carrying the owned stack —
+        // exposure activated Tone, so the stack is `[.tone]`, not a bare
+        // snapshot. Identity churn on the reconciled stack would have produced
+        // a second, spurious commit; it did not.
+        #expect(recorder.last?.snapshot.exposure == 0.5)
+        #expect(recorder.last?.layers?.map(\.kind) == [.tone])
+        #expect(viewModel.canUndo == true)
+
+        // A single undo returns to the baseline — proving exactly one step was
+        // recorded (two steps would need two undos to reach neutral).
+        viewModel.undo()
+        #expect(viewModel.document.parameters.exposure == 0)
+        #expect(viewModel.canUndo == false)
+    }
+}
+
+/// Records commits pushed through `UndoController.onDidCommit`, exposing a
+/// count, the last committed `PhotoEdit`, and an awaitable rendezvous so the
+/// test can synchronise on the (virtual-clock) debounced commit.
+@MainActor
+private final class CommitRecorder {
+    private(set) var count = 0
+    private(set) var last: PhotoEdit?
+    private let semaphore = AsyncSemaphore()
+
+    func record(_ edit: PhotoEdit) {
+        count += 1
+        last = edit
+        semaphore.signal()
+    }
+
+    func waitForNext() async throws {
+        try await semaphore.wait()
+    }
 }

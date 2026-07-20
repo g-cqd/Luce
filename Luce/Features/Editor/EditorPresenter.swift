@@ -154,9 +154,10 @@ final class EditorPresenter {
         )
 
         // Apply-history callback — the undo controller drives this on
-        // undo() / redo(). The session performs the pipeline work.
-        undoController.setApplyHandler { [weak self] snapshot in
-            self?.session.applyHistorySnapshot(snapshot)
+        // undo() / redo(). The session performs the pipeline work,
+        // restoring both the flat snapshot and the owned layer stack.
+        undoController.setApplyHandler { [weak self] edit in
+            self?.session.applyHistorySnapshot(edit)
         }
 
         // HQ stale-snapshot oracle. Both presenter and session are
@@ -172,10 +173,10 @@ final class EditorPresenter {
         }
 
         // After a fresh document is installed, reset the undo stack
-        // to the newly-restored snapshot.
-        session.onDocumentInstalled = { [weak self] snapshot in
+        // to the newly-restored edit (snapshot + owned layer stack).
+        session.onDocumentInstalled = { [weak self] edit in
             self?.undoController.removeAllUndoActions()
-            self?.undoController.clear(to: snapshot)
+            self?.undoController.clear(to: edit)
         }
 
         session.onNativeRAWEngineFailure = { [weak self] message in

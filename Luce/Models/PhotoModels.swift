@@ -87,15 +87,38 @@ nonisolated struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
 nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
     var snapshot: EditSnapshot = .identity
 
+    /// The reorderable effect stack (design `Docs/Design/EffectLayerSystem.md`,
+    /// §3.2 / §6). An **optional sibling** to the flat `snapshot`, added in
+    /// Slice 2:
+    ///
+    ///   - `nil` on disk means a **legacy** edit written before the layer axis
+    ///     existed. Because the property is `Optional`, the synthesized
+    ///     `Decodable` uses `decodeIfPresent`, so a `PhotoEdits.json` /
+    ///     `Presets.json` blob lacking the `layers` key decodes to `nil` with
+    ///     no decoder change and no schema-version bump (matching the codebase's
+    ///     existing additive forward-compat contract). The load path migrates
+    ///     `nil → EffectRegistry.defaultStack(for:)` (`ImageDocument`), which
+    ///     renders **byte-identically** to the pre-slice flat chain.
+    ///   - non-`nil` is the persisted ordered stack; encoding omits the key when
+    ///     `nil` (synthesized `encodeIfPresent`), so a neutral legacy edit stays
+    ///     byte-for-byte its old JSON.
+    ///
+    /// RAW develop, source metadata, and global tone stay on `snapshot`; only
+    /// the Metal effect chain is layered (§3.1). Not yet diff/rebased for
+    /// presets (O-5, Slice 5): `rebased(from:to:)` drops it.
+    var layers: [EffectLayer]? = nil
+
     static let identity = PhotoEdit()
 
-    init(snapshot: EditSnapshot = .identity) {
+    init(snapshot: EditSnapshot = .identity, layers: [EffectLayer]? = nil) {
         self.snapshot = snapshot
+        self.layers = layers
     }
 
     @MainActor
-    init(parameters: EditParameters) {
+    init(parameters: EditParameters, layers: [EffectLayer]? = nil) {
         self.snapshot = EditSnapshot(from: parameters)
+        self.layers = layers
     }
 
     /// Copies fields from `snapshot` into `parameters`. With

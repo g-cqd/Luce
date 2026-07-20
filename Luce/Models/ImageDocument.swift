@@ -88,6 +88,24 @@ final class ImageDocument {
     /// The editing parameters applied to this document.
     let parameters = EditParameters()
 
+    /// The document-owned reorderable **effect stack** — the source of truth
+    /// for the Metal effect portion of the render (design
+    /// `Docs/Design/EffectLayerSystem.md`, §3.2 / §8 decision B). Introduced in
+    /// Slice 2.
+    ///
+    /// In this slice the stack is a faithful, identity-stable **projection** of
+    /// the flat `parameters`: it is seeded on load (migrating a legacy
+    /// `nil`-layers edit to ``EffectRegistry/defaultStack(for:)``) and kept in
+    /// step with slider edits by ``refreshLayers()``, which reconciles rather
+    /// than blindly re-derives so a single edit stays one undo step. The flat
+    /// `parameters` continue to *drive* editing (RAW/global always, and the
+    /// implicit focused layer via the existing key-path bindings); the
+    /// canonical-swap live-sync — making the stack the only editable object with
+    /// a focused-layer write-back buffer — is deferred to Slice 3 (O-1). Every
+    /// enabled layer carries opacity 1 / `.normal` (the executor's byte-identical
+    /// fast path), so rendering this stack reproduces today's flat chain exactly.
+    private(set) var layers: [EffectLayer] = []
+
     /// RAW development settings (CIRAWFilter-level adjustments).
     ///
     /// Only meaningful when `rawData != nil`.
@@ -124,7 +142,11 @@ final class ImageDocument {
 
     var capabilities: PhotoCapabilities { asset.capabilities }
 
-    var photoEdit: PhotoEdit { PhotoEdit(parameters: parameters) }
+    /// The persistable/undoable edit: the flat `snapshot` plus the owned
+    /// effect `layers` (Slice 2). Carrying the stack here is what lets it ride
+    /// into `PhotoEdits.json` / `Presets.json` and into each undo entry
+    /// alongside the snapshot.
+    var photoEdit: PhotoEdit { PhotoEdit(parameters: parameters, layers: layers) }
 
     // MARK: - Initialization
 
@@ -454,6 +476,13 @@ final class ImageDocument {
         // Baseline captured after photo-derived neutrals are seeded so
         // resets return here, not to app defaults.
         baselineSnapshot = EditSnapshot(from: parameters)
+
+        // Seed the owned effect stack from the freshly-installed (load-time
+        // neutral) parameters. A neutral document migrates to an empty stack;
+        // `restorePersistedEditIfAvailable` re-migrates from the saved edit's
+        // `layers` (or `defaultStack(for:)` when it is a legacy nil) right
+        // after this.
+        layers = EffectRegistry.defaultStack(for: parameters)
     }
 
     /// Re-capture the baseline from the current parameters. Use after
@@ -461,6 +490,44 @@ final class ImageDocument {
     /// (e.g. a RAW reload that changes the decoder's neutral WB).
     func captureBaseline() {
         baselineSnapshot = EditSnapshot(from: parameters)
+    }
+
+    // MARK: - Owned effect stack (design §3.2 / §8)
+
+    /// Migrates the owned `layers` from a decoded `PhotoEdit.layers`: use the
+    /// persisted stack when present, otherwise synthesize the implicit default
+    /// stack from the current (already-applied) flat `parameters`
+    /// (``EffectRegistry/defaultStack(for:)`` — the `nil → defaultStack`
+    /// back-compat migration, design §3.3 / §6). A migrated legacy edit's stack
+    /// is therefore exactly the derived default stack, so it renders
+    /// byte-identically to the pre-slice flat chain.
+    func migrateLayers(from persisted: [EffectLayer]?) {
+        layers = persisted ?? EffectRegistry.defaultStack(for: parameters)
+    }
+
+    /// Replaces the owned stack wholesale — the undo/redo restore path
+    /// (`EditorSession.applyHistorySnapshot`) reinstates the exact stored stack
+    /// (identity and all) so history round-trips the effect axis, not just the
+    /// snapshot.
+    func setLayers(_ newLayers: [EffectLayer]) {
+        layers = newLayers
+    }
+
+    /// Reconciles the owned stack against the current flat `parameters` so it
+    /// stays faithful as the user edits sliders, **without** the identity churn
+    /// that would break undo granularity (see
+    /// ``EffectRegistry/reconciledStack(_:for:)``). Called at the single render
+    /// choke point (`EditorSession.enqueueCurrentSnapshot`) so the stack the
+    /// pipeline renders always matches the parameters being rendered — no
+    /// desync is possible. A no-op when the active set is unchanged (the
+    /// reconciled stack compares equal), so it never spuriously mutates
+    /// observable state or history.
+    func refreshLayers() {
+        let reconciled = EffectRegistry.reconciledStack(
+            layers, for: EditSnapshot(from: parameters))
+        if reconciled != layers {
+            layers = reconciled
+        }
     }
 
     /// Re-decodes a RAW with updated ProRAW settings. `CIRAWFilter`

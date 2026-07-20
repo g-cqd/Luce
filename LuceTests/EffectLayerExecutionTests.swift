@@ -149,6 +149,99 @@ struct EffectLayerExecutionTests {
         #expect(Self.maxAbsDifference(disabledVignette, enabledVignette) > 1e-3)
     }
 
+    // MARK: - Persisted-edit migration (Slice 2 anchor)
+
+    @Test("A legacy nil-layers PhotoEdit migrates to defaultStack(for:) and renders byte-identically")
+    func legacyEditMigratesAndRendersIdentically() async throws {
+        let metal = try MetalContext()
+        let input = try await metal.makeTexture(from: Self.makeSourceImage())
+
+        // Neutral, single-effect, and multi-effect **persisted** edits, each in
+        // the legacy on-disk shape (`layers == nil`). The load path migrates
+        // nil ⇒ `defaultStack(for: masked snapshot)`; that migrated stack must
+        // render byte-identically (raw IEEE-754 bit equality) to the flat
+        // chain — the backward-compat gate that a migrated edit looks exactly
+        // like today's render.
+        let snapshots: [EditSnapshot] = [
+            .identity,
+            EditSnapshot(vignetteIntensity: 0.8),
+            EditSnapshot(
+                exposure: 0.5, temperature: 4200, contrast: 0.2,
+                halationEnabled: true, halation: 0.5,
+                vignetteIntensity: 0.6, grainIntensity: 0.4),
+        ]
+        for snapshot in snapshots {
+            let legacy = PhotoEdit(snapshot: snapshot)
+            #expect(legacy.layers == nil)  // the legacy on-disk shape
+
+            let masked = snapshot.masked()
+            // Exactly the document's migration: use persisted layers, else the
+            // default stack for the (already-applied) flat params.
+            let migrated = legacy.layers ?? EffectRegistry.defaultStack(for: masked)
+
+            let flat = try await Self.renderFloats(
+                snapshot: masked, layers: nil, metal: metal, input: input)
+            let migratedRender = try await Self.renderFloats(
+                snapshot: masked, layers: migrated, metal: metal, input: input)
+            #expect(Self.bitwiseEqual(flat, migratedRender))
+        }
+    }
+
+    // MARK: - Document-owned stack drives rendering (Slice 2)
+
+    @Test("The document-owned stack drives rendering and reflects flat-parameter edits")
+    func documentOwnedStackDrivesRendering() async throws {
+        let metal = try MetalContext()
+        let input = try await metal.makeTexture(from: Self.makeSourceImage())
+
+        // `ImageDocument` is @MainActor; build the owned stack there and return
+        // the Sendable projections. First an exposure-only edit, then the same
+        // document after a vignette edit — exercising `refreshLayers`'
+        // identity-stable reconciliation.
+        let projections = await MainActor.run {
+            () -> (stackA: [EffectLayer], snapA: EditSnapshot,
+                   stackB: [EffectLayer], snapB: EditSnapshot) in
+            let document = ImageDocument()
+            document.parameters.exposure = 0.5
+            document.refreshLayers()
+            let stackA = document.layers
+            let snapA = EditSnapshot(from: document.parameters)
+
+            document.parameters.vignetteIntensity = 0.8
+            document.refreshLayers()
+            let stackB = document.layers
+            let snapB = EditSnapshot(from: document.parameters)
+            return (stackA, snapA, stackB, snapB)
+        }
+
+        // The owned stack tracks the active set (exposure ⇒ [.tone]; +vignette
+        // ⇒ [.tone, .vignette]) and reconciliation preserved the tone layer's
+        // id — the identity stability that keeps a single edit one undo step.
+        #expect(projections.stackA.map(\.kind) == [.tone])
+        #expect(projections.stackB.map(\.kind) == [.tone, .vignette])
+        #expect(projections.stackA.first?.id == projections.stackB.first?.id)
+
+        // Rendering the owned stack is byte-identical to the flat chain — the
+        // owned stack genuinely drives the render.
+        let ownedA = try await Self.renderFloats(
+            snapshot: projections.snapA.masked(), layers: projections.stackA,
+            metal: metal, input: input)
+        let flatA = try await Self.renderFloats(
+            snapshot: projections.snapA.masked(), layers: nil, metal: metal, input: input)
+        #expect(Self.bitwiseEqual(ownedA, flatA))
+
+        let ownedB = try await Self.renderFloats(
+            snapshot: projections.snapB.masked(), layers: projections.stackB,
+            metal: metal, input: input)
+        let flatB = try await Self.renderFloats(
+            snapshot: projections.snapB.masked(), layers: nil, metal: metal, input: input)
+        #expect(Self.bitwiseEqual(ownedB, flatB))
+
+        // Editing the flat vignette parameter flowed through the owned stack:
+        // the render changed (well above noise), so the stack is not stale.
+        #expect(Self.maxAbsDifference(ownedA, ownedB) > 1e-3)
+    }
+
     // MARK: - Harness
 
     /// Renders `rawSnapshot` (masked, as both production entry points do)

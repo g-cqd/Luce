@@ -104,6 +104,44 @@ nonisolated enum EffectRegistry {
         defaultStack(for: EditSnapshot(from: parameters))
     }
 
+    /// Re-projects `existing` onto the active set of `snapshot`, **preserving
+    /// the identity and layer-level controls** of every layer whose ``kind``
+    /// stays active, while appending fresh layers for newly-active kinds and
+    /// dropping deactivated ones — the ordered result is exactly
+    /// ``defaultStack(for:)-(EditSnapshot)`` in *kind* and *order*, but with
+    /// stable ``EffectLayer/id``s.
+    ///
+    /// This is the document's one-directional **flat → stack projection** for
+    /// Slice 2 (design §8 decision B). The document owns the stack but the flat
+    /// `EditParameters` still drive editing, so the owned stack must track the
+    /// flat active set as the user drags sliders. A blind re-derive
+    /// (`defaultStack(for:)`) would mint a new `id` on every keystroke, so two
+    /// `PhotoEdit`s over an unchanged edit would compare unequal — silently
+    /// breaking the `Equatable` dedup the undo history and the render
+    /// deduplicator rely on, and spuriously churning history. Reconciling
+    /// against `existing` keeps ids stable across no-op refreshes (a settled
+    /// slider re-projects to a value-equal stack), so **a single parameter edit
+    /// still produces exactly one undo step**.
+    ///
+    /// The bidirectional half of decision B — a focused-layer edit *buffer* that
+    /// selecting a layer loads and editing writes back — is deferred to Slice 3
+    /// (O-1; there are no per-layer parameter payloads yet, so there is nothing
+    /// to write back this slice). Byte-identity to the flat chain is unaffected:
+    /// the projected kinds/order match `defaultStack(for:)` and the executor
+    /// re-gates each layer by the effect's own `isActive`.
+    nonisolated static func reconciledStack(
+        _ existing: [EffectLayer],
+        for snapshot: EditSnapshot
+    ) -> [EffectLayer] {
+        var byKind: [EffectKind: EffectLayer] = [:]
+        for layer in existing where byKind[layer.kind] == nil {
+            byKind[layer.kind] = layer
+        }
+        return defaultOrder
+            .filter { makeEffect(for: $0).isActive(for: snapshot) }
+            .map { byKind[$0] ?? EffectLayer(kind: $0) }
+    }
+
     /// Builds the concrete effect a layer of `kind` runs.
     ///
     /// An exact reproduction of the constructors in

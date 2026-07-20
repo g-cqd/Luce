@@ -21,11 +21,29 @@ import Synchronization
 /// - **No blocking**: GPU work uses `addCompletedHandler` instead of `waitUntilCompleted`.
 /// - **Cancellation**: Dropping the coordinator cancels all in-flight work.
 nonisolated final class ProcessingCoordinator: Sendable {
+    // MARK: - Render request
+
+    /// One unit of render work: the flat `snapshot` plus the ordered effect
+    /// `layers` to run it through (design `Docs/Design/EffectLayerSystem.md`,
+    /// §4.2). Carrying both **atomically** through the latest-wins edit stream
+    /// is what keeps the rendered stack in lockstep with the rendered snapshot —
+    /// `bufferingNewest(1)` can only ever drop a *pair*, never split one — so no
+    /// flat↔stack desync is possible.
+    ///
+    ///   - `layers == nil` → run the legacy flat `effects` chain unchanged
+    ///     (direct-construction / test call sites, and any caller with no stack).
+    ///   - `layers != nil` → run the ordered `[EffectLayer]` via
+    ///     ``PipelineExecutor``'s byte-identical fast path.
+    struct RenderRequest: Sendable {
+        let snapshot: EditSnapshot
+        let layers: [EffectLayer]?
+    }
+
     // MARK: - Streams
 
     /// UI -> coordinator: latest-wins buffering.
-    let editContinuation: AsyncStream<EditSnapshot>.Continuation
-    private let editStream: AsyncStream<EditSnapshot>
+    private let editContinuation: AsyncStream<RenderRequest>.Continuation
+    private let editStream: AsyncStream<RenderRequest>
 
     /// Coordinator -> UI: latest-wins buffering.
     let renderStream: AsyncStream<CIImage>
@@ -89,9 +107,9 @@ nonisolated final class ProcessingCoordinator: Sendable {
             self.metal = metalContext
         }
 
-        // Edit stream — buffers only the newest snapshot, dropping stale ones
+        // Edit stream — buffers only the newest request, dropping stale ones
         (self.editStream, self.editContinuation) = AsyncStream.makeStream(
-            of: EditSnapshot.self,
+            of: RenderRequest.self,
             bufferingPolicy: .bufferingNewest(1))
 
         // Render stream — buffers only the newest frame
@@ -125,11 +143,12 @@ nonisolated final class ProcessingCoordinator: Sendable {
             }
         }
 
-        for await rawSnapshot in editStream {
+        for await request in editStream {
             // `masked()` before dedup so toggling bypass on a slider
             // already at its neutral value produces no render churn and
             // effects consume a fully-effective snapshot.
-            let snapshot = rawSnapshot.masked()
+            let snapshot = request.snapshot.masked()
+            let layers = request.layers
 
             // Deduplicate against the last snapshot that actually reached
             // the render stream. Compare only — do NOT advance the memory
@@ -152,6 +171,7 @@ nonisolated final class ProcessingCoordinator: Sendable {
             do {
                 let result = try await processSnapshot(
                     snapshot,
+                    layers: layers,
                     image: sourceImage,
                     cachedInput: inputTexture,
                     textureIsAuthoritative: sourceTexture != nil
@@ -172,9 +192,19 @@ nonisolated final class ProcessingCoordinator: Sendable {
         }
     }
 
-    /// Non-blocking enqueue.
+    /// Non-blocking enqueue of a snapshot with no layer stack — runs the
+    /// legacy flat `effects` chain. Used by the direct-construction / test call
+    /// sites (and any caller that has no owned stack).
     func enqueue(_ snapshot: EditSnapshot) {
-        editContinuation.yield(snapshot)
+        editContinuation.yield(RenderRequest(snapshot: snapshot, layers: nil))
+    }
+
+    /// Non-blocking enqueue of a snapshot together with the ordered effect
+    /// `layers` to render it through (design §4.2). The pair travels atomically
+    /// through the latest-wins stream, so the rendered stack can never lag the
+    /// rendered snapshot. `layers == nil` falls back to the flat chain.
+    func enqueue(_ snapshot: EditSnapshot, layers: [EffectLayer]?) {
+        editContinuation.yield(RenderRequest(snapshot: snapshot, layers: layers))
     }
 
     /// Updates the depth payload for subsequent renders. Nil clears
@@ -198,9 +228,14 @@ nonisolated final class ProcessingCoordinator: Sendable {
 
     // MARK: - Pipeline Execution
 
-    /// Run every active effect against the snapshot.
+    /// Run every active effect against the snapshot. When `layers` is non-nil
+    /// the ordered `[EffectLayer]` stack drives the render (the document-owned
+    /// stack, threaded from `EditorSession`); otherwise the flat `effects`
+    /// chain does. Both re-gate by each effect's own `isActive`, so the default
+    /// stack renders byte-identically to the flat chain.
     private func processSnapshot(
         _ snapshot: EditSnapshot,
+        layers: [EffectLayer]?,
         image: CIImage,
         cachedInput: MTLTexture?,
         textureIsAuthoritative: Bool
@@ -249,7 +284,8 @@ nonisolated final class ProcessingCoordinator: Sendable {
             effects: effects,
             frames: frames,
             metal: metal,
-            depthData: depthData
+            depthData: depthData,
+            layers: layers
         )
     }
 }

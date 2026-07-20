@@ -1,8 +1,10 @@
 # Design — Reorderable Effect Layer System
 
-- **Status**: In progress — Slices 0, 1, and per-layer execution + bit-identical
-  migration landed (see **Implementation status** below); Slices 2–6 pending.
-- **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice)
+- **Status**: In progress — Slices 0, 1, per-layer execution + bit-identical
+  migration, and **Slice 2 (persist the stack; document owns it)** landed (see
+  **Implementation status** below); Slices 3–6 pending.
+- **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice;
+  Slice 2)
 - **Branch**: `raw/native-develop` (worktree `Luce-raw`)
 - **Scope**: Data model, pipeline execution, layer-panel UI, preset/document
   serialization, undo integration, back-compat migration, incremental build plan.
@@ -45,6 +47,48 @@
     **No effect still needs per-layer plumbing for the fast path** — all 22
     kinds migrate and render identically today, because each effect reads its
     own fields from the shared flat snapshot (the "thin layer" bridge).
+- **Slice 2 — persist the stack; document owns it.** DONE (2026-07-20,
+  uncommitted). The highest-risk slice (O-1), landed conservatively:
+  - **Persist.** `PhotoEdit` gains `var layers: [EffectLayer]? = nil`
+    (`Luce/Models/PhotoModels.swift`) — an **optional sibling** to the flat
+    `snapshot` (§3.2/§6). Because it is `Optional`, the *synthesized* `Codable`
+    uses `decodeIfPresent`/`encodeIfPresent`, so a legacy `PhotoEdits.json` /
+    `Presets.json` blob (no `layers` key) decodes to `nil` and a nil stack
+    encodes back to no key — **no decoder change, no schema-version bump**.
+    Proven by `EffectLayerPersistenceTests` (explicit-stack round-trip
+    preserving order/kind/enabled/opacity/blend/id; legacy-blob → nil for both
+    edit and preset; store round-trip).
+  - **Migrate.** The load path maps `nil → EffectRegistry.defaultStack(for:)`
+    (`ImageDocument.migrateLayers`, `EditorSession.restorePersistedEditIfAvailable`).
+    A migrated legacy edit renders **byte-identically** (raw IEEE-754 bit
+    equality) to the pre-slice flat chain across neutral / single / multi-effect
+    (`EffectLayerExecutionTests.legacyEditMigratesAndRendersIdentically`).
+  - **Own it + render from it.** `ImageDocument` holds `private(set) var layers:
+    [EffectLayer]` as the effect source-of-truth (§8 decision B). The live
+    render is driven by the owned stack: `EditorSession.enqueueCurrentSnapshot`
+    threads it, atomically with the snapshot, through the
+    `ProcessingCoordinator` (new `RenderRequest`) into `PipelineExecutor.run`'s
+    layered fast path. The flat `EditParameters` still *drive* editing; the owned
+    stack is kept faithful by an **identity-stable reconciliation**
+    (`EffectRegistry.reconciledStack` / `ImageDocument.refreshLayers`, called at
+    the single enqueue choke point *before* the pipeline reads either), so no
+    flat↔stack desync is possible and undo granularity is preserved.
+    (`EffectLayerExecutionTests.documentOwnedStackDrivesRendering`.)
+  - **Undo.** The history element widened from `EditSnapshot` to `PhotoEdit`
+    (`EditHistory`, `UndoController`, `EditorSession.applyHistorySnapshot`,
+    `onDocumentInstalled`), so undo/redo round-trips the stack with the snapshot.
+    A single parameter edit is still **exactly one** undo step
+    (`EditorPresenterHistoryTests.singleParameterEditIsOneStepWithPhotoEditElement`).
+  - **Deferred → Slice 3 (O-1, explicitly permitted).** The *bidirectional*
+    canonical-swap live-sync — a focused-layer edit *buffer* that selecting a
+    layer loads and editing writes back — is **not** landed. Justification: it is
+    meaningless this slice — there are no per-layer parameter payloads yet (the
+    bridge feeds each effect the shared flat snapshot), so there is nothing to
+    write back. Slice 2 instead lands the *one-directional* flat→stack projection
+    (the safe half of decision B); Slice 3 introduces independent stack editing
+    (reorder/add/remove) and validates the sync, exactly as O-1 anticipates.
+    Export / HQ-zoom / baseline keep rendering the flat chain (byte-identical,
+    untouched — the RAW/export code was out of scope).
 
 ---
 
@@ -662,15 +706,25 @@ snapshot/golden UI tests.
   `defaultOrder` covers every kind exactly once and maps 1:1 onto
   `defaultEffects()` name-for-name.
 
-- **Slice 2 — Persist the stack; document owns it.** Add `layers: [EffectLayer]?`
-  to `PhotoEdit` (optional sibling, §6). Load path migrates `nil` →
-  `defaultStack`. `ImageDocument` holds the observable stack as effect
-  source-of-truth (§8, decision B); `EditParameters` continues to back RAW/global
-  and the (single, implicit) focused layer. Undo element becomes `[PhotoEdit]`
-  (§7). **Ship**: internally layered and persisted, still rendered in default
-  order; existing UI edits the implicit layers transparently. **Tests**:
-  round-trip old `PhotoEdits.json` / `Presets.json` fixtures (migrate → render
-  identical); undo across a parameter edit still one step.
+- **Slice 2 — Persist the stack; document owns it.** **[DONE — 2026-07-20,
+  uncommitted; see Implementation status above.]** Added `layers:
+  [EffectLayer]?` to `PhotoEdit` (optional sibling, §6). Load path migrates
+  `nil` → `defaultStack(for:)`. `ImageDocument` holds the observable stack as
+  effect source-of-truth (§8, decision B) and the live render is driven by it
+  (threaded through `ProcessingCoordinator` into the executor's layered fast
+  path); `EditParameters` continues to back RAW/global and, via the
+  identity-stable reconciliation, the (single, implicit) focused layer. Undo
+  element became `PhotoEdit` (§7). **Shipped**: internally layered and
+  persisted, still rendered in default order; existing UI edits the implicit
+  layers transparently. **The bidirectional canonical-swap live-sync is deferred
+  to Slice 3 (O-1)** — no per-layer payloads exist yet, so there is nothing to
+  write back; the one-directional flat→stack projection is what landed.
+  **Tests**: `EffectLayerPersistenceTests` (explicit-stack + preset round-trip,
+  legacy-blob → nil back-compat, store round-trip),
+  `EffectLayerExecutionTests` (legacy nil-layers migrate → byte-identical
+  render; document-owned stack drives rendering + reflects flat edits),
+  `EditorPresenterHistoryTests` (one parameter edit = one undo step with the
+  `PhotoEdit` element).
 
 - **Slice 3 — Reorder + add/remove + focus UI.** Ship the layer panel (§5): list,
   drag-reorder, add via effect picker, remove, focus-to-edit with the section
