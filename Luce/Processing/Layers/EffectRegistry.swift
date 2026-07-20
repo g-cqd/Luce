@@ -44,16 +44,64 @@ nonisolated enum EffectRegistry {
         .newtonRings,
     ]
 
-    /// The implicit default stack: one enabled, full-opacity, normal-blend
-    /// layer per entry of ``defaultOrder``, in order. Run through
+    /// The **complete** default stack: one enabled, full-opacity, normal-blend
+    /// layer per entry of ``defaultOrder``, in order — every effect kind, active
+    /// or not. Run through
     /// ``PipelineExecutor/run(inputTexture:snapshot:effects:frames:metal:depthData:referenceDiagonal:layers:heapCapacity:)``'s
     /// layered path it renders byte-identically to the flat `defaultEffects()`
-    /// chain — the invariant that makes the layer model non-regressing
-    /// (design §9 Slice 1).
+    /// chain (each layer self-skips via the effect's own `isActive`) — the
+    /// invariant that makes the layer model non-regressing (design §9 Slice 1).
+    ///
+    /// This is the "every kind, in order" reference used by the parity / order
+    /// pin tests and by a future effect picker. To migrate a *specific* flat
+    /// edit into the equivalent stack (active kinds only) use
+    /// ``defaultStack(for:)-(EditSnapshot)``.
     ///
     /// Derived at render time from the flat snapshot; not yet persisted.
     nonisolated static func defaultStack() -> [EffectLayer] {
         defaultOrder.map { EffectLayer(kind: $0) }
+    }
+
+    /// Migrates a *specific* flat edit into its equivalent ordered layer stack:
+    /// one enabled, full-opacity, normal-blend layer per effect that is
+    /// **active** for `snapshot`, in ``defaultOrder``.
+    ///
+    /// This is the bit-identical bridge from the flat `EditSnapshot` to the
+    /// layer model (design §3.3, the doc's `defaultStack(from:)`). Run through
+    /// the executor's layered path it renders **byte-identical** to the flat
+    /// `defaultEffects()` chain for `snapshot`: the flat chain runs the same
+    /// effects in the same order (each self-skipping via `isActive`), and the
+    /// executor re-gates every emitted layer by `isActive` too, so the two paths
+    /// issue the identical `apply` sequence over identical (pure, stateless)
+    /// effects. `EffectLayerExecutionTests` locks this in across neutral,
+    /// single-effect, and multi-effect snapshots.
+    ///
+    /// Inactive stages emit **no layer** (design O-4: keep the migrated stack
+    /// short and representative of the edit — the user adds effects explicitly).
+    /// So a neutral snapshot migrates to an empty stack, an exposure-only edit to
+    /// `[.tone]`, a vignette-only edit to `[.vignette]`, and so on. The `.tone`
+    /// composite counts as active when *any* of its six sub-effects is
+    /// (`CompositeCoreImageEffect.isActive`).
+    ///
+    /// Callers should pass the **masked** snapshot the executor will run with
+    /// (both production entry points mask first, `EditSnapshot.masked()`) so the
+    /// active set this computes matches the active set the executor gates on.
+    /// Byte-identity holds regardless — the executor's per-layer `isActive` is
+    /// the backstop — but masking keeps the migrated stack faithful to the edit.
+    nonisolated static func defaultStack(for snapshot: EditSnapshot) -> [EffectLayer] {
+        defaultOrder
+            .filter { makeEffect(for: $0).isActive(for: snapshot) }
+            .map { EffectLayer(kind: $0) }
+    }
+
+    /// ``defaultStack(for:)-(EditSnapshot)`` for the document's live edit buffer
+    /// — the production migration entry (a legacy flat edit → its implicit
+    /// default stack, design §9 Slice 2). Bridges through `EditSnapshot(from:)`;
+    /// `@MainActor` because ``EditParameters`` is the live, main-actor-isolated
+    /// source of truth for the flat edit.
+    @MainActor
+    static func defaultStack(for parameters: EditParameters) -> [EffectLayer] {
+        defaultStack(for: EditSnapshot(from: parameters))
     }
 
     /// Builds the concrete effect a layer of `kind` runs.

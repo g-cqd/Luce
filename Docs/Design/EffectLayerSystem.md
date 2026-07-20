@@ -1,12 +1,50 @@
 # Design — Reorderable Effect Layer System
 
-- **Status**: Draft / design pass (no implementation yet)
-- **Date**: 2026-07-19
+- **Status**: In progress — Slices 0, 1, and per-layer execution + bit-identical
+  migration landed (see **Implementation status** below); Slices 2–6 pending.
+- **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice)
 - **Branch**: `raw/native-develop` (worktree `Luce-raw`)
 - **Scope**: Data model, pipeline execution, layer-panel UI, preset/document
   serialization, undo integration, back-compat migration, incremental build plan.
 - **Non-goals of this doc**: shipping code. This is the architecture pass that
   precedes implementation.
+
+### Implementation status
+
+- **Slice 0 — unify the two execution loops → `PipelineExecutor.run`.** DONE
+  (commit `d7710ce`). Both `ImagePipeline.processMasked` and
+  `ProcessingCoordinator.processSnapshot` delegate to one shared executor; parity
+  locked by `PipelineExecutorParityTests`.
+- **Slice 1 — model + implicit default stack, bit-identical render.** DONE
+  (commit `c0f1f0e`). `EffectKind` / `BlendMode` / `EffectLayer` /
+  `EffectRegistry` (`Luce/Processing/Layers/*`); `PipelineExecutor.run` grew a
+  `layers: [EffectLayer]?` opt-in whose fast path (opacity 1 / `.normal`) runs
+  the ordered stack; the *complete* stack `EffectRegistry.defaultStack()` renders
+  byte-identically to `defaultEffects()` (`EffectLayerParityTests`).
+- **Per-layer execution + bit-identical migration.** DONE (this slice,
+  2026-07-20, uncommitted). Adds the snapshot-aware migration
+  `EffectRegistry.defaultStack(for: EditSnapshot)` (and a `@MainActor`
+  `EditParameters` bridge) — the doc's §3.3 `defaultStack(from:)`: one enabled
+  layer per **active** effect, in `defaultOrder`. Proven by
+  `EffectLayerExecutionTests`:
+  - **Equivalence (the anchor):** for neutral, single-effect, and multi-effect
+    snapshots, `run(flat)` and `run(layers: defaultStack(for: flat))` are
+    **byte-identical** (raw IEEE-754 bit-pattern equality — stronger than the
+    `<1e-4` allowance). Neutral migrates to an *empty* stack; a lone effect to a
+    minimal stack (e.g. exposure → `[.tone]`, vignette → `[.vignette]`).
+  - **Ordering:** `[.tone, .vignette]` vs `[.vignette, .tone]` (a nonlinear
+    colour op before vs after a spatial corner-darkening op) renders measurably
+    differently — the concrete non-commuting case.
+  - **Disabled skip:** an `isEnabled == false` layer renders byte-identically to
+    the stack with it omitted, and differently from the stack with it enabled.
+  - **Deferred (seam left, documented):** per-layer `opacity`/`blendMode`
+    compositing (the `layer_composite` kernel) — the executor asserts on any
+    non-default value and otherwise no-ops onto the fast path (→ Slice 4);
+    persistence of the stack (→ Slice 2); typed per-kind payloads / retire the
+    snapshot bridge (→ Slice 6). Frames remain a terminal, non-layer stage.
+    **No effect still needs per-layer plumbing for the fast path** — all 22
+    kinds migrate and render identically today, because each effect reads its
+    own fields from the shared flat snapshot (the "thin layer" bridge).
 
 ---
 
@@ -595,7 +633,7 @@ that must stay green throughout: `ImagePipelineTests`,
 `PhotoEditPresetStoreTests`, `UndoControllerTests`, `PipelineTimingTests`, and the
 snapshot/golden UI tests.
 
-- **Slice 0 — Unify the two execution loops (pure refactor, no behavior change).**
+- **Slice 0 — Unify the two execution loops (pure refactor, no behavior change).** **[DONE — commit `d7710ce`.]**
   Extract the shared body of `ImagePipeline.processMasked`
   (`ImagePipeline.swift:329`) and `ProcessingCoordinator.processSnapshot`
   (`ProcessingCoordinator.swift:202`) into one `PipelineExecutor.run(chain:,
@@ -605,17 +643,24 @@ snapshot/golden UI tests.
   unchanged; add a parity test asserting both callers produce the same texture for
   a fixture snapshot. *This is the recommended first PR.*
 
-- **Slice 1 — Model + implicit default stack, bit-identical render.** Add
+- **Slice 1 — Model + implicit default stack, bit-identical render.** **[DONE —
+  commit `c0f1f0e` (model + complete-stack parity) + this slice's follow-on
+  (2026-07-20): snapshot-aware migration + execution proofs, uncommitted.]** Add
   `EffectKind`, `EffectRegistry` (reproducing `defaultEffects()` as a keyed
-  lookup + `defaultOrder`), `EffectLayer`, and the two bridge functions
-  (`defaultStack(from:)`, `layerSnapshot(_:base:)`, §3.3). The executor runs the
-  ordered `[EffectLayer]` via the **fast path** (§4.2). The stack is *derived at
-  render time* from the flat snapshot — **not yet persisted**. **Ship**: no
-  user-visible change; the internal stack now drives rendering. **Tests**:
-  pixel-parity between `defaultStack`-driven render and the legacy chain across a
-  fixture set (leverage the existing snapshot-test harness); `defaultStack`
-  exhaustiveness test (every effect field lands in exactly one kind or in
-  RAW/global).
+  lookup + `defaultOrder`), `EffectLayer`, and the bridge functions
+  (`defaultStack(from:)` — shipped as `defaultStack(for:)`; the
+  `layerSnapshot(_:base:)` per-layer snapshot slice is **deferred**: the fast
+  path feeds each effect the shared flat snapshot, which is sufficient and
+  byte-identical this slice, §3.3). The executor runs the ordered `[EffectLayer]`
+  via the **fast path** (§4.2). The stack is *derived at render time* from the
+  flat snapshot — **not yet persisted**. **Ship**: no user-visible change; the
+  internal stack now drives rendering. **Tests**: byte-identical parity between
+  the complete-stack render and the legacy chain (`EffectLayerParityTests`);
+  byte-identical equivalence between `defaultStack(for: flat)` and the flat chain
+  across neutral / single / multi-effect edits, plus ordering (non-commuting
+  pair differs) and disabled-layer skip (`EffectLayerExecutionTests`);
+  `defaultOrder` covers every kind exactly once and maps 1:1 onto
+  `defaultEffects()` name-for-name.
 
 - **Slice 2 — Persist the stack; document owns it.** Add `layers: [EffectLayer]?`
   to `PhotoEdit` (optional sibling, §6). Load path migrates `nil` →
