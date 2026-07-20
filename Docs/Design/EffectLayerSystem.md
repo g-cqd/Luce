@@ -1,12 +1,15 @@
 # Design — Reorderable Effect Layer System
 
-- **Status**: In progress — Slices 0, 1, per-layer execution + bit-identical
-  migration, **Slice 2 (persist the stack; document owns it)**, **Slice 3
-  (reorder + add/remove + focus UI — the layer panel)**, and **Slice 4
-  (per-layer opacity + blend — the `layer_composite` kernel)** landed (see
-  **Implementation status** below); Slices 5–6 pending.
+- **Status**: **Feature-complete through the shippable slices.** Slices 0, 1,
+  per-layer execution + bit-identical migration, **Slice 2 (persist the stack;
+  document owns it)**, **Slice 3 (reorder + add/remove + focus UI — the layer
+  panel)**, **Slice 4 (per-layer opacity + blend — the `layer_composite`
+  kernel)**, and **Slice 5 (preset serialization of the stack — shareable
+  layered presets)** landed (see **Implementation status** below). Only the
+  optional **Slice 6 (typed per-kind payloads; retire the snapshot bridge)**
+  remains.
 - **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice;
-  Slice 2; Slice 3; Slice 4)
+  Slice 2; Slice 3; Slice 4; Slice 5)
 - **Branch**: `raw/native-develop` (worktree `Luce-raw`)
 - **Scope**: Data model, pipeline execution, layer-panel UI, preset/document
   serialization, undo integration, back-compat migration, incremental build plan.
@@ -197,6 +200,72 @@
     `PipelineTimingTests` gains an N-layer all-composited budget (median/p95).
     The Slice 0–3 suites (`EffectLayer*`, `PipelineExecutorParity`,
     `ImagePipeline`, `ProcessingCoordinator`, `EffectStackOps`) stay green.
+- **Slice 5 — Preset serialization of the stack.** DONE (2026-07-20,
+  uncommitted). Makes layered presets **shareable**: the whole ordered
+  `[EffectLayer]` stack rides into `Presets.json` alongside the flat RAW/global
+  params, and applying installs it (§6).
+  - **Save (already worked; verified + covered).** No new save code was needed.
+    `ImageDocument.photoEdit` already carries the owned `layers`
+    (`PhotoEdit(parameters:layers:)`), the save sheet wraps that `PhotoEdit` in
+    a `PhotoEditTransfer`, and `PhotoEditPreset`'s synthesized `Codable` encodes
+    `transfer.edit.layers`. So a curated stack **round-trips for free** through
+    `PhotoEdit`'s Codable — verified with explicit coverage: a reordered stack
+    with a non-default opacity, a non-default blend, and a disabled layer
+    survives encode→decode with **exact** stack equality (order / kind / enabled
+    / opacity / blend / id) — `PresetLayerStackTests.curatedStackRoundTripsExactly`
+    (strengthening the Slice 2 `EffectLayerPersistenceTests.presetStackRoundTrips`).
+  - **Apply (the real gap — fixed).** Two changes install a preset's curated
+    stack: (1) `PhotoEditTransfer.filtered(for:)` now **preserves** `edit.layers`
+    through the capability filter (it previously returned `PhotoEdit(parameters:)`,
+    dropping the stack — the filter only rewrites RAW/HDR *flat* params, and a
+    layer carries no capability-gated field, so passing it through is safe);
+    (2) `EditorPresenter.applyTransfer` installs the resolved stack via the new
+    `ImageDocument.applyPresetLayers`, which marks it **`layersUserCurated`** so
+    `refreshLayers` no longer projects it away — the preset's order / opacity /
+    blend (the part the flat params can't express) survives subsequent slider
+    edits. RAW/global stay on the flat params (§2.7). Proven by
+    `PresetLayerStackTests`: apply installs the exact ordered stack, marks it
+    curated, is **one undo step** carrying the stack, and the applied document
+    **reproduces the saved look** and preserves the curated *order* in the render
+    (a vignette-before-tone preset renders byte-identically to the saved stack
+    and measurably differently from `defaultOrder`).
+  - **`includedMask` → layer/kind selection.** Generalized from flat-parameter
+    to **per-kind** selection via the design's anticipated
+    `EffectRegistry.ownedMask(for:)` (§4.1) — the exact partition
+    `PhotoEdit.apply(to:includedMask:)` already encodes. A `nil` / `.all` mask
+    installs the whole preset stack; a partial mask installs **only the included
+    kinds' layers** (`EffectRegistry.resolvedPresetStack` — preset's selected
+    kinds in preset order, target's excluded kinds appended, frames re-clamped
+    last), coherently matching the flat mask riding alongside (unchecking an
+    effect drops both its flat params *and* its layer). Inclusion is per **kind**
+    (whole effect), matching the save sheet's per-effect toggles and the flat
+    mask's one-bit-per-effect granularity; two same-kind layers include/exclude
+    together (the bridge-era limitation, §5.1). Covered by
+    `PresetLayerStackTests` (whole-stack include; exclude-a-kind on a fresh doc;
+    the `ownedMask`/`includedKinds` partition, incl. the shared QuickBokeh/Aperture
+    `depthBokeh` bit).
+  - **Back-compat (critical).** A legacy flat preset (`layers == nil` — written
+    before the axis) applies by **migrating to `defaultStack`** (the Slice 2
+    path, `ImageDocument.migrateLayers(from: nil)`) and stays **un-curated**, so
+    it keeps behaving exactly like a pre-layers flat edit. Proven end-to-end from
+    a hand-built legacy JSON blob (no `layers` key, built via `JSONSerialization`
+    independently of the encoder): it decodes to `layers == nil`, applies,
+    migrates to the default projection, and renders **byte-identically** (raw
+    IEEE-754) to the flat chain — `PresetLayerStackTests.legacyFlatPresetMigratesAndRendersIdentical`.
+    Old `Presets.json` still loads + applies.
+  - **Deferred → O-5 (explicitly permitted).** Diff/rebase over stacks:
+    `rebased(from:to:)` is per-scalar and does not generalize to reordered /
+    duplicated layers, so it still drops `layers` (a diff-mode layered preset
+    applies its flat delta and migrates the stack to the default projection).
+    Absolute layered presets are complete. Typed per-kind payloads and retiring
+    the snapshot bridge stay Slice 6 (optional).
+  - **Tests**: `PresetLayerStackTests` (curated round-trip; apply installs the
+    stack as one undo step; apply reproduces the saved look preserving order;
+    whole-stack + partial `includedMask`; the `ownedMask` partition; legacy-flat
+    back-compat migrate + byte-identical render). The Slice 0–4 suites
+    (`EffectLayer*`, `LayerStackEditing`, `LayerComposite`, `EffectStackOps`,
+    `PhotoEditPresetStore`, `PhotoEditStore`, `PhotoEditTransfer`,
+    `EditSnapshotRoundTrip`, `PresetsPresenter`) stay green.
 
 ---
 
@@ -863,11 +932,18 @@ snapshot/golden UI tests.
   (one-undo-step for blend/opacity); `PipelineTimingTests` (N-layer composited
   budget).
 
-- **Slice 5 — Preset serialization of the stack.** Absolute layer presets
-  save/apply the whole ordered stack; `includedMask` generalizes to layer/kind
-  selection. Defer diff/rebase (O-5). **Ship**: shareable layered presets.
-  **Tests**: preset round-trip; apply onto a fresh photo; back-compat apply of a
-  legacy flat preset (migrates to a stack).
+- **Slice 5 — Preset serialization of the stack.** **[DONE — 2026-07-20,
+  uncommitted; see Implementation status above.]** Absolute layer presets
+  save/apply the whole ordered stack; `includedMask` generalized to per-kind
+  layer selection (`EffectRegistry.ownedMask`/`resolvedPresetStack`). Save
+  already worked via `PhotoEdit`'s Codable (verified + covered); the apply gap
+  was closed by preserving `layers` through `PhotoEditTransfer.filtered(for:)`
+  and installing the curated stack (`ImageDocument.applyPresetLayers`, marked
+  user-curated). Legacy flat presets migrate to `defaultStack` and render
+  byte-identically (back-compat). Diff/rebase over stacks deferred (O-5).
+  **Shipped**: shareable layered presets. **Tests**: `PresetLayerStackTests`
+  (round-trip; apply onto a fresh photo + render; per-kind `includedMask`;
+  legacy-flat back-compat migrate + byte-identical render).
 
 - **Slice 6 (optional, later) — Typed parameter payloads; retire the bridge.**
   Replace the snapshot-slice bridge with per-kind `EffectParameters` structs;

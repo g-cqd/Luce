@@ -221,4 +221,115 @@ nonisolated enum EffectRegistry {
                         + "frames render via the pipeline's terminal stage, not the effect chain.")
         }
     }
+
+    // MARK: - Preset masking (Slice 5, design §4.1 / §6)
+
+    /// The ``EditSnapshot/ParameterMask`` bits a layer of `kind` owns — the
+    /// bridge-era counterpart to "which flat parameters this effect reads".
+    ///
+    /// This is the `ownedMask(for:)` the design anticipated (§4.1). It is the
+    /// exact partition already encoded by ``PhotoEdit/apply(to:includedMask:)``
+    /// (each effect's `set(bit) { … }` group) and by the ``EditSnapshot``
+    /// per-effect mask aliases: every effect collapses its enable toggle,
+    /// master intensity, and ancillaries onto one (or a few) bits. Used to
+    /// generalize a preset's `includedMask` from flat-parameter selection to
+    /// **layer/kind** selection (``resolvedPresetStack(_:onto:includedMask:)``):
+    /// a layer is "included" when the mask intersects the bits its kind owns, so
+    /// unchecking an effect in the save sheet excludes both its flat parameters
+    /// *and* its layer.
+    ///
+    /// ``EffectKind/tone`` owns the whole batched Tone composite (Adjustments +
+    /// ShoulderRolloff + Temperature + CrossProcess + ToneCurve + HSL) — every
+    /// global-tone bit. ``EffectKind/quickBokeh`` and ``EffectKind/aperture``
+    /// deliberately **share** ``EditSnapshot/ParameterMask/depthBokeh`` (they are
+    /// alternate implementations of one concept — the same sharing the flat
+    /// mask uses), so they include/exclude together. Terminal frame kinds map to
+    /// their own frame bit for completeness even though they never appear in the
+    /// executed effect stack.
+    nonisolated static func ownedMask(for kind: EffectKind) -> EditSnapshot.ParameterMask {
+        switch kind {
+            case .tone:
+                [
+                    .exposure, .brightness, .highlights, .shadows, .whites, .blacks,
+                    .contrast, .saturation, .vibrance, .temperature, .tint,
+                    .shoulderRolloff, .crossProcess, .toneCurve, .hslAdjustments,
+                ]
+            case .subjectIsolation: .subjectIsolation
+            case .petzvalSwirl: .petzvalSwirl
+            case .veilingGlare: .veilingGlare
+            case .halation: [.halation, .halationEnabled, .halationDepth]
+            case .reticulation: .reticulation
+            case .anamorphicFlare: .anamorphic
+            case .localContrast: [.clarity, .texture]
+            case .irAerochrome: .irAerochrome
+            case .quickBokeh, .aperture: .depthBokeh
+            case .hdr: [.hdrEnabled, .hdrIntensity]
+            case .chromaticAberration:
+                [
+                    .chromaticAberrationIntensity, .chromaticAberrationRedShift,
+                    .chromaticAberrationBlueShift, .chromaticAberrationDepth,
+                ]
+            case .tiltShift: .tiltShift
+            case .depthAtmosphere: .depthAtmosphere
+            case .lightLeaks: .lightLeaks
+            case .vignette:
+                [
+                    .vignetteIntensity, .vignetteMidpoint, .vignetteRoundness,
+                    .vignetteFeather, .vignetteHighlightPriority,
+                ]
+            case .grain:
+                [
+                    .grainNoiseMode, .grainIntensity, .grainSize, .grainRoughness,
+                    .grainColorAmount, .grainLuminanceBias, .grainDepth,
+                ]
+            case .blackAndWhite: .blackAndWhiteEnabled
+            case .sabattier: .sabattier
+            case .dustHairScratches: .dustHairScratches
+            case .newtonRings: .newtonRings
+            case .polaroidBorder: .polaroidBorder
+            case .sprocketHole: .sprocketHole
+        }
+    }
+
+    /// The effect kinds a preset's `includedMask` selects: a kind is included
+    /// when the mask intersects any bit its layer ``ownedMask(for:)``s. `nil`
+    /// (or ``EditSnapshot/ParameterMask/all``) selects **every** kind — the
+    /// legacy "apply everything" contract.
+    nonisolated static func includedKinds(
+        for mask: EditSnapshot.ParameterMask?
+    ) -> Set<EffectKind> {
+        guard let mask, mask != .all else { return Set(EffectKind.allCases) }
+        return Set(EffectKind.allCases.filter { !ownedMask(for: $0).isDisjoint(with: mask) })
+    }
+
+    /// Resolves the ordered effect stack an applied preset installs on a target,
+    /// generalizing `includedMask` from flat-parameter to **layer/kind**
+    /// selection (design §6).
+    ///
+    /// - `nil` / ``EditSnapshot/ParameterMask/all`` mask (the common absolute
+    ///   preset): the preset's **whole ordered stack** installs verbatim, so its
+    ///   curated order / opacity / blend — the part the flat params cannot
+    ///   express — is preserved exactly.
+    /// - a partial mask: the preset contributes only its **included** kinds (in
+    ///   preset order); the target keeps its **excluded** kinds (in target order,
+    ///   appended after), and the frames-last invariant is re-clamped. Applied to
+    ///   a fresh document (empty/default target) this is simply the preset's
+    ///   selected layers — "apply only the selected part".
+    ///
+    /// Inclusion is per **kind** (whole effect), matching the flat mask's
+    /// one-bit-per-effect granularity and the save sheet's per-effect toggles;
+    /// two layers of the *same* kind are included/excluded together (the
+    /// bridge-era same-kind limitation, §5.1). Pure and `nonisolated` so it is
+    /// exhaustively unit-testable without a live editor.
+    nonisolated static func resolvedPresetStack(
+        _ preset: [EffectLayer],
+        onto target: [EffectLayer],
+        includedMask: EditSnapshot.ParameterMask?
+    ) -> [EffectLayer] {
+        guard let mask = includedMask, mask != .all else { return preset }
+        let included = includedKinds(for: mask)
+        let fromPreset = preset.filter { included.contains($0.kind) }
+        let keptFromTarget = target.filter { !included.contains($0.kind) }
+        return EffectStackOps.framesLast(fromPreset + keptFromTarget)
+    }
 }

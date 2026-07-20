@@ -42,7 +42,17 @@ nonisolated struct PhotoEditTransfer: Sendable, Equatable, Codable, Transferable
             parameters.hdrIntensity = EditParameters.defaultHDRIntensity
         }
 
-        return PhotoEdit(parameters: parameters)
+        // Carry the preset's ordered effect stack through the capability filter
+        // (Slice 5, design §6). The filter only rewrites RAW/HDR *flat* params;
+        // a layer is thin — it holds `kind`/`enabled`/`opacity`/`blend`, no
+        // capability-gated field — so passing it through unchanged is safe, and
+        // it is the only thing that preserves the preset's curated order /
+        // opacity / blend on apply. A layer whose effect the target can't
+        // support (e.g. a depth layer on a non-depth photo) renders as a no-op
+        // via the effect's own `isActive`, exactly as its flat params would.
+        // `nil` (a legacy pre-layers preset) stays `nil` so the apply path
+        // migrates it to the default stack.
+        return PhotoEdit(parameters: parameters, layers: edit.layers)
     }
 
     nonisolated static var transferRepresentation: some TransferRepresentation {

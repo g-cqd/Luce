@@ -537,6 +537,21 @@ final class ImageDocument {
         layers = newLayers
     }
 
+    /// Installs an applied **layered preset**'s ordered stack as the canonical,
+    /// user-curated source of truth (Slice 5, design §6). Unlike the projection
+    /// that ``refreshLayers()`` maintains, a preset's curated order / opacity /
+    /// blend must **survive** subsequent slider edits, so this marks the stack
+    /// `layersUserCurated` — ``refreshLayers()`` then no-ops and the executor
+    /// renders exactly the installed stack. RAW/global stay on the flat
+    /// `parameters` (the preset's flat fields are applied separately, §2.7). A
+    /// *legacy* (nil-layers) preset does **not** route here — it migrates via
+    /// ``migrateLayers(from:)`` and keeps projecting, so it renders identically
+    /// to the pre-layers flat chain.
+    func applyPresetLayers(_ newLayers: [EffectLayer]) {
+        layers = newLayers
+        layersUserCurated = true
+    }
+
     /// Reconciles the owned stack against the current flat `parameters` so it
     /// stays faithful as the user edits sliders, **without** the identity churn
     /// that would break undo granularity (see

@@ -372,6 +372,28 @@ final class EditorPresenter {
         undoController.cancelScheduledCommit()
         let filteredEdit = transfer.filtered(for: session.document.capabilities)
         filteredEdit.apply(to: session.document.parameters, includedMask: includedMask)
+
+        // Install the effect stack (Slice 5, design §6). The flat `apply` above
+        // handled RAW/global + every effect's flat params; this installs the
+        // *ordering* axis the flat params can't express.
+        //   - A layered preset installs its ordered stack (per-kind gated by
+        //     `includedMask`, `EffectRegistry.resolvedPresetStack`) and marks it
+        //     user-curated so a subsequent slider edit doesn't project it away.
+        //   - A legacy (nil-layers) preset migrates to the default projection
+        //     for the just-applied flat params — byte-identical to the
+        //     pre-layers flat chain (back-compat, design §3.3).
+        if let presetLayers = filteredEdit.layers {
+            session.document.applyPresetLayers(
+                EffectRegistry.resolvedPresetStack(
+                    presetLayers,
+                    onto: session.document.layers,
+                    includedMask: includedMask
+                )
+            )
+        } else {
+            session.document.migrateLayers(from: nil)
+        }
+
         // Reset the RAW-editing flag without the redecode side-effect
         // — applyTransfer issues its own redecode below.
         session.isEditingRAWAdjustment = false
