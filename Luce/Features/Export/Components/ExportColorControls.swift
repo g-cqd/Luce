@@ -15,8 +15,11 @@ struct ExportColorControls: View {
         let configuration = ExportColorControlsStyleConfiguration(
             colorSpace: $settings.colorSpace,
             embedColorProfile: $settings.embedColorProfile,
+            embedHDRGainMap: $settings.embedHDRGainMap,
             colorSpaces: colorSpaces,
-            supportsColorSpaceSelection: settings.format.supportsColorSpaceSelection
+            supportsColorSpaceSelection: settings.format.supportsColorSpaceSelection,
+            supportsColorProfileEmbedding: settings.isColorProfileEmbeddingAvailable,
+            supportsHDRGainMap: settings.format.supportsHDRGainMap
         )
         return AnyView(style.makeBody(configuration: configuration))
     }

@@ -64,11 +64,21 @@ struct FormatCapabilitiesTests {
 
     // MARK: - Color Space Support
 
-    @Test func jpegSupportsSRGBAndDisplayP3() {
+    @Test func jpegSupportsSRGBDisplayP3AndAdobeRGB() {
         let caps = FormatCapabilities.capabilities(for: .jpeg)
         #expect(caps.colorSpaceSupport.contains(.sRGB))
         #expect(caps.colorSpaceSupport.contains(.displayP3))
-        #expect(!caps.colorSpaceSupport.contains(.adobeRGB))
+        // Adobe RGB tags and round-trips cleanly for 8-bit JPEG (verified).
+        #expect(caps.colorSpaceSupport.contains(.adobeRGB))
+        // PQ needs >= 10-bit; not offered for 8-bit JPEG.
+        #expect(!caps.colorSpaceSupport.contains(.bt2100PQ))
+    }
+
+    @Test func jpeg2000OnlySupportsSRGB() {
+        // Apple's JPEG 2000 encoder forces sRGB regardless of the tagged
+        // space (verified), so only sRGB is offered.
+        let caps = FormatCapabilities.capabilities(for: .jpeg2000)
+        #expect(caps.colorSpaceSupport == [.sRGB])
     }
 
     @Test func pngSupportsAllColorSpaces() {
@@ -81,11 +91,23 @@ struct FormatCapabilitiesTests {
         #expect(caps.colorSpaceSupport.count == ExportColorSpace.allCases.count)
     }
 
-    @Test func heifSupportsSRGBAndP3() {
+    @Test func heifSupportsAllColorSpacesIncludingPQ() {
+        // Both the SDR (CGImageDestination) and HDR (heif10Representation)
+        // paths honor all four spaces on read-back. PQ is HEIF's documented
+        // HDR space.
         let caps = FormatCapabilities.capabilities(for: .heif)
         #expect(caps.colorSpaceSupport.contains(.sRGB))
         #expect(caps.colorSpaceSupport.contains(.displayP3))
-        #expect(!caps.colorSpaceSupport.contains(.adobeRGB))
+        #expect(caps.colorSpaceSupport.contains(.adobeRGB))
+        #expect(caps.colorSpaceSupport.contains(.bt2100PQ))
+    }
+
+    @Test func avifSupportsAllColorSpacesIncludingPQ() {
+        let caps = FormatCapabilities.capabilities(for: .avif)
+        #expect(caps.colorSpaceSupport.contains(.sRGB))
+        #expect(caps.colorSpaceSupport.contains(.displayP3))
+        #expect(caps.colorSpaceSupport.contains(.adobeRGB))
+        #expect(caps.colorSpaceSupport.contains(.bt2100PQ))
     }
 
     // MARK: - Alpha Description

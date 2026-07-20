@@ -106,6 +106,28 @@ struct ExportPresenterTests {
         #expect(presenter.settings.embedColorProfile == false)
     }
 
+    @MainActor
+    @Test func formatChangeClampsUnsupportedColorSpace() {
+        let presenter = Self.presenter()
+        // Rec. 2100 PQ is offered for PNG/TIFF/HEIF/AVIF but not JPEG.
+        presenter.settings.colorSpace = .bt2100PQ
+
+        presenter.onFormatChange(to: .jpeg)
+
+        #expect(presenter.settings.colorSpace == .sRGB)
+    }
+
+    @MainActor
+    @Test func formatChangeClampsUnsupportedBitDepth() {
+        let presenter = Self.presenter()
+        presenter.settings.bitDepth = 16
+
+        // JPEG offers only 8-bit.
+        presenter.onFormatChange(to: .jpeg)
+
+        #expect(presenter.settings.bitDepth == 8)
+    }
+
     // MARK: - Derived
 
     @MainActor

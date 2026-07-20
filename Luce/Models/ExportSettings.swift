@@ -61,8 +61,39 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         !requiresRawSource
     }
 
+    /// Whether the encoder can attach source EXIF / IPTC / XMP to the output.
+    ///
+    /// `false` for AVIF because it encodes only through
+    /// `CIContext.heif10Representation` (there is no AV1 `CGImageDestination`
+    /// encoder), and that path takes no `CGImageMetadata` — so source
+    /// metadata cannot be carried. `false` for the DNG + XMP sidecar, which
+    /// copies the RAW byte-for-byte and always writes its own sidecar, making
+    /// a toggle a no-op. HEIF advertises `true` here (its SDR path preserves
+    /// metadata) but gates on HDR state via
+    /// `ExportSettings.isMetadataPreservationAvailable`.
     nonisolated var supportsMetadataPreservation: Bool {
-        true
+        switch self {
+            case .jpeg, .png, .tiff, .jpeg2000, .heif: true
+            case .avif, .dngSidecar: false
+        }
+    }
+
+    /// Whether the encoder can honor the "embed color profile" toggle by
+    /// omitting the ICC profile when it is off.
+    ///
+    /// `true` for the `CGImageDestination` render path (JPEG / PNG / TIFF /
+    /// JPEG 2000) and HEIF's SDR fallback: the rendered `CGImage` is re-tagged
+    /// with a device RGB space so ImageIO writes no profile (verified — the
+    /// JPEG APP2 / PNG iCCP chunk is absent and the file shrinks by the
+    /// profile size). `false` for AVIF and HDR HEIF, which encode through
+    /// `CIContext.heif10Representation`; that path requires an embedded color
+    /// space (a device RGB space throws). `false` for DNG, whose original RAW
+    /// color is preserved without re-encoding.
+    nonisolated var supportsColorProfileEmbedding: Bool {
+        switch self {
+            case .jpeg, .png, .tiff, .jpeg2000, .heif: true
+            case .avif, .dngSidecar: false
+        }
     }
 
     nonisolated var isDirectImageDestinationSupported: Bool {
@@ -104,7 +135,11 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
             case .tiff: 16
             case .png: 16
             case .jpeg: 8
-            case .jpeg2000: 16
+            // Apple's ImageIO JPEG 2000 encoder emits 8-bit regardless of the
+            // source CGImage depth or an explicit `kCGImagePropertyDepth` key
+            // (verified by read-back), so 8 is the honest maximum. Pairs with
+            // `supportsBitDepth == false` — the picker stays hidden.
+            case .jpeg2000: 8
             case .heif: 10
             case .avif: 10
             case .dngSidecar: 16
@@ -222,6 +257,34 @@ struct ExportSettings: Sendable, Equatable {
     /// edits to sRGB. Users who need sRGB for compatibility still select it
     /// in the export sheet; the choice persists.
     var colorSpace: ExportColorSpace = .displayP3
+
+    // MARK: - Effective control availability
+
+    /// Whether the "Preserve Metadata" control is meaningful for the current
+    /// format *and* HDR state.
+    ///
+    /// HEIF only carries the source EXIF / IPTC on its SDR path
+    /// (`CGImageDestination`). With the HDR gain map enabled it encodes
+    /// through `heif10Representation`, which cannot attach the source
+    /// `CGImageMetadata`, so the toggle would be inert. Drives UI visibility
+    /// so no dead control is shown; the exporter honors metadata only where
+    /// this is `true`.
+    var isMetadataPreservationAvailable: Bool {
+        guard format.supportsMetadataPreservation else { return false }
+        if format == .heif { return !embedHDRGainMap }
+        return true
+    }
+
+    /// Whether the "Embed Color Profile" control is meaningful for the current
+    /// format + HDR state.
+    ///
+    /// Same HEIF caveat: the HDR gain-map path always embeds its color space
+    /// (device-RGB stripping throws), so the toggle only applies to SDR HEIF.
+    var isColorProfileEmbeddingAvailable: Bool {
+        guard format.supportsColorProfileEmbedding else { return false }
+        if format == .heif { return !embedHDRGainMap }
+        return true
+    }
 
     // MARK: - Persistence
 

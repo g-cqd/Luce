@@ -25,8 +25,14 @@ import SwiftUI
                         }
                     }
                     .pickerStyle(.segmented)
-                    Toggle("Embed Color Profile", isOn: configuration.embedColorProfile)
-                        .tint(tokens.colors.accent)
+                    if configuration.supportsHDRGainMap {
+                        Toggle("HDR Gain Map", isOn: configuration.embedHDRGainMap)
+                            .tint(tokens.colors.accent)
+                    }
+                    if configuration.supportsColorProfileEmbedding {
+                        Toggle("Embed Color Profile", isOn: configuration.embedColorProfile)
+                            .tint(tokens.colors.accent)
+                    }
                 } else {
                     HStack(spacing: tokens.spacing.s) {
                         Image(systemName: "info.circle")
@@ -45,15 +51,21 @@ import SwiftUI
     private struct _UserCustomExportColorPreviewHost: View {
         @State var colorSpace: ExportColorSpace = .sRGB
         @State var embed: Bool = true
+        @State var embedHDRGainMap: Bool = true
         let supportsColorSpaceSelection: Bool
+        var supportsColorProfileEmbedding: Bool = true
+        var supportsHDRGainMap: Bool = false
         var body: some View {
             Form {
                 UserCustomExportColorControlsStyle().makeBody(
                     configuration: ExportColorControlsStyleConfiguration(
                         colorSpace: $colorSpace,
                         embedColorProfile: $embed,
+                        embedHDRGainMap: $embedHDRGainMap,
                         colorSpaces: ExportColorSpace.allCases,
-                        supportsColorSpaceSelection: supportsColorSpaceSelection
+                        supportsColorSpaceSelection: supportsColorSpaceSelection,
+                        supportsColorProfileEmbedding: supportsColorProfileEmbedding,
+                        supportsHDRGainMap: supportsHDRGainMap
                     ))
             }
         }

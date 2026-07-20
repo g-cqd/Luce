@@ -39,10 +39,27 @@ struct FormatCapabilities: Sendable {
     }
 
     /// Color spaces supported by this format.
+    ///
+    /// Each list is limited to spaces the format + Apple encoder actually
+    /// honor on read-back (verified), so the picker never offers a space the
+    /// output would silently ignore.
     var colorSpaceSupport: [ExportColorSpace] {
         switch format {
-            case .jpeg, .jpeg2000, .heif, .avif:
-                [.sRGB, .displayP3]
+            case .jpeg:
+                // 8-bit SDR container: sRGB / Display P3 / Adobe RGB all tag
+                // and round-trip cleanly. PQ needs >= 10-bit, so it is omitted.
+                [.sRGB, .displayP3, .adobeRGB]
+            case .jpeg2000:
+                // Apple's ImageIO JPEG 2000 encoder forces sRGB regardless of
+                // the tagged space (verified: non-sRGB inputs decode back as
+                // sRGB), so only sRGB is honest here.
+                [.sRGB]
+            case .heif, .avif:
+                // Both the SDR (CGImageDestination) and HDR
+                // (heif10Representation) paths honor sRGB / Display P3 /
+                // Adobe RGB / Rec. 2100 PQ on read-back. PQ is HEIF's
+                // documented HDR space.
+                [.sRGB, .displayP3, .adobeRGB, .bt2100PQ]
             case .png, .tiff:
                 ExportColorSpace.allCases.map { $0 }
             case .dngSidecar:

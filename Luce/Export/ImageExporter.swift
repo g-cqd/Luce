@@ -73,8 +73,11 @@ final class ImageExporter {
         }
 
         // AVIF requires CIContext's native HEIF10 representation because
-        // CGImageDestination fails for the AV1 codec. Metadata is not
-        // supported through this path — AVIF is a best-effort format.
+        // CGImageDestination fails for the AV1 codec. That path takes no
+        // CGImageMetadata and requires an embedded color space, so
+        // `preserveMetadata` and `embedColorProfile` are honestly gated off
+        // for AVIF (`supportsMetadataPreservation` / `supportsColorProfile-
+        // Embedding` are `false`); only `colorSpace` and `quality` apply.
         if settings.format == .avif {
             return try exportAVIF(
                 image: image,
@@ -87,8 +90,12 @@ final class ImageExporter {
         // with `CIImageRepresentationOption.hdrImage` so Core Image derives a
         // spec-compliant ISO 21496-1 gain map from the SDR base + HDR variant.
         // SDR-only sources still round-trip cleanly — the gain map is near
-        // identity, costing tens of KB. Metadata pass-through is not yet
-        // wired through this path; CIContext owns the destination internals.
+        // identity, costing tens of KB. This path takes no CGImageMetadata and
+        // always embeds its color space, so `preserveMetadata` and
+        // `embedColorProfile` are unavailable here (see
+        // `ExportSettings.isMetadataPreservationAvailable` /
+        // `isColorProfileEmbeddingAvailable`); disabling the gain map drops to
+        // the SDR CGImageDestination branch below, which honors both.
         if settings.format == .heif, settings.embedHDRGainMap {
             return try exportHDRHEIF(
                 image: image,
@@ -101,11 +108,22 @@ final class ImageExporter {
             throw ImageExporterError.unsupportedFormat(settings.format)
         }
 
-        let cgImage = try renderCGImage(
+        var cgImage = try renderCGImage(
             from: image,
             colorSpace: targetColorSpace,
             bitDepth: effectiveBitDepth(for: settings)
         )
+
+        // Honor `embedColorProfile` on the CGImageDestination path: re-tag the
+        // rendered image with a device RGB space so ImageIO writes no ICC
+        // profile (verified — the JPEG APP2 / PNG iCCP chunk is absent and the
+        // file shrinks by the profile size; decoders then fall back to sRGB).
+        // AVIF and HDR HEIF never reach here — they return above through
+        // `heif10Representation`, which requires an embedded color space, so
+        // `supportsColorProfileEmbedding` is `false` for them.
+        if settings.format.supportsColorProfileEmbedding, !settings.embedColorProfile {
+            cgImage = strippingICCProfile(from: cgImage)
+        }
 
         let data = NSMutableData()
         guard
@@ -267,6 +285,15 @@ final class ImageExporter {
     }
 
     // MARK: - Private Helpers
+
+    /// Re-tags a rendered image with a device RGB color space so ImageIO
+    /// emits no embedded ICC profile. A device RGB space is not ICC-based, so
+    /// nothing is written and readers interpret the pixels as sRGB — the
+    /// honest "off" behavior. Falls back to the tagged image if the copy fails
+    /// (a three-component RGB re-tag succeeds in practice).
+    nonisolated private static func strippingICCProfile(from image: CGImage) -> CGImage {
+        image.copy(colorSpace: CGColorSpaceCreateDeviceRGB()) ?? image
+    }
 
     /// Determine the effective bit depth, clamped by format capabilities.
     nonisolated private static func effectiveBitDepth(for settings: ExportSettings) -> Int {

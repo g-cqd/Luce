@@ -13,7 +13,12 @@ struct DefaultExportColorControlsStyle: ExportColorControlsStyle {
                         Text(space.displayName).tag(space)
                     }
                 }
-                Toggle("Embed Color Profile", isOn: configuration.embedColorProfile)
+                if configuration.supportsHDRGainMap {
+                    Toggle("HDR Gain Map", isOn: configuration.embedHDRGainMap)
+                }
+                if configuration.supportsColorProfileEmbedding {
+                    Toggle("Embed Color Profile", isOn: configuration.embedColorProfile)
+                }
             } else {
                 LabeledContent("Color Handling", value: "Uses original RAW color data")
             }
@@ -24,15 +29,21 @@ struct DefaultExportColorControlsStyle: ExportColorControlsStyle {
 private struct _ExportColorPreviewHost: View {
     @State var colorSpace: ExportColorSpace = .sRGB
     @State var embed: Bool = true
+    @State var embedHDRGainMap: Bool = true
     let supportsColorSpaceSelection: Bool
+    var supportsColorProfileEmbedding: Bool = true
+    var supportsHDRGainMap: Bool = false
     var body: some View {
         Form {
             DefaultExportColorControlsStyle().makeBody(
                 configuration: ExportColorControlsStyleConfiguration(
                     colorSpace: $colorSpace,
                     embedColorProfile: $embed,
+                    embedHDRGainMap: $embedHDRGainMap,
                     colorSpaces: ExportColorSpace.allCases,
-                    supportsColorSpaceSelection: supportsColorSpaceSelection
+                    supportsColorSpaceSelection: supportsColorSpaceSelection,
+                    supportsColorProfileEmbedding: supportsColorProfileEmbedding,
+                    supportsHDRGainMap: supportsHDRGainMap
                 ))
         }
     }
@@ -44,6 +55,14 @@ private struct _ExportColorPreviewHost: View {
 
 #Preview("ExportColorControls · RAW fallback") {
     _ExportColorPreviewHost(supportsColorSpaceSelection: false)
+}
+
+#Preview("ExportColorControls · HEIF HDR gain map") {
+    _ExportColorPreviewHost(
+        supportsColorSpaceSelection: true,
+        supportsColorProfileEmbedding: false,
+        supportsHDRGainMap: true
+    )
 }
 
 #Preview("ExportColorControls · dark") {
