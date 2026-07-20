@@ -62,39 +62,7 @@ struct RAWProcessorTests {
         #expect(RAWProcessor.isRAWData(data) == false)
     }
 
-    // MARK: - loadStandardImage
-
-    @Test func loadsStandardImageFromPNGData() {
-        // Create a 1x1 pixel PNG programmatically via CIImage + CIContext
-        let ciImage = CIImage(color: CIColor(red: 1.0, green: 0.0, blue: 0.0))
-            .cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
-
-        let context = CIContext()
-        guard
-            let pngData = context.pngRepresentation(
-                of: ciImage,
-                format: .RGBA8,
-                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!
-            )
-        else {
-            Issue.record("Failed to create test PNG data")
-            return
-        }
-
-        let loaded = RAWProcessor.loadStandardImage(from: pngData)
-        #expect(loaded != nil)
-
-        if let loaded {
-            #expect(loaded.extent.width == 1)
-            #expect(loaded.extent.height == 1)
-        }
-    }
-
-    @Test func loadStandardImageReturnsNilForInvalidData() {
-        let garbage = Data([0x00, 0x01, 0x02, 0x03])
-        let result = RAWProcessor.loadStandardImage(from: garbage)
-        #expect(result == nil)
-    }
+    // MARK: - Standard-image metadata
 
     @Test func metadataDetectsNoHDRDataForStandardPNG() {
         let ciImage = CIImage(color: CIColor(red: 1, green: 0, blue: 0))

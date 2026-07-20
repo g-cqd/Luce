@@ -5,6 +5,12 @@ nonisolated struct PhotoCapabilities: Sendable, Equatable, Codable {
     var isProRAW: Bool = false
     var supportsHDRAdjustments: Bool = false
 
+    /// Whether the source carries capture-time depth (disparity / depth map
+    /// / portrait-effects matte). Gates the Depth adjustment category, the
+    /// same way `hasRAWSource` gates RAW-develop and `supportsHDRAdjustments`
+    /// gates the HDR toggle. Seeded from `ImageDocument.detectDepth` at load.
+    var supportsDepth: Bool = false
+
     // RAW-specific capabilities (queried from CIRAWFilter at load time)
     var supportsLensCorrection: Bool = false
     var supportsMoireReduction: Bool = false
@@ -35,6 +41,13 @@ nonisolated struct PhotoCapabilities: Sendable, Equatable, Codable {
                 detail: supportsHDRAdjustments
                     ? "Available because the source carries HDR gain-map data."
                     : "Unavailable because the source does not expose HDR gain-map data."
+            ),
+            PhotoCapabilityPresentation(
+                title: "Depth Effects",
+                isAvailable: supportsDepth,
+                detail: supportsDepth
+                    ? "Available because the source carries captured depth or a portrait matte."
+                    : "Unavailable because the source does not carry captured depth data."
             ),
         ]
     }

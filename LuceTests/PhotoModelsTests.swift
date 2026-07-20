@@ -66,18 +66,22 @@ struct PhotoModelsTests {
         let capabilities = PhotoCapabilities(
             hasRAWSource: true,
             isProRAW: true,
-            supportsHDRAdjustments: false
+            supportsHDRAdjustments: false,
+            supportsDepth: false
         )
 
         let presentations = capabilities.presentations
 
-        #expect(presentations.count == 3)
+        #expect(presentations.count == 4)
         #expect(presentations[0].title == "RAW Development")
         #expect(presentations[0].isAvailable == true)
         #expect(presentations[0].detail.contains("includes RAW sensor data"))
         #expect(presentations[1].isAvailable == true)
         #expect(presentations[2].isAvailable == false)
         #expect(presentations[2].detail.contains("does not expose HDR gain-map data"))
+        #expect(presentations[3].title == "Depth Effects")
+        #expect(presentations[3].isAvailable == false)
+        #expect(presentations[3].detail.contains("does not carry captured depth data"))
     }
 
     private func makePNGData() -> Data? {

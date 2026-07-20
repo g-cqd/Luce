@@ -44,6 +44,16 @@ final class AdjustmentPresenter {
     /// photo's load-time appearance.
     var baseline: EditSnapshot { session.document.baselineSnapshot }
 
+    /// Whether the Depth adjustment category should be shown. True when the
+    /// source carries captured depth (`capabilities.supportsDepth`) OR the
+    /// user enabled the Vision AI-matte fallback, which synthesises a matte
+    /// at install so the depth effects have data to consume. Without either,
+    /// every depth effect silently no-ops, so the category is hidden —
+    /// mirroring how RAW-develop is gated on `supportsRAWDevelopment`.
+    var supportsDepthAdjustments: Bool {
+        session.document.capabilities.supportsDepth || session.allowsDepthAIFallback
+    }
+
     // MARK: - Init
 
     init(session: EditorSession, undoController: UndoController) {

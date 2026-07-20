@@ -141,6 +141,13 @@ final class EditorSession {
     @ObservationIgnored
     @Dependency(\.depthFallback) private var depthFallback
 
+    /// Whether the Vision AI-matte fallback is enabled. When on, the Depth
+    /// category stays available even for sources without captured depth,
+    /// because `loadDepthDataForCurrentDocument` synthesises a matte at
+    /// install so the depth effects have data to consume. Read-through for
+    /// `AdjustmentPresenter.supportsDepthAdjustments`.
+    var allowsDepthAIFallback: Bool { appSettings.allowDepthAIFallback }
+
     // MARK: - RAW editing mode
 
     /// Set via `setRawAdjustmentEditing(_:)` for slider-drag callers

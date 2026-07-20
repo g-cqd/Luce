@@ -160,17 +160,6 @@ final class RAWProcessor {
         return filter.outputImage?.insertingIntermediate()
     }
 
-    // MARK: - Standard Image Loading
-
-    /// Load a standard (non-RAW) image from data.
-    ///
-    /// The returned CIImage retains its embedded color space metadata.
-    /// Conversion to the working color space happens at render time
-    /// through MetalContext's CIContext.
-    nonisolated static func loadStandardImage(from data: Data) -> CIImage? {
-        CIImage(data: data)
-    }
-
     // MARK: - RAW Detection
 
     /// Returns whether an Image I/O type identifier represents a RAW image format.

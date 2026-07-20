@@ -43,6 +43,13 @@ final class ImageDocument {
         var supportsRawContrast: Bool = false
         var supportsHighlightRecovery: Bool = false
 
+        /// Whether the container carries capture-time depth (disparity,
+        /// a depth map, or a portrait-effects matte). Seeds the
+        /// `supportsDepth` capability that gates the Depth adjustment
+        /// category, mirroring the `metadata.hasHDRData → supportsHDRAdjustments`
+        /// and `isProRAW → supportsProRAWProcessing` gating.
+        var supportsDepth: Bool = false
+
         // Decoder-neutral white balance, captured from CIRAWFilter at load time.
         // nil for non-RAW images. Used to seed the custom WB controls so that
         // toggling "Custom White Balance" on is visually neutral.
@@ -186,6 +193,10 @@ final class ImageDocument {
 
         let isRAW = forcedNativeSource != nil || source.map(RAWProcessor.isRAWImageSource) == true
         let proRAW = Self.detectProRAW(from: sourceProperties)
+        // Capture-time depth presence, resolved once from the container so
+        // the Depth adjustment category can be capability-gated exactly like
+        // RAW-develop / HDR / ProRAW (see `detectDepth`).
+        let supportsDepth = Self.detectDepth(from: source)
 
         // Read the authoritative EXIF orientation from CGImageSource
         let exifOrientation = source.flatMap(Self.readOrientation(from:))
@@ -293,6 +304,26 @@ final class ImageDocument {
             // `expandToHDR` opts into gain-map expansion on HDR HEIC
             // (iOS 17+). No-op on SDR sources. See Apple sample
             // *Supporting HDR images in your app* (WWDC23 #10181).
+            //
+            // Deliberate preview/export HDR divergence (audit R2). The
+            // full-resolution `originalImage` recipe expands the gain map,
+            // so it carries extended-range highlights. This recipe is the
+            // authoritative surface for BOTH export (`ExportSheetContent`
+            // builds the `ExportRequest` from `document.originalImage`) and
+            // the HQ zoom overlay (`EditorPresenter.updateHQViewport` passes
+            // `document.originalImage` as the render source with `isHDR`),
+            // so what the user inspects at zoom already matches the exported
+            // file. The interactive fit-view `previewImage` is intentionally
+            // the memory-bounded SDR ImageIO thumbnail below: HDR-expanding a
+            // full-resolution decode for the preview means a Lanczos pass that
+            // forces the full demosaic/decode (a 48 MP HEIC OOMs on iPhone 15
+            // Pro Max — the reason the thumbnail path exists), and ImageIO's
+            // thumbnail API has no gain-map-expansion option. So the fit-view
+            // preview is an SDR-clamped approximation by design, while the two
+            // HDR-accurate surfaces (zoom + export) agree. Do not "fix" this by
+            // pointing the preview at `originalImage` (reintroduces the OOM) or
+            // by dropping `.expandToHDR` from `originalImage` (silently exports
+            // HDR HEIC as SDR). Pinned by `CrossFormatLoadEditTests`.
             let ciOptions: [CIImageOption: Any] = [.expandToHDR: true]
             let lazyFullRes = CIImage(cgImageSource: source, index: 0, options: ciOptions)
             if let orientation = exifOrientation {
@@ -355,6 +386,7 @@ final class ImageDocument {
             supportsMoireReduction: rawCapabilities.moire,
             supportsRawContrast: rawCapabilities.contrast,
             supportsHighlightRecovery: rawCapabilities.highlight,
+            supportsDepth: supportsDepth,
             rawNeutralTemperature: rawNeutralTemperature,
             rawNeutralTint: rawNeutralTint
         )
@@ -389,6 +421,7 @@ final class ImageDocument {
                 hasRAWSource: payload.rawData != nil,
                 isProRAW: payload.isProRAW,
                 supportsHDRAdjustments: payload.metadata.hasHDRData,
+                supportsDepth: payload.supportsDepth,
                 supportsLensCorrection: payload.supportsLensCorrection,
                 supportsMoireReduction: payload.supportsMoireReduction,
                 supportsRawContrast: payload.supportsRawContrast,
@@ -668,6 +701,33 @@ final class ImageDocument {
         }
 
         return false
+    }
+
+    // MARK: - Depth Detection
+
+    /// Whether the container carries capture-time depth data: a disparity
+    /// plane, a depth map, or a portrait-effects matte. This is the same
+    /// presence check `DepthSource.load` uses to decide whether it returns
+    /// a non-nil `DepthData` (disparity, else depth-as-disparity, else PEM),
+    /// so the resulting `supportsDepth` capability predicts exactly when the
+    /// depth effects have real captured data to consume — true for HEIC
+    /// portrait captures and depth-carrying Apple ProRAW, false for ordinary
+    /// JPEG/PNG/TIFF/HEIC and non-portrait RAW.
+    ///
+    /// The optional Vision AI-matte fallback (`AppSettings.allowDepthAIFallback`)
+    /// can synthesise a matte for any image; it is a separate, user-gated
+    /// layer applied at the UI-gating site, not a property of the source, so
+    /// it is intentionally not folded into this capability.
+    nonisolated private static func detectDepth(from source: CGImageSource?) -> Bool {
+        guard let source else { return false }
+        let depthTypes: [CFString] = [
+            kCGImageAuxiliaryDataTypeDisparity,
+            kCGImageAuxiliaryDataTypeDepth,
+            kCGImageAuxiliaryDataTypePortraitEffectsMatte,
+        ]
+        return depthTypes.contains { type in
+            CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, type) != nil
+        }
     }
 }
 

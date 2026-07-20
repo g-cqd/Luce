@@ -18,11 +18,30 @@ struct AdjustmentPanel: View {
     private var document: ImageDocument { adjustments.document }
 
     private var visibleCategories: [AdjustmentCategory] {
+        Self.visibleCategories(
+            supportsRAWDevelopment: document.capabilities.supportsRAWDevelopment,
+            supportsDepth: adjustments.supportsDepthAdjustments
+        )
+    }
+
+    /// Capability-driven category list. Pure function of the two gates so it
+    /// is unit-testable without a live view. `.raw` is prepended only for RAW
+    /// sources (as before); `.depth` is included only when the source carries
+    /// captured depth or the AI-matte fallback is on — otherwise every depth
+    /// effect silently no-ops, so the category is hidden. `.frames` stays last.
+    static func visibleCategories(
+        supportsRAWDevelopment: Bool,
+        supportsDepth: Bool
+    ) -> [AdjustmentCategory] {
         var cats: [AdjustmentCategory] = []
-        if document.capabilities.supportsRAWDevelopment {
+        if supportsRAWDevelopment {
             cats.append(.raw)
         }
-        cats.append(contentsOf: [.light, .color, .effects, .optics, .film, .depth, .frames])
+        cats.append(contentsOf: [.light, .color, .effects, .optics, .film])
+        if supportsDepth {
+            cats.append(.depth)
+        }
+        cats.append(.frames)
         return cats
     }
 
@@ -44,6 +63,13 @@ struct AdjustmentPanel: View {
             .animation(.easeInOut(duration: 0.15), value: selectedCategory)
             .onChange(of: document.capabilities.supportsRAWDevelopment) { _, supportsRAW in
                 if !supportsRAW && selectedCategory == .raw {
+                    selectedCategory = .light
+                }
+            }
+            .onChange(of: document.capabilities.supportsDepth) { _, supportsDepth in
+                if !supportsDepth && !adjustments.supportsDepthAdjustments
+                    && selectedCategory == .depth
+                {
                     selectedCategory = .light
                 }
             }
