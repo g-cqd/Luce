@@ -53,6 +53,26 @@ struct RAWBaselineTests {
     }
 
     @MainActor
+    @Test func proRAWProcessingOffStripsBoostAndGamutSoNativeRendersNeutral() {
+        let viewModel = EditorPresenter()
+        viewModel.document = ImageDocument(
+            payload: makePayload(neutralTemperature: 5500, neutralTint: 12))
+
+        // ProRAW on (the default): Apple's ProRAW look — boost + gamut mapping — is intact.
+        let on = viewModel.session.buildRAWSettings()
+        #expect(on.boostAmount > 0)
+        #expect(on.gamutMappingEnabled)
+
+        // ProRAW off: boost is zeroed and gamut mapping disabled, so the Luce RAW engine
+        // renders a neutral develop natively instead of bailing to the compatibility decoder
+        // (the toggle now works *with* the native engine, both directions).
+        viewModel.document.parameters.proRAWEnabled = false
+        let off = viewModel.session.buildRAWSettings()
+        #expect(off.boostAmount == 0)
+        #expect(!off.gamutMappingEnabled)
+    }
+
+    @MainActor
     @Test func togglingCustomWBFallsBackToSourceTemperatureIfNeutralMissing() {
         // When the decoder doesn't expose a neutral (rare), the toggle should
         // seed from the inferred sourceTemperature so behaviour degrades

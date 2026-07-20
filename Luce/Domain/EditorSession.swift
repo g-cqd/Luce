@@ -913,13 +913,9 @@ final class EditorSession {
                 )
                 : .compatibilityAllowed
         }
-        guard !document.isProRAW || document.parameters.proRAWEnabled else {
-            return isRequired
-                ? .nativeRequiredFailure(
-                    "The Luce RAW engine is required, but ProRAW processing is disabled for this photo."
-                )
-                : .compatibilityAllowed
-        }
+        // ProRAW processing on/off is now honored natively: `buildRAWSettings` zeroes boost
+        // and disables gamut mapping when the toggle is off, so the native engine renders a
+        // neutral develop rather than bailing to the compatibility decoder.
         let plan = RAWRenderRouter.plan(
             for: document.rawSettings,
             supportsNativeWhiteBalance: source.supportsNativeWhiteBalance
@@ -988,7 +984,7 @@ final class EditorSession {
         // Apply the enabled-mask so bypassed RAW sliders collapse to
         // their neutral values before CIRAWFilter parameters are derived.
         let snapshot = rawSnapshot.masked()
-        return RAWDevelopSettings(
+        var settings = RAWDevelopSettings(
             exposure: snapshot.rawExposure,
             boostAmount: snapshot.rawBoostAmount,
             boostShadowAmount: snapshot.rawBoostShadowAmount,
@@ -1009,6 +1005,15 @@ final class EditorSession {
             gamutMappingEnabled: snapshot.rawGamutMappingEnabled,
             highlightRecoveryEnabled: snapshot.rawHighlightRecoveryEnabled ? true : nil
         )
+        // "ProRAW Processing" off strips Apple's ProRAW look (boost + gamut mapping) so the
+        // native engine renders a neutral develop instead of falling back to the compatibility
+        // decoder. Mirrors the CIRAWFilter path (RAWProcessor.loadRAWImage: boostAmount 0, gamut
+        // disabled). `proRAWEnabled` defaults true and is only user-togglable for ProRAW files.
+        if !snapshot.proRAWEnabled {
+            settings.boostAmount = 0
+            settings.gamutMappingEnabled = false
+        }
+        return settings
     }
 
     // MARK: - Edited badge + persistence
