@@ -669,6 +669,11 @@ final class EditorSession {
     /// neutral state), then restarts / re-enqueues as appropriate.
     func resetToBaseline() {
         PhotoEdit(snapshot: document.baselineSnapshot).apply(to: document.parameters)
+        // Reset returns the layer axis to the flat projection too: clear the
+        // user-curated flag and re-derive the default stack from the restored
+        // baseline parameters (Slice 3). Without this a curated stack would be
+        // frozen by `refreshLayers`' canonical guard and survive the reset.
+        document.resetLayersToProjection()
         isEditingRAWAdjustment = false
         updateEditedBadge()
 

@@ -37,6 +37,11 @@ struct InspectorScreen: View {
     private var compactLayout: some View {
         ScrollView {
             VStack(spacing: 0) {
+                // The reorderable layer panel sits atop the adjustment controls
+                // (design §5.2): it lists the effect stack; the panel below edits
+                // either the focused layer's kind or the normal category tabs.
+                LayerStackPanel(adjustments: presenter.adjustments)
+                Divider().opacity(0.15)
                 AdjustmentPanel(adjustments: presenter.adjustments)
             }
         }
@@ -55,6 +60,8 @@ struct InspectorScreen: View {
             VStack(spacing: 24) {
                 libraryRow
                     .padding(.top, 12)
+
+                LayerStackPanel(adjustments: presenter.adjustments)
 
                 AdjustmentPanel(adjustments: presenter.adjustments)
 

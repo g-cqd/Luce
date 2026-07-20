@@ -42,6 +42,13 @@ nonisolated enum EffectRegistry {
         .sabattier,
         .dustHairScratches,
         .newtonRings,
+        // Terminal frame kinds — always last (design §4.4, O-3). Filtered out of
+        // the executed/migrated effect stack below (frames render through the
+        // pipeline's separate terminal stage this slice), but present here so
+        // `defaultOrder` still covers every `EffectKind` (parity test) and the
+        // frames-last ordering has an authoritative anchor.
+        .polaroidBorder,
+        .sprocketHole,
     ]
 
     /// The **complete** default stack: one enabled, full-opacity, normal-blend
@@ -58,8 +65,14 @@ nonisolated enum EffectRegistry {
     /// ``defaultStack(for:)-(EditSnapshot)``.
     ///
     /// Derived at render time from the flat snapshot; not yet persisted.
+    ///
+    /// Terminal (frame) kinds are excluded: they render through the pipeline's
+    /// separate terminal stage, not the layer loop (design §4.4), so the
+    /// executed stack — and thus this parity anchor — is exactly the
+    /// non-terminal effect chain. `defaultStackMapsOntoDefaultEffectsOrder`
+    /// pins the result 1:1 onto `defaultEffects()`.
     nonisolated static func defaultStack() -> [EffectLayer] {
-        defaultOrder.map { EffectLayer(kind: $0) }
+        defaultOrder.filter { !$0.isTerminal }.map { EffectLayer(kind: $0) }
     }
 
     /// Migrates a *specific* flat edit into its equivalent ordered layer stack:
@@ -90,6 +103,7 @@ nonisolated enum EffectRegistry {
     /// the backstop — but masking keeps the migrated stack faithful to the edit.
     nonisolated static func defaultStack(for snapshot: EditSnapshot) -> [EffectLayer] {
         defaultOrder
+            .filter { !$0.isTerminal }
             .filter { makeEffect(for: $0).isActive(for: snapshot) }
             .map { EffectLayer(kind: $0) }
     }
@@ -138,6 +152,7 @@ nonisolated enum EffectRegistry {
             byKind[layer.kind] = layer
         }
         return defaultOrder
+            .filter { !$0.isTerminal }
             .filter { makeEffect(for: $0).isActive(for: snapshot) }
             .map { byKind[$0] ?? EffectLayer(kind: $0) }
     }
@@ -192,6 +207,18 @@ nonisolated enum EffectRegistry {
             case .sabattier: AnyImageEffect(SabattierEffect())
             case .dustHairScratches: AnyImageEffect(DustHairScratchesEffect())
             case .newtonRings: AnyImageEffect(NewtonRingsEffect())
+            case .polaroidBorder, .sprocketHole:
+                // Unreachable: terminal (frame) kinds are never resolved to an
+                // `ImageEffect`. They render through `ImagePipeline`'s terminal
+                // `frames` stage, and every stack-building call site filters
+                // them out (`defaultStack*`, `reconciledStack`) while the
+                // executor skips them (`PipelineExecutor.run`, `where
+                // !layer.kind.isTerminal`). Frame *execution* folds into the
+                // layer loop in a later slice (design §4.4); until then this is
+                // a hard guard against a terminal kind slipping into the chain.
+                preconditionFailure(
+                    "EffectRegistry.makeEffect called for terminal frame kind \(kind); "
+                        + "frames render via the pipeline's terminal stage, not the effect chain.")
         }
     }
 }

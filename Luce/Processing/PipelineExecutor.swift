@@ -126,6 +126,14 @@ enum PipelineExecutor {
             // slices), or once opacity/blend compositing exists.
             for layer in layers {
                 guard layer.isEnabled else { continue }
+                // Terminal (frame) kinds never run through the effect loop — they
+                // extend the canvas and composite in the terminal `frames` stage
+                // below (design §4.4). The stack may carry a frame layer for the
+                // UI, but its execution stays terminal, so skip it here (and never
+                // resolve it via `EffectRegistry.makeEffect`, which precondition-
+                // fails on terminal kinds). Keeps the layered path byte-identical:
+                // no production stack contains a terminal layer this slice.
+                guard !layer.kind.isTerminal else { continue }
                 // Fast path only this slice: there is no `layer_composite`
                 // kernel yet, so a non-default opacity/blend cannot be
                 // honored. Assert so a caller that sets one before that slice

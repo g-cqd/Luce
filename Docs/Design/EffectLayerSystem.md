@@ -1,10 +1,11 @@
 # Design — Reorderable Effect Layer System
 
 - **Status**: In progress — Slices 0, 1, per-layer execution + bit-identical
-  migration, and **Slice 2 (persist the stack; document owns it)** landed (see
-  **Implementation status** below); Slices 3–6 pending.
+  migration, **Slice 2 (persist the stack; document owns it)**, and **Slice 3
+  (reorder + add/remove + focus UI — the layer panel)** landed (see
+  **Implementation status** below); Slices 4–6 pending.
 - **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice;
-  Slice 2)
+  Slice 2; Slice 3)
 - **Branch**: `raw/native-develop` (worktree `Luce-raw`)
 - **Scope**: Data model, pipeline execution, layer-panel UI, preset/document
   serialization, undo integration, back-compat migration, incremental build plan.
@@ -89,6 +90,56 @@
     (reorder/add/remove) and validates the sync, exactly as O-1 anticipates.
     Export / HQ-zoom / baseline keep rendering the flat chain (byte-identical,
     untouched — the RAW/export code was out of scope).
+- **Slice 3 — Reorder + add/remove + focus UI (the layer panel).** DONE
+  (2026-07-20, uncommitted). Ships the visible feature (§5): a `LayerStackPanel`
+  (`Luce/Features/Editor/LayerPanel/`) above the adjustment controls in the
+  drawer / inspector, one row per `EffectLayer` in order — kind glyph (reused
+  `AdjustmentCategory.icon`), name, per-layer enable toggle → `layer.isEnabled`,
+  focus/selection highlight, and a disabled opacity affordance placeholder
+  (opacity/blend stay 1/`.normal` — compositing is Slice 4).
+  - **Reorder / add / remove / toggle** route through `AdjustmentPresenter` →
+    `ImageDocument` mutators → pure ``EffectStackOps`` transforms. Each is
+    **exactly one undo step** (immediate commit of the `PhotoEdit` element,
+    §7) and re-renders from the owned stack. Drag-to-reorder uses the stable
+    `List` `.onMove` (iOS 26.2 target; not the SDK-27 `reorderable()`), remove
+    uses `.onDelete` (swipe), add uses a category-grouped `Menu` picker.
+  - **Frames stay terminal (O-3, §4.4).** `EffectKind` gains the terminal
+    `polaroidBorder` / `sprocketHole` kinds + `isTerminal`; `EffectStackOps`
+    pins terminal kinds last (a move that would drag a frame out of the terminal
+    region, or an effect past it, is clamped). Frame *execution* stays in the
+    pipeline's terminal `frames` stage — terminal kinds are filtered out of the
+    executed/migrated stack (`EffectRegistry.defaultStack*` / `reconciledStack`)
+    and skipped by `PipelineExecutor.run`, so rendering is unchanged and the
+    parity suites stay green. Frames are **not** offered by the add picker this
+    slice.
+  - **Focus-to-edit (§5.1 retarget).** Selecting a row focuses the layer; the
+    adjustment panel replaces its tab bar with a header and filters the section
+    to `AdjustmentCategory(effectKind:)`. The ~10 `AdjustmentPresenter`
+    parameter factories re-point from `session.document.parameters` to a
+    `focusedBuffer` seam (the `raw*` factories stay on the flat params). **In the
+    bridge era `focusedBuffer` *is* the flat `EditParameters`** — there are no
+    per-layer payloads yet — so the section key paths resolve unchanged, the
+    section views need no edits, and the default one-layer-per-kind stack edits
+    byte-identically. **Documented limitation:** two layers of the *same* kind
+    share the one flat buffer until per-layer payloads land (Slice 6); focus-to-
+    edit is correct for the default stack and deliberately does **not** fake
+    per-layer isolation for duplicates.
+  - **Canonical swap (O-1).** A session-local `ImageDocument.layersUserCurated`
+    flag distinguishes the two regimes: while `false` the stack is a **projection**
+    of the flat params (`refreshLayers` reconciles it — byte-identical, the
+    untouched-panel no-regression path); the first manual mutation flips it
+    `true`, after which `refreshLayers` no-ops so a manual order / add / remove
+    survives subsequent slider edits. The flag is **not persisted** (reset on
+    photo load + reset-to-baseline): across a reload the stack re-projects from
+    the flat params — a live-session refinement in the bridge era, durable once
+    the flat effect fields retire (Slice 6).
+  - **Tests**: `EffectStackOpsTests` (frames-last partition + move rejection +
+    insert-before-frames + remove/toggle shapes), `LayerStackEditingTests`
+    (add/remove/reorder/toggle = one undo step each + undo restores; frames-last
+    rejected with no step; focus surfaces the right section + factory writes
+    reach the flat buffer; RAW stays flat; the untouched stack still projects).
+    The Slice 0–2 suites (`EffectLayerParity` / `Execution` / `Persistence`,
+    `AdjustmentPresenterTests`, `EditorPresenterHistoryTests`) stay green.
 
 ---
 
@@ -726,11 +777,21 @@ snapshot/golden UI tests.
   `EditorPresenterHistoryTests` (one parameter edit = one undo step with the
   `PhotoEdit` element).
 
-- **Slice 3 — Reorder + add/remove + focus UI.** Ship the layer panel (§5): list,
-  drag-reorder, add via effect picker, remove, focus-to-edit with the section
-  retarget (§5.1). Blend/opacity still fixed at normal/1. **Ship**: the actual
-  feature — ordered, duplicated effects. **Tests**: reorder/add/remove each = one
-  undo step; focused-layer bindings write the right layer; frames stay pinned last.
+- **Slice 3 — Reorder + add/remove + focus UI.** **[DONE — 2026-07-20,
+  uncommitted; see Implementation status above.]** Ships the layer panel (§5):
+  `LayerStackPanel` list, `List`-`.onMove` drag-reorder, add via a category-
+  grouped effect picker, swipe-remove, focus-to-edit with the section retarget
+  (§5.1, the `focusedBuffer` seam). Blend/opacity still fixed at normal/1
+  (Slice 4). Frames modeled as terminal `EffectKind`s (`isTerminal`) and pinned
+  last by `EffectStackOps` (O-3), but kept out of the executed stack so
+  rendering is byte-identical. **Shipped**: the actual feature — ordered,
+  reorderable, individually toggleable effects with focus-to-edit; the
+  `layersUserCurated` canonical-swap resolves O-1 for the live session.
+  **Scope bound (bridge era):** same-kind layers share the flat param buffer
+  until Slice 6; curation is session-local (re-projects on reload). **Tests**:
+  `EffectStackOpsTests` + `LayerStackEditingTests` — reorder/add/remove/toggle
+  each one undo step, focus surfaces the right section and writes the focused
+  buffer, frames stay pinned last.
 
 - **Slice 4 — Per-layer opacity + blend.** Add the `layer_composite` kernel +
   `BlendMode`, wire the executor's non-fast path (§4.2), bump `heapCapacity` to 9.

@@ -54,6 +54,53 @@ final class AdjustmentPresenter {
         session.document.capabilities.supportsDepth || session.allowsDepthAIFallback
     }
 
+    // MARK: - Layer stack (Slice 3) — read-through
+
+    /// The document-owned effect stack, in execution order. Read-through so the
+    /// layer panel binds to a single source of truth (`@Observable` propagates
+    /// mutations). Writes go through the ops below, never by mutating this.
+    var layers: [EffectLayer] { session.document.layers }
+
+    /// The id of the layer currently focused for editing, or `nil` when the
+    /// panel is in its normal tabbed mode. Selecting a row focuses it; the
+    /// adjustment panel then filters to that layer's kind (§5.1).
+    var focusedLayerID: EffectLayer.ID?
+
+    /// The focused layer resolved against the live stack, or `nil` when nothing
+    /// is focused **or** the focused layer was removed out from under the focus
+    /// (so the panel falls back to the tabbed view without a dangling id).
+    var focusedLayer: EffectLayer? {
+        guard let focusedLayerID else { return nil }
+        return session.document.layers.first { $0.id == focusedLayerID }
+    }
+
+    /// Effect kinds the user can add as new layers — every non-terminal
+    /// ``EffectKind`` (RAW is not a layer, §5.1; frames stay terminal and are
+    /// not addable this slice, §4.4). Ordered by the pipeline's default order so
+    /// the picker reads top-of-chain to bottom.
+    var addableKinds: [EffectKind] {
+        EffectRegistry.defaultOrder.filter { !$0.isTerminal }
+    }
+
+    /// The parameter buffer the focused-layer editor reads and writes.
+    ///
+    /// **Bridge-era seam (design §5.1).** The layer system's end state points
+    /// each focused layer at its own typed parameter payload. In the bridge
+    /// there are no per-layer payloads yet, so the focused layer's buffer *is*
+    /// the document's flat `EditParameters` — the single slot per effect kind.
+    /// The section views' key paths (`\.grainIntensity`, …) therefore resolve
+    /// unchanged and need no edits, and re-pointing the factories here is
+    /// byte-identical for the default one-layer-per-kind stack.
+    ///
+    /// **Documented limitation (converges in a later slice).** Because every
+    /// layer of a given kind shares this one flat buffer, two layers of the
+    /// *same* kind edit the same parameters. Focus-to-edit is therefore correct
+    /// for the default stack (at most one layer per kind); it deliberately does
+    /// **not** fake per-layer isolation for duplicates. RAW / global state stays
+    /// on the flat `EditParameters` regardless (the `raw*` factories below are
+    /// intentionally not retargeted).
+    private var focusedBuffer: EditParameters { session.document.parameters }
+
     // MARK: - Init
 
     init(session: EditorSession, undoController: UndoController) {
@@ -76,7 +123,7 @@ final class AdjustmentPresenter {
             commitCurrentSnapshotToHistory()
         }
         undoController.pendingKeyPath = keyPath
-        session.document.parameters[keyPath: keyPath] = value
+        focusedBuffer[keyPath: keyPath] = value
         session.scheduleSnapshotEnqueue()
         scheduleHistoryCommit()
     }
@@ -89,7 +136,7 @@ final class AdjustmentPresenter {
     ) {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
-        session.document.parameters[keyPath: keyPath] = value
+        focusedBuffer[keyPath: keyPath] = value
         session.scheduleSnapshotEnqueue()
         commitCurrentSnapshotToHistory()
     }
@@ -176,6 +223,73 @@ final class AdjustmentPresenter {
         }
     }
 
+    // MARK: - Layer stack (Slice 3) — focus + mutations
+
+    /// Focuses a layer for editing: the panel filters its adjustment sections
+    /// to this layer's kind (§5.1). Idempotent for the already-focused layer.
+    func focus(_ id: EffectLayer.ID) {
+        focusedLayerID = id
+    }
+
+    /// Clears focus, returning the panel to its normal tabbed mode.
+    func clearFocus() {
+        focusedLayerID = nil
+    }
+
+    /// Adds a new layer for `kind`, focuses it, and records **exactly one** undo
+    /// step. A discrete gesture: cancels any pending debounced commit and
+    /// commits immediately (like a `Bool` toggle), so the add is atomic in
+    /// history. Re-render flows through the standard enqueue — the document's
+    /// canonical stack (now user-curated) drives the pipeline unchanged.
+    func addLayer(kind: EffectKind) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
+        let added = session.document.addLayer(kind)
+        focusedLayerID = added.id
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// Removes a layer and records exactly one undo step. Clears focus when the
+    /// removed layer was the focused one so the panel doesn't dangle.
+    func removeLayer(_ id: EffectLayer.ID) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
+        if focusedLayerID == id { focusedLayerID = nil }
+        session.document.removeLayer(id: id)
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// Reorders the stack from a SwiftUI `.onMove` and records exactly one undo
+    /// step. Frames stay pinned last (the document clamps via
+    /// ``EffectStackOps``). A no-op reorder pushes nothing (the resulting
+    /// `PhotoEdit` equals HEAD).
+    func moveLayers(fromOffsets: IndexSet, toOffset: Int) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
+        session.document.moveLayers(fromOffsets: fromOffsets, toOffset: toOffset)
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// Toggles a layer's enable (the non-destructive bypass) and records exactly
+    /// one undo step.
+    func setLayerEnabled(_ id: EffectLayer.ID, _ isEnabled: Bool) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
+        session.document.setLayerEnabled(id: id, isEnabled: isEnabled)
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// The `AdjustmentCategory` whose section edits the focused layer's kind, or
+    /// `nil` when nothing is focused. Drives the panel's focused-editor section
+    /// filtering (§5.1).
+    var focusedCategory: AdjustmentCategory? {
+        focusedLayer.map { AdjustmentCategory(effectKind: $0.kind) }
+    }
+
     // MARK: - Private scheduling
 
     private func scheduleHistoryCommit(delayMilliseconds: Int = 100) {
@@ -200,7 +314,7 @@ final class AdjustmentPresenter {
         _ keyPath: ReferenceWritableKeyPath<EditParameters, Float>
     ) -> Binding<Float> {
         Binding(
-            get: { self.session.document.parameters[keyPath: keyPath] },
+            get: { self.focusedBuffer[keyPath: keyPath] },
             set: { self.updateRenderedParameter(keyPath, to: $0) }
         )
     }
@@ -214,9 +328,9 @@ final class AdjustmentPresenter {
         _ keyPath: ReferenceWritableKeyPath<EditParameters, T>
     ) -> Binding<T> {
         Binding(
-            get: { self.session.document.parameters[keyPath: keyPath] },
+            get: { self.focusedBuffer[keyPath: keyPath] },
             set: {
-                self.session.document.parameters[keyPath: keyPath] = $0
+                self.focusedBuffer[keyPath: keyPath] = $0
                 self.session.enqueueCurrentSnapshot()
             }
         )
@@ -226,7 +340,7 @@ final class AdjustmentPresenter {
         _ keyPath: ReferenceWritableKeyPath<EditParameters, Bool>
     ) -> Binding<Bool> {
         Binding(
-            get: { self.session.document.parameters[keyPath: keyPath] },
+            get: { self.focusedBuffer[keyPath: keyPath] },
             set: { self.updateRenderedParameter(keyPath, to: $0) }
         )
     }
@@ -302,12 +416,12 @@ final class AdjustmentPresenter {
     func toneCurveOutputs(
         for channel: WritableKeyPath<ToneCurveData, ToneCurveChannel>
     ) -> [Float] {
-        session.document.parameters.toneCurve[keyPath: channel].outputs
+        focusedBuffer.toneCurve[keyPath: channel].outputs
     }
 
     /// Whether the whole tone curve is untouched.
     var isToneCurveIdentity: Bool {
-        session.document.parameters.toneCurve.isIdentity
+        focusedBuffer.toneCurve.isIdentity
     }
 
     /// Moves one control point of a tone-curve channel. Enqueues a live
@@ -320,12 +434,12 @@ final class AdjustmentPresenter {
         pointIndex: Int,
         output: Float
     ) {
-        var data = session.document.parameters.toneCurve
+        var data = focusedBuffer.toneCurve
         guard pointIndex >= 0, pointIndex < data[keyPath: channel].outputs.count else { return }
         let clamped = min(max(output, 0), 1)
         guard abs(data[keyPath: channel].outputs[pointIndex] - clamped) > 1e-5 else { return }
         data[keyPath: channel].outputs[pointIndex] = clamped
-        session.document.parameters.toneCurve = data
+        focusedBuffer.toneCurve = data
         session.scheduleSnapshotEnqueue()
         scheduleHistoryCommit()
     }
@@ -333,8 +447,8 @@ final class AdjustmentPresenter {
     /// Resets one tone-curve channel to identity (immediate commit — a
     /// discrete gesture with nothing to coalesce).
     func resetToneCurve(channel: WritableKeyPath<ToneCurveData, ToneCurveChannel>) {
-        guard !session.document.parameters.toneCurve[keyPath: channel].isIdentity else { return }
-        session.document.parameters.toneCurve[keyPath: channel] = .identity
+        guard !focusedBuffer.toneCurve[keyPath: channel].isIdentity else { return }
+        focusedBuffer.toneCurve[keyPath: channel] = .identity
         session.scheduleSnapshotEnqueue()
         commitCurrentSnapshotToHistory()
     }
@@ -349,7 +463,7 @@ final class AdjustmentPresenter {
         _ component: WritableKeyPath<HSLAdjustment, Float>
     ) -> Binding<Float> {
         Binding(
-            get: { self.session.document.parameters.hslAdjustments[band][keyPath: component] },
+            get: { self.focusedBuffer.hslAdjustments[band][keyPath: component] },
             set: { self.updateHSL(band, component, to: $0) }
         )
     }
@@ -359,25 +473,25 @@ final class AdjustmentPresenter {
         _ component: WritableKeyPath<HSLAdjustment, Float>,
         to value: Float
     ) {
-        var adjustment = session.document.parameters.hslAdjustments[band]
+        var adjustment = focusedBuffer.hslAdjustments[band]
         let clamped = min(max(value, -1), 1)
         guard abs(adjustment[keyPath: component] - clamped) > 1e-5 else { return }
         adjustment[keyPath: component] = clamped
-        session.document.parameters.hslAdjustments[band] = adjustment
+        focusedBuffer.hslAdjustments[band] = adjustment
         session.scheduleSnapshotEnqueue()
         scheduleHistoryCommit()
     }
 
     /// Resets one HSL band to identity (immediate commit).
     func resetHSLBand(_ band: HSLBand) {
-        guard !session.document.parameters.hslAdjustments[band].isIdentity else { return }
-        session.document.parameters.hslAdjustments[band] = .identity
+        guard !focusedBuffer.hslAdjustments[band].isIdentity else { return }
+        focusedBuffer.hslAdjustments[band] = .identity
         session.scheduleSnapshotEnqueue()
         commitCurrentSnapshotToHistory()
     }
 
     /// Whether a given band is untouched — drives per-band reset chrome.
     func isHSLBandIdentity(_ band: HSLBand) -> Bool {
-        session.document.parameters.hslAdjustments[band].isIdentity
+        focusedBuffer.hslAdjustments[band].isIdentity
     }
 }

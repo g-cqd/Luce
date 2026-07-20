@@ -106,6 +106,25 @@ final class ImageDocument {
     /// fast path), so rendering this stack reproduces today's flat chain exactly.
     private(set) var layers: [EffectLayer] = []
 
+    /// Whether the user has engaged the layer panel this session — reordered,
+    /// added, or removed a layer, or toggled a layer's enable (Slice 3).
+    ///
+    /// While `false` the owned stack is a faithful **projection** of the flat
+    /// `parameters` and ``refreshLayers()`` keeps it in step (byte-identical to
+    /// today — the no-regression path when the panel is untouched). The first
+    /// manual mutation flips this `true`, after which the stack is
+    /// **canonical/user-curated** (design §8, decision B — the "canonical
+    /// swap"): ``refreshLayers()`` stops projecting so a manual order / add /
+    /// remove survives subsequent slider edits instead of being reconciled away.
+    ///
+    /// Session-local and deliberately **not** persisted: across a photo reload
+    /// the restored stack re-projects from the flat parameters. In the bridge
+    /// era the flat `EditParameters` still hold every effect's parameters, so a
+    /// curated *order* is a live-session refinement; making it durable waits on
+    /// the per-layer payloads of a later slice (the same-kind-shared-params
+    /// limitation, §5.1). Reset by a fresh photo load and by reset-to-baseline.
+    private(set) var layersUserCurated = false
+
     /// RAW development settings (CIRAWFilter-level adjustments).
     ///
     /// Only meaningful when `rawData != nil`.
@@ -483,6 +502,8 @@ final class ImageDocument {
         // `layers` (or `defaultStack(for:)` when it is a legacy nil) right
         // after this.
         layers = EffectRegistry.defaultStack(for: parameters)
+        // A freshly loaded photo starts in the projection regime.
+        layersUserCurated = false
     }
 
     /// Re-capture the baseline from the current parameters. Use after
@@ -503,6 +524,9 @@ final class ImageDocument {
     /// byte-identically to the pre-slice flat chain.
     func migrateLayers(from persisted: [EffectLayer]?) {
         layers = persisted ?? EffectRegistry.defaultStack(for: parameters)
+        // A fresh restore starts in the projection regime; the first manual
+        // layer-panel op re-arms `layersUserCurated`.
+        layersUserCurated = false
     }
 
     /// Replaces the owned stack wholesale — the undo/redo restore path
@@ -523,11 +547,71 @@ final class ImageDocument {
     /// reconciled stack compares equal), so it never spuriously mutates
     /// observable state or history.
     func refreshLayers() {
+        // Once the user curates the stack (reorder / add / remove / toggle) it
+        // is canonical — re-projecting the flat active set would clobber their
+        // intent (reorder → back to `defaultOrder`, an added-but-neutral layer
+        // dropped, a removed-but-active kind re-added). So stop reconciling and
+        // let the owned order/membership drive the render (design §8, decision
+        // B). Until then, keep the identity-stable byte-identical projection.
+        guard !layersUserCurated else { return }
         let reconciled = EffectRegistry.reconciledStack(
             layers, for: EditSnapshot(from: parameters))
         if reconciled != layers {
             layers = reconciled
         }
+    }
+
+    // MARK: - Layer-panel mutations (Slice 3)
+
+    /// Reorders the owned stack from a SwiftUI `.onMove` (`fromOffsets` →
+    /// `toOffset`), pinning frames last (``EffectStackOps/move(_:fromOffsets:toOffset:)``,
+    /// design §4.4 / O-3), and marks the stack user-curated. The document is the
+    /// single writer, so the panel routes every reorder here. A no-op move (same
+    /// resulting order) leaves the stack — and the curated flag — untouched.
+    func moveLayers(fromOffsets: IndexSet, toOffset: Int) {
+        let moved = EffectStackOps.move(layers, fromOffsets: fromOffsets, toOffset: toOffset)
+        guard moved != layers else { return }
+        layers = moved
+        layersUserCurated = true
+    }
+
+    /// Adds a new enabled, full-opacity, `.normal`-blend layer for `kind`
+    /// (inserted before any terminal frame layer, ``EffectStackOps/insert(_:into:)``)
+    /// and returns it so the caller can focus it. Marks the stack user-curated.
+    @discardableResult
+    func addLayer(_ kind: EffectKind) -> EffectLayer {
+        let layer = EffectLayer(kind: kind)
+        layers = EffectStackOps.insert(layer, into: layers)
+        layersUserCurated = true
+        return layer
+    }
+
+    /// Removes the layer with `id` and marks the stack user-curated. A no-op
+    /// when `id` is absent.
+    func removeLayer(id: EffectLayer.ID) {
+        let removed = EffectStackOps.remove(id: id, from: layers)
+        guard removed != layers else { return }
+        layers = removed
+        layersUserCurated = true
+    }
+
+    /// Flips a layer's `isEnabled` (the non-destructive, zero-GPU-cost bypass)
+    /// and marks the stack user-curated. A no-op when `id` is absent or already
+    /// at `isEnabled`.
+    func setLayerEnabled(id: EffectLayer.ID, isEnabled: Bool) {
+        let updated = EffectStackOps.setEnabled(id: id, isEnabled: isEnabled, in: layers)
+        guard updated != layers else { return }
+        layers = updated
+        layersUserCurated = true
+    }
+
+    /// Returns the owned stack to the flat projection and clears the curated
+    /// flag, so ``refreshLayers()`` resumes projecting. Used by reset-to-baseline
+    /// — reset returns both the flat parameters and the layer axis to the
+    /// load-time projection.
+    func resetLayersToProjection() {
+        layersUserCurated = false
+        layers = EffectRegistry.defaultStack(for: parameters)
     }
 
     /// Re-decodes a RAW with updated ProRAW settings. `CIRAWFilter`

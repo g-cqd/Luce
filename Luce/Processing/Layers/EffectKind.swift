@@ -13,11 +13,16 @@
 /// "skip this layer" instead of corrupting an ordinal. `CaseIterable` for the
 /// future effect picker and for the registry's completeness test.
 ///
-/// Frames (Polaroid border, sprocket holes) are **not** modeled here this
-/// slice: they extend the output canvas and run as a terminal stage outside
-/// the effect chain (design §4.4), so they remain on ``ImagePipeline``'s
-/// separate `frames` array until a later slice folds them in as pinned
-/// terminal kinds.
+/// Frames (Polaroid border, sprocket holes) are modeled as **terminal** kinds
+/// (``isTerminal``): the layer panel surfaces them for a uniform UI and the
+/// reorder logic pins them to the end (design §4.4, O-3), but they still render
+/// through ``ImagePipeline``'s separate terminal `frames` stage — they extend
+/// the output canvas past the input and cannot feed back into the effect chain.
+/// Slice 3 therefore keeps them **out of the executed/migrated effect stack**
+/// (``EffectRegistry`` filters terminal kinds and ``PipelineExecutor`` skips
+/// them), preserving byte-identical rendering; folding frame *execution* into
+/// the layer loop is a later slice. The terminal kinds exist now so the
+/// frames-last ordering invariant (``EffectStackOps``) is real and testable.
 ///
 /// Declaration order mirrors the pipeline's physically-motivated execution
 /// order; ``EffectRegistry/defaultOrder`` is the authoritative sequence and a
@@ -48,4 +53,21 @@ nonisolated enum EffectKind: String, Codable, CaseIterable, Sendable {
     case sabattier
     case dustHairScratches
     case newtonRings
+
+    // Terminal frame kinds — pinned last (design §4.4, O-3). See `isTerminal`.
+    case polaroidBorder
+    case sprocketHole
+
+    /// Whether this kind is a **terminal** stage that must stay at the end of
+    /// the stack (frames — they extend the canvas and run outside the effect
+    /// chain, design §4.4). The reorderable-stack operations (``EffectStackOps``)
+    /// keep terminal kinds pinned after every non-terminal kind, and the
+    /// pipeline executor runs them through its separate terminal `frames` stage
+    /// rather than the layer loop. Non-terminal (effect) kinds return `false`.
+    var isTerminal: Bool {
+        switch self {
+            case .polaroidBorder, .sprocketHole: true
+            default: false
+        }
+    }
 }
