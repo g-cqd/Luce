@@ -83,7 +83,8 @@ final class HQViewportController {
         sourceGeneration: UInt64 = 0,
         isHDR: Bool = false,
         targetHeadroom: CGFloat = 1.0,
-        depthData: DepthData? = nil
+        depthData: DepthData? = nil,
+        layers: [EditLayer]? = nil
     ) {
         // Fit-view sentinel → clear any overlay, don't render.
         if normalizedRect.width >= 0.9999, normalizedRect.height >= 0.9999 {
@@ -120,7 +121,8 @@ final class HQViewportController {
             sourceGeneration: sourceGeneration,
             isHDR: isHDR,
             targetHeadroom: targetHeadroom,
-            depthData: depthData
+            depthData: depthData,
+            layers: layers
         )
 
         renderTask?.cancel()

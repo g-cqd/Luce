@@ -450,29 +450,50 @@ final class EditorPresenter {
     /// update after scrub-end re-triggers an `onChange` here.
     func updateHQViewport(normalizedRect: CGRect, pixelSize: CGSize) {
         let parameters = session.document.parameters
+        // The whole generic stack, folding any in-flight focused-layer buffer
+        // edits (design §4). Drives both the anchored-effect gate and the
+        // rendered overlay, so the zoomed crop composites the same stack the
+        // canvas shows (WYSIWYG).
+        let edit = session.document.photoEdit
+        let stack = edit.migratedBaseStack()
         // A framed image (Polaroid border / sprocket holes) composites a
         // surround around the whole frame; a zoomed crop of it is a
         // meaningless overlay, so drop it and show the framed base preview.
+        // Frames are a terminal, base-driven stage, so the base parameters gate.
         let frameActive = parameters.polaroidBorderEnabled || parameters.sprocketHoleEnabled
+        // A viewport-anchored effect on ANY enabled layer (not just the base)
+        // re-anchors to the crop when rendered on a sub-rect, so drop the overlay
+        // and let the correctly-placed (softer) base preview show through. This is
+        // the base gate's invariant extended to the generic stack: without it, a
+        // higher layer's vignette / tilt-shift would misrender on the zoom crop.
+        let anchoredEffectActive = stack.contains {
+            $0.isEnabled && Self.hasViewportAnchoredEffect($0.snapshot)
+        }
         if session.isScrubbing
             || frameActive
-            || Self.hasViewportAnchoredEffect(parameters)
+            || anchoredEffectActive
             || appSettings.forceNativeRAWEngine && session.document.hasRAWData
         {
             hqViewportController.invalidate()
             return
         }
 
-        var snapshot = session.document.photoEdit.snapshot
-        if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
-            snapshot.hdrEnabled = false
+        // App-wide render overrides (the HDR gate + the HSL implementation) apply
+        // to *every* layer's snapshot — global render settings, not per-layer
+        // edits — so the zoomed crop renders Color Mix / HDR identically to the
+        // base preview (`EditorSession.enqueueCurrentSnapshot` does the same).
+        // Without this the crop is hard-pinned to `.colorCube` and diverges from
+        // fit-view when the user picks another strategy.
+        let disableHDR = appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom
+        let hslImplementation = appSettings.hslImplementation
+        var snapshot = edit.snapshot
+        if disableHDR { snapshot.hdrEnabled = false }
+        snapshot.hslImplementation = hslImplementation
+        var layers = stack
+        for index in layers.indices {
+            if disableHDR { layers[index].snapshot.hdrEnabled = false }
+            layers[index].snapshot.hslImplementation = hslImplementation
         }
-        // App-wide, not per-photo: inject the current HSL strategy so the HQ
-        // overlay renders Color Mix identically to the base preview (which
-        // does the same in `EditorSession.enqueueCurrentSnapshot`). Without
-        // this the zoomed crop is hard-pinned to `.colorCube` and diverges
-        // from fit-view when the user picks another strategy.
-        snapshot.hslImplementation = appSettings.hslImplementation
 
         let isHDR = isCanvasHDR
         hqViewportController.updateViewport(
@@ -483,7 +504,8 @@ final class EditorPresenter {
             sourceGeneration: session.sourceGeneration,
             isHDR: isHDR,
             targetHeadroom: isHDR ? EDRDisplay.currentHeadroom : 1.0,
-            depthData: session.currentDepthData
+            depthData: session.currentDepthData,
+            layers: layers
         )
     }
 
@@ -514,6 +536,28 @@ final class EditorPresenter {
             || p.halationUseDepth
             || p.grainUseDepth
             || p.chromaticAberrationUseDepth
+    }
+
+    /// Per-layer variant of the anchored-effect gate: each generic layer runs
+    /// the whole chain against its own snapshot (design §4), so the overlay must
+    /// be suppressed when *any* enabled layer carries a viewport-anchored effect,
+    /// not just the base parameters. Same predicate as the `EditParameters`
+    /// overload — the fields are shared between the two shapes.
+    private static func hasViewportAnchoredEffect(_ s: EditSnapshot) -> Bool {
+        s.vignetteIntensity > 0
+            || s.chromaticAberrationIntensity > 0
+            || (s.lightLeaksEnabled && s.lightLeaksIntensity > 0)
+            || (s.reticulationEnabled && s.reticulation > 0)
+            || (s.newtonRingsEnabled && s.newtonRings > 0)
+            || (s.tiltShiftEnabled && s.tiltShift > 0)
+            || (s.petzvalSwirlEnabled && s.petzvalSwirl > 0)
+            || (s.apertureEnabled && s.aperture > 0)
+            || (s.quickBokehEnabled && s.quickBokeh > 0)
+            || (s.subjectIsolationEnabled && s.subjectIsolation > 0)
+            || (s.depthAtmosphereEnabled && s.depthAtmosphere > 0)
+            || s.halationUseDepth
+            || s.grainUseDepth
+            || s.chromaticAberrationUseDepth
     }
 
     // MARK: - Undo / Redo

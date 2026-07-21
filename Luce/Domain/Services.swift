@@ -30,8 +30,18 @@ nonisolated struct ExportRequest: @unchecked Sendable {
     /// Raw DNG bytes, required for `ExportFormat.dngSidecar`.
     let rawData: Data?
 
-    /// Frozen edit state to bake into the output.
+    /// Frozen edit state to bake into the output. The **base** snapshot — it
+    /// drives RAW develop and the terminal frame stage. When `layers` is nil it
+    /// also drives the whole (flat) effect chain.
     let snapshot: EditSnapshot
+
+    /// The generic edit-layer stack to composite into the exported file (design
+    /// `Docs/Design/EffectLayerSystem.md`, §4), populated from `document.layers`.
+    /// `nil` (or a lone base layer at full opacity / `.normal`) exports the exact
+    /// flat `snapshot` path, byte-identically; a 2+ layer stack composites the
+    /// whole stack through the same `PipelineExecutor.run` the live canvas uses.
+    /// The encoders are unaffected — they receive the fully-composited CIImage.
+    let layers: [EditLayer]?
 
     /// Source EXIF / XMP metadata to preserve when
     /// `settings.preserveMetadata` is true. Unused by DNG + sidecar —
@@ -70,7 +80,8 @@ nonisolated struct ExportRequest: @unchecked Sendable {
         depthData: DepthData? = nil,
         nativeRAWSource: RAWNativeSource? = nil,
         rawDevelopSettings: RAWDevelopSettings? = nil,
-        requiresNativeRAWEngine: Bool = false
+        requiresNativeRAWEngine: Bool = false,
+        layers: [EditLayer]? = nil
     ) {
         self.image = image
         self.rawData = rawData
@@ -82,6 +93,7 @@ nonisolated struct ExportRequest: @unchecked Sendable {
         self.nativeRAWSource = nativeRAWSource
         self.rawDevelopSettings = rawDevelopSettings
         self.requiresNativeRAWEngine = requiresNativeRAWEngine
+        self.layers = layers
     }
 }
 

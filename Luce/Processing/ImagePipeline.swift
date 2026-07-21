@@ -285,18 +285,32 @@ final class ImagePipeline: Sendable {
 
     /// Primary API used by `ProcessingCoordinator`. Encodes all GPU work
     /// into a single command buffer.
+    ///
+    /// `layers` is the generic edit-layer stack (design
+    /// `Docs/Design/EffectLayerSystem.md`, §4). `nil` runs the legacy flat
+    /// `effects` chain against `snapshot`, byte-for-byte as before (the export /
+    /// baseline default). A non-`nil` stack routes through the **same**
+    /// `PipelineExecutor.run` layer path the live canvas uses, so export and the
+    /// HQ overlay composite the whole stack identically to the coordinator — a
+    /// lone base layer at fast-path controls is byte-identical to the flat path
+    /// (the anchor).
     nonisolated func process(
         image: CIImage,
         snapshot rawSnapshot: EditSnapshot,
-        depthData: DepthData? = nil
+        depthData: DepthData? = nil,
+        layers: [EditLayer]? = nil
     ) async throws -> CIImage {
         // `masked()` collapses bypassed parameters to neutral so effects
         // stay mask-agnostic — their `isActive` short-circuit handles the
-        // rest naturally.
+        // rest naturally. Each layer runs its own chain, so mask the base
+        // (terminal frames) and every layer's own snapshot — mirroring
+        // `ProcessingCoordinator.start`, so export/HQ mask exactly like the
+        // live pipeline.
         let snapshot = rawSnapshot.masked()
         let inputTexture = try await metal.makeTexture(from: image)
         return try await processMasked(
-            inputTexture: inputTexture, snapshot: snapshot, depthData: depthData
+            inputTexture: inputTexture, snapshot: snapshot, depthData: depthData,
+            layers: layers.map(Self.maskedStack)
         )
     }
 
@@ -310,19 +324,34 @@ final class ImagePipeline: Sendable {
         inputTexture: MTLTexture,
         snapshot rawSnapshot: EditSnapshot,
         depthData: DepthData? = nil,
-        referenceDiagonal: Float? = nil
+        referenceDiagonal: Float? = nil,
+        layers: [EditLayer]? = nil
     ) async throws -> CIImage {
         try await processMasked(
             inputTexture: inputTexture, snapshot: rawSnapshot.masked(),
-            depthData: depthData, referenceDiagonal: referenceDiagonal
+            depthData: depthData, referenceDiagonal: referenceDiagonal,
+            layers: layers.map(Self.maskedStack)
         )
+    }
+
+    /// Masks every layer's snapshot (each layer runs its own chain, so each needs
+    /// its own bypass-collapsed snapshot before execution). Mirrors
+    /// `ProcessingCoordinator.maskedStack` so export/HQ mask identically to the
+    /// live pipeline.
+    nonisolated static func maskedStack(_ layers: [EditLayer]) -> [EditLayer] {
+        layers.map { layer in
+            var masked = layer
+            masked.snapshot = layer.snapshot.masked()
+            return masked
+        }
     }
 
     private nonisolated func processMasked(
         inputTexture: MTLTexture,
         snapshot: EditSnapshot,
         depthData: DepthData? = nil,
-        referenceDiagonal: Float? = nil
+        referenceDiagonal: Float? = nil,
+        layers: [EditLayer]? = nil
     ) async throws -> CIImage {
         // The effect/frame execution loop lives in `PipelineExecutor.run`,
         // the single home shared with `ProcessingCoordinator` so the two
@@ -337,7 +366,8 @@ final class ImagePipeline: Sendable {
             frames: frames,
             metal: metal,
             depthData: depthData,
-            referenceDiagonal: referenceDiagonal
+            referenceDiagonal: referenceDiagonal,
+            layers: layers
         )
     }
 

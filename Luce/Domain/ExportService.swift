@@ -28,6 +28,11 @@ final class ExportService: ExportServicing {
         // fields are not themselves Sendable.
         let pipeline = self.pipeline
         let depthData = request.depthData
+        // The generic edit-layer stack to composite (design §4). Routed into the
+        // SAME `pipeline.process(..., layers:)` the live canvas uses; nil / a lone
+        // base layer keeps the exact flat path. The encoders below are untouched —
+        // they receive the fully-composited CIImage exactly as today.
+        let layers = request.layers
         let nativeRAWSource = request.nativeRAWSource
         let rawDevelopSettings = request.rawDevelopSettings
         let requiresNativeRAWEngine = request.requiresNativeRAWEngine
@@ -54,7 +59,8 @@ final class ExportService: ExportServicing {
                 processed = try await pipeline.process(
                     inputTexture: texture,
                     snapshot: request.snapshot,
-                    depthData: depthData
+                    depthData: depthData,
+                    layers: layers
                 )
             } else if let nativeRAWSource, let rawDevelopSettings,
                 RAWRenderRouter.plan(
@@ -70,7 +76,8 @@ final class ExportService: ExportServicing {
                     processed = try await pipeline.process(
                         inputTexture: texture,
                         snapshot: request.snapshot,
-                        depthData: depthData
+                        depthData: depthData,
+                        layers: layers
                     )
                 } catch {
                     // Migration rollback: retain export correctness when a device-level
@@ -83,7 +90,8 @@ final class ExportService: ExportServicing {
                             fallback: sourceImage
                         ),
                         snapshot: request.snapshot,
-                        depthData: depthData
+                        depthData: depthData,
+                        layers: layers
                     )
                 }
             } else {
@@ -94,7 +102,8 @@ final class ExportService: ExportServicing {
                         fallback: sourceImage
                     ),
                     snapshot: request.snapshot,
-                    depthData: depthData
+                    depthData: depthData,
+                    layers: layers
                 )
             }
             return try ImageExporter.export(

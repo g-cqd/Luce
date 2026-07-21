@@ -48,11 +48,24 @@ struct ExportSheetContent: View {
                 // HSL strategy and honors the HDR preference; the raw
                 // `photoEdit.snapshot` is hard-pinned to `.colorCube` and
                 // carries the per-photo `hdrEnabled` unfiltered, so replicate
-                // both here.
-                var snapshot = presenter.document.photoEdit.snapshot
+                // both here — and on **every** layer, since each layer runs its
+                // own chain and these are global render settings (design §4).
+                let edit = presenter.document.photoEdit
+                var snapshot = edit.snapshot
                 snapshot.hslImplementation = appSettings.hslImplementation
                 if appSettings.disableHDRRendering {
                     snapshot.hdrEnabled = false
+                }
+                // The whole generic stack, with the same global render overrides
+                // applied per layer. `layers[0].snapshot` stays equal to
+                // `snapshot`, so a lone base layer exports byte-identically to the
+                // flat path; a 2+ layer stack composites through the same executor.
+                var layers = edit.migratedBaseStack()
+                for index in layers.indices {
+                    layers[index].snapshot.hslImplementation = appSettings.hslImplementation
+                    if appSettings.disableHDRRendering {
+                        layers[index].snapshot.hdrEnabled = false
+                    }
                 }
                 return ExportRequest(
                     image: originalImage,
@@ -64,7 +77,8 @@ struct ExportSheetContent: View {
                     depthData: presenter.session.currentDepthData,
                     nativeRAWSource: presenter.document.nativeRAWSource,
                     rawDevelopSettings: presenter.document.rawSettings,
-                    requiresNativeRAWEngine: appSettings.forceNativeRAWEngine
+                    requiresNativeRAWEngine: appSettings.forceNativeRAWEngine,
+                    layers: layers
                 )
             },
             persistSettings: { [weak presenter] settings in

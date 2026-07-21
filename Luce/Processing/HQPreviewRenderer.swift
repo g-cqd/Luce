@@ -47,6 +47,7 @@ actor HQPreviewRenderer {
             lhs.sourceRect == rhs.sourceRect
                 && lhs.pixelSize == rhs.pixelSize
                 && lhs.snapshot == rhs.snapshot
+                && lhs.layers == rhs.layers
                 && lhs.sourceGeneration == rhs.sourceGeneration
                 && lhs.isHDR == rhs.isHDR
                 && lhs.targetHeadroom == rhs.targetHeadroom
@@ -57,8 +58,16 @@ actor HQPreviewRenderer {
         let sourceRect: CGRect
         /// Target output size in device pixels.
         let pixelSize: CGSize
-        /// Edit parameters to apply.
+        /// The **base** edit — drives RAW develop and the terminal frame stage,
+        /// and (when `layers` is nil) the whole flat effect chain.
         let snapshot: EditSnapshot
+
+        /// The generic edit-layer stack to composite for the zoomed crop (design
+        /// §4). `nil` / a lone base layer renders the exact flat `snapshot` path
+        /// (byte-identical to the pre-layers HQ overlay); a 2+ layer stack
+        /// composites the whole stack through the same `PipelineExecutor.run`
+        /// path the live canvas and export use.
+        let layers: [EditLayer]?
         /// Bumped by the owning session whenever the source CIImage is
         /// materially replaced (photo install, RAW redecode). Doubles
         /// as the source-texture cache key.
@@ -86,7 +95,8 @@ actor HQPreviewRenderer {
             sourceGeneration: UInt64,
             isHDR: Bool = false,
             targetHeadroom: CGFloat = 1.0,
-            depthData: DepthData? = nil
+            depthData: DepthData? = nil,
+            layers: [EditLayer]? = nil
         ) {
             self.sourceRect = sourceRect
             self.pixelSize = pixelSize
@@ -95,6 +105,7 @@ actor HQPreviewRenderer {
             self.isHDR = isHDR
             self.targetHeadroom = targetHeadroom
             self.depthData = depthData
+            self.layers = layers
         }
     }
 
@@ -199,7 +210,8 @@ actor HQPreviewRenderer {
             inputTexture: inputTexture,
             snapshot: request.snapshot,
             depthData: request.depthData,
-            referenceDiagonal: fullImageDiagonal
+            referenceDiagonal: fullImageDiagonal,
+            layers: request.layers
         )
 
         // Drop the result if a newer request arrived while we were rendering.
