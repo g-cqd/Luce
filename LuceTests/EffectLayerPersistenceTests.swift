@@ -3,47 +3,58 @@ import Testing
 
 @testable import Luce
 
-/// Persistence + backward-compat for the effect-layer axis added to
-/// `PhotoEdit` in Slice 2 (design `Docs/Design/EffectLayerSystem.md`, §6).
+/// Persistence + backward-compat for the **generic** edit-layer stack on
+/// `PhotoEdit` (design `Docs/Design/EffectLayerSystem.md`, §6).
 ///
-/// `layers` is an **optional sibling** to the flat `snapshot`, so:
-///   - a stack round-trips through `Codable` preserving order / kind / enabled /
-///     opacity / blend (and identity);
-///   - a **legacy** blob written before the axis existed (only a `snapshot`
-///     key) decodes to `layers == nil` with no decoder change and no schema
-///     bump — the additive forward-compat contract the codebase already relies
-///     on — and the load path migrates that `nil` to `defaultStack(for:)`
-///     (proven byte-identical to the flat chain in `EffectLayerExecutionTests`).
+/// The generic `layers: [EditLayer]?` is a schema-versioned sibling of the flat
+/// `snapshot`:
+///   - a generic stack round-trips through `Codable` preserving order / name /
+///     enabled / opacity / blend / snapshot / identity, and encode writes
+///     `schemaVersion == 2`;
+///   - a **legacy** flat blob (only a `snapshot` key, no `schemaVersion`) decodes
+///     to `layers == nil` and migrates to a single base layer on load
+///     (byte-identical to the flat chain — `EffectLayerExecutionTests`);
+///   - a **v1 per-effect-kind** blob (the superseded shape: `layers` present but
+///     no `schemaVersion`) is *dropped* to `nil` on decode and likewise migrates
+///     to a base layer, so an old on-disk edit still loads and renders identically.
 @Suite("EffectLayer Persistence")
 struct EffectLayerPersistenceTests {
-    // MARK: - Explicit stack round-trip
+    // MARK: - Explicit generic stack round-trip
 
-    @Test("A PhotoEdit with an explicit layer stack round-trips through Codable")
+    @Test("A PhotoEdit with an explicit generic layer stack round-trips through Codable")
     func explicitStackRoundTrips() throws {
         let layers = [
-            EffectLayer(kind: .tone, isEnabled: true, opacity: 1, blendMode: .normal),
-            EffectLayer(kind: .vignette, isEnabled: false, opacity: 1, blendMode: .normal),
-            EffectLayer(kind: .grain, isEnabled: true, opacity: 1, blendMode: .normal),
+            EditLayer(name: "Base", snapshot: EditSnapshot(exposure: 0.5)),
+            EditLayer(name: "Glow", snapshot: EditSnapshot(halation: 0.4), opacity: 0.6, blendMode: .screen),
+            EditLayer(name: "Grain", snapshot: EditSnapshot(grainIntensity: 0.3), isEnabled: false),
         ]
         let edit = PhotoEdit(snapshot: EditSnapshot(exposure: 0.5), layers: layers)
 
         let data = try JSONEncoder().encode(edit)
         let decoded = try JSONDecoder().decode(PhotoEdit.self, from: data)
 
-        // Whole-value equality (snapshot + layers) round-trips.
         #expect(decoded == edit)
-        // And each layer field is preserved explicitly: order, kind, enabled,
-        // opacity, blend — plus the stable identity.
-        #expect(decoded.layers?.map(\.kind) == [.tone, .vignette, .grain])
-        #expect(decoded.layers?.map(\.isEnabled) == [true, false, true])
-        #expect(decoded.layers?.map(\.opacity) == [1, 1, 1])
-        #expect(decoded.layers?.map(\.blendMode) == [.normal, .normal, .normal])
+        #expect(decoded.layers?.map(\.name) == ["Base", "Glow", "Grain"])
+        #expect(decoded.layers?.map(\.isEnabled) == [true, true, false])
+        #expect(decoded.layers?.map(\.opacity) == [1, 0.6, 1])
+        #expect(decoded.layers?.map(\.blendMode) == [.normal, .screen, .normal])
         #expect(decoded.layers?.map(\.id) == layers.map(\.id))
+        #expect(decoded.layers?[1].snapshot.halation == 0.4)
     }
 
-    @Test("A layer stack round-trips inside a preset's transfer.edit")
+    @Test("Encoding a PhotoEdit writes schemaVersion == 2")
+    func encodeWritesSchemaVersion() throws {
+        let data = try JSONEncoder().encode(PhotoEdit(snapshot: EditSnapshot(exposure: 0.2)))
+        let json = try #require(String(data: data, encoding: .utf8))
+        #expect(json.contains("\"schemaVersion\":2"))
+    }
+
+    @Test("A generic stack round-trips inside a preset's transfer.edit")
     func presetStackRoundTrips() throws {
-        let layers = [EffectLayer(kind: .tone), EffectLayer(kind: .halation)]
+        let layers = [
+            EditLayer(name: "Base", snapshot: EditSnapshot(exposure: 0.3)),
+            EditLayer(name: "Punch", snapshot: EditSnapshot(contrast: 0.5), blendMode: .overlay),
+        ]
         let preset = PhotoEditPreset(
             name: "Layered",
             transfer: PhotoEditTransfer(
@@ -54,17 +65,17 @@ struct EffectLayerPersistenceTests {
         let decoded = try JSONDecoder().decode(PhotoEditPreset.self, from: data)
 
         #expect(decoded == preset)
-        #expect(decoded.transfer.edit.layers?.map(\.kind) == [.tone, .halation])
+        #expect(decoded.transfer.edit.layers?.map(\.name) == ["Base", "Punch"])
+        #expect(decoded.transfer.edit.layers?.last?.blendMode == .overlay)
     }
 
-    // MARK: - Legacy backward-compat (no `layers` key on disk)
+    // MARK: - Legacy backward-compat
 
-    @Test("A legacy PhotoEdit blob with no layers key decodes to nil")
-    func legacyEditDecodesToNilLayers() throws {
-        // Reconstruct a pre-slice on-disk shape: an object with ONLY a
-        // `snapshot` key (the layer axis did not exist), built independently of
-        // the current encoder so the fixture cannot silently track a schema
-        // change.
+    @Test("A legacy flat PhotoEdit blob (no layers, no schemaVersion) decodes to nil")
+    func legacyFlatEditDecodesToNilLayers() throws {
+        // A pre-rework on-disk shape: an object with ONLY a `snapshot` key, built
+        // independently of the current encoder so the fixture can't silently
+        // track a schema change.
         let snapshot = EditSnapshot(exposure: 0.7, vignetteIntensity: 0.6)
         let snapshotData = try JSONEncoder().encode(snapshot)
         let snapshotObject = try JSONSerialization.jsonObject(with: snapshotData)
@@ -75,28 +86,37 @@ struct EffectLayerPersistenceTests {
 
         #expect(decoded.layers == nil)
         #expect(decoded.snapshot == snapshot)
+        // Migrates to a single base layer carrying the flat snapshot.
+        #expect(decoded.migratedBaseStack().count == 1)
+        #expect(decoded.migratedBaseStack().first?.snapshot == snapshot)
     }
 
-    @Test("A legacy preset blob with no layers key in transfer.edit decodes to nil")
-    func legacyPresetDecodesToNilLayers() throws {
-        // A preset whose edit was written before the axis: its `transfer.edit`
-        // has no `layers` key.
-        let preset = PhotoEditPreset(
-            name: "Legacy",
-            transfer: PhotoEditTransfer(edit: PhotoEdit(snapshot: EditSnapshot(exposure: 0.4)))
-        )
-        let data = try JSONEncoder().encode(preset)
-        // The encoder omits the nil optional (encodeIfPresent), so the wire
-        // bytes carry no `layers` key — exactly the legacy shape.
-        let json = try #require(String(data: data, encoding: .utf8))
-        #expect(!json.contains("\"layers\""))
+    @Test("A v1 per-effect-kind blob (layers present, no schemaVersion) drops to nil and migrates")
+    func v1PerKindLayersDropToNilAndMigrate() throws {
+        // The *superseded* per-kind on-disk shape: a `layers` array of
+        // `{id, kind, isEnabled, opacity, blendMode}` and NO `schemaVersion`.
+        // Built via JSONSerialization so it is independent of the current model.
+        let snapshot = EditSnapshot(exposure: 0.4, vignetteIntensity: 0.5)
+        let snapshotObject = try JSONSerialization.jsonObject(
+            with: try JSONEncoder().encode(snapshot))
+        let perKindLayers: [[String: Any]] = [
+            ["id": UUID().uuidString, "kind": "tone", "isEnabled": true, "opacity": 1, "blendMode": "normal"],
+            ["id": UUID().uuidString, "kind": "vignette", "isEnabled": true, "opacity": 1, "blendMode": "normal"],
+        ]
+        let v1Object: [String: Any] = ["snapshot": snapshotObject, "layers": perKindLayers]
+        let v1Data = try JSONSerialization.data(withJSONObject: v1Object)
 
-        let decoded = try JSONDecoder().decode(PhotoEditPreset.self, from: data)
-        #expect(decoded.transfer.edit.layers == nil)
-        #expect(decoded == preset)
+        let decoded = try JSONDecoder().decode(PhotoEdit.self, from: v1Data)
+
+        // The per-kind payload is dropped (no v2 tag); the flat snapshot survives
+        // and migrates to a single base layer that renders identically.
+        #expect(decoded.layers == nil)
+        #expect(decoded.snapshot == snapshot)
+        #expect(decoded.migratedBaseStack().count == 1)
+        #expect(decoded.migratedBaseStack().first?.snapshot == snapshot)
     }
 
-    @Test("A default PhotoEdit encodes without a layers key (byte-stable legacy shape)")
+    @Test("A base-only edit omits the layers key on encode")
     func nilLayersOmitsKeyOnEncode() throws {
         let data = try JSONEncoder().encode(PhotoEdit(snapshot: EditSnapshot(exposure: 1.0)))
         let json = try #require(String(data: data, encoding: .utf8))
@@ -105,7 +125,7 @@ struct EffectLayerPersistenceTests {
 
     // MARK: - Store round-trip preserves the stack
 
-    @Test("PhotoEditStore round-trips an edit carrying an explicit stack")
+    @Test("PhotoEditStore round-trips an edit carrying a generic stack")
     func storeRoundTripsStack() async throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -115,12 +135,16 @@ struct EffectLayerPersistenceTests {
         let store = PhotoEditStore(url: url)
         let edit = PhotoEdit(
             snapshot: EditSnapshot(exposure: 0.5, vignetteIntensity: 0.6),
-            layers: [EffectLayer(kind: .tone), EffectLayer(kind: .vignette)]
+            layers: [
+                EditLayer(name: "Base", snapshot: EditSnapshot(exposure: 0.5, vignetteIntensity: 0.6)),
+                EditLayer(name: "Bloom", snapshot: EditSnapshot(halation: 0.5), opacity: 0.7, blendMode: .screen),
+            ]
         )
         try await store.save(edit, for: "photo:layers")
 
         let reloaded = await PhotoEditStore(url: url).edit(for: "photo:layers")
         #expect(reloaded == edit)
-        #expect(reloaded?.layers?.map(\.kind) == [.tone, .vignette])
+        #expect(reloaded?.layers?.map(\.name) == ["Base", "Bloom"])
+        #expect(reloaded?.layers?.last?.opacity == 0.7)
     }
 }

@@ -65,25 +65,27 @@ enum PipelineExecutor {
     ///     texture's own diagonal (the coordinator's only mode, and the
     ///     full-frame base/export default).
     ///
-    /// `layers` is the effect-layer system's opt-in (design
-    /// `Docs/Design/EffectLayerSystem.md`, §4.2):
-    ///   - `nil` (both production call sites, this slice): run the legacy flat
-    ///     `effects` chain, unchanged and byte-for-byte as before.
-    ///   - non-`nil`: run the ordered `[EffectLayer]` instead — each layer's
-    ///     ``EffectKind`` is resolved to its effect via ``EffectRegistry`` and
-    ///     applied in order, gated first by `layer.isEnabled` then by the
-    ///     effect's own `isActive(for:)`. A layer at full opacity /
-    ///     ``BlendMode/normal`` takes the **fast path** (its output becomes the
-    ///     next input, exactly like the flat chain), so
-    ///     ``EffectRegistry/defaultStack()`` renders byte-identically to the
-    ///     flat path. A layer with non-default opacity or blend
-    ///     (``EffectLayer/requiresCompositing``) instead renders its effect into
-    ///     a fresh texture and composites it onto the accumulator via the
-    ///     `layer_composite` kernel (design §4.3) — one extra dispatch, paid only
-    ///     by that layer.
+    /// `layers` is the **generic** edit-layer stack (design
+    /// `Docs/Design/EffectLayerSystem.md`, §4):
+    ///   - `nil`: run the legacy flat `effects` chain against `snapshot`,
+    ///     unchanged and byte-for-byte as before (test / direct-construction
+    ///     call sites, and the RAW-develop-only baseline).
+    ///   - non-`nil`: run the ordered `[EditLayer]`. Each layer runs the **whole**
+    ///     `effects` chain against **its own** `layer.snapshot` (the base layer on
+    ///     the RAW-developed `inputTexture`, every higher layer on the composite
+    ///     beneath it), then composites its result over the accumulator via its
+    ///     opacity + blend. A layer at full opacity / ``BlendMode/normal`` takes
+    ///     the **fast path** (its chain output *becomes* the accumulator, exactly
+    ///     like the flat chain), so a lone base layer carrying the flat snapshot
+    ///     renders byte-identically to the flat path. A layer that
+    ///     ``EditLayer/requiresCompositing`` mixes its output over the accumulator
+    ///     through the `layer_composite` kernel (design §4.3) — one extra dispatch
+    ///     per compositing layer.
     ///
-    /// The terminal `frames` stage runs identically in both modes — frames are
-    /// not layer kinds this slice (design §4.4).
+    /// `snapshot` drives the terminal `frames` stage in both modes: the caller
+    /// passes the **base** layer's snapshot, so frames are a whole-image terminal
+    /// property of the base (design §4.4), and a lone base layer reproduces
+    /// today's terminal frame render exactly.
     nonisolated static func run(
         inputTexture: MTLTexture,
         snapshot: EditSnapshot,
@@ -92,7 +94,7 @@ enum PipelineExecutor {
         metal: MetalContext,
         depthData: DepthData?,
         referenceDiagonal: Float? = nil,
-        layers: [EffectLayer]? = nil,
+        layers: [EditLayer]? = nil,
         heapCapacity: Int = PipelineExecutor.heapCapacity
     ) async throws -> CIImage {
         let commandBuffer = try metal.makeCommandBuffer()
@@ -126,42 +128,47 @@ enum PipelineExecutor {
         var current = inputTexture
 
         if let layers {
-            // Layered path (design §4.2). For the default stack — every layer
-            // enabled, opacity 1, blend `.normal` — every layer takes the fast
-            // path below, so this loop issues exactly the same `apply` /
-            // `releaseAll` sequence as the flat `effects` loop and renders
-            // byte-identically. It diverges only when a layer is reordered,
-            // duplicated, disabled, or given a non-default opacity / blend.
+            // Generic layered path (design §4). The accumulator starts as the
+            // RAW-developed `inputTexture`. Each enabled layer runs the **whole**
+            // effect chain against **its own** snapshot on the accumulator beneath
+            // it, then composites its result over that accumulator via opacity +
+            // blend.
+            //
+            // Byte-identity anchor: a lone base layer at opacity 1 / `.normal`
+            // carrying the flat snapshot runs the same `effects` in the same order
+            // with the same per-effect `releaseAll(except:)` granularity as the
+            // flat branch below, and takes the fast path (its chain output becomes
+            // the accumulator), so the two render byte-for-byte identically.
             for layer in layers {
                 guard layer.isEnabled else { continue }
-                // Terminal (frame) kinds never run through the effect loop — they
-                // extend the canvas and composite in the terminal `frames` stage
-                // below (design §4.4). The stack may carry a frame layer for the
-                // UI, but its execution stays terminal, so skip it here (and never
-                // resolve it via `EffectRegistry.makeEffect`, which precondition-
-                // fails on terminal kinds). Frames also never expose opacity/blend
-                // in the UI, so nothing is lost by skipping them here.
-                guard !layer.kind.isTerminal else { continue }
-                let effect = EffectRegistry.makeEffect(for: layer.kind)
-                guard effect.isActive(for: snapshot) else { continue }
 
-                // The effect always renders into a fresh texture. `base` is the
-                // accumulator *before* this layer; `out` is the layer's effect
-                // output. Both stay live across the composite below.
+                // `base` is the accumulator *before* this layer; a compositing
+                // layer must keep it live across its whole chain because the
+                // `layer_composite` kernel reads it afterwards.
                 let base = current
-                let out = try effect.apply(input: base, snapshot: snapshot, context: context)
+                let compositing = layer.requiresCompositing
+                var chain = base
+                for effect in effects {
+                    guard effect.isActive(for: layer.snapshot) else { continue }
+                    chain = try effect.apply(input: chain, snapshot: layer.snapshot, context: context)
+                    // Alias consumed intermediates. For a fast-path layer keep
+                    // only the running output (identical to the flat branch); for
+                    // a compositing layer also keep `base` for the composite.
+                    if compositing {
+                        allocator.releaseAll(except: [chain, base])
+                    } else {
+                        allocator.releaseAll(except: chain)
+                    }
+                }
 
-                if layer.requiresCompositing {
-                    // Non-fast path (design §4.3): mix the layer output over the
-                    // accumulator with this layer's opacity + blend. One extra
-                    // dispatch, and only for a layer that actually uses a
-                    // non-default opacity/blend — the default stack pays nothing.
-                    // `base` and `out` are both read by the kernel, so neither can
-                    // be aliased until after it is encoded.
+                if compositing {
+                    // Non-fast path (design §4.3): mix this layer's chain output
+                    // over the accumulator with its opacity + blend. One extra
+                    // dispatch, paid only by a layer that actually composites.
                     let composited = try context.makeTemp()
                     try context.metal.dispatch(
                         functionName: "layer_composite",
-                        inputs: [base, out],
+                        inputs: [base, chain],
                         output: composited,
                         params: LayerCompositeParams(
                             opacity: max(0, min(layer.opacity, 1)),
@@ -172,8 +179,8 @@ enum PipelineExecutor {
                     current = composited
                 } else {
                     // Fast path — byte-identical to the flat chain: the layer's
-                    // output simply becomes the next input, no composite dispatch.
-                    current = out
+                    // chain output simply becomes the accumulator.
+                    current = chain
                 }
                 allocator.releaseAll(except: current)
             }

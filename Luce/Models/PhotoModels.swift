@@ -85,40 +85,89 @@ nonisolated struct PhotoAsset: Sendable, Equatable, Codable, Identifiable {
 }
 
 nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
+    /// The **base** (bottom) layer's edit — the flat snapshot that drives the
+    /// single RAW develop and is `layers[0]`'s content. Every non-layer consumer
+    /// (RAW build, `apply(to:)`, export, rebase) reads the whole edit through
+    /// here, so `snapshot == layers?.first?.snapshot` is the intended invariant
+    /// (the document maintains it; back-compat migration seeds `layers` from it).
     var snapshot: EditSnapshot = .identity
 
-    /// The reorderable effect stack (design `Docs/Design/EffectLayerSystem.md`,
-    /// §3.2 / §6). An **optional sibling** to the flat `snapshot`, added in
-    /// Slice 2:
+    /// The reorderable **generic** edit stack (design
+    /// `Docs/Design/EffectLayerSystem.md`, §3.2 / §6) — the user-redesigned model
+    /// that supersedes the per-effect-kind `EffectLayer`. Each ``EditLayer``
+    /// carries a *full* ``EditSnapshot``; the executor runs the whole effect
+    /// chain per layer and composites via opacity/blend (design §4).
     ///
-    ///   - `nil` on disk means a **legacy** edit written before the layer axis
-    ///     existed. Because the property is `Optional`, the synthesized
-    ///     `Decodable` uses `decodeIfPresent`, so a `PhotoEdits.json` /
-    ///     `Presets.json` blob lacking the `layers` key decodes to `nil` with
-    ///     no decoder change and no schema-version bump (matching the codebase's
-    ///     existing additive forward-compat contract). The load path migrates
-    ///     `nil → EffectRegistry.defaultStack(for:)` (`ImageDocument`), which
-    ///     renders **byte-identically** to the pre-slice flat chain.
-    ///   - non-`nil` is the persisted ordered stack; encoding omits the key when
-    ///     `nil` (synthesized `encodeIfPresent`), so a neutral legacy edit stays
-    ///     byte-for-byte its old JSON.
+    ///   - `nil` on disk means a **legacy** edit: either a flat edit written
+    ///     before the layer axis, or the superseded per-effect-kind layer shape
+    ///     (a v1 blob). Both migrate to a single base layer on load
+    ///     (``migratedBaseStack()`` / `ImageDocument.migrateLayers`), rendering
+    ///     **byte-identically** to the pre-rework flat chain.
+    ///   - non-`nil` is the persisted generic stack (`layers[0]` = base).
     ///
-    /// RAW develop, source metadata, and global tone stay on `snapshot`; only
-    /// the Metal effect chain is layered (§3.1). Not yet diff/rebased for
-    /// presets (O-5, Slice 5): `rebased(from:to:)` drops it.
-    var layers: [EffectLayer]? = nil
+    /// The per-kind → generic content change is versioned by
+    /// ``schemaVersion``/``currentSchemaVersion``: a v1 `layers` payload (per-kind
+    /// shape) is dropped on decode and re-migrated to a base layer, so an old
+    /// on-disk edit still loads and renders identically.
+    var layers: [EditLayer]? = nil
 
     static let identity = PhotoEdit()
 
-    init(snapshot: EditSnapshot = .identity, layers: [EffectLayer]? = nil) {
+    /// The current persisted schema version. `1` = pre-rework (flat, or per-kind
+    /// `layers`); `2` = generic `[EditLayer]` stack. Bumped for the layer-content
+    /// change (design §6). Not part of value equality — it is a wire-format tag,
+    /// written on encode and consulted on decode to gate the `layers` shape.
+    static let currentSchemaVersion = 2
+
+    init(snapshot: EditSnapshot = .identity, layers: [EditLayer]? = nil) {
         self.snapshot = snapshot
         self.layers = layers
     }
 
     @MainActor
-    init(parameters: EditParameters, layers: [EffectLayer]? = nil) {
+    init(parameters: EditParameters, layers: [EditLayer]? = nil) {
         self.snapshot = EditSnapshot(from: parameters)
         self.layers = layers
+    }
+
+    // MARK: - Codable (schema-versioned for the generic-layer migration)
+
+    private enum CodingKeys: String, CodingKey {
+        case snapshot, layers, schemaVersion
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.snapshot = try container.decodeIfPresent(EditSnapshot.self, forKey: .snapshot)
+            ?? .identity
+        // Absent `schemaVersion` ⇒ a pre-rework (v1) blob: it carries either no
+        // `layers` key (a flat edit) or the superseded per-effect-kind layer
+        // shape. Drop any v1 `layers` and migrate to a base layer on load — that
+        // base layer renders byte-identically to the flat `snapshot`, so old
+        // edits/presets keep looking exactly as before.
+        let version = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        if version >= 2 {
+            self.layers = try container.decodeIfPresent([EditLayer].self, forKey: .layers)
+        } else {
+            self.layers = nil
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(snapshot, forKey: .snapshot)
+        try container.encode(Self.currentSchemaVersion, forKey: .schemaVersion)
+        // Omit the key when `nil` (a base-only edit stays compact), matching the
+        // additive forward-compat convention.
+        try container.encodeIfPresent(layers, forKey: .layers)
+    }
+
+    /// The generic stack this edit renders — the persisted `layers` when present,
+    /// otherwise a single **base** layer synthesized from the flat `snapshot`
+    /// (the `nil → base` back-compat migration, design §2/§6). A base-only stack
+    /// renders byte-identically to the pre-rework flat chain.
+    func migratedBaseStack() -> [EditLayer] {
+        layers ?? [EditLayer(name: EditLayer.baseName, snapshot: snapshot)]
     }
 
     /// Copies fields from `snapshot` into `parameters`. With

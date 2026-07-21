@@ -88,42 +88,28 @@ final class ImageDocument {
     /// The editing parameters applied to this document.
     let parameters = EditParameters()
 
-    /// The document-owned reorderable **effect stack** — the source of truth
-    /// for the Metal effect portion of the render (design
-    /// `Docs/Design/EffectLayerSystem.md`, §3.2 / §8 decision B). Introduced in
-    /// Slice 2.
+    /// The document-owned reorderable **generic edit stack** — the source of
+    /// truth for the whole edit (design `Docs/Design/EffectLayerSystem.md`, §3/§8).
+    /// This is the user-redesigned model that supersedes the per-effect-kind
+    /// stack: each ``EditLayer`` carries a *full* ``EditSnapshot`` and the
+    /// executor runs the whole effect chain per layer, compositing via
+    /// opacity/blend.
     ///
-    /// In this slice the stack is a faithful, identity-stable **projection** of
-    /// the flat `parameters`: it is seeded on load (migrating a legacy
-    /// `nil`-layers edit to ``EffectRegistry/defaultStack(for:)``) and kept in
-    /// step with slider edits by ``refreshLayers()``, which reconciles rather
-    /// than blindly re-derives so a single edit stays one undo step. The flat
-    /// `parameters` continue to *drive* editing (RAW/global always, and the
-    /// implicit focused layer via the existing key-path bindings); the
-    /// canonical-swap live-sync — making the stack the only editable object with
-    /// a focused-layer write-back buffer — is deferred to Slice 3 (O-1). Every
-    /// enabled layer carries opacity 1 / `.normal` (the executor's byte-identical
-    /// fast path), so rendering this stack reproduces today's flat chain exactly.
-    private(set) var layers: [EffectLayer] = []
+    /// There is **always at least one** layer — the *base* (`layers[0]`), whose
+    /// develop drives the single sensor→RGB decode (design decision 1). The live
+    /// `parameters` buffer is the **focused** layer's editable view (see
+    /// ``focusedLayerID``): the section views bind to it via key paths, editing
+    /// writes back into the focused layer's snapshot (``commitFocusedEdits()``),
+    /// and focusing another layer loads its snapshot into the buffer
+    /// (``focusLayer(id:)``). A lone base layer whose snapshot is the flat
+    /// parameters renders **byte-identically** to the pre-rework flat chain.
+    private(set) var layers: [EditLayer] = []
 
-    /// Whether the user has engaged the layer panel this session — reordered,
-    /// added, or removed a layer, or toggled a layer's enable (Slice 3).
-    ///
-    /// While `false` the owned stack is a faithful **projection** of the flat
-    /// `parameters` and ``refreshLayers()`` keeps it in step (byte-identical to
-    /// today — the no-regression path when the panel is untouched). The first
-    /// manual mutation flips this `true`, after which the stack is
-    /// **canonical/user-curated** (design §8, decision B — the "canonical
-    /// swap"): ``refreshLayers()`` stops projecting so a manual order / add /
-    /// remove survives subsequent slider edits instead of being reconciled away.
-    ///
-    /// Session-local and deliberately **not** persisted: across a photo reload
-    /// the restored stack re-projects from the flat parameters. In the bridge
-    /// era the flat `EditParameters` still hold every effect's parameters, so a
-    /// curated *order* is a live-session refinement; making it durable waits on
-    /// the per-layer payloads of a later slice (the same-kind-shared-params
-    /// limitation, §5.1). Reset by a fresh photo load and by reset-to-baseline.
-    private(set) var layersUserCurated = false
+    /// The id of the layer whose snapshot the live `parameters` buffer currently
+    /// edits. Defaults to the base (`layers[0]`) on load. RAW controls are only
+    /// meaningful while the **base** is focused (design decision 1) — the panel
+    /// disables them otherwise, and the develop always reads the base's snapshot.
+    private(set) var focusedLayerID: EditLayer.ID?
 
     /// RAW development settings (CIRAWFilter-level adjustments).
     ///
@@ -161,17 +147,59 @@ final class ImageDocument {
 
     var capabilities: PhotoCapabilities { asset.capabilities }
 
-    /// The persistable/undoable edit: the flat `snapshot` plus the owned
-    /// effect `layers` (Slice 2). Carrying the stack here is what lets it ride
-    /// into `PhotoEdits.json` / `Presets.json` and into each undo entry
-    /// alongside the snapshot.
-    var photoEdit: PhotoEdit { PhotoEdit(parameters: parameters, layers: layers) }
+    /// The persistable/undoable edit: the **base** snapshot plus the whole
+    /// generic `layers` stack, with the currently-focused layer's snapshot
+    /// refreshed from the live `parameters` buffer. Carrying the stack here lets
+    /// it ride into `PhotoEdits.json` / `Presets.json` and into each undo entry;
+    /// `snapshot` is `layers[0].snapshot` (the base) so RAW-develop, export, and
+    /// rebase read the base edit (design decision 1).
+    var photoEdit: PhotoEdit {
+        let stack = layersFoldingFocusedEdits()
+        let base = stack.first?.snapshot ?? EditSnapshot(from: parameters)
+        return PhotoEdit(snapshot: base, layers: stack)
+    }
+
+    /// The index of the focused layer, or `0` (the base) when focus is unset or
+    /// dangling.
+    var focusedLayerIndex: Int {
+        guard let focusedLayerID,
+            let index = layers.firstIndex(where: { $0.id == focusedLayerID })
+        else { return 0 }
+        return index
+    }
+
+    /// Whether the **base** (bottom) layer is focused — the only layer whose RAW
+    /// develop is meaningful (design decision 1).
+    var isBaseFocused: Bool { focusedLayerIndex == 0 }
+
+    /// The owned stack with the focused layer's snapshot replaced by the live
+    /// `parameters` buffer. Pure — does **not** mutate `layers`; used to build
+    /// `photoEdit` so RAW/export/persist/undo always see the latest edit even
+    /// before ``commitFocusedEdits()`` runs.
+    private func layersFoldingFocusedEdits() -> [EditLayer] {
+        guard !layers.isEmpty else {
+            return [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
+        }
+        var stack = layers
+        stack[focusedLayerIndex].snapshot = EditSnapshot(from: parameters)
+        return stack
+    }
 
     // MARK: - Initialization
 
     /// Creates an empty document; populate via `load(from:)` or
-    /// `load(data:)`.
-    init() {}
+    /// `load(data:)`. Seeds a single **base** layer so the always-≥ 1-layer
+    /// invariant holds even before a photo is installed.
+    init() {
+        seedBaseLayer()
+    }
+
+    /// Seeds the owned stack with a single base layer from the current flat
+    /// parameters and focuses it. The always-present base.
+    private func seedBaseLayer() {
+        layers = [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
+        focusedLayerID = layers[0].id
+    }
 
     /// Test helper: build a document directly from bytes.
     init(data: Data) {
@@ -496,14 +524,13 @@ final class ImageDocument {
         // resets return here, not to app defaults.
         baselineSnapshot = EditSnapshot(from: parameters)
 
-        // Seed the owned effect stack from the freshly-installed (load-time
-        // neutral) parameters. A neutral document migrates to an empty stack;
+        // Seed the owned stack with a single **base** layer carrying the
+        // load-time-neutral flat snapshot (design decision: always ≥ 1 layer).
         // `restorePersistedEditIfAvailable` re-migrates from the saved edit's
-        // `layers` (or `defaultStack(for:)` when it is a legacy nil) right
-        // after this.
-        layers = EffectRegistry.defaultStack(for: parameters)
-        // A freshly loaded photo starts in the projection regime.
-        layersUserCurated = false
+        // `layers` (or a base layer for a legacy nil) right after this. A lone
+        // base layer renders byte-identically to the pre-rework flat chain.
+        layers = [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
+        focusedLayerID = layers[0].id
     }
 
     /// Re-capture the baseline from the current parameters. Use after
@@ -513,141 +540,194 @@ final class ImageDocument {
         baselineSnapshot = EditSnapshot(from: parameters)
     }
 
-    // MARK: - Owned effect stack (design §3.2 / §8)
+    // MARK: - Owned generic edit stack (design §3 / §8)
 
     /// Migrates the owned `layers` from a decoded `PhotoEdit.layers`: use the
-    /// persisted stack when present, otherwise synthesize the implicit default
-    /// stack from the current (already-applied) flat `parameters`
-    /// (``EffectRegistry/defaultStack(for:)`` — the `nil → defaultStack`
-    /// back-compat migration, design §3.3 / §6). A migrated legacy edit's stack
-    /// is therefore exactly the derived default stack, so it renders
-    /// byte-identically to the pre-slice flat chain.
-    func migrateLayers(from persisted: [EffectLayer]?) {
-        layers = persisted ?? EffectRegistry.defaultStack(for: parameters)
-        // A fresh restore starts in the projection regime; the first manual
-        // layer-panel op re-arms `layersUserCurated`.
-        layersUserCurated = false
+    /// persisted generic stack when present, otherwise synthesize a single
+    /// **base** layer from the current (already-applied) flat `parameters` (the
+    /// `nil → base` back-compat migration, design §2/§6). A legacy edit therefore
+    /// migrates to one base layer that renders byte-identically to the flat chain.
+    /// Focus returns to the base.
+    func migrateLayers(from persisted: [EditLayer]?) {
+        if let persisted, !persisted.isEmpty {
+            layers = persisted
+        } else {
+            layers = [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
+        }
+        focusedLayerID = layers.first?.id
     }
 
     /// Replaces the owned stack wholesale — the undo/redo restore path
     /// (`EditorSession.applyHistorySnapshot`) reinstates the exact stored stack
-    /// (identity and all) so history round-trips the effect axis, not just the
-    /// snapshot.
-    func setLayers(_ newLayers: [EffectLayer]) {
-        layers = newLayers
+    /// so history round-trips the layer axis, not just the base snapshot. Never
+    /// installs an empty stack (always ≥ 1 layer); keeps focus valid.
+    func setLayers(_ newLayers: [EditLayer]) {
+        layers = newLayers.isEmpty
+            ? [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
+            : newLayers
+        // Refocus the base: history does not track focus, and the restore path
+        // loads the base snapshot into the `parameters` buffer, so focusing the
+        // base keeps buffer and focus consistent.
+        focusedLayerID = layers.first?.id
     }
 
-    /// Installs an applied **layered preset**'s ordered stack as the canonical,
-    /// user-curated source of truth (Slice 5, design §6). Unlike the projection
-    /// that ``refreshLayers()`` maintains, a preset's curated order / opacity /
-    /// blend must **survive** subsequent slider edits, so this marks the stack
-    /// `layersUserCurated` — ``refreshLayers()`` then no-ops and the executor
-    /// renders exactly the installed stack. RAW/global stay on the flat
-    /// `parameters` (the preset's flat fields are applied separately, §2.7). A
-    /// *legacy* (nil-layers) preset does **not** route here — it migrates via
-    /// ``migrateLayers(from:)`` and keeps projecting, so it renders identically
-    /// to the pre-layers flat chain.
-    func applyPresetLayers(_ newLayers: [EffectLayer]) {
-        layers = newLayers
-        layersUserCurated = true
+    /// Installs an applied **preset**'s generic stack (Slice 5, design §6). The
+    /// preset's higher layers install verbatim; the **base** layer's snapshot
+    /// follows the just-(mask-)applied flat `parameters` so a partial include
+    /// mask is respected and RAW-develop stays consistent. Focus returns to the
+    /// base. A *legacy* (nil-layers) preset routes through ``migrateLayers(from:)``
+    /// instead and installs a single base layer.
+    func applyPresetLayers(_ newLayers: [EditLayer]) {
+        guard !newLayers.isEmpty else {
+            migrateLayers(from: nil)
+            return
+        }
+        var stack = newLayers
+        stack[0].snapshot = EditSnapshot(from: parameters)
+        layers = stack
+        focusedLayerID = stack[0].id
     }
 
-    /// Reconciles the owned stack against the current flat `parameters` so it
-    /// stays faithful as the user edits sliders, **without** the identity churn
-    /// that would break undo granularity (see
-    /// ``EffectRegistry/reconciledStack(_:for:)``). Called at the single render
-    /// choke point (`EditorSession.enqueueCurrentSnapshot`) so the stack the
-    /// pipeline renders always matches the parameters being rendered — no
-    /// desync is possible. A no-op when the active set is unchanged (the
-    /// reconciled stack compares equal), so it never spuriously mutates
-    /// observable state or history.
-    func refreshLayers() {
-        // Once the user curates the stack (reorder / add / remove / toggle) it
-        // is canonical — re-projecting the flat active set would clobber their
-        // intent (reorder → back to `defaultOrder`, an added-but-neutral layer
-        // dropped, a removed-but-active kind re-added). So stop reconciling and
-        // let the owned order/membership drive the render (design §8, decision
-        // B). Until then, keep the identity-stable byte-identical projection.
-        guard !layersUserCurated else { return }
-        let reconciled = EffectRegistry.reconciledStack(
-            layers, for: EditSnapshot(from: parameters))
-        if reconciled != layers {
-            layers = reconciled
+    /// Writes the live `parameters` buffer back into the **focused** layer's
+    /// snapshot so the owned stack (which the pipeline renders) reflects the
+    /// latest edit. Called at the single render choke point
+    /// (`EditorSession.enqueueCurrentSnapshot`) so no buffer↔stack desync is
+    /// possible, and before any structural mutation so in-flight edits are not
+    /// lost. A no-op when the focused snapshot already equals the buffer.
+    func commitFocusedEdits() {
+        guard !layers.isEmpty else {
+            layers = [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
+            focusedLayerID = layers[0].id
+            return
+        }
+        let index = focusedLayerIndex
+        let live = EditSnapshot(from: parameters)
+        if layers[index].snapshot != live {
+            layers[index].snapshot = live
         }
     }
 
-    // MARK: - Layer-panel mutations (Slice 3)
+    // MARK: - Focus (the whole adjustment panel binds to the focused layer)
 
-    /// Reorders the owned stack from a SwiftUI `.onMove` (`fromOffsets` →
-    /// `toOffset`), pinning frames last (``EffectStackOps/move(_:fromOffsets:toOffset:)``,
-    /// design §4.4 / O-3), and marks the stack user-curated. The document is the
-    /// single writer, so the panel routes every reorder here. A no-op move (same
-    /// resulting order) leaves the stack — and the curated flag — untouched.
-    func moveLayers(fromOffsets: IndexSet, toOffset: Int) {
-        let moved = EffectStackOps.move(layers, fromOffsets: fromOffsets, toOffset: toOffset)
-        guard moved != layers else { return }
-        layers = moved
-        layersUserCurated = true
+    /// Focuses `id` for editing: writes the current buffer back to the
+    /// previously-focused layer, then loads the newly-focused layer's snapshot
+    /// into the live `parameters` buffer so every adjustment section edits *that*
+    /// layer (design §5.1). RAW controls are only meaningful when the base is
+    /// focused. Idempotent for the already-focused layer.
+    func focusLayer(id: EditLayer.ID) {
+        guard layers.contains(where: { $0.id == id }) else { return }
+        commitFocusedEdits()
+        focusedLayerID = id
+        if let layer = layers.first(where: { $0.id == id }) {
+            PhotoEdit(snapshot: layer.snapshot).apply(to: parameters)
+        }
     }
 
-    /// Adds a new enabled, full-opacity, `.normal`-blend layer for `kind`
-    /// (inserted before any terminal frame layer, ``EffectStackOps/insert(_:into:)``)
-    /// and returns it so the caller can focus it. Marks the stack user-curated.
+    // MARK: - Layer-panel mutations
+
+    /// Reorders the owned stack from a SwiftUI `.onMove` (`fromOffsets` →
+    /// `toOffset`). Commits in-flight buffer edits first so nothing is lost.
+    /// Reordering can change which layer is the base (index 0) — an intentional
+    /// consequence of a fully generic, freely-reorderable stack. A no-op move
+    /// leaves the stack untouched.
+    func moveLayers(fromOffsets: IndexSet, toOffset: Int) {
+        commitFocusedEdits()
+        let moved = EditLayerStackOps.move(layers, fromOffsets: fromOffsets, toOffset: toOffset)
+        guard moved != layers else { return }
+        layers = moved
+    }
+
+    /// Adds a new **neutral** generic layer (a load-time-neutral passthrough for
+    /// this photo, so it renders unchanged until edited), stacks it on top,
+    /// focuses it, and returns it. Commits in-flight buffer edits first.
     @discardableResult
-    func addLayer(_ kind: EffectKind) -> EffectLayer {
-        let layer = EffectLayer(kind: kind)
-        layers = EffectStackOps.insert(layer, into: layers)
-        layersUserCurated = true
+    func addLayer() -> EditLayer {
+        commitFocusedEdits()
+        let layer = EditLayer(name: "Layer \(layers.count + 1)", snapshot: baselineSnapshot)
+        layers.append(layer)
+        focusLayer(id: layer.id)
         return layer
     }
 
-    /// Removes the layer with `id` and marks the stack user-curated. A no-op
-    /// when `id` is absent.
-    func removeLayer(id: EffectLayer.ID) {
-        let removed = EffectStackOps.remove(id: id, from: layers)
-        guard removed != layers else { return }
-        layers = removed
-        layersUserCurated = true
+    /// Duplicates the focused layer (a fresh id, its snapshot/opacity/blend
+    /// copied), stacks the copy directly above it, focuses it, and returns it.
+    @discardableResult
+    func duplicateFocusedLayer() -> EditLayer? {
+        commitFocusedEdits()
+        let index = focusedLayerIndex
+        guard layers.indices.contains(index) else { return nil }
+        let source = layers[index]
+        let copy = EditLayer(
+            name: "\(source.name) copy",
+            snapshot: source.snapshot,
+            isEnabled: source.isEnabled,
+            opacity: source.opacity,
+            blendMode: source.blendMode
+        )
+        layers.insert(copy, at: index + 1)
+        focusLayer(id: copy.id)
+        return copy
     }
 
-    /// Flips a layer's `isEnabled` (the non-destructive, zero-GPU-cost bypass)
-    /// and marks the stack user-curated. A no-op when `id` is absent or already
-    /// at `isEnabled`.
-    func setLayerEnabled(id: EffectLayer.ID, isEnabled: Bool) {
-        let updated = EffectStackOps.setEnabled(id: id, isEnabled: isEnabled, in: layers)
+    /// Removes the layer with `id`, **never** emptying the stack (always ≥ 1
+    /// layer — design invariant). When the removed layer was focused, focus falls
+    /// back to the base and its snapshot is reloaded into the buffer. A no-op
+    /// when `id` is absent or it is the last remaining layer.
+    func removeLayer(id: EditLayer.ID) {
+        guard layers.count > 1, layers.contains(where: { $0.id == id }) else { return }
+        let wasFocused = focusedLayerID == id
+        commitFocusedEdits()
+        layers = EditLayerStackOps.remove(id: id, from: layers)
+        if wasFocused, let base = layers.first {
+            focusLayer(id: base.id)
+        } else if let focusedLayerID, !layers.contains(where: { $0.id == focusedLayerID }) {
+            self.focusedLayerID = layers.first?.id
+        }
+    }
+
+    /// Flips a layer's `isEnabled` (the non-destructive, zero-GPU-cost bypass). A
+    /// no-op when `id` is absent or already at `isEnabled`.
+    func setLayerEnabled(id: EditLayer.ID, isEnabled: Bool) {
+        commitFocusedEdits()
+        let updated = EditLayerStackOps.setEnabled(id: id, isEnabled: isEnabled, in: layers)
         guard updated != layers else { return }
         layers = updated
-        layersUserCurated = true
     }
 
-    /// Sets a layer's `opacity` (clamped `0…1`) and marks the stack
-    /// user-curated. A non-`1` value routes the layer through the
-    /// `layer_composite` kernel (design §4.3, Slice 4). A no-op when `id` is
-    /// absent or the value is unchanged.
-    func setLayerOpacity(id: EffectLayer.ID, opacity: Float) {
-        let updated = EffectStackOps.setOpacity(id: id, opacity: opacity, in: layers)
+    /// Sets a layer's `opacity` (clamped `0…1`). A non-`1` value routes the layer
+    /// through the `layer_composite` kernel (design §4.3). A no-op when `id` is
+    /// absent or unchanged.
+    func setLayerOpacity(id: EditLayer.ID, opacity: Float) {
+        commitFocusedEdits()
+        let updated = EditLayerStackOps.setOpacity(id: id, opacity: opacity, in: layers)
         guard updated != layers else { return }
         layers = updated
-        layersUserCurated = true
     }
 
-    /// Sets a layer's `blendMode` and marks the stack user-curated. Anything but
-    /// ``BlendMode/normal`` routes the layer through the `layer_composite` kernel
-    /// (design §4.3, Slice 4). A no-op when `id` is absent or unchanged.
-    func setLayerBlendMode(id: EffectLayer.ID, blendMode: BlendMode) {
-        let updated = EffectStackOps.setBlendMode(id: id, blendMode: blendMode, in: layers)
+    /// Sets a layer's `blendMode`. Anything but ``BlendMode/normal`` routes the
+    /// layer through the `layer_composite` kernel (design §4.3). A no-op when
+    /// `id` is absent or unchanged.
+    func setLayerBlendMode(id: EditLayer.ID, blendMode: BlendMode) {
+        commitFocusedEdits()
+        let updated = EditLayerStackOps.setBlendMode(id: id, blendMode: blendMode, in: layers)
         guard updated != layers else { return }
         layers = updated
-        layersUserCurated = true
     }
 
-    /// Returns the owned stack to the flat projection and clears the curated
-    /// flag, so ``refreshLayers()`` resumes projecting. Used by reset-to-baseline
-    /// — reset returns both the flat parameters and the layer axis to the
-    /// load-time projection.
-    func resetLayersToProjection() {
-        layersUserCurated = false
-        layers = EffectRegistry.defaultStack(for: parameters)
+    /// Renames a layer. A no-op when `id` is absent or unchanged.
+    func setLayerName(id: EditLayer.ID, name: String) {
+        let updated = EditLayerStackOps.setName(id: id, name: name, in: layers)
+        guard updated != layers else { return }
+        layers = updated
+    }
+
+    /// Resets the owned stack to a single **base** layer carrying the load-time
+    /// baseline snapshot — the reset-to-baseline path (reset returns both the
+    /// flat parameters and the layer axis to a single neutral base). Focus
+    /// returns to the base.
+    func resetToBaseLayer() {
+        layers = [EditLayer(name: EditLayer.baseName, snapshot: baselineSnapshot)]
+        focusedLayerID = layers[0].id
     }
 
     /// Re-decodes a RAW with updated ProRAW settings. `CIRAWFilter`

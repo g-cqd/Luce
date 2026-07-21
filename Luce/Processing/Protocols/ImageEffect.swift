@@ -86,6 +86,29 @@ nonisolated final class HeapTextureAllocator: Sendable {
         }
     }
 
+    /// Marks every tracked *heap* texture aliasable **except** those in `keep`.
+    ///
+    /// The multi-keep variant the generic layer executor needs: while a
+    /// compositing layer runs its effect chain, the accumulator beneath it must
+    /// stay live (the `layer_composite` kernel reads it) *alongside* the chain's
+    /// running output, so two textures survive each intra-chain release (design
+    /// §4.3). The single-keep overload above is the byte-identical fast path;
+    /// this one is used only when a layer actually composites.
+    nonisolated func releaseAll(except keep: [MTLTexture]) {
+        live.withLock { textures in
+            var next: [MTLTexture] = []
+            next.reserveCapacity(keep.count)
+            for texture in textures {
+                if keep.contains(where: { $0 === texture }) {
+                    next.append(texture)
+                } else if texture.heap != nil {
+                    texture.makeAliasable()
+                }
+            }
+            textures = next
+        }
+    }
+
     /// Test hook: count of textures currently tracked as live.
     nonisolated func liveCount() -> Int {
         live.withLock { $0.count }

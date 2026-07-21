@@ -54,51 +54,38 @@ final class AdjustmentPresenter {
         session.document.capabilities.supportsDepth || session.allowsDepthAIFallback
     }
 
-    // MARK: - Layer stack (Slice 3) — read-through
+    // MARK: - Generic layer stack — read-through
 
-    /// The document-owned effect stack, in execution order. Read-through so the
-    /// layer panel binds to a single source of truth (`@Observable` propagates
-    /// mutations). Writes go through the ops below, never by mutating this.
-    var layers: [EffectLayer] { session.document.layers }
+    /// The document-owned generic edit stack, in execution order (`layers[0]` =
+    /// base). Read-through so the layer panel binds to a single source of truth
+    /// (`@Observable` propagates mutations). Writes go through the ops below.
+    var layers: [EditLayer] { session.document.layers }
 
-    /// The id of the layer currently focused for editing, or `nil` when the
-    /// panel is in its normal tabbed mode. Selecting a row focuses it; the
-    /// adjustment panel then filters to that layer's kind (§5.1).
-    var focusedLayerID: EffectLayer.ID?
+    /// The id of the layer currently focused for editing — the layer whose full
+    /// snapshot the adjustment sections edit (design §5). Always non-nil once a
+    /// photo is loaded (the base is focused by default). Read-through to the
+    /// document, which owns focus because focus drives the `parameters` buffer.
+    var focusedLayerID: EditLayer.ID? { session.document.focusedLayerID }
 
-    /// The focused layer resolved against the live stack, or `nil` when nothing
-    /// is focused **or** the focused layer was removed out from under the focus
-    /// (so the panel falls back to the tabbed view without a dangling id).
-    var focusedLayer: EffectLayer? {
-        guard let focusedLayerID else { return nil }
-        return session.document.layers.first { $0.id == focusedLayerID }
+    /// The focused layer resolved against the live stack (or the base as a
+    /// fallback), or `nil` only for an empty document.
+    var focusedLayer: EditLayer? {
+        session.document.layers.first { $0.id == focusedLayerID }
+            ?? session.document.layers.first
     }
 
-    /// Effect kinds the user can add as new layers — every non-terminal
-    /// ``EffectKind`` (RAW is not a layer, §5.1; frames stay terminal and are
-    /// not addable this slice, §4.4). Ordered by the pipeline's default order so
-    /// the picker reads top-of-chain to bottom.
-    var addableKinds: [EffectKind] {
-        EffectRegistry.defaultOrder.filter { !$0.isTerminal }
-    }
+    /// Whether the **base** layer is focused — the only layer whose RAW develop
+    /// is meaningful (design decision 1). The panel gates the RAW section on this.
+    var isBaseFocused: Bool { session.document.isBaseFocused }
 
-    /// The parameter buffer the focused-layer editor reads and writes.
-    ///
-    /// **Bridge-era seam (design §5.1).** The layer system's end state points
-    /// each focused layer at its own typed parameter payload. In the bridge
-    /// there are no per-layer payloads yet, so the focused layer's buffer *is*
-    /// the document's flat `EditParameters` — the single slot per effect kind.
-    /// The section views' key paths (`\.grainIntensity`, …) therefore resolve
-    /// unchanged and need no edits, and re-pointing the factories here is
-    /// byte-identical for the default one-layer-per-kind stack.
-    ///
-    /// **Documented limitation (converges in a later slice).** Because every
-    /// layer of a given kind shares this one flat buffer, two layers of the
-    /// *same* kind edit the same parameters. Focus-to-edit is therefore correct
-    /// for the default stack (at most one layer per kind); it deliberately does
-    /// **not** fake per-layer isolation for duplicates. RAW / global state stays
-    /// on the flat `EditParameters` regardless (the `raw*` factories below are
-    /// intentionally not retargeted).
+    /// The parameter buffer the focused-layer editor reads and writes — the
+    /// document's live `EditParameters`, which now genuinely **is** the focused
+    /// layer's snapshot: focusing a layer loads its snapshot into the buffer
+    /// (`ImageDocument.focusLayer`), and editing writes back into that layer
+    /// (`ImageDocument.commitFocusedEdits`). Every adjustment section therefore
+    /// edits the focused layer's *full* edit (design §5.1). RAW controls stay
+    /// bound to the buffer too but are only meaningful on the base (the panel
+    /// disables them otherwise).
     private var focusedBuffer: EditParameters { session.document.parameters }
 
     // MARK: - Init
@@ -223,48 +210,58 @@ final class AdjustmentPresenter {
         }
     }
 
-    // MARK: - Layer stack (Slice 3) — focus + mutations
+    // MARK: - Generic layer stack — focus + mutations
 
-    /// Focuses a layer for editing: the panel filters its adjustment sections
-    /// to this layer's kind (§5.1). Idempotent for the already-focused layer.
-    func focus(_ id: EffectLayer.ID) {
-        focusedLayerID = id
+    /// Focuses a layer for editing: the whole adjustment panel now binds to this
+    /// layer's snapshot (design §5). Flushes any pending debounced commit for the
+    /// outgoing layer, then loads the newly-focused layer's snapshot into the
+    /// buffer (via the document). Idempotent for the already-focused layer.
+    /// Focus is not itself an edit — the stack content is unchanged — so the
+    /// re-enqueue and commit dedup against HEAD and add no undo step.
+    func focus(_ id: EditLayer.ID) {
+        guard id != session.document.focusedLayerID else { return }
+        undoController.cancelScheduledCommit()
+        commitCurrentSnapshotToHistory()
+        undoController.pendingKeyPath = nil
+        session.document.focusLayer(id: id)
+        session.enqueueCurrentSnapshot()
     }
 
-    /// Clears focus, returning the panel to its normal tabbed mode.
-    func clearFocus() {
-        focusedLayerID = nil
-    }
-
-    /// Adds a new layer for `kind`, focuses it, and records **exactly one** undo
-    /// step. A discrete gesture: cancels any pending debounced commit and
-    /// commits immediately (like a `Bool` toggle), so the add is atomic in
-    /// history. Re-render flows through the standard enqueue — the document's
-    /// canonical stack (now user-curated) drives the pipeline unchanged.
-    func addLayer(kind: EffectKind) {
+    /// Adds a new **neutral** layer, focuses it, and records **exactly one** undo
+    /// step. A discrete gesture: cancels any pending debounced commit and commits
+    /// immediately, so the add is atomic in history.
+    func addLayer() {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
-        let added = session.document.addLayer(kind)
-        focusedLayerID = added.id
+        session.document.addLayer()
         session.enqueueCurrentSnapshot()
         commitCurrentSnapshotToHistory()
     }
 
-    /// Removes a layer and records exactly one undo step. Clears focus when the
-    /// removed layer was the focused one so the panel doesn't dangle.
-    func removeLayer(_ id: EffectLayer.ID) {
+    /// Duplicates the focused layer, focuses the copy, and records exactly one
+    /// undo step.
+    func duplicateFocusedLayer() {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
-        if focusedLayerID == id { focusedLayerID = nil }
+        session.document.duplicateFocusedLayer()
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// Removes a layer and records exactly one undo step. The document refuses to
+    /// remove the last layer (always ≥ 1) and refocuses the base when the removed
+    /// layer was focused.
+    func removeLayer(_ id: EditLayer.ID) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
         session.document.removeLayer(id: id)
         session.enqueueCurrentSnapshot()
         commitCurrentSnapshotToHistory()
     }
 
     /// Reorders the stack from a SwiftUI `.onMove` and records exactly one undo
-    /// step. Frames stay pinned last (the document clamps via
-    /// ``EffectStackOps``). A no-op reorder pushes nothing (the resulting
-    /// `PhotoEdit` equals HEAD).
+    /// step. A no-op reorder pushes nothing (the resulting `PhotoEdit` equals
+    /// HEAD).
     func moveLayers(fromOffsets: IndexSet, toOffset: Int) {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
@@ -275,7 +272,7 @@ final class AdjustmentPresenter {
 
     /// Toggles a layer's enable (the non-destructive bypass) and records exactly
     /// one undo step.
-    func setLayerEnabled(_ id: EffectLayer.ID, _ isEnabled: Bool) {
+    func setLayerEnabled(_ id: EditLayer.ID, _ isEnabled: Bool) {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
         session.document.setLayerEnabled(id: id, isEnabled: isEnabled)
@@ -283,10 +280,19 @@ final class AdjustmentPresenter {
         commitCurrentSnapshotToHistory()
     }
 
-    /// Live binding for a layer's opacity slider (design §5.2, Slice 4). The
-    /// getter resolves against the live stack so the row always reflects the
-    /// committed value; the setter routes through ``setLayerOpacity(_:_:)``.
-    func layerOpacityBinding(for id: EffectLayer.ID) -> Binding<Float> {
+    /// Renames a layer and records exactly one undo step.
+    func setLayerName(_ id: EditLayer.ID, _ name: String) {
+        undoController.cancelScheduledCommit()
+        undoController.pendingKeyPath = nil
+        session.document.setLayerName(id: id, name: name)
+        session.enqueueCurrentSnapshot()
+        commitCurrentSnapshotToHistory()
+    }
+
+    /// Live binding for a layer's opacity slider. The getter resolves against the
+    /// live stack so the row always reflects the committed value; the setter
+    /// routes through ``setLayerOpacity(_:_:)``.
+    func layerOpacityBinding(for id: EditLayer.ID) -> Binding<Float> {
         Binding(
             get: { self.session.document.layers.first { $0.id == id }?.opacity ?? 1 },
             set: { self.setLayerOpacity(id, $0) }
@@ -294,12 +300,10 @@ final class AdjustmentPresenter {
     }
 
     /// Sets a layer's opacity from the per-layer slider. A **continuous drag**,
-    /// so it coalesces into exactly one undo step via the existing 100 ms
-    /// history debounce (design §7) — every mid-drag tick reschedules the pending
-    /// commit; the render re-enqueues live so the canvas tracks the drag. A
-    /// pending *parameter*-slider commit is flushed first so the two gestures
-    /// don't merge into one step.
-    func setLayerOpacity(_ id: EffectLayer.ID, _ opacity: Float) {
+    /// so it coalesces into exactly one undo step via the existing 100 ms history
+    /// debounce (design §7). A pending *parameter*-slider commit is flushed first
+    /// so the two gestures don't merge into one step.
+    func setLayerOpacity(_ id: EditLayer.ID, _ opacity: Float) {
         if undoController.pendingKeyPath != nil {
             undoController.cancelScheduledCommit()
             commitCurrentSnapshotToHistory()
@@ -311,21 +315,13 @@ final class AdjustmentPresenter {
     }
 
     /// Picks a layer's blend mode from the per-layer picker. A **discrete
-    /// gesture** (like toggle / reorder), so it commits **immediately** — exactly
-    /// one undo step (design §7).
-    func setLayerBlendMode(_ id: EffectLayer.ID, _ blendMode: BlendMode) {
+    /// gesture**, so it commits **immediately** — exactly one undo step (§7).
+    func setLayerBlendMode(_ id: EditLayer.ID, _ blendMode: BlendMode) {
         undoController.cancelScheduledCommit()
         undoController.pendingKeyPath = nil
         session.document.setLayerBlendMode(id: id, blendMode: blendMode)
         session.enqueueCurrentSnapshot()
         commitCurrentSnapshotToHistory()
-    }
-
-    /// The `AdjustmentCategory` whose section edits the focused layer's kind, or
-    /// `nil` when nothing is focused. Drives the panel's focused-editor section
-    /// filtering (§5.1).
-    var focusedCategory: AdjustmentCategory? {
-        focusedLayer.map { AdjustmentCategory(effectKind: $0.kind) }
     }
 
     // MARK: - Private scheduling

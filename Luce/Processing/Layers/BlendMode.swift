@@ -1,4 +1,4 @@
-/// How an ``EffectLayer``'s output is combined with the accumulator beneath it.
+/// How an ``EditLayer``'s output is combined with the accumulator beneath it.
 ///
 /// ``normal`` is a straight replacement — the layer's output *becomes* the next
 /// input, i.e. today's flat chain, which is what lets the implicit default stack
@@ -22,7 +22,7 @@
 ///   - ``subtract``  — `max(b − s, 0)`  (floored — no negative light)
 ///
 /// `String`-backed and `CaseIterable` for the same forward-compatibility and
-/// UI-enumeration reasons as ``EffectKind``: a new mode stays a safe raw string
+/// UI-enumeration reasons as ``EditLayer``: a new mode stays a safe raw string
 /// and the blend picker enumerates cases automatically.
 nonisolated enum BlendMode: String, Codable, CaseIterable, Sendable {
     /// Straight replacement — the layer output becomes the next input. The only

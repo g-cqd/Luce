@@ -6,16 +6,16 @@ import Testing
 
 @testable import Luce
 
-/// Layer-panel editing tests (design Slice 3): every reorder / add / remove /
-/// toggle is **exactly one undo step**, undo restores the prior stack, and
-/// focus-to-edit surfaces the right section while the factory writes reach the
-/// focused layer's buffer (the flat params in the bridge era, §5.1).
+/// Generic layer-panel editing tests (design §5): every add / duplicate / remove
+/// / reorder / toggle / blend / opacity is **exactly one undo step**, undo
+/// restores the prior stack, the stack is **never emptied** (always ≥ 1 base),
+/// and focusing a layer binds the whole adjustment panel to that layer's snapshot
+/// (edits write back to the focused layer; RAW stays meaningful only on the base).
 ///
-/// Driven on `TestClock` + `TaskProviderSpy` like the sibling history suite: the
-/// layer ops commit **immediately** (discrete gestures), so `onDidCommit` fires
-/// synchronously and no clock advance is needed; the persistence debounce each
-/// commit schedules parks on the virtual clock and is cancelled by the spy's
-/// teardown net.
+/// A fresh (un-installed) document already has one **base** layer, so counts
+/// start at 1 — the always-≥ 1 invariant. This is the intent-preserving
+/// adaptation of the superseded per-kind editing suite (where an empty document
+/// grew from zero and layers mapped to effect kinds).
 @Suite("Layer stack editing")
 @MainActor
 struct LayerStackEditingTests {
@@ -27,123 +27,163 @@ struct LayerStackEditingTests {
 
     // MARK: - Add
 
-    @Test func addLayerIsOneUndoStepAndFocusesIt() throws {
+    @Test func addLayerIsOneUndoStepFocusesItAndNeverEmpties() throws {
         let (vm, _, _) = makeViewModel()
+        // Always ≥ 1: a fresh document starts with the base layer.
+        #expect(vm.document.layers.count == 1)
+
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        vm.adjustments.addLayer(kind: .grain)
+        vm.adjustments.addLayer()
 
-        #expect(vm.document.layers.map(\.kind) == [.grain])
+        #expect(vm.document.layers.count == 2)
         #expect(recorder.count == 1)
-        #expect(recorder.last?.layers?.map(\.kind) == [.grain])
-        // The added layer is focused so the panel drops straight into its editor.
-        #expect(vm.adjustments.focusedLayerID == vm.document.layers.first?.id)
+        // The added layer is stacked on top and focused.
+        #expect(vm.adjustments.focusedLayerID == vm.document.layers.last?.id)
         #expect(vm.canUndo)
 
-        // A single undo removes it — proving exactly one step was recorded.
+        // A single undo removes it — back to the base (never empty).
         vm.undo()
-        #expect(vm.document.layers.isEmpty)
+        #expect(vm.document.layers.count == 1)
         #expect(vm.canUndo == false)
+    }
+
+    @Test func duplicateFocusedLayerIsOneUndoStep() throws {
+        let (vm, _, _) = makeViewModel()
+        vm.adjustments.addLayer()  // focuses the new layer
+        let source = try #require(vm.document.layers.last)
+
+        let recorder = CommitRecorder()
+        vm.undoController.onDidCommit = { recorder.record($0) }
+
+        vm.adjustments.duplicateFocusedLayer()
+
+        #expect(vm.document.layers.count == 3)
+        #expect(recorder.count == 1)
+        // The copy sits directly above its source and is focused.
+        #expect(vm.document.layers[2].name == "\(source.name) copy")
+        #expect(vm.adjustments.focusedLayerID == vm.document.layers[2].id)
     }
 
     // MARK: - Remove
 
     @Test func removeLayerIsOneUndoStepAndUndoRestores() throws {
         let (vm, _, _) = makeViewModel()
-        vm.adjustments.addLayer(kind: .tone)
-        vm.adjustments.addLayer(kind: .vignette)
-        let vignetteID = try #require(vm.document.layers.last?.id)
+        vm.adjustments.addLayer()
+        vm.adjustments.addLayer()
+        let topID = try #require(vm.document.layers.last?.id)
+        #expect(vm.document.layers.count == 3)
 
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        vm.adjustments.removeLayer(vignetteID)
+        vm.adjustments.removeLayer(topID)
 
-        #expect(vm.document.layers.map(\.kind) == [.tone])
+        #expect(vm.document.layers.count == 2)
         #expect(recorder.count == 1)
 
         vm.undo()
-        #expect(vm.document.layers.map(\.kind) == [.tone, .vignette])
+        #expect(vm.document.layers.count == 3)
+        #expect(vm.document.layers.last?.id == topID)
+    }
+
+    @Test func removingTheLastLayerIsRejectedWithNoUndoStep() throws {
+        let (vm, _, _) = makeViewModel()
+        let baseID = try #require(vm.document.layers.first?.id)
+        #expect(vm.document.layers.count == 1)
+
+        // Establish the undo HEAD at the current (base-layer) state, exactly as a
+        // real session's `onDocumentInstalled` seeds it — so a subsequent no-op
+        // gesture has an equal HEAD to dedup against.
+        vm.adjustments.commitCurrentSnapshotToHistory()
+
+        let recorder = CommitRecorder()
+        vm.undoController.onDidCommit = { recorder.record($0) }
+
+        // The document refuses to remove the last remaining layer (always ≥ 1);
+        // the resulting no-op edit dedups against HEAD → no undo step.
+        vm.adjustments.removeLayer(baseID)
+
+        #expect(vm.document.layers.count == 1)
+        #expect(recorder.count == 0)
     }
 
     // MARK: - Reorder
 
     @Test func reorderIsOneUndoStepAndUndoRestoresOrder() throws {
         let (vm, _, _) = makeViewModel()
-        vm.adjustments.addLayer(kind: .tone)
-        vm.adjustments.addLayer(kind: .vignette)
+        vm.adjustments.addLayer()
+        vm.adjustments.addLayer()
+        let order = vm.document.layers.map(\.id)
 
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        // Drag the vignette (index 1) to the front.
-        vm.adjustments.moveLayers(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+        // Drag the top layer (index 2) to index 1.
+        vm.adjustments.moveLayers(fromOffsets: IndexSet(integer: 2), toOffset: 1)
 
-        #expect(vm.document.layers.map(\.kind) == [.vignette, .tone])
+        #expect(vm.document.layers.map(\.id) == [order[0], order[2], order[1]])
         #expect(recorder.count == 1)
 
         vm.undo()
-        #expect(vm.document.layers.map(\.kind) == [.tone, .vignette])
+        #expect(vm.document.layers.map(\.id) == order)
     }
 
     // MARK: - Toggle
 
     @Test func toggleEnableIsOneUndoStepAndUndoRestores() throws {
         let (vm, _, _) = makeViewModel()
-        vm.adjustments.addLayer(kind: .grain)
-        let grainID = try #require(vm.document.layers.first?.id)
+        vm.adjustments.addLayer()
+        let topID = try #require(vm.document.layers.last?.id)
 
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        vm.adjustments.setLayerEnabled(grainID, false)
+        vm.adjustments.setLayerEnabled(topID, false)
 
-        #expect(vm.document.layers.first?.isEnabled == false)
+        #expect(vm.document.layers.last?.isEnabled == false)
         #expect(recorder.count == 1)
 
         vm.undo()
-        #expect(vm.document.layers.first?.isEnabled == true)
+        #expect(vm.document.layers.last?.isEnabled == true)
     }
 
-    // MARK: - Blend pick (discrete → immediate one step, Slice 4)
+    // MARK: - Blend pick (discrete → immediate one step)
 
     @Test func blendModePickIsOneUndoStepAndUndoRestores() throws {
         let (vm, _, _) = makeViewModel()
-        vm.adjustments.addLayer(kind: .grain)
-        let grainID = try #require(vm.document.layers.first?.id)
+        vm.adjustments.addLayer()
+        let topID = try #require(vm.document.layers.last?.id)
 
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        // A discrete pick commits immediately — exactly one step.
-        vm.adjustments.setLayerBlendMode(grainID, .multiply)
+        vm.adjustments.setLayerBlendMode(topID, .multiply)
 
-        #expect(vm.document.layers.first?.blendMode == .multiply)
-        #expect(vm.document.layers.first?.requiresCompositing == true)
+        #expect(vm.document.layers.last?.blendMode == .multiply)
+        #expect(vm.document.layers.last?.requiresCompositing == true)
         #expect(recorder.count == 1)
-        #expect(recorder.last?.layers?.first?.blendMode == .multiply)
+        #expect(recorder.last?.layers?.last?.blendMode == .multiply)
 
         vm.undo()
-        #expect(vm.document.layers.first?.blendMode == .normal)
+        #expect(vm.document.layers.last?.blendMode == .normal)
     }
 
-    // MARK: - Opacity drag (continuous → debounced one step, Slice 4)
+    // MARK: - Opacity drag (continuous → debounced one step)
 
     @Test func opacityDragIsOneDebouncedUndoStepAndUndoRestores() async throws {
         let (vm, clock, _) = makeViewModel()
-        vm.adjustments.addLayer(kind: .grain)
-        let grainID = try #require(vm.document.layers.first?.id)
+        vm.adjustments.addLayer()
+        let topID = try #require(vm.document.layers.last?.id)
 
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        // Simulate a continuous drag — several ticks in quick succession. Each
-        // reschedules the pending history commit, so they coalesce into one step.
-        vm.adjustments.setLayerOpacity(grainID, 0.8)
-        vm.adjustments.setLayerOpacity(grainID, 0.6)
-        vm.adjustments.setLayerOpacity(grainID, 0.5)
-        #expect(vm.document.layers.first?.opacity == 0.5)  // live-mutated immediately
+        vm.adjustments.setLayerOpacity(topID, 0.8)
+        vm.adjustments.setLayerOpacity(topID, 0.6)
+        vm.adjustments.setLayerOpacity(topID, 0.5)
+        #expect(vm.document.layers.last?.opacity == 0.5)  // live-mutated immediately
         #expect(recorder.count == 0)  // …but not yet committed
 
         try await clock.waitForSleepers()
@@ -151,86 +191,66 @@ struct LayerStackEditingTests {
         try await recorder.waitForNext()
 
         #expect(recorder.count == 1)  // one debounced step for the whole drag
-        #expect(recorder.last?.layers?.first?.opacity == 0.5)
-        #expect(vm.document.layers.first?.requiresCompositing == true)
+        #expect(recorder.last?.layers?.last?.opacity == 0.5)
+        #expect(vm.document.layers.last?.requiresCompositing == true)
 
         vm.undo()
-        #expect(vm.document.layers.first?.opacity == 1)
+        #expect(vm.document.layers.last?.opacity == 1)
     }
 
-    // MARK: - Frames stay pinned last (O-3)
+    // MARK: - Focus binds the whole panel to the layer's snapshot (§5.1)
 
-    @Test func reorderingAFrameOutOfLastIsRejectedWithNoUndoStep() throws {
-        let (vm, _, _) = makeViewModel()
-        vm.adjustments.addLayer(kind: .tone)
-        // Frames aren't offered by the add picker, but the document clamps
-        // regardless — add one directly to exercise the invariant end-to-end.
-        vm.adjustments.addLayer(kind: .polaroidBorder)
-        #expect(vm.document.layers.map(\.kind) == [.tone, .polaroidBorder])
-
-        let recorder = CommitRecorder()
-        vm.undoController.onDidCommit = { recorder.record($0) }
-
-        // Attempt to drag the frame to the front.
-        vm.adjustments.moveLayers(fromOffsets: IndexSet(integer: 1), toOffset: 0)
-
-        // Clamped back — frame stays last, and a rejected (no-op) move records
-        // no undo step.
-        #expect(vm.document.layers.map(\.kind) == [.tone, .polaroidBorder])
-        #expect(recorder.count == 0)
-    }
-
-    // MARK: - Focus-to-edit retarget (§5.1)
-
-    @Test func focusingLayerSurfacesItsSectionAndTargetsTheFlatBuffer() throws {
+    @Test func focusingLayerBindsTheWholePanelAndWritesBackToThatLayer() throws {
         let (vm, _, _) = makeViewModel()
 
-        vm.adjustments.addLayer(kind: .grain)  // focuses grain
-        #expect(vm.adjustments.focusedLayer?.kind == .grain)
-        // Focusing a Grain layer surfaces the Film section.
-        #expect(vm.adjustments.focusedCategory == .film)
-
-        // The factory writes target the focused layer's buffer, which for the
-        // default one-layer-per-kind stack IS the flat parameter (bridge era).
-        vm.adjustments.renderedFloat(\.grainIntensity).wrappedValue = 0.5
-        #expect(vm.document.parameters.grainIntensity == 0.5)
-
-        // Focus a different kind — the surfaced section follows.
-        vm.adjustments.addLayer(kind: .vignette)  // focuses vignette
-        #expect(vm.adjustments.focusedCategory == .optics)
-
-        // RAW controls stay bound to the flat params regardless of layer focus.
+        // Base focused by default; RAW is meaningful on the base.
+        #expect(vm.adjustments.isBaseFocused)
         vm.adjustments.rawFloat(\.rawSharpness).wrappedValue = 0.3
         #expect(vm.document.parameters.rawSharpness == 0.3)
+        #expect(vm.document.photoEdit.snapshot.rawSharpness == 0.3)  // rides on the base
 
-        vm.adjustments.clearFocus()
-        #expect(vm.adjustments.focusedLayer == nil)
-        #expect(vm.adjustments.focusedCategory == nil)
+        // Add + focus a higher layer; the whole panel now edits *its* snapshot.
+        vm.adjustments.addLayer()
+        let higherID = try #require(vm.document.layers.last?.id)
+        #expect(vm.adjustments.focusedLayerID == higherID)
+        #expect(vm.adjustments.isBaseFocused == false)
+
+        vm.adjustments.renderedFloat(\.grainIntensity).wrappedValue = 0.5
+        #expect(vm.document.parameters.grainIntensity == 0.5)
+        // The edit writes back into the focused (higher) layer, not the base.
+        #expect(vm.document.layers.last?.snapshot.grainIntensity == 0.5)
+        #expect(vm.document.layers.first?.snapshot.grainIntensity == 0)
+
+        // Focus the base: the buffer reloads the base snapshot (grain gone, RAW back).
+        let baseID = try #require(vm.document.layers.first?.id)
+        vm.adjustments.focus(baseID)
+        #expect(vm.adjustments.isBaseFocused)
+        #expect(vm.document.parameters.grainIntensity == 0)
+        #expect(vm.document.parameters.rawSharpness == 0.3)
     }
 
-    // MARK: - No regression: the untouched stack still projects the flat params
+    // MARK: - No regression: a plain base edit is one step
 
-    @Test func untouchedStackProjectsFlatParametersOneStep() async throws {
+    @Test func baseEditIsOneStep() async throws {
         let (vm, clock, _) = makeViewModel()
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
-        // A plain slider edit (no layer-panel interaction) still grows the
-        // projected stack and is one debounced undo step — the Slice 2 behavior
-        // must survive the curated-flag gate.
+        // A plain slider edit on the base (no layer-panel interaction) is one
+        // debounced undo step and stays a single base layer.
         vm.adjustments.updateRenderedParameter(\.exposure, to: 0.5)
         try await clock.waitForSleepers()
         clock.advance(by: .milliseconds(100))
         try await recorder.waitForNext()
 
-        #expect(vm.document.layersUserCurated == false)
-        #expect(vm.document.layers.map(\.kind) == [.tone])
+        #expect(vm.document.layers.count == 1)
+        #expect(vm.document.layers.first?.snapshot.exposure == 0.5)
         #expect(recorder.count == 1)
     }
 }
 
-/// Records commits pushed through `UndoController.onDidCommit`, exposing a
-/// count, the last committed `PhotoEdit`, and an awaitable rendezvous for the
+/// Records commits pushed through `UndoController.onDidCommit`, exposing a count,
+/// the last committed `PhotoEdit`, and an awaitable rendezvous for the
 /// (virtual-clock) debounced-commit cases.
 @MainActor
 private final class CommitRecorder {

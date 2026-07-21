@@ -385,30 +385,36 @@ final class EditorSession {
     /// from looking broken on SDR-only screens. See Apple's *Determining
     /// support for EDR values* sample.
     func enqueueCurrentSnapshot() {
-        // Reconcile the owned effect stack against the live parameters first —
-        // *before* the coordinator guard — so `document.photoEdit.layers` stays
-        // faithful for persistence and undo even in the no-pipeline window
-        // (between install and the first `startProcessingPipeline`). The
-        // reconcile is identity-stable, so a settled edit re-projects to a
-        // value-equal stack and undo granularity is preserved; an unchanged
-        // active set is a no-op.
-        document.refreshLayers()
+        // Write the focused layer's in-flight buffer edits back into the owned
+        // stack first — *before* the coordinator guard — so `document.photoEdit`
+        // / `document.layers` stay faithful for persistence and undo even in the
+        // no-pipeline window (between install and the first
+        // `startProcessingPipeline`). A no-op when the focused snapshot already
+        // equals the buffer, so undo granularity is preserved.
+        document.commitFocusedEdits()
         guard let coordinator else { return }
-        var snapshot = document.photoEdit.snapshot
-        if appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom {
-            snapshot.hdrEnabled = false
+
+        // App-wide render overrides (the HDR gate + the HSL implementation) apply
+        // to *every* layer's snapshot — they are global render settings, not
+        // per-layer edits. Injecting them here lets Pipeline Settings changes and
+        // the SDR-headroom gate take effect on the next enqueue.
+        let disableHDR = appSettings.disableHDRRendering || EDRDisplay.lacksHeadroom
+        let hslImplementation = appSettings.hslImplementation
+        var stack = document.layers
+        for index in stack.indices {
+            if disableHDR { stack[index].snapshot.hdrEnabled = false }
+            stack[index].snapshot.hslImplementation = hslImplementation
         }
-        // App-wide, not per-photo: inject the current value so Pipeline
-        // Settings sheet changes take effect on the next enqueue.
-        snapshot.hslImplementation = appSettings.hslImplementation
+
         isProcessing = true
         onPipelineInvalidate?()
-        // Thread the owned stack alongside the snapshot (atomically, through the
-        // coordinator's latest-wins stream). The executor runs the ordered
-        // `[EffectLayer]` via its byte-identical fast path, re-gating every
-        // layer by the effect's own `isActive`, so this renders exactly today's
-        // flat chain for the default stack.
-        coordinator.enqueue(snapshot, layers: document.layers)
+        // Thread the whole generic stack (atomically, through the coordinator's
+        // latest-wins stream). The executor runs each layer's full chain and
+        // composites; the **base** snapshot drives the terminal frame stage. A
+        // lone base layer at fast-path controls renders exactly today's flat
+        // chain (byte-identical).
+        let baseSnapshot = stack.first?.snapshot ?? document.photoEdit.snapshot
+        coordinator.enqueue(baseSnapshot, layers: stack)
     }
 
     /// Pass-through entry point used by intent methods (e.g.
@@ -669,11 +675,10 @@ final class EditorSession {
     /// neutral state), then restarts / re-enqueues as appropriate.
     func resetToBaseline() {
         PhotoEdit(snapshot: document.baselineSnapshot).apply(to: document.parameters)
-        // Reset returns the layer axis to the flat projection too: clear the
-        // user-curated flag and re-derive the default stack from the restored
-        // baseline parameters (Slice 3). Without this a curated stack would be
-        // frozen by `refreshLayers`' canonical guard and survive the reset.
-        document.resetLayersToProjection()
+        // Reset the layer axis too: collapse the stack to a single neutral base
+        // layer carrying the baseline snapshot (design invariant: always ≥ 1
+        // layer). Without this a multi-layer stack would survive the reset.
+        document.resetToBaseLayer()
         isEditingRAWAdjustment = false
         updateEditedBadge()
 
@@ -703,11 +708,12 @@ final class EditorSession {
 
         let snapshot = edit.snapshot
         edit.apply(to: document.parameters)
-        // Reinstate the exact stored stack (a legacy nil migrates to the
-        // default stack for the restored parameters). `enqueueCurrentSnapshot`
-        // then reconciles this against the just-applied parameters — a no-op in
-        // this slice, where the stack is a projection of the flat params.
-        document.setLayers(edit.layers ?? EffectRegistry.defaultStack(for: document.parameters))
+        // Reinstate the exact stored generic stack (a legacy nil migrates to a
+        // single base layer carrying the restored snapshot — byte-identical to
+        // the flat chain). `setLayers` refocuses the base, and `edit.apply`
+        // above loaded the base snapshot into the buffer, so focus and buffer
+        // stay consistent after the restore.
+        document.setLayers(edit.migratedBaseStack())
 
         if document.isProRAW {
             document.reloadRAW(proRAWEnabled: snapshot.proRAWEnabled)

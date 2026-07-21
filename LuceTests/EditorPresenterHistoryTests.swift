@@ -171,12 +171,13 @@ struct EditorPresenterHistoryTests {
 
         // Exactly one commit for one edit.
         #expect(recorder.count == 1)
-        // The committed element is a `PhotoEdit` carrying the owned stack —
-        // exposure activated Tone, so the stack is `[.tone]`, not a bare
-        // snapshot. Identity churn on the reconciled stack would have produced
-        // a second, spurious commit; it did not.
+        // The committed element is a `PhotoEdit` carrying the owned generic stack
+        // — a single base layer whose snapshot holds the exposure edit (always
+        // ≥ 1 layer). Identity churn would have produced a second, spurious
+        // commit; it did not.
         #expect(recorder.last?.snapshot.exposure == 0.5)
-        #expect(recorder.last?.layers?.map(\.kind) == [.tone])
+        #expect(recorder.last?.layers?.count == 1)
+        #expect(recorder.last?.layers?.first?.snapshot.exposure == 0.5)
         #expect(viewModel.canUndo == true)
 
         // A single undo returns to the baseline — proving exactly one step was

@@ -373,23 +373,19 @@ final class EditorPresenter {
         let filteredEdit = transfer.filtered(for: session.document.capabilities)
         filteredEdit.apply(to: session.document.parameters, includedMask: includedMask)
 
-        // Install the effect stack (Slice 5, design §6). The flat `apply` above
-        // handled RAW/global + every effect's flat params; this installs the
-        // *ordering* axis the flat params can't express.
-        //   - A layered preset installs its ordered stack (per-kind gated by
-        //     `includedMask`, `EffectRegistry.resolvedPresetStack`) and marks it
-        //     user-curated so a subsequent slider edit doesn't project it away.
-        //   - A legacy (nil-layers) preset migrates to the default projection
-        //     for the just-applied flat params — byte-identical to the
-        //     pre-layers flat chain (back-compat, design §3.3).
+        // Install the generic layer stack (design §6). The flat `apply` above set
+        // the base/flat params (gated by `includedMask`); this installs the
+        // higher layers the flat params can't express.
+        //   - A layered preset installs its whole generic stack; the **base**
+        //     layer follows the just-(mask-)applied flat params (so a partial
+        //     include mask is respected), higher layers install verbatim
+        //     (`ImageDocument.applyPresetLayers`). `includedMask` gates the
+        //     base/flat parameters; the layer stack is absolute.
+        //   - A legacy (nil-layers) preset migrates to a single base layer for
+        //     the just-applied flat params — byte-identical to the pre-rework
+        //     flat chain (back-compat, design §2).
         if let presetLayers = filteredEdit.layers {
-            session.document.applyPresetLayers(
-                EffectRegistry.resolvedPresetStack(
-                    presetLayers,
-                    onto: session.document.layers,
-                    includedMask: includedMask
-                )
-            )
+            session.document.applyPresetLayers(presetLayers)
         } else {
             session.document.migrateLayers(from: nil)
         }

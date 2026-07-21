@@ -5,11 +5,9 @@ import SwiftUI
         LayerStackPanel(
             adjustments: {
                 let presenter = PresenterFixtures.adjustmentPresenter()
-                presenter.addLayer(kind: .tone)
-                presenter.addLayer(kind: .halation)
-                presenter.addLayer(kind: .vignette)
-                presenter.addLayer(kind: .grain)
-                presenter.clearFocus()
+                presenter.addLayer()
+                presenter.addLayer()
+                presenter.addLayer()
                 return presenter
             }()
         )
@@ -21,13 +19,12 @@ import SwiftUI
         LayerStackPanel(
             adjustments: {
                 let presenter = PresenterFixtures.adjustmentPresenter()
-                presenter.addLayer(kind: .tone)
-                presenter.addLayer(kind: .vignette)
-                presenter.addLayer(kind: .grain)
+                presenter.addLayer()
+                presenter.addLayer()
                 // Disable one layer and focus it to show both row states.
-                if let vignette = presenter.layers.first(where: { $0.kind == .vignette }) {
-                    presenter.setLayerEnabled(vignette.id, false)
-                    presenter.focus(vignette.id)
+                if let top = presenter.layers.last {
+                    presenter.setLayerEnabled(top.id, false)
+                    presenter.focus(top.id)
                 }
                 return presenter
             }()
@@ -40,26 +37,25 @@ import SwiftUI
         LayerStackPanel(
             adjustments: {
                 let presenter = PresenterFixtures.adjustmentPresenter()
-                presenter.addLayer(kind: .tone)
-                presenter.addLayer(kind: .halation)
-                presenter.addLayer(kind: .grain)
+                presenter.addLayer()
+                presenter.addLayer()
                 // Non-default compositing so the row's opacity slider + blend
                 // picker show real, varied state.
-                if let halation = presenter.layers.first(where: { $0.kind == .halation }) {
-                    presenter.setLayerBlendMode(halation.id, .screen)
-                    presenter.setLayerOpacity(halation.id, 0.6)
+                let higher = presenter.layers.dropFirst()
+                if let first = higher.first {
+                    presenter.setLayerBlendMode(first.id, .screen)
+                    presenter.setLayerOpacity(first.id, 0.6)
                 }
-                if let grain = presenter.layers.first(where: { $0.kind == .grain }) {
-                    presenter.setLayerOpacity(grain.id, 0.35)
+                if let second = higher.dropFirst().first {
+                    presenter.setLayerOpacity(second.id, 0.35)
                 }
-                presenter.clearFocus()
                 return presenter
             }()
         )
     }
 }
 
-#Preview("Empty") {
+#Preview("Base only") {
     PreviewSurface(.plain) {
         LayerStackPanel(adjustments: PresenterFixtures.adjustmentPresenter())
     }

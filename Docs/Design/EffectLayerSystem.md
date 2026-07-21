@@ -1,13 +1,208 @@
-# Design — Reorderable Effect Layer System
+# Design — Layer System
 
-- **Status**: **Feature-complete through the shippable slices.** Slices 0, 1,
-  per-layer execution + bit-identical migration, **Slice 2 (persist the stack;
-  document owns it)**, **Slice 3 (reorder + add/remove + focus UI — the layer
-  panel)**, **Slice 4 (per-layer opacity + blend — the `layer_composite`
-  kernel)**, and **Slice 5 (preset serialization of the stack — shareable
-  layered presets)** landed (see **Implementation status** below). Only the
-  optional **Slice 6 (typed per-kind payloads; retire the snapshot bridge)**
-  remains.
+> ## ⚠️ SUPERSEDED MODEL NOTICE (2026-07-21) — read this first
+>
+> The **per-effect-kind** layer model described in the rest of this document
+> (`EffectLayer { kind: EffectKind }`, one layer = one effect off a shared flat
+> snapshot, `EffectRegistry`, `EffectStackOps`, frames-last) has been
+> **replaced** by a user-confirmed redesign: **generic full-edit layers**. The
+> historical slice narrative below is retained for provenance but is **no longer
+> the shipping model**. The authoritative description is the next section,
+> **“Generic edit-layer redesign.”**
+
+## Generic edit-layer redesign (the shipping model)
+
+- **Status**: **Landed** (2026-07-21, uncommitted) — model + migration +
+  executor + byte-identity anchor + persistence + undo + the generic-layer UI,
+  all green. Supersedes the per-effect-kind slices 1–5.
+- **Branch**: `raw/native-develop` (worktree `Luce-raw`).
+
+### The model
+
+A **layer is generic**: it holds a *full* edit — the whole `EditSnapshot` (every
+Light / Color / Effects / Film / Optics control **plus** the RAW-develop fields)
+— **not** one effect. There is **always ≥ 1 layer**: the *base* (`layers[0]`).
+
+```swift
+struct EditLayer: Identifiable, Equatable, Sendable, Codable {
+    let id: UUID
+    var name: String            // "Base", "Layer 2", …
+    var snapshot: EditSnapshot  // the FULL edit for this layer
+    var isEnabled: Bool = true
+    var opacity: Float = 1
+    var blendMode: BlendMode = .normal   // reused Slice-4 modes
+    var requiresCompositing: Bool { opacity < 1 || blendMode != .normal }
+}
+```
+
+`EffectLayer` / `EffectKind` / `EffectRegistry` / `EffectStackOps` and the
+per-kind UI mapping (`EffectKind+Adjustments`) are **deleted**. `BlendMode` and
+the `layer_composite` kernel are **reused unchanged**. Reorder / insert / remove
+/ field-set become plain array transforms in `EditLayerStackOps` (no frames-last
+partition — a generic layer holds its own frame fields, and there is no per-kind
+ordering axis).
+
+Confirmed decisions:
+
+1. **RAW develop is per-layer in the UI but only the BASE layer's develop is
+   meaningful.** The sensor→RGB decode runs **once** from the base layer's RAW
+   settings (`EditorSession.buildRAWSettings(from: photoEdit.snapshot)`, where
+   `photoEdit.snapshot == layers[0].snapshot`). Higher layers' RAW controls are
+   inert (no sensor to re-develop). The adjustment panel shows the **RAW** tab
+   only while the base is focused (`AdjustmentPanel.visibleCategories(…,
+   isBaseFocused:)`); frames are likewise a whole-image terminal stage driven by
+   the base.
+2. **Sequential + opacity/blend compositing.** The accumulator starts as the
+   RAW-developed input. Each enabled layer runs its **full** post-develop effect
+   chain on the accumulator beneath it — the base on the developed texture, every
+   higher layer on the composite below — then composites via its opacity + blend
+   (reusing the Slice-4 `layer_composite` kernel). A **single base layer at
+   opacity 1 / `.normal` renders BYTE-IDENTICAL to the pre-rework flat chain**
+   (the anchor).
+
+### Executor (`PipelineExecutor.run`)
+
+```swift
+var accumulator = inputTexture                     // RAW-developed source
+for layer in layers where layer.isEnabled {
+    let base = accumulator
+    var chain = base
+    for effect in effects where effect.isActive(for: layer.snapshot) {
+        chain = try effect.apply(input: chain, snapshot: layer.snapshot, context)
+        allocator.releaseAll(except: layer.requiresCompositing ? [chain, base] : chain)
+    }
+    if layer.requiresCompositing {
+        accumulator = layer_composite(base, chain, opacity, blendMode)   // Slice-4 kernel
+    } else {
+        accumulator = chain                        // FAST PATH — byte-identical
+    }
+    allocator.releaseAll(except: accumulator)
+}
+// terminal frames run from the BASE snapshot (design decision 1)
+```
+
+**Byte-identity proof.** For a lone base layer at opacity 1 / `.normal` carrying
+the flat snapshot: the inner loop runs the same `effects` in the same order with
+the same per-effect `releaseAll(except:)` granularity as the legacy flat branch,
+and the fast path makes the chain output the accumulator — so the two paths issue
+an identical GPU program and read back raw IEEE-754-identical pixels
+(`EffectLayerParityTests`, `EffectLayerExecutionTests.baseLayerByteIdentity`,
+across neutral / single / multi-effect / masked / full-Tone / terminal-frame).
+`heapCapacity` stays 9 (a compositing layer holds `base` + `chain` live while it
+allocates the composite temp — the same +1 as Slice 4).
+
+### Ownership, focus, and the `parameters` buffer
+
+`ImageDocument` owns `layers: [EditLayer]` (always ≥ 1) and a `focusedLayerID`
+(the base by default). The live `EditParameters` buffer **is** the focused
+layer's editable view:
+
+- `focusLayer(id:)` writes the current buffer back into the previously-focused
+  layer (`commitFocusedEdits`), then loads the newly-focused layer's snapshot
+  into the buffer (`PhotoEdit(snapshot:).apply(to: parameters)`). Every
+  adjustment section (bound to `parameters` via key paths) therefore edits the
+  **whole** focused layer — no per-section/per-kind filtering.
+- `commitFocusedEdits()` runs at the render choke point
+  (`enqueueCurrentSnapshot`) and before every structural mutation, so the owned
+  stack the pipeline renders always reflects the buffer.
+- `photoEdit` = `PhotoEdit(snapshot: layers[0].snapshot, layers: <stack with the
+  focused layer's snapshot folded from the buffer>)`. `snapshot` is always the
+  **base**, so RAW-develop / export / rebase read the base edit.
+- App-wide render overrides (the SDR-headroom HDR gate + the HSL implementation)
+  are injected into **every** layer's snapshot at enqueue (they are global render
+  settings, not per-layer edits).
+
+The panel mutators (`add` = a neutral passthrough layer stacked on top;
+`duplicate` = copy the focused layer; `move` / `remove` / `setEnabled` /
+`setOpacity` / `setBlendMode` / `setName`) each commit exactly one undo step, and
+**never** empty the stack (`removeLayer` refuses the last layer).
+
+### Migration + persistence + back-compat
+
+`PhotoEdit` gains a schema-versioned generic stack:
+
+```swift
+struct PhotoEdit { var snapshot: EditSnapshot; var layers: [EditLayer]? }   // custom Codable
+// encode: always writes schemaVersion = 2 + snapshot + (layers if present)
+// decode: schemaVersion < 2 (absent) ⇒ DROP any legacy `layers`, keep the flat
+//         snapshot, migrate to a single base layer on load.
+```
+
+- **Legacy flat edit** (`{snapshot}`, no `layers`, no version) → `layers == nil`
+  → migrates to `[EditLayer(name: "Base", snapshot: flat)]` → **byte-identical**
+  render.
+- **Interim per-effect-kind edit/preset** (`{snapshot, layers:[{kind,…}]}`, no
+  version) → the per-kind payload is **dropped** on decode (v1 gate) → migrates
+  to a base layer from the surviving flat snapshot → renders identically.
+- **New generic edit** (`schemaVersion: 2`, `layers:[{snapshot,…}]`) → decoded
+  verbatim. Round-trips exactly (order / name / enabled / opacity / blend / per
+  layer snapshot / id).
+
+Proven by `EffectLayerPersistenceTests` (round-trip, `schemaVersion == 2`,
+legacy-flat → nil, v1-per-kind → dropped) and
+`EffectLayerExecutionTests.legacyEditMigratesAndRendersIdentically`.
+
+### Undo
+
+Unchanged mechanism: the history element is `PhotoEdit` (base snapshot + generic
+stack). Every layer op and every per-layer adjustment edit is one step, with the
+existing `Equatable` dedup and 100 ms debounce; undo/redo round-trips the stack,
+and restore refocuses the base (`ImageDocument.setLayers`). One parameter edit is
+still exactly one step (`EditorPresenterHistoryTests`,
+`LayerStackEditingTests.baseEditIsOneStep`).
+
+### Presets
+
+A preset carries the whole generic stack in `transfer.edit.layers`. Apply installs
+the higher layers verbatim and reseats the **base** from the just-(mask-)applied
+flat params; `includedMask` gates the **base/flat parameters** only (the layer
+stack is absolute — the per-effect-kind `ownedMask`/`resolvedPresetStack`
+selection is superseded). Legacy flat presets migrate to a single base layer and
+render identically (`PresetLayerStackTests`).
+
+### Hard gates (all green)
+
+- **Byte-identical:** single base layer == pre-rework flat render (raw IEEE-754).
+- **Always ≥ 1 layer:** a new document has one base; removing the last is refused.
+- **Distinct layers:** two layers with different snapshots render differently and
+  composite sequentially (order-dependent).
+- **Back-compat:** old flat / per-kind edits + presets migrate to a base layer +
+  render identical.
+
+### Adapted tests (semantics changed, intent preserved)
+
+- `EffectLayerParityTests` — was “default per-kind stack == flat”; now “single
+  base layer == flat.”
+- `EffectLayerExecutionTests` — per-kind migration/ordering → base byte-identity +
+  distinct-sequential-layers + disabled-skip + legacy migration + document-driven.
+- `EffectLayerPersistenceTests` — per-kind round-trip → generic round-trip +
+  `schemaVersion` + v1-per-kind-drop back-compat.
+- `EffectStackOpsTests` (frames-last) → **`EditLayerStackOpsTests`** (generic
+  reorder/insert/remove/field-set; no frames-last).
+- `LayerCompositeTests` — kernel goldens **unchanged**; executor cases reshaped to
+  generic base + higher layer.
+- `LayerStackEditingTests` — `addLayer(kind:)`→`addLayer()`; focus binds the whole
+  panel and writes back to the focused layer; **new** never-remove-last gate;
+  counts start at 1 (base) not 0.
+- `PresetLayerStackTests` — per-kind `includedMask` selection → mask gates the
+  base/flat params, stack installs wholesale; legacy → single base layer.
+- `EditorPresenterHistoryTests` / `PipelineTimingTests` — per-kind stack refs →
+  generic (`layers?.count == 1` base; a multi-layer composited timing stack).
+
+---
+
+# Design — Reorderable Effect Layer System (SUPERSEDED — historical)
+
+> Everything below describes the **superseded** per-effect-kind model. Kept for
+> provenance; see “Generic edit-layer redesign” above for the shipping model.
+
+- **Status**: **Superseded (2026-07-21) by the generic edit-layer redesign.**
+  Slices 0, 1, per-layer execution + bit-identical migration, **Slice 2 (persist
+  the stack; document owns it)**, **Slice 3 (reorder + add/remove + focus UI —
+  the layer panel)**, **Slice 4 (per-layer opacity + blend — the
+  `layer_composite` kernel)**, and **Slice 5 (preset serialization of the
+  stack)** landed as the per-effect-kind model, then were reworked into generic
+  full-edit layers.
 - **Date**: 2026-07-19 (design); 2026-07-20 (execution + migration slice;
   Slice 2; Slice 3; Slice 4; Slice 5)
 - **Branch**: `raw/native-develop` (worktree `Luce-raw`)

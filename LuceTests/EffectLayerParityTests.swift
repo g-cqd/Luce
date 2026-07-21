@@ -5,30 +5,27 @@ import Testing
 
 @testable import Luce
 
-/// Slice 1 byte-identity harness for the effect-layer model.
+/// Byte-identity anchor for the **generic** edit-layer model (design
+/// `Docs/Design/EffectLayerSystem.md`, §2/§4).
 ///
-/// The layer system's first slice adds ``EffectLayer`` / ``EffectKind`` /
-/// ``BlendMode`` plus ``EffectRegistry/defaultStack()``, and teaches
-/// ``PipelineExecutor/run(inputTexture:snapshot:effects:frames:metal:depthData:referenceDiagonal:layers:heapCapacity:)``
-/// to execute an ordered `[EffectLayer]`. The whole slice is gated on one
-/// invariant: the implicit default stack, run through the new layered path,
-/// must render **byte-identical** to today's flat `defaultEffects()` chain (the
-/// executor's fast path). These tests lock that in across the representative
-/// snapshots the Slice 0 parity suite uses — multi-effect, masked
-/// (bypassed bit), and terminal-frame — plus a snapshot that activates all six
-/// batched Tone sub-effects, so a drop/reorder inside the `.tone` composite
-/// can't slip through behind an inactive stage. A separate check pins the
-/// registry's kind order to `defaultEffects()` name-for-name.
+/// The whole rework is gated on one invariant: a **single base layer** carrying
+/// the flat snapshot, run through the generic layered path, renders
+/// **byte-identical** (raw IEEE-754) to the pre-rework flat `defaultEffects()`
+/// chain (the executor's fast path — a lone base at opacity 1 / `.normal`). These
+/// tests lock that in across the representative snapshots the parity suite has
+/// always used — multi-effect, masked (bypassed bit), terminal-frame, and the
+/// full six-stage Tone composite — so a drop or reorder inside any effect
+/// diverges the pixels instead of hiding behind an inactive stage.
+///
+/// This supersedes the per-effect-kind `defaultStack()` / `defaultOrder` parity
+/// checks: layers no longer map 1:1 onto effect kinds — a generic layer runs the
+/// *whole* chain — so the anchor is "one base layer == the flat chain", not "one
+/// layer per effect == the flat chain".
 @Suite("EffectLayer Parity")
 struct EffectLayerParityTests {
-    // MARK: - Byte-identity: layered default stack == flat chain
-
-    @Test("Multi-effect snapshot: default stack renders byte-identically to the flat chain")
+    @Test("Multi-effect snapshot: a single base layer renders byte-identically to the flat chain")
     func multiEffectParity() async throws {
-        // The Tone composite (adjustments + temperature) plus Halation and
-        // LocalContrast (clarity / texture) — several active effects spanning
-        // the chain.
-        try await Self.expectDefaultStackMatchesFlatChain(
+        try await Self.expectBaseLayerMatchesFlatChain(
             on: EditSnapshot(
                 exposure: 0.5,
                 brightness: 0.1,
@@ -48,12 +45,12 @@ struct EffectLayerParityTests {
             ))
     }
 
-    @Test("Masked (bypassed-bit) snapshot: default stack renders byte-identically to the flat chain")
+    @Test("Masked (bypassed-bit) snapshot: a single base layer renders byte-identically to the flat chain")
     func maskedParity() async throws {
-        // Halation is enabled and non-zero, but its parameter bit is cleared,
-        // so the `masked()` both paths apply neutralises it — exercising the
+        // Halation is enabled and non-zero, but its parameter bit is cleared, so
+        // the `masked()` both paths apply neutralises it — exercising the
         // non-trivial `masked()` branch under layer parity.
-        try await Self.expectDefaultStackMatchesFlatChain(
+        try await Self.expectBaseLayerMatchesFlatChain(
             on: EditSnapshot(
                 exposure: 0.4,
                 contrast: 0.25,
@@ -65,23 +62,17 @@ struct EffectLayerParityTests {
             ))
     }
 
-    @Test("Terminal-frame snapshot: default stack renders byte-identically to the flat chain")
+    @Test("Terminal-frame snapshot: a single base layer renders byte-identically to the flat chain")
     func frameParity() async throws {
-        // A frame active with no active effect exercises the terminal frame
-        // stage (which extends the canvas past the input). Frames are not
-        // layer kinds this slice, so they must composite identically whether
-        // the effect stage ran the flat chain or the layer stack.
-        try await Self.expectDefaultStackMatchesFlatChain(
+        // A frame active with no active effect exercises the terminal frame stage
+        // (which extends the canvas past the input). The base snapshot drives the
+        // terminal frame stage in both the flat and layered paths (design §4.4).
+        try await Self.expectBaseLayerMatchesFlatChain(
             on: EditSnapshot(polaroidBorderEnabled: true))
     }
 
-    @Test("Full Tone composite: default stack renders byte-identically to the flat chain")
+    @Test("Full Tone composite: a single base layer renders byte-identically to the flat chain")
     func fullToneParity() async throws {
-        // Activate all six batched Tone sub-effects at once — Adjustments,
-        // ShoulderRolloff, Temperature, CrossProcess, ToneCurve, HSL — so a
-        // dropped or reordered stage inside the registry's `.tone`
-        // reproduction diverges the pixels instead of hiding behind an
-        // inactive sub-effect.
         var hsl = HSLAdjustments.identity
         hsl[.red] = HSLAdjustment(hue: 0.4, saturation: -0.3, luminance: 0.2)
         hsl[.blue] = HSLAdjustment(hue: -0.35, saturation: 0.5, luminance: -0.1)
@@ -91,7 +82,7 @@ struct EffectLayerParityTests {
             green: .identity,
             blue: .identity
         )
-        try await Self.expectDefaultStackMatchesFlatChain(
+        try await Self.expectBaseLayerMatchesFlatChain(
             on: EditSnapshot(
                 exposure: 0.3,
                 temperature: 4800,
@@ -107,54 +98,28 @@ struct EffectLayerParityTests {
             ))
     }
 
-    // MARK: - Registry order pins to defaultEffects()
-
-    @Test("defaultStack() maps 1:1 onto defaultEffects() order, name-for-name")
-    func defaultStackMapsOntoDefaultEffectsOrder() {
-        let stack = EffectRegistry.defaultStack()
-        let effects = ImagePipeline.defaultEffects()
-
-        #expect(stack.count == effects.count)
-        for (layer, effect) in zip(stack, effects) {
-            #expect(EffectRegistry.makeEffect(for: layer.kind).name == effect.name)
-        }
-    }
-
-    @Test("defaultStack() layers carry the byte-identical fast-path defaults")
-    func defaultStackUsesIdentityLayerControls() {
-        for layer in EffectRegistry.defaultStack() {
-            #expect(layer.isEnabled)
-            #expect(layer.opacity == 1)
-            #expect(layer.blendMode == .normal)
-        }
-    }
-
-    @Test("defaultOrder covers every EffectKind exactly once")
-    func defaultOrderCoversEveryKind() {
-        #expect(Set(EffectRegistry.defaultOrder) == Set(EffectKind.allCases))
-        #expect(EffectRegistry.defaultOrder.count == EffectKind.allCases.count)
+    @Test("A lone base layer carries the byte-identical fast-path controls")
+    func baseLayerUsesIdentityLayerControls() {
+        let base = EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(exposure: 0.5))
+        #expect(base.isEnabled)
+        #expect(base.opacity == 1)
+        #expect(base.blendMode == .normal)
+        #expect(!base.requiresCompositing)
     }
 
     // MARK: - Harness
 
-    /// Renders `rawSnapshot` (masked, as both production entry points do)
-    /// through `PipelineExecutor.run` twice against one shared input texture —
-    /// once with `layers: nil` (today's flat `defaultEffects()` chain) and once
-    /// with `layers: EffectRegistry.defaultStack()` (the layered path) — and
-    /// asserts the readbacks are bytewise equal.
-    ///
-    /// `nonisolated` so the non-`Sendable` texture / `CIImage` values stay in a
-    /// single isolation domain, mirroring the `nonisolated` production callers.
-    private nonisolated static func expectDefaultStackMatchesFlatChain(
+    /// Renders `rawSnapshot` (masked, as production does) through
+    /// `PipelineExecutor.run` twice against one shared input texture — once with
+    /// `layers: nil` (today's flat `defaultEffects()` chain) and once with a
+    /// single base ``EditLayer`` carrying the masked snapshot — and asserts the
+    /// readbacks are bytewise equal.
+    private nonisolated static func expectBaseLayerMatchesFlatChain(
         on rawSnapshot: EditSnapshot
     ) async throws {
         let metal = try MetalContext()
         let inputTexture = try await metal.makeTexture(from: makeSourceImage())
 
-        // Both production entry points mask before running the executor;
-        // mirror that so the masked-bit case exercises the same neutralised
-        // snapshot both branches see. Reusing one input texture is safe: each
-        // `run` reads it read-only and pools its own private intermediates.
         let snapshot = rawSnapshot.masked()
         let effects = ImagePipeline.defaultEffects()
         let frames = ImagePipeline.defaultFrames()
@@ -176,15 +141,11 @@ struct EffectLayerParityTests {
             frames: frames,
             metal: metal,
             depthData: nil,
-            layers: EffectRegistry.defaultStack()
+            layers: [EditLayer(name: EditLayer.baseName, snapshot: snapshot)]
         )
 
-        // A bytewise comparison requires matching geometry first.
         #expect(flat.extent == layered.extent)
 
-        // Read both through one CIContext in the pipeline's working colour
-        // space; any readback transform applies identically to both, so
-        // equality is preserved.
         let readback = CIContext(
             options: [.workingColorSpace: MetalContext.workingColorSpace]
         )
@@ -195,9 +156,6 @@ struct EffectLayerParityTests {
         #expect(bytesFlat == bytesLayered)
     }
 
-    /// Small deterministic, non-uniform gradient — the same input the Slice 0
-    /// parity suite uses, so effects actually move pixels (a flat colour would
-    /// make many effects no-ops and the comparison vacuous).
     private nonisolated static func makeSourceImage() -> CIImage {
         let extent = CGRect(x: 0, y: 0, width: 16, height: 12)
         let fallback = CIImage(color: CIColor(red: 0.4, green: 0.5, blue: 0.6))
@@ -212,8 +170,6 @@ struct EffectLayerParityTests {
         return gradient.outputImage?.cropped(to: extent) ?? fallback
     }
 
-    /// Renders `image` into an `RGBAf` CPU bitmap and returns its raw bytes for
-    /// a bitwise comparison.
     private nonisolated static func readbackBytes(
         _ image: CIImage,
         extent: CGRect,

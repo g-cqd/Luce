@@ -20,21 +20,25 @@ struct AdjustmentPanel: View {
     private var visibleCategories: [AdjustmentCategory] {
         Self.visibleCategories(
             supportsRAWDevelopment: document.capabilities.supportsRAWDevelopment,
-            supportsDepth: adjustments.supportsDepthAdjustments
+            supportsDepth: adjustments.supportsDepthAdjustments,
+            isBaseFocused: adjustments.isBaseFocused
         )
     }
 
-    /// Capability-driven category list. Pure function of the two gates so it
-    /// is unit-testable without a live view. `.raw` is prepended only for RAW
-    /// sources (as before); `.depth` is included only when the source carries
-    /// captured depth or the AI-matte fallback is on — otherwise every depth
-    /// effect silently no-ops, so the category is hidden. `.frames` stays last.
+    /// Capability-driven category list. Pure function of the gates so it is
+    /// unit-testable without a live view. `.raw` is prepended only for RAW
+    /// sources **and only while the base layer is focused** — RAW develop is a
+    /// whole-image property of the base (design decision 1), so the tab is hidden
+    /// while a higher layer is focused. `.depth` is included only when the source
+    /// carries captured depth or the AI-matte fallback is on. `.frames` stays
+    /// last.
     static func visibleCategories(
         supportsRAWDevelopment: Bool,
-        supportsDepth: Bool
+        supportsDepth: Bool,
+        isBaseFocused: Bool = true
     ) -> [AdjustmentCategory] {
         var cats: [AdjustmentCategory] = []
-        if supportsRAWDevelopment {
+        if supportsRAWDevelopment && isBaseFocused {
             cats.append(.raw)
         }
         cats.append(contentsOf: [.light, .color, .effects, .optics, .film])
@@ -54,6 +58,13 @@ struct AdjustmentPanel: View {
                     selectedCategory = .light
                 }
             }
+            .onChange(of: adjustments.isBaseFocused) { _, isBase in
+                // RAW is only offered on the base; if focus moves to a higher
+                // layer while the RAW tab is selected, fall back to Light.
+                if !isBase && selectedCategory == .raw {
+                    selectedCategory = .light
+                }
+            }
             .onChange(of: document.capabilities.supportsDepth) { _, supportsDepth in
                 if !supportsDepth && !adjustments.supportsDepthAdjustments
                     && selectedCategory == .depth
@@ -63,25 +74,13 @@ struct AdjustmentPanel: View {
             }
     }
 
-    /// Builds the panel style configuration. In **focused-layer mode** (§5.1)
-    /// the tab bar is replaced by a compact header and the section is filtered
-    /// to the focused layer's kind; otherwise the panel is byte-for-byte the
-    /// pre-Slice-3 tabbed view — the no-regression path when the layer panel is
-    /// untouched.
+    /// Builds the tabbed panel configuration. In the generic-layer model the
+    /// panel is **always** the tabbed view; it simply edits whichever layer is
+    /// focused (the base by default) — the `.id(focusedLayerID)` re-mounts the
+    /// section when focus moves so the controls reload from the newly-focused
+    /// layer's snapshot. Focus selection lives in the layer panel above.
     private func makeConfiguration() -> AdjustmentPanelStyleConfiguration {
-        if let focused = adjustments.focusedLayer {
-            return AdjustmentPanelStyleConfiguration(
-                tabBar: AnyView(
-                    FocusedLayerHeader(layer: focused) { adjustments.clearFocus() }
-                ),
-                section: AnyView(
-                    sectionView(for: AdjustmentCategory(effectKind: focused.kind))
-                        .id(focused.id)
-                        .transition(.opacity)
-                )
-            )
-        }
-        return AdjustmentPanelStyleConfiguration(
+        AdjustmentPanelStyleConfiguration(
             tabBar: AnyView(
                 CategoryTabBar(
                     categories: visibleCategories,
@@ -90,7 +89,7 @@ struct AdjustmentPanel: View {
             ),
             section: AnyView(
                 sectionView(for: selectedCategory)
-                    .id(selectedCategory)
+                    .id("\(adjustments.focusedLayerID?.uuidString ?? "base")-\(selectedCategory.rawValue)")
                     .transition(.opacity)
             )
         )
@@ -119,44 +118,3 @@ struct AdjustmentPanel: View {
     }
 }
 
-/// Compact header shown in place of the category tab bar while a layer is
-/// focused for editing (§5.1): the layer's kind glyph + name and a Done control
-/// that returns the panel to its tabbed mode. Private — its chrome is supplied
-/// by the surrounding ``AdjustmentPanelStyle`` (it sits in the tab-bar slot), so
-/// it needs no style of its own.
-private struct FocusedLayerHeader: View {
-    let layer: EffectLayer
-    let onDone: () -> Void
-
-    @Environment(\.designTokens) private var tokens
-
-    var body: some View {
-        HStack(spacing: tokens.spacing.s) {
-            Image(systemName: layer.kind.iconName)
-                .font(.headline)
-                .foregroundStyle(.tint)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Editing Layer")
-                    .font(.caption2.weight(.semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(.secondary)
-                Text(layer.kind.displayName)
-                    .font(.subheadline.weight(.semibold))
-            }
-
-            Spacer(minLength: tokens.spacing.s)
-
-            Button("Done", action: onDone)
-                .font(.subheadline.weight(.medium))
-                .buttonStyle(.borderless)
-        }
-        .padding(.horizontal, tokens.spacing.l)
-        .padding(.vertical, tokens.spacing.s)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Editing \(layer.kind.displayName) layer")
-        .accessibilityHint("Adjust this layer, or activate Done to return to all controls")
-    }
-}

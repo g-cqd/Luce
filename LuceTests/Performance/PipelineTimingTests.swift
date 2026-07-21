@@ -104,12 +104,21 @@ struct PipelineTimingTests {
             grainIntensity: 0.3
         ).masked()
 
-        // Migrate to the equivalent stack, then force *every* layer to composite.
+        // A multi-layer generic stack where *every* layer composites: a base plus
+        // several full-edit layers, each with a non-default opacity/blend so the
+        // executor takes the `layer_composite` path for all of them.
         let blends: [BlendMode] = [.screen, .multiply, .overlay, .softLight, .add]
-        let stack = EffectRegistry.defaultStack(for: snapshot).enumerated().map {
-            index, layer -> EffectLayer in
-            EffectLayer(
-                id: layer.id, kind: layer.kind, isEnabled: true,
+        let layerSnaps: [EditSnapshot] = [
+            snapshot,
+            EditSnapshot(vignetteIntensity: 0.5).masked(),
+            EditSnapshot(halationEnabled: true, halation: 0.4).masked(),
+            EditSnapshot(grainIntensity: 0.4).masked(),
+            EditSnapshot(contrast: 0.3).masked(),
+            EditSnapshot(clarity: 0.3, texture: 0.2).masked(),
+        ]
+        let stack = layerSnaps.enumerated().map { index, snap -> EditLayer in
+            EditLayer(
+                name: "L\(index)", snapshot: snap,
                 opacity: 0.7, blendMode: blends[index % blends.count])
         }
         #expect(stack.allSatisfy { $0.requiresCompositing })
@@ -207,7 +216,7 @@ struct PipelineTimingTests {
         metal: MetalContext,
         input: MTLTexture,
         snapshot: EditSnapshot,
-        layers: [EffectLayer]
+        layers: [EditLayer]
     ) async throws {
         let effects = ImagePipeline.defaultEffects()
         let frames = ImagePipeline.defaultFrames()

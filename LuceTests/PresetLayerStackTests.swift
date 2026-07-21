@@ -7,264 +7,195 @@ import Testing
 
 @testable import Luce
 
-/// Slice 5 — **preset serialization of the effect stack** (design
-/// `Docs/Design/EffectLayerSystem.md`, §6 + the Slice 5 definition).
+/// Preset serialization of the **generic** edit-layer stack (design §6).
 ///
-/// The stack already rides into a preset for free: `document.photoEdit` carries
-/// the owned `layers`, `PhotoEditTransfer` wraps that `PhotoEdit`, and
-/// `PhotoEditPreset`'s synthesized `Codable` encodes `transfer.edit.layers`. So
-/// **save-side serialization is already correct**; this suite adds the explicit
-/// curated-stack coverage the design asked for and closes the two real gaps:
+/// The stack rides into a preset for free: `document.photoEdit` carries the owned
+/// `layers`, `PhotoEditTransfer` wraps that `PhotoEdit`, and `PhotoEditPreset`'s
+/// `Codable` encodes `transfer.edit.layers`. This suite covers:
 ///
-///  1. **Round-trip** — a curated stack (reordered + non-default opacity/blend +
-///     a disabled layer) survives `Codable` with **exact** stack equality.
-///  2. **Apply** — applying a layered preset installs its ordered stack onto the
-///     target and marks it **user-curated** (so a later slider edit doesn't
-///     project it away); RAW/global stay on the flat params. The applied
-///     document reproduces the saved look and preserves the curated *order* in
-///     the render (it is not re-projected to `defaultOrder`).
-///  3. **`includedMask` → layer/kind selection** — a nil/`.all` mask installs the
-///     whole stack; a partial mask installs **only the selected kinds' layers**
-///     (per-kind, `EffectRegistry.ownedMask`), matching the flat-parameter mask
-///     it rides alongside.
-///  4. **Back-compat (critical)** — a hand-built legacy preset JSON with **no
-///     `layers` key** decodes to `layers == nil`, applies by migrating to
-///     `defaultStack` (Slice 2 path), stays un-curated, and renders
-///     **byte-identically** to the flat chain — old `Presets.json` still loads +
-///     applies.
-///
-/// Diff/rebase over stacks (O-5) is deferred — absolute presets only.
-@Suite("Preset layer stack (Slice 5)")
+///  1. **Round-trip** — a curated generic stack (reordered names + non-default
+///     opacity/blend + a disabled layer + per-layer snapshots) survives `Codable`
+///     with exact stack equality.
+///  2. **Apply** — applying a layered preset installs its whole ordered stack onto
+///     the target (higher layers verbatim; the base follows the applied flat
+///     params) as **one** undo step, and the applied document reproduces the saved
+///     look preserving the curated order.
+///  3. **`includedMask` gates the base/flat params** — the generic stack installs
+///     wholesale (absolute); a partial mask filters the base/flat parameters only
+///     (superseding the per-effect-kind layer selection).
+///  4. **Back-compat** — a legacy flat preset JSON (no `layers` key) decodes to
+///     `nil`, migrates to a single **base** layer, and renders byte-identically to
+///     the flat chain.
+@Suite("Preset layer stack")
 struct PresetLayerStackTests {
-
-    // MARK: - (1) Round-trip: a curated stack survives Codable exactly
+    // MARK: - (1) Round-trip
 
     @Test("A curated layered preset round-trips through Codable with exact stack equality")
     func curatedStackRoundTripsExactly() throws {
-        // Reordered (vignette before tone), a non-default opacity, a non-default
-        // blend, and a disabled layer — every field the executor reads.
         let layers = [
-            EffectLayer(kind: .vignette, isEnabled: true, opacity: 0.4, blendMode: .multiply),
-            EffectLayer(kind: .tone, isEnabled: false, opacity: 1, blendMode: .normal),
-            EffectLayer(kind: .grain, isEnabled: true, opacity: 0.75, blendMode: .screen),
+            EditLayer(name: "Base", snapshot: EditSnapshot(exposure: 0.5, vignetteIntensity: 0.7)),
+            EditLayer(name: "Punch", snapshot: EditSnapshot(contrast: 0.4), opacity: 0.4, blendMode: .multiply),
+            EditLayer(name: "Grain", snapshot: EditSnapshot(grainIntensity: 0.3), isEnabled: false, opacity: 0.75, blendMode: .screen),
         ]
         let preset = PhotoEditPreset(
             name: "Curated",
             transfer: PhotoEditTransfer(
-                edit: PhotoEdit(
-                    snapshot: EditSnapshot(
-                        exposure: 0.5, vignetteIntensity: 0.7, grainIntensity: 0.3),
-                    layers: layers))
+                edit: PhotoEdit(snapshot: layers[0].snapshot, layers: layers))
         )
 
         let data = try JSONEncoder().encode(preset)
         let decoded = try JSONDecoder().decode(PhotoEditPreset.self, from: data)
 
-        // Whole-preset equality, then the stack field-by-field: order, kind,
-        // enabled, opacity, blend — and the stable identity.
         #expect(decoded == preset)
         let decodedLayers = try #require(decoded.transfer.edit.layers)
-        #expect(decodedLayers == layers)  // exact incl. id + order
-        #expect(decodedLayers.map(\.kind) == [.vignette, .tone, .grain])
-        #expect(decodedLayers.map(\.opacity) == [0.4, 1, 0.75])
-        #expect(decodedLayers.map(\.blendMode) == [.multiply, .normal, .screen])
-        #expect(decodedLayers.map(\.isEnabled) == [true, false, true])
+        #expect(decodedLayers == layers)  // exact incl. id + order + snapshot
+        #expect(decodedLayers.map(\.name) == ["Base", "Punch", "Grain"])
+        #expect(decodedLayers.map(\.opacity) == [1, 0.4, 0.75])
+        #expect(decodedLayers.map(\.blendMode) == [.normal, .multiply, .screen])
+        #expect(decodedLayers.map(\.isEnabled) == [true, true, false])
     }
 
-    // MARK: - (2) Apply installs the ordered stack, curated, one undo step
+    // MARK: - (2) Apply installs the whole stack, one undo step
 
     @MainActor
-    @Test("Applying a layered preset installs its ordered stack, marks it curated, one undo step")
-    func applyInstallsCuratedStackAsOneUndoStep() {
+    @Test("Applying a layered preset installs its whole stack (base follows params) as one undo step")
+    func applyInstallsStackAsOneUndoStep() {
         let vm = Self.makeViewModel()
         let recorder = CommitRecorder()
         vm.undoController.onDidCommit = { recorder.record($0) }
 
+        let base = EditSnapshot(exposure: 0.4)
         let stack = [
-            EffectLayer(kind: .vignette, isEnabled: true, opacity: 0.5, blendMode: .multiply),
-            EffectLayer(kind: .tone, isEnabled: true, opacity: 1, blendMode: .normal),
-            EffectLayer(kind: .grain, isEnabled: false, opacity: 1, blendMode: .normal),
+            EditLayer(name: "Base", snapshot: base),
+            EditLayer(name: "Glow", snapshot: EditSnapshot(halation: 0.5), opacity: 0.5, blendMode: .screen),
+            EditLayer(name: "Grain", snapshot: EditSnapshot(grainIntensity: 0.3), isEnabled: false),
         ]
         let preset = PhotoEditPreset(
             name: "Look",
-            transfer: PhotoEditTransfer(
-                edit: PhotoEdit(snapshot: EditSnapshot(exposure: 0.4), layers: stack))
+            transfer: PhotoEditTransfer(edit: PhotoEdit(snapshot: base, layers: stack))
         )
 
         vm.applyPreset(preset)
 
-        // The whole ordered stack installed verbatim.
-        #expect(vm.document.layers == stack)
-        // Marked user-curated so it is the canonical source of truth.
-        #expect(vm.document.layersUserCurated)
-        // RAW/global stayed on the flat params (§2.7).
-        #expect(vm.document.parameters.exposure == 0.4)
+        // The whole ordered stack installed: names / opacity / blend / enabled
+        // verbatim, higher-layer snapshots verbatim, and the base follows the
+        // applied flat params.
+        #expect(vm.document.layers.count == stack.count)
+        #expect(vm.document.layers.map(\.name) == stack.map(\.name))
+        #expect(vm.document.layers.map(\.opacity) == stack.map(\.opacity))
+        #expect(vm.document.layers.map(\.blendMode) == stack.map(\.blendMode))
+        #expect(vm.document.layers.map(\.isEnabled) == stack.map(\.isEnabled))
+        #expect(vm.document.layers.dropFirst().map(\.snapshot) == stack.dropFirst().map(\.snapshot))
+        #expect(vm.document.parameters.exposure == 0.4)  // RAW/global on the flat params
+        #expect(vm.document.layers.first?.snapshot.exposure == 0.4)  // base follows params
+
         // Exactly one undo step, carrying the stack.
         #expect(recorder.count == 1)
-        #expect(recorder.last?.layers == stack)
+        #expect(recorder.last?.layers?.count == stack.count)
 
-        // The curated stack is NOT reconciled/projected away — the render choke
-        // point (`refreshLayers`) leaves it untouched because it is user-curated.
-        vm.document.refreshLayers()
-        #expect(vm.document.layers == stack)
-
-        // …and a single undo removes the whole applied edit in one step.
+        // A single undo removes the whole applied edit.
         vm.undo()
-        #expect(vm.document.layers != stack)
+        #expect(vm.document.layers.count != stack.count || vm.document.layers.first?.snapshot.exposure != 0.4)
     }
 
-    // MARK: - (2b) Apply reproduces the saved look, preserving curated order
+    // MARK: - (2b) Apply reproduces the saved look, preserving order
 
     @Test("Applying a layered preset reproduces the saved look and preserves the curated order")
     func applyReproducesSavedLookPreservingOrder() async throws {
-        // A curated preset: vignette BEFORE tone (the non-commuting reorder) plus
-        // a flat snapshot that activates both effects. Applying must install that
-        // exact order — not re-project to `defaultOrder` ([.tone, .vignette]).
-        let presetSnapshot = EditSnapshot(contrast: 0.7, vignetteIntensity: 0.9)
-        let curated = [EffectLayer(kind: .vignette), EffectLayer(kind: .tone)]
+        // Base = a vignette layer, higher = a contrast layer. Each runs the whole
+        // chain on the result below, so the base-then-higher order is observable
+        // and must survive apply (not be swapped or flattened).
+        let vignetteSnap = EditSnapshot(vignetteIntensity: 0.9)
+        let contrastSnap = EditSnapshot(contrast: 0.7)
+        let curated = [
+            EditLayer(name: "Base", snapshot: vignetteSnap),
+            EditLayer(name: "Contrast", snapshot: contrastSnap),
+        ]
         let preset = PhotoEditPreset(
             name: "Vignette-first",
-            transfer: PhotoEditTransfer(
-                edit: PhotoEdit(snapshot: presetSnapshot, layers: curated))
+            transfer: PhotoEditTransfer(edit: PhotoEdit(snapshot: vignetteSnap, layers: curated))
         )
 
-        // Apply to a FRESH document through the real presenter flow, then extract
-        // the installed stack + the resulting flat snapshot (both Sendable).
         let applied = await Self.applyOnFreshDocument(preset)
-
-        #expect(applied.curated)
-        #expect(applied.layers.map(\.kind) == [.vignette, .tone])
+        #expect(applied.layers.count == 2)
+        #expect(applied.layers.map(\.name) == ["Base", "Contrast"])
 
         let metal = try MetalContext()
         let input = try await metal.makeTexture(from: Self.makeSourceImage())
-        let masked = applied.snapshot.masked()
 
         // The applied document renders the saved look: byte-identical to rendering
-        // the preset's own curated stack against the preset's snapshot.
+        // the preset's own curated stack.
         let appliedLook = try await Self.renderFloats(
-            snapshot: masked, layers: applied.layers, metal: metal, input: input)
+            layers: Self.masked(applied.layers), metal: metal, input: input)
         let savedLook = try await Self.renderFloats(
-            snapshot: presetSnapshot.masked(), layers: curated, metal: metal, input: input)
+            layers: Self.masked(curated), metal: metal, input: input)
         #expect(Self.bitwiseEqual(appliedLook, savedLook))
 
-        // …and the curated order survived: rendering in defaultOrder is measurably
-        // different, so apply did NOT project the stack back to defaultOrder.
-        let defaultOrder = try await Self.renderFloats(
-            snapshot: masked,
-            layers: [EffectLayer(kind: .tone), EffectLayer(kind: .vignette)],
-            metal: metal, input: input)
-        #expect(Self.maxAbsDifference(appliedLook, defaultOrder) > 1e-3)
+        // …and the order survived: swapping base/higher renders measurably
+        // differently, so apply did not reorder or flatten the stack.
+        let swapped = try await Self.renderFloats(
+            layers: Self.masked([curated[1], curated[0]]), metal: metal, input: input)
+        #expect(Self.maxAbsDifference(appliedLook, swapped) > 1e-3)
     }
 
-    // MARK: - (3) includedMask generalizes to layer/kind selection
+    // MARK: - (3) includedMask gates the base/flat params (stack is absolute)
 
     @MainActor
-    @Test("A nil includedMask installs the whole preset stack (whole-stack include)")
-    func nilIncludedMaskInstallsWholeStack() {
+    @Test("A partial includedMask filters the base/flat params; the layer stack installs wholesale")
+    func partialIncludedMaskGatesBaseParams() {
         let vm = Self.makeViewModel()
+        let base = EditSnapshot(exposure: 0.3, vignetteIntensity: 0.5, grainIntensity: 0.4)
         let stack = [
-            EffectLayer(kind: .tone, opacity: 0.5),
-            EffectLayer(kind: .vignette),
-            EffectLayer(kind: .grain, blendMode: .screen),
+            EditLayer(name: "Base", snapshot: base),
+            EditLayer(name: "Glow", snapshot: EditSnapshot(halation: 0.5), blendMode: .screen),
         ]
-        let preset = PhotoEditPreset(
-            name: "All",
-            transfer: PhotoEditTransfer(
-                edit: PhotoEdit(
-                    snapshot: EditSnapshot(
-                        exposure: 0.3, vignetteIntensity: 0.5, grainIntensity: 0.4),
-                    layers: stack)),
-            includedMask: nil
-        )
-
-        vm.applyPreset(preset)
-        #expect(vm.document.layers == stack)
-    }
-
-    @MainActor
-    @Test("A partial includedMask installs only the selected kinds' layers (excludes a kind)")
-    func partialIncludedMaskExcludesLayerKind() {
-        let vm = Self.makeViewModel()
-        // Preset stack has tone, vignette, grain; exclude vignette via a mask that
-        // omits every vignette bit (everything except vignette's ownedMask).
-        let stack = [
-            EffectLayer(kind: .tone),
-            EffectLayer(kind: .vignette),
-            EffectLayer(kind: .grain),
-        ]
+        // Exclude every vignette bit from the flat apply.
         let mask = EditSnapshot.ParameterMask.all
-            .subtracting(EffectRegistry.ownedMask(for: .vignette))
+            .subtracting([
+                .vignetteIntensity, .vignetteMidpoint, .vignetteRoundness,
+                .vignetteFeather, .vignetteHighlightPriority,
+            ])
         let preset = PhotoEditPreset(
-            name: "No vignette",
-            transfer: PhotoEditTransfer(
-                edit: PhotoEdit(
-                    snapshot: EditSnapshot(
-                        exposure: 0.3, vignetteIntensity: 0.5, grainIntensity: 0.4),
-                    layers: stack)),
+            name: "No vignette params",
+            transfer: PhotoEditTransfer(edit: PhotoEdit(snapshot: base, layers: stack)),
             includedMask: mask
         )
 
         vm.applyPreset(preset)
 
-        // Applied onto a fresh (empty) document: only the included kinds install.
-        #expect(vm.document.layers.map(\.kind) == [.tone, .grain])
-        #expect(vm.document.layersUserCurated)
-        // The excluded effect's flat parameter was mask-gated out too, so vignette
-        // stays neutral — the layer AND its params are both excluded, coherently.
+        // The layer stack installs wholesale (absolute)…
+        #expect(vm.document.layers.count == 2)
+        #expect(vm.document.layers.map(\.name) == ["Base", "Glow"])
+        // …while the mask filtered the base/flat params: vignette excluded (stays
+        // neutral), the included effects copied.
         #expect(vm.document.parameters.vignetteIntensity == 0)
-        // The included effects' flat params DID copy.
         #expect(vm.document.parameters.exposure == 0.3)
         #expect(vm.document.parameters.grainIntensity == 0.4)
-    }
-
-    @Test("includedKinds maps every non-terminal effect kind to a non-empty owned mask")
-    func ownedMaskPartitionsEveryEffectKind() {
-        // Every kind a layer can carry must own at least one preset bit, or the
-        // includedMask generalization would silently drop it. `.all` selects all;
-        // an empty mask selects none.
-        for kind in EffectKind.allCases {
-            #expect(!EffectRegistry.ownedMask(for: kind).isEmpty)
-        }
-        #expect(EffectRegistry.includedKinds(for: nil) == Set(EffectKind.allCases))
-        #expect(EffectRegistry.includedKinds(for: .all) == Set(EffectKind.allCases))
-        #expect(EffectRegistry.includedKinds(for: []).isEmpty)
-        // QuickBokeh + Aperture deliberately share `depthBokeh`, so a mask with
-        // only that bit selects both together (the flat mask's sharing).
-        #expect(
-            EffectRegistry.includedKinds(for: .depthBokeh).isSuperset(of: [.quickBokeh, .aperture]))
+        // The base layer follows those masked params.
+        #expect(vm.document.layers.first?.snapshot.vignetteIntensity == 0)
     }
 
     // MARK: - (4) Back-compat: a legacy flat preset migrates + renders identical
 
-    @Test("A legacy flat preset JSON (no layers key) applies, migrates to defaultStack, renders identical")
+    @Test("A legacy flat preset JSON (no layers key) applies, migrates to a base layer, renders identical")
     func legacyFlatPresetMigratesAndRendersIdentical() async throws {
-        // Hand-build the legacy on-disk shape — a preset whose transfer.edit has
-        // NO `layers` key — independently of the current encoder, so the fixture
-        // cannot silently track a schema change (the "old Presets.json still
-        // loads" proof).
         let snapshot = EditSnapshot(
             exposure: 0.5, contrast: 0.2, vignetteIntensity: 0.6, grainIntensity: 0.4)
         let legacyJSON = try Self.legacyPresetJSON(name: "Legacy", snapshot: snapshot)
         let preset = try JSONDecoder().decode(PhotoEditPreset.self, from: legacyJSON)
-        #expect(preset.transfer.edit.layers == nil)  // the legacy shape decodes to nil
+        #expect(preset.transfer.edit.layers == nil)  // legacy shape decodes to nil
 
-        // Apply through the real presenter flow; capture the migrated stack +
-        // resulting snapshot.
         let applied = await Self.applyOnFreshDocument(preset)
 
-        // A legacy preset migrates to the default projection and stays UN-curated,
-        // so it keeps behaving exactly like the pre-layers flat edit.
-        #expect(!applied.curated)
+        // Migrates to a single base layer carrying the applied flat params.
+        #expect(applied.layers.count == 1)
         let masked = applied.snapshot.masked()
-        #expect(applied.layers.map(\.kind) == EffectRegistry.defaultStack(for: masked).map(\.kind))
-        #expect(applied.layers.map(\.kind) == [.tone, .vignette, .grain])
 
-        // …and renders byte-identically to the flat chain (layers: nil) — the
-        // back-compat gate that a migrated legacy preset looks exactly like today.
         let metal = try MetalContext()
         let input = try await metal.makeTexture(from: Self.makeSourceImage())
         let migratedRender = try await Self.renderFloats(
-            snapshot: masked, layers: applied.layers, metal: metal, input: input)
+            layers: [EditLayer(name: EditLayer.baseName, snapshot: masked)],
+            metal: metal, input: input)
         let flatRender = try await Self.renderFloats(
             snapshot: masked, layers: nil, metal: metal, input: input)
         #expect(Self.bitwiseEqual(migratedRender, flatRender))
@@ -277,26 +208,16 @@ struct PresetLayerStackTests {
         EditorPresenter(clock: TestClock(), taskProvider: TaskProviderSpy(defaultTimeout: .seconds(5)))
     }
 
-    /// Applies `preset` to a fresh, empty document through the real presenter
-    /// flow and returns the installed stack, the resulting flat snapshot, and the
-    /// curated flag — all `Sendable`, so a `nonisolated` GPU test can render them.
     private static func applyOnFreshDocument(
         _ preset: PhotoEditPreset
-    ) async -> (layers: [EffectLayer], snapshot: EditSnapshot, curated: Bool) {
+    ) async -> (layers: [EditLayer], snapshot: EditSnapshot) {
         await MainActor.run {
             let vm = makeViewModel()
             vm.applyPreset(preset)
-            return (
-                vm.document.layers,
-                EditSnapshot(from: vm.document.parameters),
-                vm.document.layersUserCurated
-            )
+            return (vm.document.layers, EditSnapshot(from: vm.document.parameters))
         }
     }
 
-    /// Builds the pre-layers on-disk JSON for a preset: `transfer.edit` carries
-    /// only a `snapshot` (no `layers` key), constructed via `JSONSerialization`
-    /// so it is independent of the current `Codable` implementation.
     private static func legacyPresetJSON(name: String, snapshot: EditSnapshot) throws -> Data {
         let snapshotData = try JSONEncoder().encode(snapshot)
         let snapshotObject = try JSONSerialization.jsonObject(with: snapshotData)
@@ -308,17 +229,26 @@ struct PresetLayerStackTests {
         return try JSONSerialization.data(withJSONObject: object)
     }
 
-    // MARK: - GPU render harness (nonisolated; mirrors EffectLayerExecutionTests)
+    // MARK: - GPU render harness
+
+    private nonisolated static func masked(_ layers: [EditLayer]) -> [EditLayer] {
+        layers.map { layer in
+            var m = layer
+            m.snapshot = layer.snapshot.masked()
+            return m
+        }
+    }
 
     private nonisolated static func renderFloats(
-        snapshot: EditSnapshot,
-        layers: [EffectLayer]?,
+        snapshot: EditSnapshot? = nil,
+        layers: [EditLayer]?,
         metal: MetalContext,
         input: MTLTexture
     ) async throws -> [Float] {
+        let base = snapshot ?? layers?.first?.snapshot ?? .identity
         let image = try await PipelineExecutor.run(
             inputTexture: input,
-            snapshot: snapshot,
+            snapshot: base,
             effects: ImagePipeline.defaultEffects(),
             frames: ImagePipeline.defaultFrames(),
             metal: metal,
@@ -377,10 +307,6 @@ struct PresetLayerStackTests {
     }
 }
 
-/// Records commits pushed through `UndoController.onDidCommit` — count + last
-/// committed `PhotoEdit`. The Slice 5 apply path commits **synchronously**
-/// (absolute apply → immediate `commitCurrentSnapshotToHistory`), so no async
-/// rendezvous is needed.
 @MainActor
 private final class CommitRecorder {
     private(set) var count = 0

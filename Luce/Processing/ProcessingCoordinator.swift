@@ -23,20 +23,23 @@ import Synchronization
 nonisolated final class ProcessingCoordinator: Sendable {
     // MARK: - Render request
 
-    /// One unit of render work: the flat `snapshot` plus the ordered effect
-    /// `layers` to run it through (design `Docs/Design/EffectLayerSystem.md`,
-    /// §4.2). Carrying both **atomically** through the latest-wins edit stream
-    /// is what keeps the rendered stack in lockstep with the rendered snapshot —
-    /// `bufferingNewest(1)` can only ever drop a *pair*, never split one — so no
-    /// flat↔stack desync is possible.
+    /// One unit of render work: the **base** `snapshot` (drives the terminal
+    /// frame stage) plus the generic edit `layers` to render (design
+    /// `Docs/Design/EffectLayerSystem.md`, §4). Carrying both **atomically**
+    /// through the latest-wins edit stream keeps the rendered stack in lockstep
+    /// with the rendered base — `bufferingNewest(1)` can only drop a *pair*, never
+    /// split one — so no base↔stack desync is possible.
     ///
     ///   - `layers == nil` → run the legacy flat `effects` chain unchanged
     ///     (direct-construction / test call sites, and any caller with no stack).
-    ///   - `layers != nil` → run the ordered `[EffectLayer]` via
-    ///     ``PipelineExecutor``'s byte-identical fast path.
-    struct RenderRequest: Sendable {
+    ///   - `layers != nil` → run the ordered `[EditLayer]` via ``PipelineExecutor``
+    ///     (a lone base layer at fast-path controls is byte-identical to flat).
+    ///
+    /// `Equatable` so the render loop can dedup on the **whole** request (base +
+    /// every layer's snapshot/opacity/blend/enable/order), not just one snapshot.
+    struct RenderRequest: Sendable, Equatable {
         let snapshot: EditSnapshot
-        let layers: [EffectLayer]?
+        let layers: [EditLayer]?
     }
 
     // MARK: - Streams
@@ -51,8 +54,10 @@ nonisolated final class ProcessingCoordinator: Sendable {
 
     // MARK: - State
 
-    /// The last snapshot that was processed, for deduplication.
-    private let lastProcessedSnapshot = Mutex<EditSnapshot?>(nil)
+    /// The last **request** that was processed (masked base + masked layers), for
+    /// deduplication. The whole request is the render key now that each layer
+    /// carries its own snapshot/opacity/blend.
+    private let lastProcessedRequest = Mutex<RenderRequest?>(nil)
 
     /// Depth/matte payload threaded into every snapshot processed from
     /// `editStream`. `nil` until `EditorSession.setDepthData(_:)` lands
@@ -144,22 +149,24 @@ nonisolated final class ProcessingCoordinator: Sendable {
         }
 
         for await request in editStream {
-            // `masked()` before dedup so toggling bypass on a slider
-            // already at its neutral value produces no render churn and
-            // effects consume a fully-effective snapshot.
-            let snapshot = request.snapshot.masked()
-            let layers = request.layers
+            // `masked()` before dedup so toggling bypass on a slider already at
+            // its neutral value produces no render churn and effects consume a
+            // fully-effective snapshot. Mask the base (terminal frames) and every
+            // layer's own snapshot; the dedup key is the whole masked request.
+            let maskedBase = request.snapshot.masked()
+            let maskedLayers = request.layers.map { Self.maskedStack($0) }
+            let maskedRequest = RenderRequest(snapshot: maskedBase, layers: maskedLayers)
 
-            // Deduplicate against the last snapshot that actually reached
-            // the render stream. Compare only — do NOT advance the memory
-            // here. Advancing eagerly (before the frame is produced) is a
-            // latent bug: a render that then throws (transient GPU failure)
-            // or whose downstream conversion is cancelled yields no frame,
-            // yet the memory would record this snapshot as "processed" — so
-            // the settled, identical re-enqueue is skipped as a duplicate
-            // and the canvas never updates until a *distinct* value nudges
-            // it. That is the "touch the slider twice to see the change" bug.
-            let isDuplicate = lastProcessedSnapshot.withLock { $0 == snapshot }
+            // Deduplicate against the last request that actually reached the
+            // render stream. Compare only — do NOT advance the memory here.
+            // Advancing eagerly (before the frame is produced) is a latent bug: a
+            // render that then throws (transient GPU failure) or whose downstream
+            // conversion is cancelled yields no frame, yet the memory would record
+            // this request as "processed" — so the settled, identical re-enqueue
+            // is skipped as a duplicate and the canvas never updates until a
+            // *distinct* value nudges it. That is the "touch the slider twice to
+            // see the change" bug.
+            let isDuplicate = lastProcessedRequest.withLock { $0 == maskedRequest }
             if isDuplicate {
                 // The identical frame is already on screen. Clear the owner's
                 // optimistic "processing" flag so a no-op enqueue can't latch
@@ -170,8 +177,8 @@ nonisolated final class ProcessingCoordinator: Sendable {
 
             do {
                 let result = try await processSnapshot(
-                    snapshot,
-                    layers: layers,
+                    maskedBase,
+                    layers: maskedLayers,
                     image: sourceImage,
                     cachedInput: inputTexture,
                     textureIsAuthoritative: sourceTexture != nil
@@ -179,7 +186,7 @@ nonisolated final class ProcessingCoordinator: Sendable {
                 // Commit the dedup memory only now that a frame is on its way
                 // to the UI, so a failed / cancelled render leaves the settled
                 // value eligible to re-render on the next identical enqueue.
-                lastProcessedSnapshot.withLock { $0 = snapshot }
+                lastProcessedRequest.withLock { $0 = maskedRequest }
                 renderContinuation.yield(result)
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
@@ -199,12 +206,22 @@ nonisolated final class ProcessingCoordinator: Sendable {
         editContinuation.yield(RenderRequest(snapshot: snapshot, layers: nil))
     }
 
-    /// Non-blocking enqueue of a snapshot together with the ordered effect
-    /// `layers` to render it through (design §4.2). The pair travels atomically
-    /// through the latest-wins stream, so the rendered stack can never lag the
-    /// rendered snapshot. `layers == nil` falls back to the flat chain.
-    func enqueue(_ snapshot: EditSnapshot, layers: [EffectLayer]?) {
+    /// Non-blocking enqueue of the base `snapshot` together with the generic
+    /// `layers` to render (design §4). The pair travels atomically through the
+    /// latest-wins stream, so the rendered stack can never lag the rendered base.
+    /// `layers == nil` falls back to the flat chain.
+    func enqueue(_ snapshot: EditSnapshot, layers: [EditLayer]?) {
         editContinuation.yield(RenderRequest(snapshot: snapshot, layers: layers))
+    }
+
+    /// Masks every layer's snapshot (each layer runs its own chain, so each needs
+    /// its own bypass-collapsed snapshot before dedup and execution).
+    private static func maskedStack(_ layers: [EditLayer]) -> [EditLayer] {
+        layers.map { layer in
+            var masked = layer
+            masked.snapshot = layer.snapshot.masked()
+            return masked
+        }
     }
 
     /// Updates the depth payload for subsequent renders. Nil clears
@@ -217,7 +234,7 @@ nonisolated final class ProcessingCoordinator: Sendable {
     /// on the next slider tick.
     func setDepthData(_ depth: DepthData?) {
         currentDepthData.withLock { $0 = depth }
-        lastProcessedSnapshot.withLock { $0 = nil }
+        lastProcessedRequest.withLock { $0 = nil }
     }
 
     /// Stop the processing loop.
@@ -229,25 +246,38 @@ nonisolated final class ProcessingCoordinator: Sendable {
     // MARK: - Pipeline Execution
 
     /// Run every active effect against the snapshot. When `layers` is non-nil
-    /// the ordered `[EffectLayer]` stack drives the render (the document-owned
+    /// the ordered `[EditLayer]` stack drives the render (the document-owned
     /// stack, threaded from `EditorSession`); otherwise the flat `effects`
     /// chain does. Both re-gate by each effect's own `isActive`, so the default
     /// stack renders byte-identically to the flat chain.
     private func processSnapshot(
         _ snapshot: EditSnapshot,
-        layers: [EffectLayer]?,
+        layers: [EditLayer]?,
         image: CIImage,
         cachedInput: MTLTexture?,
         textureIsAuthoritative: Bool
     ) async throws -> CIImage {
-        // Identity-snapshot fast path (just-loaded photo, no slider
-        // moves yet): hand back the source CIImage so the UI has
-        // something to render without paying for any GPU work. A frame
-        // with no active effect must NOT take this path — it still needs
-        // to composite its border — so the check spans effects and frames.
-        let hasActiveEffect = effects.contains { $0.isActive(for: snapshot) }
+        // Identity fast path (just-loaded photo, no edits yet): hand back the
+        // source CIImage so the UI has something to render without paying for any
+        // GPU work. Safe only when the render is provably a passthrough of the
+        // source: no enabled layer runs an active effect, no enabled layer
+        // composites (a blend/opacity layer perturbs even a passthrough chain —
+        // e.g. multiply-with-itself), and no frame is active (`snapshot` is the
+        // base). For the flat path the layer conditions collapse to the effect
+        // check over the single snapshot.
+        let hasActiveEffect: Bool
+        let hasCompositing: Bool
+        if let layers {
+            hasActiveEffect = layers.contains { layer in
+                layer.isEnabled && effects.contains { $0.isActive(for: layer.snapshot) }
+            }
+            hasCompositing = layers.contains { $0.isEnabled && $0.requiresCompositing }
+        } else {
+            hasActiveEffect = effects.contains { $0.isActive(for: snapshot) }
+            hasCompositing = false
+        }
         let hasActiveFrame = frames.contains { $0.isActive(for: snapshot) }
-        if !hasActiveEffect && !hasActiveFrame {
+        if !hasActiveEffect && !hasCompositing && !hasActiveFrame {
             if textureIsAuthoritative, let cachedInput,
                 let textureImage = metal.makeCIImage(from: cachedInput)
             {
