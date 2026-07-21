@@ -600,7 +600,13 @@ final class ImageDocument {
             focusedLayerID = layers[0].id
             return
         }
-        let index = focusedLayerIndex
+        // Look up the focused index directly — do NOT use `focusedLayerIndex`'s
+        // fall-through to 0. If focus is dangling (its layer was just removed), the
+        // live buffer belongs to the now-gone layer; committing it into index 0
+        // would clobber the base layer's edit. No-op instead.
+        guard let focusedLayerID,
+            let index = layers.firstIndex(where: { $0.id == focusedLayerID })
+        else { return }
         let live = EditSnapshot(from: parameters)
         if layers[index].snapshot != live {
             layers[index].snapshot = live

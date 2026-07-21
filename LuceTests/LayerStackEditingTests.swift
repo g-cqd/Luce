@@ -247,6 +247,58 @@ struct LayerStackEditingTests {
         #expect(vm.document.layers.first?.snapshot.exposure == 0.5)
         #expect(recorder.count == 1)
     }
+
+    // MARK: - Suppressing a layer must not lose any layer's data
+
+    @Test func suppressingOneLayerPreservesEveryLayersData() throws {
+        let (vm, _, _) = makeViewModel()
+
+        // Base: a rendered edit that lives on the base snapshot.
+        vm.adjustments.renderedFloat(\.exposure).wrappedValue = 0.5
+        let baseID = try #require(vm.document.layers.first?.id)
+
+        // Add a higher layer and edit ITS grain (writes back to the focused layer).
+        vm.adjustments.addLayer()
+        let higherID = try #require(vm.document.layers.last?.id)
+        vm.adjustments.renderedFloat(\.grainIntensity).wrappedValue = 0.5
+
+        // Suppress the base; the higher layer stays enabled. Neither loses data.
+        vm.adjustments.setLayerEnabled(baseID, false)
+        #expect(vm.document.layers.count == 2)
+        #expect(vm.document.layers.first?.id == baseID)
+        #expect(vm.document.layers.first?.isEnabled == false)
+        #expect(vm.document.layers.first?.snapshot.exposure == 0.5)
+        #expect(vm.document.layers.last?.isEnabled == true)
+        #expect(vm.document.layers.last?.snapshot.grainIntensity == 0.5)
+
+        // Suppress the higher one instead (re-enable the base first): still no loss.
+        vm.adjustments.setLayerEnabled(baseID, true)
+        vm.adjustments.setLayerEnabled(higherID, false)
+        #expect(vm.document.layers.first?.snapshot.exposure == 0.5)
+        #expect(vm.document.layers.first?.isEnabled == true)
+        #expect(vm.document.layers.last?.snapshot.grainIntensity == 0.5)
+        #expect(vm.document.layers.last?.isEnabled == false)
+    }
+
+    @Test func addingThenRemovingALayerKeepsTheBaseLayersEdit() throws {
+        let (vm, _, _) = makeViewModel()
+
+        // Edit the base.
+        vm.adjustments.renderedFloat(\.exposure).wrappedValue = 0.5
+        #expect(vm.document.layers.count == 1)
+
+        // Add a layer (focuses the new neutral layer), then remove it.
+        vm.adjustments.addLayer()
+        let addedID = try #require(vm.document.layers.last?.id)
+        vm.adjustments.removeLayer(addedID)
+
+        // Back to one layer, and the base's edit MUST survive (regression:
+        // removeLayer's dangling-focus commit used to clobber the base with the
+        // removed layer's neutral buffer).
+        #expect(vm.document.layers.count == 1)
+        #expect(vm.document.layers.first?.snapshot.exposure == 0.5)
+        #expect(vm.document.parameters.exposure == 0.5)
+    }
 }
 
 /// Records commits pushed through `UndoController.onDidCommit`, exposing a count,
