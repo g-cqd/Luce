@@ -80,7 +80,11 @@ static inline float3 softLightBlend(float3 b, float3 s) {
 // `case` labels. The `mode` value is uniform across the grid, so all lanes take
 // the same branch — no thread divergence.
 static inline float3 blendFor(uint mode, float3 b, float3 s) {
-    if (mode == kBlendMultiply) {
+    if (mode == kBlendNormal) {
+        // Straight replacement ("over"). Reachable when a normal-blend layer has
+        // opacity < 1 (opacity 1 / .normal is the executor's fast path, no composite).
+        return s;
+    } else if (mode == kBlendMultiply) {
         return b * s;
     } else if (mode == kBlendScreen) {
         return b + s - b * s;
@@ -96,7 +100,7 @@ static inline float3 blendFor(uint mode, float3 b, float3 s) {
     } else if (mode == kBlendSubtract) {
         return max(b - s, 0.0);
     }
-    // kBlendNormal (and any unknown selector): straight replacement.
+    // Unknown selector (defensive): straight replacement.
     return s;
 }
 
