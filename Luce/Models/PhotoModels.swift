@@ -138,7 +138,8 @@ nonisolated struct PhotoEdit: Sendable, Equatable, Codable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.snapshot = try container.decodeIfPresent(EditSnapshot.self, forKey: .snapshot)
+        self.snapshot =
+            try container.decodeIfPresent(EditSnapshot.self, forKey: .snapshot)
             ?? .identity
         // Absent `schemaVersion` ⇒ a pre-rework (v1) blob: it carries either no
         // `layers` key (a flat edit) or the superseded per-effect-kind layer

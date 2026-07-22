@@ -122,7 +122,8 @@ struct IRAerochromeEffectTests {
         // For a BitwiseCopyable struct of homogeneous 4-byte Floats,
         // size and stride must coincide. A divergence would indicate
         // the compiler inserted padding the Metal struct doesn't.
-        #expect(MemoryLayout<IRAerochromeParams>.size
-            == MemoryLayout<IRAerochromeParams>.stride)
+        #expect(
+            MemoryLayout<IRAerochromeParams>.size
+                == MemoryLayout<IRAerochromeParams>.stride)
     }
 }

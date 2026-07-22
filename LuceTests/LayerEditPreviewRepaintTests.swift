@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import AemiConcurrency
 import AemiTesting
 import CoreImage
@@ -132,7 +135,10 @@ struct LayerEditPreviewRepaintTests {
         let startTask = Task {
             await coordinator.start(with: source, inputTexture: SendableMetalTexture(texture))
         }
-        defer { coordinator.stop(); startTask.cancel() }
+        defer {
+            coordinator.stop()
+            startTask.cancel()
+        }
 
         let base = EditLayer(name: EditLayer.baseName, snapshot: .identity)
         let higherNeutral = EditLayer(name: "Layer 2", snapshot: .identity)

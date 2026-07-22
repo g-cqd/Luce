@@ -83,7 +83,7 @@ nonisolated struct ToneCurveEffect: CoreImageEffect {
         let greenLUT = lut(for: curve.green)
         let blueLUT = lut(for: curve.blue)
 
-        var packed = [Float]()
+        var packed: [Float] = []
         packed.reserveCapacity(sampleCount * 3)
         for i in 0..<sampleCount {
             packed.append(redLUT[i])

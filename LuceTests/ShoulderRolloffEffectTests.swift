@@ -62,10 +62,10 @@ struct ShoulderRolloffEffectTests {
         let effect = ShoulderRolloffEffect()
         let snapshot = EditSnapshot(
             shoulderRolloffEnabled: true,
-            shoulderRolloff: 2.0,   // above [0, 1]
+            shoulderRolloff: 2.0,  // above [0, 1]
             shoulderKneePoint: 0.1,  // below [0.3, 0.8]
             shoulderStrength: -0.3,  // below [0, 1]
-            shoulderWarmth: 1.5      // above [0, 1]
+            shoulderWarmth: 1.5  // above [0, 1]
         )
         let params = effect.makeParameters(for: snapshot)
         #expect(params.intensity == 1.0)

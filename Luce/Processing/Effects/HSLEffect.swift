@@ -444,7 +444,8 @@ nonisolated struct HSLEffect: CoreImageEffect {
     /// safe because the class + selector are guaranteed by the SDK on
     /// every supported target.
     private static let hslColorKernel: CIColorKernel? = {
-        typealias Initializer = @convention(c) (AnyClass, Selector, NSString)
+        typealias Initializer =
+            @convention(c) (AnyClass, Selector, NSString)
             -> CIColorKernel?
         let selector = NSSelectorFromString("kernelWithString:")
         guard let method = class_getClassMethod(CIColorKernel.self, selector)

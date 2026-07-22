@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import Dependence
 import Foundation
 import Metal

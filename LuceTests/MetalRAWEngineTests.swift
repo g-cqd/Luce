@@ -1497,12 +1497,15 @@ struct MetalRAWEngineTests {
         #expect(shadowMin > 0)
         #expect(shadowMax < 0.1)
 
-        let shadowDark = try sensorOriginPixel(of: try await engine.renderFullResolution(
-            curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 0.5), tileSize: 64))
-        let shadowNeutral = try sensorOriginPixel(of: try await engine.renderFullResolution(
-            curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 1), tileSize: 64))
-        let shadowBright = try sensorOriginPixel(of: try await engine.renderFullResolution(
-            curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 2), tileSize: 64))
+        let shadowDark = try sensorOriginPixel(
+            of: try await engine.renderFullResolution(
+                curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 0.5), tileSize: 64))
+        let shadowNeutral = try sensorOriginPixel(
+            of: try await engine.renderFullResolution(
+                curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 1), tileSize: 64))
+        let shadowBright = try sensorOriginPixel(
+            of: try await engine.renderFullResolution(
+                curvedAsset, settings: MetalRAWDevelopSettings(boostShadowAmount: 2), tileSize: 64))
 
         // Directional: 2.0 lifts the shadow (brighter), 0.5 crushes it (darker).
         #expect(brightness(shadowBright) > brightness(shadowNeutral))
@@ -1522,14 +1525,16 @@ struct MetalRAWEngineTests {
         )
         #expect(highlightMin > 0.1)
 
-        let highlightNeutral = try sensorOriginPixel(of: try await engine.renderFullResolution(
-            curvedAsset,
-            settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 1),
-            tileSize: 64))
-        let highlightBoosted = try sensorOriginPixel(of: try await engine.renderFullResolution(
-            curvedAsset,
-            settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 2),
-            tileSize: 64))
+        let highlightNeutral = try sensorOriginPixel(
+            of: try await engine.renderFullResolution(
+                curvedAsset,
+                settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 1),
+                tileSize: 64))
+        let highlightBoosted = try sensorOriginPixel(
+            of: try await engine.renderFullResolution(
+                curvedAsset,
+                settings: MetalRAWDevelopSettings(exposureEV: highlightEV, boostShadowAmount: 2),
+                tileSize: 64))
 
         expectClose(highlightBoosted, highlightNeutral)
     }

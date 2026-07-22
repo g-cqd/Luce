@@ -32,7 +32,8 @@ struct FormatAgnosticPixelTests {
         var m: Float = 0
         for i in 0..<a.count where (i % 4) != 3 {
             let d = abs(a[i] - b[i])
-            if d.isFinite { m = max(m, d) } else { return .greatestFiniteMagnitude }
+            guard d.isFinite else { return .greatestFiniteMagnitude }
+            m = max(m, d)
         }
         return m
     }

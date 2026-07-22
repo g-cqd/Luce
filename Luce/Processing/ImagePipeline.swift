@@ -53,10 +53,10 @@ struct HalationParams: BitwiseCopyable, Sendable {
     var intensity: Float
     var threshold: Float
     var radius: Float
-    var useDepth: UInt32       // 0 = ignore disparity (legacy behavior)
-    var depthGateMin: Float    // [0, 1] disparity at which gate opens
-    var depthGateMax: Float    // [0, 1] disparity at which gate closes
-    var depthFeather: Float    // [0, 1] smoothstep window width
+    var useDepth: UInt32  // 0 = ignore disparity (legacy behavior)
+    var depthGateMin: Float  // [0, 1] disparity at which gate opens
+    var depthGateMax: Float  // [0, 1] disparity at which gate closes
+    var depthFeather: Float  // [0, 1] smoothstep window width
     var tint: SIMD3<Float>
 }
 
@@ -101,10 +101,10 @@ struct GrainParams: BitwiseCopyable, Sendable {
     var seed: UInt32
     var imageDiagonal: Float
     var noiseMode: UInt32  // 0=organic, 1=classic, 2=gaussian
-    var useDepth: UInt32   // 0 = ignore disparity binding (legacy behavior)
-    var focusDisparity: Float    // [0, 1] disparity treated as in-focus
-    var focusGrainScale: Float   // multiplier on grain size at focus plane
-    var defocusGrainScale: Float // multiplier on grain size away from focus
+    var useDepth: UInt32  // 0 = ignore disparity binding (legacy behavior)
+    var focusDisparity: Float  // [0, 1] disparity treated as in-focus
+    var focusGrainScale: Float  // multiplier on grain size at focus plane
+    var defocusGrainScale: Float  // multiplier on grain size away from focus
 }
 
 /// Must match `ChromaticAberrationParams` in ChromaticAberration.metal exactly.
@@ -120,9 +120,9 @@ struct ChromaticAberrationParams: BitwiseCopyable, Sendable {
     var centerX: Float
     var centerY: Float
     var maxShiftPixels: Float
-    var useDepth: UInt32         // 0 = ignore disparity binding (legacy behavior)
-    var focusDisparity: Float    // [0, 1] disparity treated as in-focus
-    var outOfFocusBoost: Float   // multiplier on CA when far from focus plane
+    var useDepth: UInt32  // 0 = ignore disparity binding (legacy behavior)
+    var focusDisparity: Float  // [0, 1] disparity treated as in-focus
+    var outOfFocusBoost: Float  // multiplier on CA when far from focus plane
 }
 
 // MARK: - ImagePipeline

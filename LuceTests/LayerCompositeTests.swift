@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import CoreImage
 import Foundation
 @preconcurrency import Metal
@@ -261,7 +264,8 @@ struct LayerCompositeTests {
         var m: Float = 0
         for i in a.indices {
             let d = abs(a[i] - b[i])
-            if d.isFinite { m = max(m, d) } else { return .greatestFiniteMagnitude }
+            guard d.isFinite else { return .greatestFiniteMagnitude }
+            m = max(m, d)
         }
         return m
     }

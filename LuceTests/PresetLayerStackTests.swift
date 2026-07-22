@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import AemiConcurrency
 import AemiTesting
 import CoreImage
@@ -35,7 +38,9 @@ struct PresetLayerStackTests {
         let layers = [
             EditLayer(name: "Base", snapshot: EditSnapshot(exposure: 0.5, vignetteIntensity: 0.7)),
             EditLayer(name: "Punch", snapshot: EditSnapshot(contrast: 0.4), opacity: 0.4, blendMode: .multiply),
-            EditLayer(name: "Grain", snapshot: EditSnapshot(grainIntensity: 0.3), isEnabled: false, opacity: 0.75, blendMode: .screen),
+            EditLayer(
+                name: "Grain", snapshot: EditSnapshot(grainIntensity: 0.3), isEnabled: false, opacity: 0.75,
+                blendMode: .screen),
         ]
         let preset = PhotoEditPreset(
             name: "Curated",
@@ -301,7 +306,8 @@ struct PresetLayerStackTests {
         var m: Float = 0
         for i in a.indices {
             let d = abs(a[i] - b[i])
-            if d.isFinite { m = max(m, d) } else { return .greatestFiniteMagnitude }
+            guard d.isFinite else { return .greatestFiniteMagnitude }
+            m = max(m, d)
         }
         return m
     }

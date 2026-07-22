@@ -46,6 +46,7 @@ nonisolated final class JointBilateralUpsample: Sendable {
     ///   - sigmaRange: Range Gaussian sigma in guide-luma units
     ///     (typical: 0.1). Smaller = harder edge preservation.
     ///   - commandBuffer: Shared command buffer to encode into.
+    /// - Throws: An error if encoding the Metal kernel dispatch fails.
     func upsample(
         lowRes: MTLTexture,
         guide: MTLTexture,

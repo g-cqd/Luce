@@ -63,7 +63,7 @@ nonisolated final class DepthFallback: Sendable {
         try handler.perform([request])
 
         guard let observation = request.results?.first,
-              !observation.allInstances.isEmpty
+            !observation.allInstances.isEmpty
         else {
             return nil
         }

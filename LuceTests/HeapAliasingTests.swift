@@ -38,7 +38,8 @@ struct HeapAliasingTests {
         // so capacity 8 naive sizing would be ~780 MB.
         let heap = metal.makeHeap(width: 4032, height: 3024, capacity: 8)
         #expect(heap != nil, "Heap should be capped, not refused")
-        #expect((heap?.size ?? .max) <= 192 * 1024 * 1024,
+        #expect(
+            (heap?.size ?? .max) <= 192 * 1024 * 1024,
             "Heap must fit under the 192 MiB cap")
     }
 

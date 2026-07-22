@@ -113,7 +113,8 @@ struct AdjustmentPanel: View {
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(
-                "\(adjustments.focusedLayerName) is turned off. Turn it back on in Layers to edit.")
+                "\(adjustments.focusedLayerName) is turned off. Turn it back on in Layers to edit."
+            )
             .transition(.opacity)
         }
     }
@@ -161,4 +162,3 @@ struct AdjustmentPanel: View {
         }
     }
 }
-

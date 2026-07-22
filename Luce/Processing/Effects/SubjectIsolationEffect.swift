@@ -102,7 +102,7 @@ nonisolated struct SubjectIsolationEffect: SinglePassEffect {
         // `subjectIsolationUseDepth` is a kill-switch: when off, no-op
         // regardless of matte availability.
         guard snapshot.subjectIsolationUseDepth,
-              let matte = context.depthData?.matte
+            let matte = context.depthData?.matte
         else {
             return input
         }

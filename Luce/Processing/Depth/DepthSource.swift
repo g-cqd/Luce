@@ -100,6 +100,8 @@ actor DepthSource {
     /// - Parameters:
     ///   - metal: Shared Metal context used for texture allocation.
     ///   - provider: Resolver from document ID to container bytes.
+    /// - Throws: ``DepthError/textureCacheCreationFailed(_:)`` if the
+    ///   `CVMetalTextureCache` cannot be created.
     init(metal: MetalContext, provider: @escaping DepthDataProvider) throws {
         self.metal = metal
         self.provider = provider
@@ -201,9 +203,11 @@ actor DepthSource {
     // MARK: - Disparity
 
     private nonisolated func loadDisparity(from source: CGImageSource) throws -> MTLTexture? {
-        guard let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
-            source, 0, kCGImageAuxiliaryDataTypeDisparity
-        ) as? [AnyHashable: Any] else {
+        guard
+            let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
+                source, 0, kCGImageAuxiliaryDataTypeDisparity
+            ) as? [AnyHashable: Any]
+        else {
             // Fallback to depth when disparity is not the primary channel.
             return try loadDepthAsDisparity(from: source)
         }
@@ -232,9 +236,11 @@ actor DepthSource {
     /// Converts a depth-typed aux plane to disparity so downstream
     /// consumers never have to branch on the source type.
     private nonisolated func loadDepthAsDisparity(from source: CGImageSource) throws -> MTLTexture? {
-        guard let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
-            source, 0, kCGImageAuxiliaryDataTypeDepth
-        ) as? [AnyHashable: Any] else {
+        guard
+            let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
+                source, 0, kCGImageAuxiliaryDataTypeDepth
+            ) as? [AnyHashable: Any]
+        else {
             return nil
         }
 
@@ -264,25 +270,31 @@ actor DepthSource {
         from source: CGImageSource,
         type: CFString
     ) throws -> MTLTexture? {
-        guard let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
-            source, 0, type
-        ) as? [AnyHashable: Any] else {
+        guard
+            let info = CGImageSourceCopyAuxiliaryDataInfoAtIndex(
+                source, 0, type
+            ) as? [AnyHashable: Any]
+        else {
             return nil
         }
 
         let pixelBuffer: CVPixelBuffer
         if type == kCGImageAuxiliaryDataTypePortraitEffectsMatte {
-            guard let matte = try? AVPortraitEffectsMatte(
-                fromDictionaryRepresentation: info
-            ) else {
+            guard
+                let matte = try? AVPortraitEffectsMatte(
+                    fromDictionaryRepresentation: info
+                )
+            else {
                 return nil
             }
             pixelBuffer = matte.mattingImage
         } else {
-            guard let matte = try? AVSemanticSegmentationMatte(
-                fromImageSourceAuxiliaryDataType: type,
-                dictionaryRepresentation: info
-            ) else {
+            guard
+                let matte = try? AVSemanticSegmentationMatte(
+                    fromImageSourceAuxiliaryDataType: type,
+                    dictionaryRepresentation: info
+                )
+            else {
                 return nil
             }
             pixelBuffer = matte.mattingImage
@@ -326,7 +338,7 @@ actor DepthSource {
         )
 
         guard status == kCVReturnSuccess, let cvTextureOut,
-              let texture = CVMetalTextureGetTexture(cvTextureOut)
+            let texture = CVMetalTextureGetTexture(cvTextureOut)
         else {
             // Cache miss (usually: pixel format not supported by the
             // backing IOSurface). Fall back to a `.shared` texture +

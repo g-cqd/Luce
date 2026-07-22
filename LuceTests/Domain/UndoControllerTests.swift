@@ -254,7 +254,6 @@ struct UndoControllerTests {
     }
 }
 
-
 // MARK: - Test doubles
 
 /// Reference wrapper for `@Sendable` callback observation — mirrors the

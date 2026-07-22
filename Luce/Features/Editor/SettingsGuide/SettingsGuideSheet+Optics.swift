@@ -323,7 +323,8 @@ extension SettingsGuideSheet {
                 title: "Scratch Count",
                 description: LeveledText(
                     simple: "How many vertical scratches appear.",
-                    photo: "Density of vertical 'tramline' scratches — the dead-straight defect of dip-and-dunk machines.",
+                    photo:
+                        "Density of vertical 'tramline' scratches — the dead-straight defect of dip-and-dunk machines.",
                     expert: "Threshold on the per-column hash that gates a vertical line into existence.",
                     full: "Range 0...1."
                 ),

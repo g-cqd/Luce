@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import CoreGraphics
 import CoreImage
 import Dependence
@@ -302,7 +305,9 @@ extension EffectProbe {
         /// Mean of each channel across the whole image.
         var meanChannels: (r: Float, g: Float, b: Float) {
             guard pixelCount > 0 else { return (0, 0, 0) }
-            var r: Float = 0, g: Float = 0, b: Float = 0
+            var r: Float = 0
+            var g: Float = 0
+            var b: Float = 0
             for i in 0..<pixelCount {
                 let base = i * 4
                 r += rgba[base]
@@ -424,7 +429,8 @@ extension EffectProbe {
             var m: Float = 0
             for i in 0..<rgba.count where (i % 4) != 3 {
                 let d = abs(rgba[i] - other.rgba[i])
-                if d.isFinite { m = max(m, d) } else { return .greatestFiniteMagnitude }
+                guard d.isFinite else { return .greatestFiniteMagnitude }
+                m = max(m, d)
             }
             return m
         }

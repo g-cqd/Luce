@@ -230,7 +230,8 @@ extension SettingsGuideSheet {
                         "Standalone `ImageEffect` (not joined to the Tone composite) so the depth-blur cost only fires when active. Cost shape mirrors Apple's filter; intensity alpha-blends back over the input."
                 ),
                 note: LeveledText(
-                    simple: "Needs a Portrait-mode photo, or enable the app-wide AI Depth Fallback setting to synthesise a subject mask.",
+                    simple:
+                        "Needs a Portrait-mode photo, or enable the app-wide AI Depth Fallback setting to synthesise a subject mask.",
                     photo:
                         "Requires a captured depth/matte channel. When the asset has neither, the app-wide AI Depth Fallback setting lets Vision synthesise a single-subject mask at install time so QuickBokeh can run on any photo.",
                     expert:
@@ -356,7 +357,8 @@ extension SettingsGuideSheet {
                         "Single Metal pass. `intensity` wet/dry-blends back to the input. `invert` (Float ≥ 0.5) swaps subject vs background classification."
                 ),
                 note: LeveledText(
-                    simple: "Works best with a Portrait-mode photo. Enable the app-wide AI Depth Fallback setting to detect the subject automatically on photos without captured depth.",
+                    simple:
+                        "Works best with a Portrait-mode photo. Enable the app-wide AI Depth Fallback setting to detect the subject automatically on photos without captured depth.",
                     photo:
                         "Uses the captured portrait-effects matte when present; otherwise the app-wide AI Depth Fallback setting lets Vision synthesise a single-subject matte at install time.",
                     expert:
@@ -370,7 +372,8 @@ extension SettingsGuideSheet {
                 title: "Subject Saturation",
                 description: LeveledText(
                     simple: "How vivid the subject's colors are.",
-                    photo: "Additive saturation delta applied inside the matte. 0 is identity; +1 doubles, −1 desaturates fully.",
+                    photo:
+                        "Additive saturation delta applied inside the matte. 0 is identity; +1 doubles, −1 desaturates fully.",
                     expert: "Applied as an HSV S-channel offset over the matte region.",
                     full: "Range −1 to +1."
                 ),
@@ -381,7 +384,8 @@ extension SettingsGuideSheet {
                 title: "Background Saturation",
                 description: LeveledText(
                     simple: "How vivid the background's colors are. Pull left to mute the surroundings.",
-                    photo: "Additive saturation delta applied outside the matte. Default ≈ −0.5 for a natural 'subject pop' preset.",
+                    photo:
+                        "Additive saturation delta applied outside the matte. Default ≈ −0.5 for a natural 'subject pop' preset.",
                     expert: "Mirrors `subjectSaturation` but inverted by the matte.",
                     full: "Range −1 to +1."
                 ),
@@ -419,7 +423,8 @@ extension SettingsGuideSheet {
                     simple: "Needs a Portrait-mode (or LiDAR) photo. Doesn't fall back to AI detection.",
                     photo: "Requires captured disparity. No AI fallback by design.",
                     expert: "Binary mattes produce posterised halos, not the depth-graded wash the effect promises.",
-                    full: "`isActive` requires `depthAtmosphereEnabled && depthAtmosphere > 0 && depthAtmosphereUseDepth`; `apply` early-exits without disparity."
+                    full:
+                        "`isActive` requires `depthAtmosphereEnabled && depthAtmosphere > 0 && depthAtmosphereUseDepth`; `apply` early-exits without disparity."
                 )
             )
             GuideEntry(
@@ -441,7 +446,8 @@ extension SettingsGuideSheet {
                     simple: "What color the haze fades toward — cool morning fog or warm afternoon dust.",
                     photo:
                         "Linear-light extended P3 RGB the distance lerps toward. Default ≈ cool morning white; warm haze pushes toward amber.",
-                    expert: "Target colour of the lerp. Linear-light means physically correct extinction even at high densities.",
+                    expert:
+                        "Target colour of the lerp. Linear-light means physically correct extinction even at high densities.",
                     full: "SIMD3<Float> RGB. Pre-multiplied with intensity inside the kernel."
                 )
             )
@@ -655,7 +661,8 @@ extension SettingsGuideSheet {
                 level: level,
                 title: "Newton Rings Flat Region Sensitivity",
                 description: LeveledText(
-                    simple: "How easily the rings appear over textured areas. Lower keeps them in skies and walls only.",
+                    simple:
+                        "How easily the rings appear over textured areas. Lower keeps them in skies and walls only.",
                     photo:
                         "Higher values let rings appear on more textured regions; lower restricts them to nearly uniform tones.",
                     expert: "Shifts the local-variance threshold used as a flat-region mask.",

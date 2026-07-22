@@ -168,7 +168,7 @@ nonisolated struct ApertureEffect: MultiPassEffect {
         // Aperture insists on a true disparity gradient — a binary Vision
         // matte produces posterised bokeh.
         guard snapshot.apertureUseDepth,
-              let disparity = context.depthData?.disparity
+            let disparity = context.depthData?.disparity
         else {
             return input
         }
@@ -284,4 +284,3 @@ nonisolated struct ApertureEffect: MultiPassEffect {
         return texture
     }
 }
-

@@ -48,20 +48,6 @@ nonisolated struct RAWWhiteBalanceModel: Sendable {
     let asShotTint: Float
     let configuration: Configuration
 
-    nonisolated init(
-        asShotNeutral: SIMD3<Float>,
-        colorMatrix: RAWMatrix3x3,
-        asShotTemperatureK: Float,
-        asShotTint: Float,
-        configuration: Configuration
-    ) {
-        self.asShotNeutral = asShotNeutral
-        self.colorMatrix = colorMatrix
-        self.asShotTemperatureK = asShotTemperatureK
-        self.asShotTint = asShotTint
-        self.configuration = configuration
-    }
-
     /// Rebuilds `cameraToWorkingRGB` so that `targetNeutral` maps to display neutral.
     ///
     /// The single path mirrors `DNGParser.cameraColorTransforms` step for step and the dual

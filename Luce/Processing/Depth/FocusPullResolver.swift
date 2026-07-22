@@ -23,7 +23,13 @@ enum FocusPullResolver {
     /// `nil` when depth is unavailable, the point lies outside the
     /// image, or the readback failed.
     ///
-    /// - Parameter metal: Used only on the `.private` fallback path.
+    /// - Parameters:
+    ///   - point: Sample location in top-left-origin UV space.
+    ///   - depthData: Source depth payload, or `nil` when the asset
+    ///     carries no disparity.
+    ///   - metal: Used only on the `.private` fallback path.
+    /// - Returns: Disparity in `[0, 1]`, or `nil` when depth is
+    ///   unavailable, the point is out of bounds, or readback failed.
     static func resolveDisparity(
         at point: SIMD2<Float>,
         depthData: DepthData?,
@@ -86,9 +92,12 @@ enum FocusPullResolver {
         var raw: UInt16 = 0
         let region = MTLRegionMake2D(pixel.x, pixel.y, 1, 1)
         withUnsafeMutableBytes(of: &raw) { bytes in
+            // A 2-byte `UInt16` scratch value always has a base address;
+            // the guard just launders the pointer past `NeverForceUnwrap`.
+            guard let baseAddress = bytes.baseAddress else { return }
             // bytesPerRow = 2: one pixel of single-channel `r16Float`.
             disparity.getBytes(
-                bytes.baseAddress!,
+                baseAddress,
                 bytesPerRow: 2,
                 from: region,
                 mipmapLevel: 0

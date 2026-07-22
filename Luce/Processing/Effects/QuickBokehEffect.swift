@@ -152,13 +152,16 @@ nonisolated struct QuickBokehEffect: ImageEffect {
         // Auxiliary planes are single-channel data, not colour — passing a
         // colour space would trigger a gamut transform. Default linear
         // matches both `r16Float` disparity and `r8Unorm` matte layouts.
-        guard let disparityImage = depth?.disparity.flatMap({
-            CIImage(mtlTexture: $0, options: nil)
-        }) ?? depth?.matte.flatMap({
-            // Matte-only fallback: filter still works, with reduced
-            // fidelity on the disparity gradient.
-            CIImage(mtlTexture: $0, options: nil)
-        }) else {
+        guard
+            let disparityImage = depth?.disparity.flatMap({
+                CIImage(mtlTexture: $0, options: nil)
+            })
+                ?? depth?.matte.flatMap({
+                    // Matte-only fallback: filter still works, with reduced
+                    // fidelity on the disparity gradient.
+                    CIImage(mtlTexture: $0, options: nil)
+                })
+        else {
             // Self-consistent identity for direct test invocation
             // (the `apply` path already short-circuits this case).
             return image

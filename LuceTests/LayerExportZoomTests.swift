@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import CoreGraphics
 import CoreImage
 import Dependence
@@ -258,7 +261,8 @@ struct LayerExportZoomTests {
         guard width > 0, height > 0 else { return [] }
         let rowBytes = width * 4 * MemoryLayout<Float>.stride
         var floats = [Float](repeating: 0, count: width * height * 4)
-        let context = ciContext
+        let context =
+            ciContext
             ?? CIContext(options: [.workingColorSpace: MetalContext.workingColorSpace])
         floats.withUnsafeMutableBytes { raw in
             context.render(
@@ -284,7 +288,8 @@ struct LayerExportZoomTests {
         var m: Float = 0
         for i in a.indices {
             let d = abs(a[i] - b[i])
-            if d.isFinite { m = max(m, d) } else { return .greatestFiniteMagnitude }
+            guard d.isFinite else { return .greatestFiniteMagnitude }
+            m = max(m, d)
         }
         return m
     }
@@ -303,14 +308,15 @@ struct LayerExportZoomTests {
         var buffer = [UInt8](repeating: 0, count: bytesPerRow * height)
         let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
         let ok = buffer.withUnsafeMutableBytes { raw -> Bool in
-            guard let ctx = CGContext(
-                data: raw.baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: bytesPerRow,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            guard
+                let ctx = CGContext(
+                    data: raw.baseAddress,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: bytesPerRow,
+                    space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { return false }
             ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true

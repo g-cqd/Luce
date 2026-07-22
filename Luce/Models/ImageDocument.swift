@@ -562,7 +562,8 @@ final class ImageDocument {
     /// so history round-trips the layer axis, not just the base snapshot. Never
     /// installs an empty stack (always ≥ 1 layer); keeps focus valid.
     func setLayers(_ newLayers: [EditLayer]) {
-        layers = newLayers.isEmpty
+        layers =
+            newLayers.isEmpty
             ? [EditLayer(name: EditLayer.baseName, snapshot: EditSnapshot(from: parameters))]
             : newLayers
         // Refocus the base: history does not track focus, and the restore path

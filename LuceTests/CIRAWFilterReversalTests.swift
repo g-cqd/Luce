@@ -1,3 +1,6 @@
+// swift-format-ignore-file: NeverForceUnwrap
+// Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
+
 import CoreGraphics
 import CoreImage
 import Foundation
@@ -30,9 +33,11 @@ struct CIRAWFilterReversalTests {
     /// The ProRAW-adjacent Apple fixture: 16-bit LinearRaw, full semantic support.
     private nonisolated static let fixtureData: Data? = {
         let index = CorpusIndex.shared
-        guard let file = index.files(format: "dng").first(where: {
-            $0.name == "apple-iphone-xs-16bit.dng"
-        }) else { return nil }
+        guard
+            let file = index.files(format: "dng").first(where: {
+                $0.name == "apple-iphone-xs-16bit.dng"
+            })
+        else { return nil }
         return try? index.data(for: file)
     }()
 
@@ -152,7 +157,10 @@ struct CIRAWFilterReversalTests {
             let hotLow = Self.render(contrast: 1, boostShadow: 0.9, scale: scaleLow),
             let refHigh = Self.render(contrast: 0, boostShadow: 0.9, scale: scaleHigh),
             let hotHigh = Self.render(contrast: 1, boostShadow: 0.9, scale: scaleHigh)
-        else { Issue.record("render returned nil"); return }
+        else {
+            Issue.record("render returned nil")
+            return
+        }
 
         func stats(_ a: Frame, _ b: Frame) -> (rms: Double, withinBinStd: Double, maxAbs: Double) {
             var sumSq = 0.0
@@ -188,8 +196,12 @@ struct CIRAWFilterReversalTests {
         let low = stats(refLow, hotLow)
         let high = stats(refHigh, hotHigh)
         print("CSV,contrast_spatial,scale,rms,withinBinStd,maxAbs,ratio")
-        print("CSV,contrast_spatial,\(scaleLow),\(low.rms),\(low.withinBinStd),\(low.maxAbs),\(low.withinBinStd / max(low.rms, 1e-9))")
-        print("CSV,contrast_spatial,\(scaleHigh),\(high.rms),\(high.withinBinStd),\(high.maxAbs),\(high.withinBinStd / max(high.rms, 1e-9))")
+        print(
+            "CSV,contrast_spatial,\(scaleLow),\(low.rms),\(low.withinBinStd),\(low.maxAbs),\(low.withinBinStd / max(low.rms, 1e-9))"
+        )
+        print(
+            "CSV,contrast_spatial,\(scaleHigh),\(high.rms),\(high.withinBinStd),\(high.maxAbs),\(high.withinBinStd / max(high.rms, 1e-9))"
+        )
 
         // 1-D falsification: within-bin scatter is a large fraction of the whole
         // signal (measured ≈ 1.0; a clean global curve would be ≈ 0).
@@ -210,7 +222,10 @@ struct CIRAWFilterReversalTests {
     func boostShadowSaturatesAboveOne() {
         guard let one = Self.render(contrast: 0, boostShadow: 1.0, scale: 0.15),
             let over = Self.render(contrast: 0, boostShadow: 1.5, scale: 0.15)
-        else { Issue.record("render returned nil"); return }
+        else {
+            Issue.record("render returned nil")
+            return
+        }
         var maxAbs: Float = 0
         for i in 0..<(one.count * 4) { maxAbs = max(maxAbs, abs(one.pixels[i] - over.pixels[i])) }
         // boostShadowAmount clamps internally to [0, 1]; 1.0 and 1.5 are identical.
@@ -221,7 +236,10 @@ struct CIRAWFilterReversalTests {
     func boostShadowIsShadowOnlyAndPerChannel() {
         guard let ref = Self.render(contrast: 0, boostShadow: 0.0, scale: 0.2),
             let lifted = Self.render(contrast: 0, boostShadow: 1.0, scale: 0.2)
-        else { Issue.record("render returned nil"); return }
+        else {
+            Issue.record("render returned nil")
+            return
+        }
 
         // Per-channel binned transfer T(x): bin the reference channel value, mean
         // the target channel value. Report the shadow lift and confirm identity
@@ -240,8 +258,8 @@ struct CIRAWFilterReversalTests {
                 cnt[bin] += 1
             }
         }
-        var shadowLift = 0.0     // max |T(x)-x| for x in shadow band
-        var highlightDrift = 0.0 // max |T(x)-x| for x well above the knee
+        var shadowLift = 0.0  // max |T(x)-x| for x in shadow band
+        var highlightDrift = 0.0  // max |T(x)-x| for x well above the knee
         print("CSV,boostshadow_transfer,x,Tx,dev")
         for bin in 0..<bins where cnt[bin] >= 30 {
             let x = refSum[bin] / Double(cnt[bin])
@@ -259,7 +277,8 @@ struct CIRAWFilterReversalTests {
     func boostShadowReversedModelReconstructsCIRAWFilterSweep() {
         let scale: Float = 0.2
         guard let anchor = Self.render(contrast: 0, boostShadow: 0.0, scale: scale) else {
-            Issue.record("anchor render returned nil"); return
+            Issue.record("anchor render returned nil")
+            return
         }
         // Sample stride keeps the ΔE pass fast in Debug while staying statistically dense.
         let stride = 3
@@ -268,7 +287,8 @@ struct CIRAWFilterReversalTests {
         var p99AtOne = 0.0
         for b in [Float(0.25), 0.5, 0.75, 1.0] {
             guard let actual = Self.render(contrast: 0, boostShadow: b, scale: scale) else {
-                Issue.record("render b=\(b) returned nil"); return
+                Issue.record("render b=\(b) returned nil")
+                return
             }
             var des: [Double] = []
             des.reserveCapacity(anchor.count / stride + 1)
@@ -296,7 +316,10 @@ struct CIRAWFilterReversalTests {
             let mean = sumDE / Double(des.count)
             let p99 = Self.percentile(des, 99)
             print("CSV,boostshadow_fit,\(b),\(mean),\(p99),\(des.last ?? 0)")
-            if b == 1.0 { meanDEAtOne = mean; p99AtOne = p99 }
+            if b == 1.0 {
+                meanDEAtOne = mean
+                p99AtOne = p99
+            }
         }
 
         // The reversed closed form reproduces Apple's boostShadow from its own

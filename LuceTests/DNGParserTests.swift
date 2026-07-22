@@ -148,9 +148,11 @@ struct DNGParserTests {
     /// The Apple ProRAW fixture whose only stage-3 opcode is FixVignetteRadial.
     nonisolated static let appleProRAWData: Data? = {
         let index = CorpusIndex.shared
-        guard let file = index.files(format: "dng").first(where: {
-            $0.name == "apple-iphone-xs-16bit.dng"
-        }) else { return nil }
+        guard
+            let file = index.files(format: "dng").first(where: {
+                $0.name == "apple-iphone-xs-16bit.dng"
+            })
+        else { return nil }
         return try? index.data(for: file)
     }()
 
