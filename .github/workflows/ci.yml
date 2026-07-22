@@ -31,6 +31,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Download Metal Toolchain
+        # Xcode 26+ ships the Metal compiler as a separate downloadable
+        # component; without it the app's .metal shaders fail to build with
+        # "cannot execute tool 'metal' due to missing Metal Toolchain".
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Test
         # Snapshot references are recorded on iPhone 17 Pro Max — keep this
         # destination in lockstep with the recording device.
@@ -49,6 +54,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Download Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Fetch corpus
         run: scripts/fetch-corpus.sh
       - name: Compat + accuracy + robustness suites
@@ -81,6 +88,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Download Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Timing suite (Release, serial)
         # Debug medians gate direction; this lane tracks shipping-magnitude
         # numbers (-O, whole-module) with serial execution for clean timing.
@@ -121,6 +130,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Select newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Download Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Thread sanitizer (domain suites)
         run: |
           xcodebuild test \
