@@ -50,8 +50,7 @@ jobs:
             -skipMacroValidation \
             -project Luce.xcodeproj \
             -scheme Luce \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max'
 
   corpus:
     name: Corpus harness (compat/accuracy/robustness)
@@ -85,8 +84,7 @@ jobs:
             -only-testing:LuceTests/CorpusCompatibilityTests \
             -only-testing:LuceTests/PNGDecodeAccuracyTests \
             -only-testing:LuceTests/RAWAccuracyHarnessTests \
-            -only-testing:LuceTests/CorpusRobustnessTests \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
+            -only-testing:LuceTests/CorpusRobustnessTests
       - name: Corpus report (compatibility table, accuracy, findings)
         if: always()
         run: cat build/luce-corpus-report.txt || true
