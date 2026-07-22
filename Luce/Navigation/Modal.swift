@@ -45,6 +45,13 @@ enum Modal: Hashable, Codable, Sendable, Identifiable {
     /// `settingsGuide`, which is the explanatory glossary.
     case pipelineSettings
 
+    /// Generic edit-layer management sheet — add / duplicate / reorder / enable /
+    /// remove layers and select-to-focus. Mutually exclusive with the adjustment
+    /// controls (opening it covers them); the panel edits whichever layer is
+    /// focused here. No payload — the editor supplies the stack from its
+    /// presenter.
+    case layers
+
     // NOTE: the compact photo-library carousel is NOT a modal — it renders as
     // a drawer in compact layout and as an inspector-adjacent element in
     // regular layout. Its open/closed + focus state lives on `Router` as

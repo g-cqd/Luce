@@ -45,7 +45,8 @@ enum EditorActionModelBuilder {
                 showLibrary: router.isCompactLibraryOpen,
                 onToggleLibrary: toggleCompactLibrary,
                 onShowMetadata: { router.openMetadata() },
-                onShowPresets: { router.openPresets() }
+                onShowPresets: { router.openPresets() },
+                onShowLayers: { router.openLayers() }
             ),
             viewMode: ViewModeActions(
                 isShowingBefore: presenter.viewMode == .showingBefore,
@@ -68,6 +69,7 @@ enum EditorActionModelBuilder {
                 showHistogram: presenter.showHistogram,
                 onShowMetadata: { router.openMetadata() },
                 onShowPresets: { router.openPresets() },
+                onShowLayers: { router.openLayers() },
                 onShowSettingsGuide: { router.openSettingsGuide() },
                 onShowPipelineSettings: { router.openPipelineSettings() },
                 onCopy: { presenter.copyCurrentEdits() },

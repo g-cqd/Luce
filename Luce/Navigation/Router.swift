@@ -85,6 +85,12 @@ final class Router {
         sheet = .pipelineSettings
     }
 
+    /// Presents the layer-management sheet. The single entry point for the
+    /// generic edit-layer stack now that the panel is no longer inline.
+    func openLayers() {
+        sheet = .layers
+    }
+
     func dismissSheet() {
         sheet = nil
     }

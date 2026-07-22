@@ -21,6 +21,12 @@ import SwiftUI
 struct LayerStackPanel: View {
     let adjustments: AdjustmentPresenter
 
+    /// Whether the panel renders its own "Layers" title + add-menu header. `true`
+    /// for a standalone panel; `false` when hosted inside ``LayerSheetContent``,
+    /// whose navigation bar already supplies the title and an add affordance, so
+    /// the in-panel header would read as a duplicate title.
+    var showsHeader: Bool = true
+
     @Environment(\.designTokens) private var tokens
     @Environment(\.haptics) private var haptics
 
@@ -36,7 +42,9 @@ struct LayerStackPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-            header
+            if showsHeader {
+                header
+            }
             layerList
         }
         .padding(.horizontal, tokens.spacing.l)

@@ -33,6 +33,13 @@ struct ContentDiscoveryGroup: View {
             .keyboardShortcut("i", modifiers: [.command, .shift])
 
             Button {
+                actions.onShowLayers()
+            } label: {
+                Label("Layers", systemImage: "square.3.layers.3d")
+            }
+            .keyboardShortcut("l", modifiers: [.command, .shift])
+
+            Button {
                 actions.onShowPresets()
             } label: {
                 Label("Presets", systemImage: "slider.horizontal.below.square.filled.and.square")

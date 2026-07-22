@@ -34,16 +34,14 @@ struct InspectorScreen: View {
     /// Compact (bottom/side drawer): no metadata — surfaced via the
     /// Photo Info button. The library is hosted as a separate shelf in
     /// `EditorScreen`, not inside this scroll content.
+    ///
+    /// Layer management is NOT inline here: it lives in the mutually-exclusive
+    /// `LayerSheetContent` reached from the action bar's "Layers" affordance, so
+    /// this panel shows only the focused layer's adjustment controls (which lock
+    /// when that layer is turned off).
     private var compactLayout: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                // The reorderable layer panel sits atop the adjustment controls
-                // (design §5.2): it lists the effect stack; the panel below edits
-                // either the focused layer's kind or the normal category tabs.
-                LayerStackPanel(adjustments: presenter.adjustments)
-                Divider().opacity(0.15)
-                AdjustmentPanel(adjustments: presenter.adjustments)
-            }
+            AdjustmentPanel(adjustments: presenter.adjustments)
         }
         // Reserve the off-screen drawer slack at the bottom so the
         // last adjustment row can scroll into view below the highest
@@ -61,8 +59,9 @@ struct InspectorScreen: View {
                 libraryRow
                     .padding(.top, 12)
 
-                LayerStackPanel(adjustments: presenter.adjustments)
-
+                // Layer management lives in the mutually-exclusive Layers sheet
+                // (action-bar affordance), not inline — this column edits the
+                // focused layer only.
                 AdjustmentPanel(adjustments: presenter.adjustments)
 
                 PhotoMetadataSection(

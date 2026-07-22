@@ -113,6 +113,9 @@ enum DeepLink {
             case ["metadata"]:
                 return { router in router.openMetadata() }
 
+            case ["layers"]:
+                return { router in router.openLayers() }
+
             case ["settings-guide"]:
                 let level = query["level"].flatMap(GuideLevel.init(rawValue:))
                 return { router in router.openSettingsGuide(level: level) }
@@ -168,6 +171,9 @@ enum DeepLink {
 
             case .metadata:
                 components.path = "/metadata"
+
+            case .layers:
+                components.path = "/layers"
 
             case .settingsGuide(let level):
                 components.path = "/settings-guide"

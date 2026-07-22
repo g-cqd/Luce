@@ -77,6 +77,8 @@ struct EditorScreen: View {
                     SettingsGuideSheet(initialLevel: level)
                 case .pipelineSettings:
                     PipelineSettingsScreen()
+                case .layers:
+                    LayerSheetContent(adjustments: presenter.adjustments)
             }
         }
         .editorImportSources(

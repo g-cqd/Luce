@@ -10,4 +10,7 @@ struct ContentDiscoveryActions {
     let onToggleLibrary: () -> Void
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
+    /// Opens the layer-management sheet. Defaulted to a no-op so synthetic
+    /// preview models can omit it; the editor wires it to `router.openLayers()`.
+    var onShowLayers: () -> Void = {}
 }

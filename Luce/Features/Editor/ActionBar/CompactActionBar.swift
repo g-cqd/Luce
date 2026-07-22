@@ -27,6 +27,12 @@ struct CompactActionBar: View {
             }
 
             Button {
+                models.contentDiscovery.onShowLayers()
+            } label: {
+                Label("Layers", systemImage: "square.3.layers.3d")
+            }
+
+            Button {
                 models.contentDiscovery.onShowPresets()
             } label: {
                 Label("Presets", systemImage: "slider.horizontal.below.square.filled.and.square")

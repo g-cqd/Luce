@@ -78,6 +78,28 @@ final class AdjustmentPresenter {
     /// is meaningful (design decision 1). The panel gates the RAW section on this.
     var isBaseFocused: Bool { session.document.isBaseFocused }
 
+    // MARK: - Focused-layer editability (adjustment-panel lock)
+
+    /// Whether the focused layer's adjustment controls are editable. `true` when
+    /// the focused layer is **enabled** — editing it changes the render. `false`
+    /// when the focused layer is disabled: its edits would silently no-op (the
+    /// executor skips a disabled layer), which is confusing, so the panel LOCKS.
+    ///
+    /// Layer on/off now lives exclusively in the Layers sheet (the layer and
+    /// adjustment surfaces are mutually exclusive), so a disabled focused layer
+    /// is a legitimate state to land back on. Defaults to editable for the
+    /// (transient) empty-document case. Pure read-through → unit-testable.
+    var isFocusedLayerEditable: Bool { focusedLayer?.isEnabled ?? true }
+
+    /// Inverse of ``isFocusedLayerEditable`` — the adjustment panel gates its
+    /// interactivity and opacity on this. `true` **iff** the focused layer is
+    /// disabled. Exposed as the panel's single lock predicate.
+    var controlsLocked: Bool { !isFocusedLayerEditable }
+
+    /// The focused layer's display name — drives the locked-panel hint copy
+    /// ("<name> is turned off"). Empty only for the transient empty document.
+    var focusedLayerName: String { focusedLayer?.name ?? "" }
+
     /// The parameter buffer the focused-layer editor reads and writes — the
     /// document's live `EditParameters`, which now genuinely **is** the focused
     /// layer's snapshot: focusing a layer loads its snapshot into the buffer

@@ -55,6 +55,11 @@ struct DeepLinkTests {
             description: "luce://editor/metadata → .metadata"
         ),
         HappyCase(
+            url: "luce://editor/layers",
+            assertion: { $0.sheet == .layers },
+            description: "luce://editor/layers → .layers"
+        ),
+        HappyCase(
             url: "luce://editor/settings-guide",
             assertion: { $0.sheet == .settingsGuide(level: nil) },
             description: "luce://editor/settings-guide → .settingsGuide(nil)"
@@ -149,6 +154,7 @@ struct DeepLinkTests {
         RoundTripCase(modal: .presets(focus: "abc"), expectedSheet: .presets(focus: "abc")),
         RoundTripCase(modal: .savePreset, expectedSheet: .savePreset),
         RoundTripCase(modal: .metadata, expectedSheet: .metadata),
+        RoundTripCase(modal: .layers, expectedSheet: .layers),
         RoundTripCase(modal: .settingsGuide(level: nil), expectedSheet: .settingsGuide(level: nil)),
         RoundTripCase(
             modal: .settingsGuide(level: .photo), expectedSheet: .settingsGuide(level: .photo)),

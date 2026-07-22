@@ -63,6 +63,22 @@ struct RouterTests {
         #expect(router.sheet == .metadata)
     }
 
+    @Test("openLayers presents the layer-management sheet")
+    func openLayers() {
+        let router = Router()
+        router.openLayers()
+        #expect(router.sheet == .layers)
+    }
+
+    @Test("dismissSheet clears the layers sheet")
+    func dismissLayersSheet() {
+        let router = Router()
+        router.openLayers()
+        #expect(router.sheet == .layers)
+        router.dismissSheet()
+        #expect(router.sheet == nil)
+    }
+
     @Test("openSettingsGuide with nil level omits the focus")
     func openSettingsGuideNoLevel() {
         let router = Router()

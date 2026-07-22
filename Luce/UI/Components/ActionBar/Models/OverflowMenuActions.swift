@@ -19,6 +19,10 @@ struct OverflowMenuActions {
     let showHistogram: Bool
     let onShowMetadata: () -> Void
     let onShowPresets: () -> Void
+    /// Opens the layer-management sheet. Surfaced in the compact overflow menu
+    /// (where Content Discovery collapses). Defaulted to a no-op so synthetic
+    /// preview models can omit it; the editor wires it to `router.openLayers()`.
+    var onShowLayers: () -> Void = {}
     let onShowSettingsGuide: () -> Void
     let onShowPipelineSettings: () -> Void
     let onCopy: () -> Void

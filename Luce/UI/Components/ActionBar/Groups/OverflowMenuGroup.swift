@@ -30,6 +30,12 @@ struct OverflowMenuGroup: View {
                 }
 
                 Button {
+                    actions.onShowLayers()
+                } label: {
+                    Label("Layers", systemImage: "square.3.layers.3d")
+                }
+
+                Button {
                     actions.onShowPresets()
                 } label: {
                     Label("Presets", systemImage: "slider.horizontal.below.square.filled.and.square")
