@@ -139,11 +139,12 @@ extension SettingsGuideSheet {
                 title: "Noise Reduction",
                 description: LeveledText(
                     simple: "Smooths out graininess in the picture, especially in dark areas.",
-                    photo: "Luminance noise reduction using the DNG noise profile when available.",
+                    photo:
+                        "Edge-aware luminance smoothing applied natively in Metal on the linear RAW image, preserving color while reducing isolated brightness noise.",
                     expert:
-                        "`CIRAWFilter.luminanceNoiseReductionAmount`. Uses the DNG's noise profile to tune strength per ISO.",
+                        "The native engine applies a hard-range bilateral on linear luminance (Apple's reversed `nr_powerBlur` structure) and restores the center sample's chromaticity. The compatibility decoder uses `CIRAWFilter.luminanceNoiseReductionAmount`.",
                     full:
-                        "Routes to `CIRAWFilter.luminanceNoiseReductionAmount`. Range 0...1. Heavy at high values — draft preview skips this pass for speed."
+                        "Range 0...1, native by default and identity-anchored at the as-shot value (the pass is skipped when neutral). The compatibility decoder routes to `CIRAWFilter.luminanceNoiseReductionAmount`; draft preview reduces the pass cost."
                 ),
                 range: "0 to 1"
             )

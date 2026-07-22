@@ -33,9 +33,9 @@ extension SettingsGuideSheet {
                     simple:
                         "As soon as you drag any slider in the RAW section, the app switches to showing the real raw photo, updated live.",
                     photo:
-                        "When you move a supported RAW slider, the preview is demosaiced directly in Metal at the canvas's physical pixel size. Controls not implemented natively yet use the compatibility decoder so the result stays correct.",
+                        "When you move a RAW slider, the preview is demosaiced and developed directly in Metal at the canvas's physical pixel size. Every develop control renders natively; only a custom white balance on a file that carries no white-balance model (e.g. a linearized DNG) uses the compatibility decoder.",
                     expert:
-                        "`RAWRenderRouter.plan(for:)` currently routes native DNG metadata plus RAW exposure to `MetalRAWEngine.renderPreview`. White balance, noise/detail, lens, local tone-map, gamut, and highlight controls remain explicit compatibility blockers until their Metal stages land.",
+                        "`RAWRenderRouter.plan(for:supportsNativeWhiteBalance:)` routes DNG metadata and every develop control — exposure, boost and shadow boost, contrast, local tone map, luminance and color noise reduction, moiré, sharpness/detail, lens vignette, gamut mapping, highlight recovery, shadow bias, EDR, and white balance — to `MetalRAWEngine.renderPreview`. The only remaining compatibility fallback is a custom white balance on a source without a `RAWWhiteBalanceModel`.",
                     full:
                         "`AdjustmentPresenter.setRawAdjustmentEditing(true|false)` still drives latest-wins debounce. `EditorSession` passes the measured canvas pixel bounds to the native engine, restarts the Metal effect graph from the resulting texture, and re-renders after rotations/fullscreen changes. Export independently renders the prepared asset at full cropped resolution."
                 )
