@@ -1,4 +1,4 @@
-import AemiConcurrency
+import AemiCore
 import SwiftUI
 
 /// Owns auto-hiding-chrome state for the fullscreen canvas. Tracks

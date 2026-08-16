@@ -1,4 +1,4 @@
-import AemiConcurrency
+import AemiCore
 import AemiTesting
 import Foundation
 import SwiftUI

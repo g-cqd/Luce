@@ -1,7 +1,7 @@
 // swift-format-ignore-file: NeverForceUnwrap
 // Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
 
-import AemiConcurrency
+import AemiCore
 import AemiTesting
 import CoreImage
 import CoreImage.CIFilterBuiltins

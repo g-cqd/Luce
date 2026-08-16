@@ -1,13 +1,13 @@
 {
-  "originHash" : "ee2d4f81aa758f20aaec4639c02e9f11e3767d5ceb376a8b21e99afeeba75846",
+  "originHash" : "b1e13a86000db1cef3ff69a647daeee204531b0a103f63242610c5c2c6352e81",
   "pins" : [
     {
-      "identity" : "aemiswift",
+      "identity" : "aemi",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/Aemi-Studio/AemiSwift",
+      "location" : "https://github.com/Aemi-Studio/aemi",
       "state" : {
-        "revision" : "08c43c47440bae2bcc8f2b1cf269aa2ad963d7db",
-        "version" : "1.1.0"
+        "branch" : "main",
+        "revision" : "3930ecdab69611ea240a48a3a540f9f1f4cffe46"
       }
     },
     {
