@@ -7,6 +7,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 @preconcurrency import Metal
+import Observation
 import SwiftUI
 import Testing
 
@@ -170,15 +171,16 @@ struct LayerEditPreviewRepaintTests {
         let fixture = try Fixture()
         defer { fixture.tearDown() }
 
-        fixture.session.startProcessingPipeline()
-        let initial = try #require(await fixture.waitForProcessedImage(changedFrom: nil))
-
-        // Add + edit a higher layer through the real presenter binding.
+        // Stage the neutral layer before the baseline so its frame cannot satisfy the edit wait.
         fixture.presenter.addLayer()
+        fixture.session.startProcessingPipeline()
+        let initial = try #require(try await fixture.waitForProcessedImage(changedFrom: nil))
+
+        // Edit the higher layer through the real presenter binding.
         fixture.presenter.renderedFloat(\.exposure).wrappedValue = 1.5
         #expect(fixture.document.layers.last?.snapshot.exposure == 1.5)
 
-        let updated = try #require(await fixture.waitForProcessedImage(changedFrom: initial))
+        let updated = try #require(try await fixture.waitForProcessedImage(changedFrom: initial))
         #expect(updated !== initial, "session.processedImage did not update after a higher-layer edit")
         // Airtight: the on-canvas pixels actually changed, not just the object.
         let initialBytes = try #require(Fixture.cgImageBytes(initial))
@@ -309,6 +311,9 @@ struct LayerEditPreviewRepaintTests {
         }
 
         func tearDown() {
+            session.stopProcessingPipeline()
+            spy.cancelPendingWork()
+            spy.cancelObservations()
             coordinator.stop()
             startTask.cancel()
         }
@@ -328,21 +333,23 @@ struct LayerEditPreviewRepaintTests {
             return Self.readbackFloats(frame)
         }
 
-        /// Polls `session.processedImage` until it differs (by identity) from
-        /// `old`, or the deadline elapses. The render→conversion path is pure
-        /// async (no injected clock), so a bounded real-time poll is
-        /// deterministic here.
+        /// Waits for a newly assigned processed image, failing if the pipeline stalls.
         func waitForProcessedImage(
             changedFrom old: CGImage?, timeout: Duration = .seconds(5)
-        ) async -> CGImage? {
-            let deadline = ContinuousClock().now.advanced(by: timeout)
-            while ContinuousClock().now < deadline {
-                if let current = session.processedImage, current !== old {
-                    return current
+        ) async throws -> CGImage? {
+            let images = Observations { self.session.processedImage }
+            let rendered = CountProbe<CGImage>(label: "processed image")
+            let observer = Task {
+                for await image in images {
+                    guard let image, image !== old else { continue }
+                    rendered.record(image)
+                    return
                 }
-                try? await Task.sleep(for: .milliseconds(5))
             }
-            return session.processedImage
+            defer { observer.cancel() }
+            try await rendered.wait(forAtLeast: 1, timeout: timeout)
+            await observer.value
+            return rendered.events.first
         }
 
         // MARK: Helpers
