@@ -10,6 +10,8 @@ import ImageIO
 enum DepthError: Error, CustomStringConvertible {
     case imageSourceUnreadable
     case pixelBufferUnavailable
+    case pixelBufferCreationFailed(CVReturn)
+    case pixelBufferLockFailed(CVReturn)
     case unsupportedPixelFormat(OSType)
     case textureCreationFailed
     case textureCacheCreationFailed(CVReturn)
@@ -20,6 +22,10 @@ enum DepthError: Error, CustomStringConvertible {
                 "Failed to create CGImageSource from the supplied data."
             case .pixelBufferUnavailable:
                 "AV depth/matte container did not expose a CVPixelBuffer."
+            case .pixelBufferCreationFailed(let status):
+                "CVPixelBufferCreate failed with status \(status)."
+            case .pixelBufferLockFailed(let status):
+                "CVPixelBufferLockBaseAddress failed with status \(status)."
             case .unsupportedPixelFormat(let fmt):
                 "Unsupported CVPixelBuffer format for depth/matte: \(fmt)."
             case .textureCreationFailed:

@@ -29,11 +29,13 @@ nonisolated final class DepthFallback: Sendable {
     // MARK: - State
 
     private nonisolated let metal: MetalContext
+    private nonisolated let matteContext: CIContext
 
     // MARK: - Initialization
 
     init(metal: MetalContext) {
         self.metal = metal
+        self.matteContext = CIContext(mtlDevice: metal.device, options: [.cacheIntermediates: false])
     }
 
     // MARK: - Public API
@@ -73,7 +75,7 @@ nonisolated final class DepthFallback: Sendable {
             from: handler
         )
 
-        return try uploadMatte(pixelBuffer: maskBuffer)
+        return try uploadMatte(pixelBuffer: maskBuffer, width: cgImage.width, height: cgImage.height)
     }
 
     // MARK: - Vision: Person Segmentation (legacy fallback)
@@ -88,17 +90,39 @@ nonisolated final class DepthFallback: Sendable {
 
         guard let observation = request.results?.first else { return nil }
 
-        return try uploadMatte(pixelBuffer: observation.pixelBuffer)
+        return try uploadMatte(pixelBuffer: observation.pixelBuffer, width: cgImage.width, height: cgImage.height)
     }
 
     // MARK: - Upload
 
-    /// Manual `.shared`-storage upload because Vision's pixel buffers
-    /// are not IOSurface-backed — `CVMetalTextureCache` would silently
-    /// fail on the first call.
-    private nonisolated func uploadMatte(pixelBuffer: CVPixelBuffer) throws -> MTLTexture {
-        let width = CVPixelBufferGetWidth(pixelBuffer)
-        let height = CVPixelBufferGetHeight(pixelBuffer)
+    /// Converts Vision's mask format and resolution into an 8-bit matte at the source size.
+    /// - Throws: A depth error if allocation or CPU access fails.
+    /// - Complexity: O(width * height); temporary storage is bounded by the output dimensions.
+    nonisolated func uploadMatte(pixelBuffer: CVPixelBuffer, width: Int, height: Int) throws -> MTLTexture {
+        let output: CVPixelBuffer
+        if CVPixelBufferGetWidth(pixelBuffer) == width,
+            CVPixelBufferGetHeight(pixelBuffer) == height,
+            CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_OneComponent8
+        {
+            output = pixelBuffer
+        } else {
+            var converted: CVPixelBuffer?
+            let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_OneComponent8, nil, &converted)
+            guard status == kCVReturnSuccess else {
+                throw DepthError.pixelBufferCreationFailed(status)
+            }
+            guard let converted else { throw DepthError.pixelBufferUnavailable }
+            // Confidence values are linear scalar data, not color samples.
+            let image = CIImage(cvPixelBuffer: pixelBuffer, options: [.colorSpace: NSNull()])
+            let scaled = image.clampedToExtent().transformed(
+                by: CGAffineTransform(
+                    scaleX: CGFloat(width) / CGFloat(CVPixelBufferGetWidth(pixelBuffer)),
+                    y: CGFloat(height) / CGFloat(CVPixelBufferGetHeight(pixelBuffer))
+                ))
+            matteContext.render(
+                scaled, to: converted, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: nil)
+            output = converted
+        }
 
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .r8Unorm,
@@ -113,15 +137,19 @@ nonisolated final class DepthFallback: Sendable {
             throw DepthError.textureCreationFailed
         }
 
-        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        let lockStatus = CVPixelBufferLockBaseAddress(output, .readOnly)
+        guard lockStatus == kCVReturnSuccess else {
+            throw DepthError.pixelBufferLockFailed(lockStatus)
+        }
+        defer { CVPixelBufferUnlockBaseAddress(output, .readOnly) }
 
-        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else {
+        guard let base = CVPixelBufferGetBaseAddress(output) else {
             throw DepthError.pixelBufferUnavailable
         }
 
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(output)
         let region = MTLRegionMake2D(0, 0, width, height)
+        // The locked OneComponent8 buffer covers every row of this same-sized texture.
         texture.replace(
             region: region,
             mipmapLevel: 0,

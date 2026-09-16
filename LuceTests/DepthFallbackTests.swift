@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreVideo
 import Dependence
 import Foundation
 import Metal
@@ -68,6 +69,43 @@ struct DepthFallbackTests {
             // inference context — equivalent to the no-observation path.
             return
         }
+    }
+
+    @Test(
+        arguments: [kCVPixelFormatType_OneComponent8, kCVPixelFormatType_OneComponent32Float],
+        [Float(0), 0.25, 1]
+    )
+    func `mask upload preserves intensity and matches the requested dimensions`(format: OSType, intensity: Float) throws
+    {
+        @Dependency(\.metalContext) var metal
+        let expected = UInt8((intensity * 255).rounded())
+        var buffer: CVPixelBuffer?
+        try #require(CVPixelBufferCreate(nil, 2, 1, format, nil, &buffer) == kCVReturnSuccess)
+        let input = try #require(buffer)
+        try #require(CVPixelBufferLockBaseAddress(input, []) == kCVReturnSuccess)
+        do {
+            defer { CVPixelBufferUnlockBaseAddress(input, []) }
+            let base = try #require(CVPixelBufferGetBaseAddress(input))
+            // The locked row contains two pixels in the requested native format.
+            for index in 0..<2 {
+                if format == kCVPixelFormatType_OneComponent32Float {
+                    base.storeBytes(of: intensity, toByteOffset: index * MemoryLayout<Float>.stride, as: Float.self)
+                } else {
+                    base.storeBytes(of: expected, toByteOffset: index, as: UInt8.self)
+                }
+            }
+        }
+        let sut = DepthFallback(metal: metal)
+        let texture = try sut.uploadMatte(pixelBuffer: input, width: 4, height: 3)
+        try #require(texture.width == 4 && texture.height == 3)
+        #expect(texture.pixelFormat == .r8Unorm)
+        var pixels = [UInt8](repeating: 0, count: 12)
+        // The shared texture has completed rendering; this allocation covers its 4-by-3 byte region.
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            texture.getBytes(base, bytesPerRow: 4, from: MTLRegionMake2D(0, 0, 4, 3), mipmapLevel: 0)
+        }
+        #expect(pixels.allSatisfy { abs(Int($0) - Int(expected)) <= 1 })
     }
 
     // MARK: - Vision availability
