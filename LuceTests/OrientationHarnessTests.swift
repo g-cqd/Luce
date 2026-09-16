@@ -515,8 +515,11 @@ struct OrientationHarnessTests {
         )!
         context.interpolationQuality = .medium
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: grid, height: grid))
-        return stride(from: 0, to: pixels.count, by: 4).map {
-            0.299 * Double(pixels[$0]) + 0.587 * Double(pixels[$0 + 1]) + 0.114 * Double(pixels[$0 + 2])
+        return stride(from: 0, to: pixels.count, by: 4).map { offset -> Double in
+            let red = 0.299 * Double(pixels[offset])
+            let green = 0.587 * Double(pixels[offset + 1])
+            let blue = 0.114 * Double(pixels[offset + 2])
+            return red + green + blue
         }
     }
 }
