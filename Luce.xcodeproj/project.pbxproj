@@ -535,8 +535,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/Aemi-Studio/dependence";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
+				branch = main;
+				kind = branch;
 			};
 		};
 		AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */ = {

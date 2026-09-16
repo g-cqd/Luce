@@ -7,7 +7,7 @@
       "location" : "https://github.com/Aemi-Studio/aemi",
       "state" : {
         "branch" : "main",
-        "revision" : "35a7356cde384b7880c79d9a1f4d250f4a3123a2"
+        "revision" : "aeef8cfa636c3155d8d440c6d61cb06fa9edb5f2"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Aemi-Studio/dependence",
       "state" : {
-        "revision" : "80c0d8542605ff5d35751bb5e1e90b1a1d8f2210",
-        "version" : "1.2.3"
+        "branch" : "main",
+        "revision" : "582859c57db32282323eb146d19b90d1f3e2b748"
       }
     },
     {
