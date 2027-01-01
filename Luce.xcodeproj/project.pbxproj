@@ -8,11 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 460935322F734E1600AE1A5E /* SnapshotTesting */; };
-		465F76932FB9F08100CBC129 /* AemiTesting in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000031 /* AemiTesting */; };
-		465F76942FB9F08200CBC129 /* AemiCore in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000032 /* AemiCore */; };
+		465F76932FB9F08100CBC129 /* AemiTestKit in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000031 /* AemiTestKit */; };
+		465F76942FB9F08200CBC129 /* AemiRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000032 /* AemiRuntime */; };
+		AA0000000000000000000035 /* AemiKernel in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000033 /* AemiKernel */; };
 		AA0000000000000000000006 /* Dependence in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000005 /* Dependence */; };
 		AA000000000000000000000B /* DependenceTesting in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000A /* DependenceTesting */; };
-		AA000000000000000000000F /* ConcurrencyExtras in Frameworks */ = {isa = PBXBuildFile; productRef = AA000000000000000000000E /* ConcurrencyExtras */; };
 		AA0000000000000000000013 /* DependenceMacros in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000012 /* DependenceMacros */; };
 		AA0000000000000000000021 /* DependenceAppIntents in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000020 /* DependenceAppIntents */; };
 /* End PBXBuildFile section */
@@ -74,7 +74,8 @@
 		4609350D2F734E1500AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				465F76942FB9F08200CBC129 /* AemiCore in Frameworks */,
+				465F76942FB9F08200CBC129 /* AemiRuntime in Frameworks */,
+				AA0000000000000000000035 /* AemiKernel in Frameworks */,
 				AA0000000000000000000006 /* Dependence in Frameworks */,
 				AA0000000000000000000013 /* DependenceMacros in Frameworks */,
 				AA0000000000000000000021 /* DependenceAppIntents in Frameworks */,
@@ -83,10 +84,9 @@
 		460935212F734E1600AE1A5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				465F76932FB9F08100CBC129 /* AemiTesting in Frameworks */,
+				465F76932FB9F08100CBC129 /* AemiTestKit in Frameworks */,
 				460935302F734E1600AE1A5E /* SnapshotTesting in Frameworks */,
 				AA000000000000000000000B /* DependenceTesting in Frameworks */,
-				AA000000000000000000000F /* ConcurrencyExtras in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -132,7 +132,8 @@
 				AA0000000000000000000005 /* Dependence */,
 				AA0000000000000000000012 /* DependenceMacros */,
 				AA0000000000000000000020 /* DependenceAppIntents */,
-				AA0000000000000000000032 /* AemiCore */,
+				AA0000000000000000000032 /* AemiRuntime */,
+				AA0000000000000000000033 /* AemiKernel */,
 			);
 			productName = Luce;
 			productReference = 460935102F734E1500AE1A5E /* Luce.app */;
@@ -158,8 +159,7 @@
 			packageProductDependencies = (
 				460935322F734E1600AE1A5E /* SnapshotTesting */,
 				AA000000000000000000000A /* DependenceTesting */,
-				AA000000000000000000000E /* ConcurrencyExtras */,
-				AA0000000000000000000031 /* AemiTesting */,
+				AA0000000000000000000031 /* AemiTestKit */,
 			);
 			productName = LuceTests;
 			productReference = 460935242F734E1600AE1A5E /* LuceTests.xctest */;
@@ -195,9 +195,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				460935312F734E1600AE1A5E /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
-				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */,
-				AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */,
-				AA0000000000000000000030 /* XCRemoteSwiftPackageReference "aemi" */,
+				AA0000000000000000000004 /* XCRemoteSwiftPackageReference "Dependence" */,
+				AA0000000000000000000030 /* XCRemoteSwiftPackageReference "Aemi" */,
 			);
 			preferredProjectObjectVersion = 100;
 			productRefGroup = 460935112F734E1500AE1A5E /* Products */;
@@ -531,28 +530,20 @@
 				minimumVersion = 1.17.0;
 			};
 		};
-		AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */ = {
+		AA0000000000000000000004 /* XCRemoteSwiftPackageReference "Dependence" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Aemi-Studio/dependence";
-			requirement = {
-				branch = main;
-				kind = branch;
-			};
-		};
-		AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/pointfreeco/swift-concurrency-extras";
+			repositoryURL = "https://github.com/g-cqd/Dependence";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.0.0;
+				minimumVersion = 2.0.2;
 			};
 		};
-		AA0000000000000000000030 /* XCRemoteSwiftPackageReference "aemi" */ = {
+		AA0000000000000000000030 /* XCRemoteSwiftPackageReference "Aemi" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/Aemi-Studio/aemi";
+			repositoryURL = "https://github.com/g-cqd/Aemi";
 			requirement = {
-				branch = main;
-				kind = branch;
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.1.16;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -565,38 +556,38 @@
 		};
 		AA0000000000000000000005 /* Dependence */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "Dependence" */;
 			productName = Dependence;
 		};
 		AA000000000000000000000A /* DependenceTesting */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "Dependence" */;
 			productName = DependenceTesting;
-		};
-		AA000000000000000000000E /* ConcurrencyExtras */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000011 /* XCRemoteSwiftPackageReference "swift-concurrency-extras" */;
-			productName = ConcurrencyExtras;
 		};
 		AA0000000000000000000012 /* DependenceMacros */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "Dependence" */;
 			productName = DependenceMacros;
 		};
 		AA0000000000000000000020 /* DependenceAppIntents */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "dependence" */;
+			package = AA0000000000000000000004 /* XCRemoteSwiftPackageReference "Dependence" */;
 			productName = DependenceAppIntents;
 		};
-		AA0000000000000000000031 /* AemiTesting */ = {
+		AA0000000000000000000031 /* AemiTestKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000030 /* XCRemoteSwiftPackageReference "aemi" */;
-			productName = AemiTesting;
+			package = AA0000000000000000000030 /* XCRemoteSwiftPackageReference "Aemi" */;
+			productName = AemiTestKit;
 		};
-		AA0000000000000000000032 /* AemiCore */ = {
+		AA0000000000000000000032 /* AemiRuntime */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = AA0000000000000000000030 /* XCRemoteSwiftPackageReference "aemi" */;
-			productName = AemiCore;
+			package = AA0000000000000000000030 /* XCRemoteSwiftPackageReference "Aemi" */;
+			productName = AemiRuntime;
+		};
+		AA0000000000000000000033 /* AemiKernel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000030 /* XCRemoteSwiftPackageReference "Aemi" */;
+			productName = AemiKernel;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

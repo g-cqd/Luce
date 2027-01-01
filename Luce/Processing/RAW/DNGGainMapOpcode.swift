@@ -30,17 +30,18 @@ nonisolated struct DNGGainMapOpcode: Equatable, Sendable {
         imageWidth: Int,
         imageHeight: Int
     ) -> Float {
+        guard imageWidth > 0, imageHeight > 0, pointsH > 0, pointsV > 0,
+            spacingH.isFinite, spacingH > 0, spacingV.isFinite, spacingV > 0
+        else {
+            return 1.0
+        }
         let mapPlane = min(Int(imagePlane), mapPlanes - 1)
-        let mapX = min(
-            max(((Float(x) + 0.5) / Float(imageWidth) - originH) / spacingH, 0),
-            Float(pointsH - 1)
-        )
-        let mapY = min(
-            max(((Float(y) + 0.5) / Float(imageHeight) - originV) / spacingV, 0),
-            Float(pointsV - 1)
-        )
-        let x0 = Int(mapX)
-        let y0 = Int(mapY)
+        let rawMapX = ((Float(x) + 0.5) / Float(imageWidth) - originH) / spacingH
+        let rawMapY = ((Float(y) + 0.5) / Float(imageHeight) - originV) / spacingV
+        let mapX = rawMapX.isFinite ? min(max(rawMapX, 0), Float(pointsH - 1)) : 0
+        let mapY = rawMapY.isFinite ? min(max(rawMapY, 0), Float(pointsV - 1)) : 0
+        let x0 = CheckedFloatCast.toInt(mapX, clampingTo: 0...(pointsH - 1))
+        let y0 = CheckedFloatCast.toInt(mapY, clampingTo: 0...(pointsV - 1))
         let x1 = min(x0 + 1, pointsH - 1)
         let y1 = min(y0 + 1, pointsV - 1)
         let fractionX = mapX - Float(x0)

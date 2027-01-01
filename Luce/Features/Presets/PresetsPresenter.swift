@@ -82,7 +82,8 @@ final class PresetsPresenter {
     /// persists, and refreshes the list. No-op when the trimmed name
     /// is empty or no transfer is available.
     func onSavePreset() async {
-        let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let submittedDraft = draftName
+        let name = submittedDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let transfer = transferProvider() else { return }
 
         let baseline: EditSnapshot? = saveMode == .diff ? baselineProvider() : nil
@@ -100,7 +101,10 @@ final class PresetsPresenter {
 
         do {
             try await service.save(preset)
-            draftName = ""
+            // Re-check after suspension so user typing during the save isn't clobbered.
+            if draftName == submittedDraft {
+                draftName = ""
+            }
             saveMode = .absolute
             includedMask = .all
             presets = await service.all()

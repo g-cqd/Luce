@@ -58,8 +58,8 @@ nonisolated enum HistogramComputer {
         let h = image.height
         let scale = min(1.0, Double(maxDimension) / Double(max(w, h)))
         guard scale < 1.0 else { return image }
-        let targetW = max(1, Int(Double(w) * scale))
-        let targetH = max(1, Int(Double(h) * scale))
+        let targetW = CheckedFloatCast.toInt(Double(w) * scale, clampingTo: 1...maxDimension)
+        let targetH = CheckedFloatCast.toInt(Double(h) * scale, clampingTo: 1...maxDimension)
         let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
         guard
             let ctx = CGContext(
@@ -124,7 +124,7 @@ nonisolated enum HistogramComputer {
                     let g = Float(row[x * 4 + 1])
                     let b = Float(row[x * 4 + 2])
                     let yLuma = 0.2126 * r + 0.7152 * g + 0.0722 * b
-                    let idx = min(255, max(0, Int(yLuma.rounded())))
+                    let idx = CheckedFloatCast.toInt(yLuma.rounded(), clampingTo: 0...255)
                     bins[idx] &+= 1
                 }
             }

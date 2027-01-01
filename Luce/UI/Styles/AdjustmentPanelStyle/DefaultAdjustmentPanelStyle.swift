@@ -19,37 +19,39 @@ struct DefaultAdjustmentPanelStyle: AdjustmentPanelStyle {
     }
 }
 
-private func _adjustmentPanelPreviewTabs(selected: String) -> [CategoryTabBarStyleConfiguration
-    .Item]
-{
-    ["Light", "Color", "Effects", "Film", "RAW"].map { name in
-        CategoryTabBarStyleConfiguration.Item(
-            id: AnyHashable(name),
-            systemImage: "slider.horizontal.3",
-            title: name,
-            isSelected: name == selected,
-            select: {}
-        )
+#if DEBUG
+    private func _adjustmentPanelPreviewTabs(selected: String) -> [CategoryTabBarStyleConfiguration
+        .Item]
+    {
+        ["Light", "Color", "Effects", "Film", "RAW"].map { name in
+            CategoryTabBarStyleConfiguration.Item(
+                id: AnyHashable(name),
+                systemImage: "slider.horizontal.3",
+                title: name,
+                isSelected: name == selected,
+                select: {}
+            )
+        }
     }
-}
 
-#Preview("AdjustmentPanel · light") {
-    PreviewSurface(.plain, padding: 0) {
-        DefaultAdjustmentPanelStyle().makeBody(
-            configuration: AdjustmentPanelStyleConfiguration(
-                tabBar: AnyView(
-                    DefaultCategoryTabBarStyle().makeBody(
-                        configuration: CategoryTabBarStyleConfiguration(
-                            items: _adjustmentPanelPreviewTabs(selected: "Light")
-                        ))
-                ),
-                section: AnyView(
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Exposure").font(.subheadline)
-                        Text("Contrast").font(.subheadline)
-                        Text("Highlights").font(.subheadline)
-                    }
-                )
-            ))
+    #Preview("AdjustmentPanel · light") {
+        PreviewSurface(.plain, padding: 0) {
+            DefaultAdjustmentPanelStyle().makeBody(
+                configuration: AdjustmentPanelStyleConfiguration(
+                    tabBar: AnyView(
+                        DefaultCategoryTabBarStyle().makeBody(
+                            configuration: CategoryTabBarStyleConfiguration(
+                                items: _adjustmentPanelPreviewTabs(selected: "Light")
+                            ))
+                    ),
+                    section: AnyView(
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Exposure").font(.subheadline)
+                            Text("Contrast").font(.subheadline)
+                            Text("Highlights").font(.subheadline)
+                        }
+                    )
+                ))
+        }
     }
-}
+#endif

@@ -43,34 +43,36 @@ struct DefaultCategoryTabBarStyle: CategoryTabBarStyle {
     }
 }
 
-private func _tabBarPreviewItems(selected: String) -> [CategoryTabBarStyleConfiguration.Item] {
-    let items = ["Light", "Color", "Effects", "Film", "RAW"]
-    return items.map { name in
-        CategoryTabBarStyleConfiguration.Item(
-            id: AnyHashable(name),
-            systemImage: "slider.horizontal.3",
-            title: name,
-            isSelected: name == selected,
-            select: {}
-        )
+#if DEBUG
+    private func _tabBarPreviewItems(selected: String) -> [CategoryTabBarStyleConfiguration.Item] {
+        let items = ["Light", "Color", "Effects", "Film", "RAW"]
+        return items.map { name in
+            CategoryTabBarStyleConfiguration.Item(
+                id: AnyHashable(name),
+                systemImage: "slider.horizontal.3",
+                title: name,
+                isSelected: name == selected,
+                select: {}
+            )
+        }
     }
-}
 
-#Preview("CategoryTabBar · light") {
-    PreviewSurface(.plain) {
-        DefaultCategoryTabBarStyle().makeBody(
-            configuration: CategoryTabBarStyleConfiguration(
-                items: _tabBarPreviewItems(selected: "Color")
-            ))
+    #Preview("CategoryTabBar · light") {
+        PreviewSurface(.plain) {
+            DefaultCategoryTabBarStyle().makeBody(
+                configuration: CategoryTabBarStyleConfiguration(
+                    items: _tabBarPreviewItems(selected: "Color")
+                ))
+        }
     }
-}
 
-#Preview("CategoryTabBar · dark") {
-    PreviewSurface(.plain) {
-        DefaultCategoryTabBarStyle().makeBody(
-            configuration: CategoryTabBarStyleConfiguration(
-                items: _tabBarPreviewItems(selected: "Color")
-            ))
+    #Preview("CategoryTabBar · dark") {
+        PreviewSurface(.plain) {
+            DefaultCategoryTabBarStyle().makeBody(
+                configuration: CategoryTabBarStyleConfiguration(
+                    items: _tabBarPreviewItems(selected: "Color")
+                ))
+        }
+        .preferredColorScheme(.dark)
     }
-    .preferredColorScheme(.dark)
-}
+#endif

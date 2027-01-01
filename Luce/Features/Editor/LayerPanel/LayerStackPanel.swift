@@ -154,7 +154,9 @@ private struct LayerRow: View {
     @Environment(\.designTokens) private var tokens
     @Environment(\.haptics) private var haptics
 
-    private var opacityPercent: Int { Int((opacity * 100).rounded()) }
+    private var opacityPercent: Int {
+        CheckedFloatCast.toInt((opacity * 100).rounded(), clampingTo: 0...100)
+    }
     private var glyph: String { isBase ? "photo.stack" : "square.stack.3d.up" }
 
     var body: some View {

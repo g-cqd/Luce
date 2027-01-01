@@ -1,4 +1,4 @@
-import AemiTesting
+import AemiTestKit
 import Testing
 
 @testable import Luce
@@ -199,7 +199,7 @@ struct UndoControllerTests {
         let clock = TestClock()
         let controller = UndoController(clock: clock)
         controller.setApplyHandler { _ in }
-        let gate = TaskGate()
+        let gate = AsyncLatch()
 
         controller.scheduleCommit(delayMilliseconds: 50) { gate.open() }
         // Rendezvous: wait until the spawned Task has reached
@@ -207,7 +207,7 @@ struct UndoControllerTests {
         // `advance(by:)` may run before the sleeper exists; the
         // sleeper later registers a deadline relative to the already-
         // advanced clock and never fires.
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(50))
         try await gate.wait()
     }
@@ -217,21 +217,21 @@ struct UndoControllerTests {
         let clock = TestClock()
         let controller = UndoController(clock: clock)
         controller.setApplyHandler { _ in }
-        let probe = AsyncProbe<Void>()
+        let probe = AsyncEventProbe<Never>(label: "commit")
 
         // Five rapid schedules — each cancels the previous task; only
         // the final task survives. Wait for *one* sleeper in the
         // queue before advancing — at any given moment only one task
         // is in `commitTask` (cancellation runs synchronously inside
-        // scheduleCommit), so `waitForSleepers(count: 1)` is the
+        // scheduleCommit), so `waitForSleepers(atLeast: 1)` is the
         // right rendezvous.
         for _ in 0..<5 {
-            controller.scheduleCommit(delayMilliseconds: 60) { probe.send(()) }
+            controller.scheduleCommit(delayMilliseconds: 60) { probe.record() }
         }
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(60))
-        _ = try await probe.next()
-        try probe.expectNoBufferedElements()
+        _ = try await probe.wait(forAtLeast: 1, timeout: .seconds(5))
+        #expect(probe.count == 1)
     }
 
     @MainActor
@@ -239,7 +239,7 @@ struct UndoControllerTests {
         let clock = TestClock()
         let controller = UndoController(clock: clock)
         controller.setApplyHandler { _ in }
-        let probe = AsyncProbe<Void>()
+        let probe = AsyncEventProbe<Never>(label: "commit")
 
         // Schedule, wait for the sleeper to be queued, then cancel.
         // The cancellation handler in `TestClock.sleep` removes the
@@ -247,10 +247,10 @@ struct UndoControllerTests {
         // `try Task.checkCancellation()` throws, `try?` swallows,
         // and the post-sleep `guard !Task.isCancelled` returns
         // without firing.
-        controller.scheduleCommit(delayMilliseconds: 50) { probe.send(()) }
-        try await clock.waitForSleepers()
+        controller.scheduleCommit(delayMilliseconds: 50) { probe.record() }
+        try await clock.waitForSleepers(atLeast: 1)
         controller.cancelScheduledCommit()
-        try probe.expectNoBufferedElements()
+        #expect(probe.count == 0)
     }
 }
 

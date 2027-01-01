@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import CoreImage
 import Dependence
 import Testing
@@ -44,16 +44,16 @@ struct EditorPresenterGalleryTests {
 
             // Drive the commit debounce (100 ms), then the persistence
             // debounce (300 ms), each behind its own sleeper rendezvous.
-            let commit = TaskGate()
+            let commit = AsyncLatch()
             viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.2)
-            try await clock.waitForSleepers()
+            try await clock.waitForSleepers(atLeast: 1)
             clock.advance(by: .milliseconds(100))
             // Suspending here lets the released commit run: it opens the
             // gate (a latch — safe to await afterwards) and spawns the
             // persistence task, whose `clock.sleep` registration is the
             // one additional sleeper this rendezvous waits for.
-            try await clock.waitForSleepers()
+            try await clock.waitForSleepers(atLeast: 1)
             try await commit.wait()
             clock.advance(by: .milliseconds(300))
             await viewModel.session.awaitPendingPersistence()
@@ -128,15 +128,15 @@ struct EditorPresenterGalleryTests {
             await viewModel.loadImage(
                 data: makePNGData(red: 1, green: 0, blue: 0), sourceIdentifier: photoID)
 
-            let commit = TaskGate()
+            let commit = AsyncLatch()
             viewModel.undoController.onDidCommit = { _ in commit.open() }
             viewModel.adjustments.updateRenderedParameter(\.exposure, to: 1.5)
             // Commit debounce → sleeper → release; then persistence
             // debounce → sleeper → release. Same two-phase rendezvous as
             // above — virtual time instead of an 800 ms wall-clock sleep.
-            try await clock.waitForSleepers()
+            try await clock.waitForSleepers(atLeast: 1)
             clock.advance(by: .milliseconds(100))
-            try await clock.waitForSleepers()
+            try await clock.waitForSleepers(atLeast: 1)
             try await commit.wait()
             clock.advance(by: .milliseconds(300))
             await viewModel.session.awaitPendingPersistence()

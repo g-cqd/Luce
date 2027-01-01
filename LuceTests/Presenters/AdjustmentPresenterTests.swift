@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import Foundation
 import SwiftUI
 import Testing

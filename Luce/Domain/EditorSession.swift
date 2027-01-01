@@ -1,4 +1,4 @@
-import AemiCore
+import AemiRuntime
 import CoreImage
 import CryptoKit
 import Dependence
@@ -109,7 +109,7 @@ final class EditorSession {
     private let clock: any Clock<Duration>
 
     /// Spawn seam for every unstructured task this session creates.
-    /// Production passes `DefaultTaskProvider()` (a faithful
+    /// Production passes `LiveTaskProvider()` (a faithful
     /// `Task.init` / `Task.detached` forwarder); tests inject a
     /// `TaskProviderSpy` and await real task completion instead of
     /// polling.
@@ -187,7 +187,7 @@ final class EditorSession {
     init(
         photoEditStore: PhotoEditStore = PhotoEditStore(),
         clock: any Clock<Duration> = ContinuousClock(),
-        taskProvider: any TaskProvider = DefaultTaskProvider()
+        taskProvider: any TaskProvider = LiveTaskProvider()
     ) {
         self.photoEditStore = photoEditStore
         self.clock = clock
@@ -240,9 +240,10 @@ final class EditorSession {
         self.coordinator = newCoordinator
 
         let nativePreviewTexture = document.nativePreviewTexture
-        processingLoopTask = taskProvider.detachedTask(role: .observation, priority: .userInitiated) {
-            await newCoordinator.start(
-                with: sourceImage,
+        processingLoopTask = taskProvider.task(role: .observation, priority: .userInitiated) {
+            await Self.runCoordinatorOffMain(
+                newCoordinator,
+                sourceImage: sourceImage,
                 inputTexture: nativePreviewTexture
             )
         }
@@ -311,14 +312,28 @@ final class EditorSession {
     private func scheduleHistogramRecompute(source: CGImage) {
         pendingHistogramSource = source
         guard histogramTask == nil else { return }
-        histogramTask = taskProvider.detachedTask(role: .work, priority: .utility) { [weak self] in
+        histogramTask = taskProvider.task(role: .work, priority: .utility) { [weak self] in
             while true {
                 guard let nextSource = await self?.takeNextHistogramSource() else { break }
-                let computed = HistogramComputer.compute(nextSource)
+                let computed = await Self.computeHistogramOffMain(nextSource)
                 await self?.applyHistogram(computed)
             }
             await self?.finishHistogramTask()
         }
+    }
+
+    @concurrent
+    private nonisolated static func runCoordinatorOffMain(
+        _ coordinator: ProcessingCoordinator,
+        sourceImage: CIImage,
+        inputTexture: SendableMetalTexture?
+    ) async {
+        await coordinator.start(with: sourceImage, inputTexture: inputTexture)
+    }
+
+    @concurrent
+    private nonisolated static func computeHistogramOffMain(_ source: CGImage) async -> ImageHistogram {
+        HistogramComputer.compute(source)
     }
 
     private func takeNextHistogramSource() -> CGImage? {

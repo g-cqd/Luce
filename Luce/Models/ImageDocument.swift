@@ -231,15 +231,6 @@ final class ImageDocument {
         apply(payload)
     }
 
-    /// Routes RAW/ProRAW through `RAWProcessor` for scene-linear
-    /// decoding; standard formats go through `CGImageSource` so
-    /// metadata is inspected without forcing a full decode. EXIF
-    /// orientation is baked into pixels either way.
-    private func loadFromData(_ data: Data) {
-        guard let payload = Self.makeLoadPayload(from: data) else { return }
-        apply(payload)
-    }
-
     nonisolated static func makeLoadPayload(
         from data: Data,
         sourceIdentifier: String? = nil,

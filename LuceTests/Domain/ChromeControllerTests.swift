@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import Testing
 
 @testable import Luce
@@ -19,9 +19,9 @@ struct ChromeControllerTests {
         #expect(controller.isVisible == true)
 
         controller.scheduleHide(reduceMotion: false)
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .seconds(2.2))
         try await spy.waitForAllTasks()
 
@@ -37,7 +37,7 @@ struct ChromeControllerTests {
         let controller = ChromeController(clock: clock, taskProvider: spy)
 
         controller.scheduleHide(reduceMotion: false)
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         controller.cancel()
         clock.advance(by: .seconds(2.2))
         try await spy.waitForAllTasks()
@@ -54,14 +54,14 @@ struct ChromeControllerTests {
         let controller = ChromeController(clock: clock, taskProvider: spy)
 
         controller.scheduleHide(reduceMotion: false)
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
 
         // Re-arming cancels the queued sleeper and spawns a fresh task;
         // only the replacement may hide the chrome.
         controller.scheduleHide(reduceMotion: false)
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .seconds(2.2))
         try await spy.waitForAllTasks()
 
@@ -78,7 +78,7 @@ struct ChromeControllerTests {
 
         controller.scheduleHide(reduceMotion: true)
 
-        #expect(spy.spawnedTaskCount == 0)
+        #expect(spy.spawnedCount == 0)
         #expect(controller.isVisible == true)
     }
 
@@ -93,14 +93,14 @@ struct ChromeControllerTests {
         // Visible → hidden: immediate, no timer.
         controller.toggle(reduceMotion: false)
         #expect(controller.isVisible == false)
-        #expect(spy.spawnedTaskCount == 0)
+        #expect(spy.spawnedCount == 0)
 
         // Hidden → visible: re-arms the hide timer.
         controller.toggle(reduceMotion: false)
         #expect(controller.isVisible == true)
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .seconds(2.2))
         try await spy.waitForAllTasks()
 
@@ -117,7 +117,7 @@ struct ChromeControllerTests {
 
         controller.toggle(reduceMotion: false)  // hidden
         controller.toggle(reduceMotion: false)  // visible + timer armed
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
 
         controller.reset()
         clock.advance(by: .seconds(2.2))

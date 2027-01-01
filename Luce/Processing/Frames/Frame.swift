@@ -49,9 +49,17 @@ extension Frame {
         for input: MTLTexture, snapshot: EditSnapshot
     ) -> (width: Int, height: Int) {
         let multiplier = aspectMultiplier(for: snapshot)
-        let outW = Int((Float(input.width) * multiplier.x).rounded(.up))
-        let outH = Int((Float(input.height) * multiplier.y).rounded(.up))
-        return (max(outW, input.width), max(outH, input.height))
+        let outW = CheckedFloatCast.toInt(
+            (Float(input.width) * multiplier.x).rounded(.up),
+            clampingTo: input.width...100_000,
+            fallback: input.width
+        )
+        let outH = CheckedFloatCast.toInt(
+            (Float(input.height) * multiplier.y).rounded(.up),
+            clampingTo: input.height...100_000,
+            fallback: input.height
+        )
+        return (outW, outH)
     }
 }
 

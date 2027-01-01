@@ -131,11 +131,13 @@ actor DepthSource {
         if let cached = cache[documentID] { return cached }
 
         guard let data = try await provider(documentID) else {
+            if let cached = cache[documentID] { return cached }
             cache[documentID] = .some(nil)
             return nil
         }
 
         let resolved = try await load(data: data)
+        if let cached = cache[documentID] { return cached }
         cache[documentID] = .some(resolved)
         return resolved
     }
@@ -149,6 +151,7 @@ actor DepthSource {
         if let cached = cache[persistentID] { return cached }
 
         let resolved = try await load(data: data)
+        if let cached = cache[persistentID] { return cached }
         cache[persistentID] = .some(resolved)
         return resolved
     }

@@ -34,15 +34,6 @@ struct AdjustmentParams: BitwiseCopyable, Sendable {
     var vibrance: Float
 }
 
-/// Must match `TemperatureParams` in Temperature.metal exactly.
-///
-/// Contains the precomputed combined P3→adapted P3 matrix.
-/// Metal `float3x3` layout: 3 columns, each padded to 16 bytes = 48 bytes total.
-/// Swift `simd_float3x3` has the same layout.
-struct TemperatureParams: BitwiseCopyable, Sendable {
-    var matrix: simd_float3x3
-}
-
 /// Must match `HalationParams` in Halation.metal exactly.
 ///
 /// Field order is layout-sensitive. Depth-gating fields precede the

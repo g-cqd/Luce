@@ -1,34 +1,20 @@
-import AemiCore
-import AemiTesting
-import ConcurrencyExtras
+import AemiRuntime
+import AemiTestKit
 import Dependence
 import DependenceTesting
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Luce
 
-/// Pilot test for the `Aemi-Studio/dependence` adoption.
-///
-/// Demonstrates that:
-///   1. `EditorPresenter` reads `\.photoImport` from the ambient
-///      dependency scope — no init-parameter plumbing required. The
-///      scope is bound with `withDependencies`: the app and its unit-test
-///      bundle share a single dynamic `Dependence` core, so the override
-///      is visible to the presenter's `@Dependency` read on the app image.
-///   2. The other closures default to fail-on-call sentinels via
-///      `testValue`, so an accidental dependency reach in production
-///      code surfaces immediately rather than silently using the live
-///      implementation.
-///   3. `LockIsolated` (from `swift-concurrency-extras`) gives deterministic
-///      capture under Swift 6 strict concurrency without the test having to
-///      reach for a custom actor. `Dependence` doesn't re-export it so the
-///      package stays as an explicit dependency.
+/// Verifies that `EditorPresenter` reads `\.photoImport` from the ambient
+/// `g-cqd/Dependence` scope while unexercised closures fail loudly via `reportIssue`.
 @Suite("EditorPresenter — PhotoImport DI")
 struct EditorPresenterPhotoImportTests {
     @MainActor
     @Test func loadImageFromDataUsesInjectedPhotoImportClient() async {
-        let received = LockIsolated<Data?>(nil)
+        let received = Mutex<Data?>(nil)
         let stubPayload = PreviewPayload.sample
         let stub = PhotoImportClient(
             loadPayloadFromPicker: { _ in
@@ -44,7 +30,7 @@ struct EditorPresenterPhotoImportTests {
                 throw DependencyError.unimplemented("loadPayloadFromAsset")
             },
             loadPayloadFromData: { data, _ in
-                received.setValue(data)
+                received.withLock { $0 = data }
                 return stubPayload
             }
         )
@@ -52,9 +38,6 @@ struct EditorPresenterPhotoImportTests {
         await withDependencies {
             $0.photoImport = stub
         } operation: { @MainActor in
-            // TestClock + spy so the install's pipeline loops and any
-            // parked debounce are torn down deterministically by the
-            // spy instead of leaking real-time work past the test.
             let presenter = EditorPresenter(
                 clock: TestClock(),
                 taskProvider: TaskProviderSpy(defaultTimeout: .seconds(5))
@@ -62,7 +45,7 @@ struct EditorPresenterPhotoImportTests {
             let bytes = Data([0xDE, 0xAD, 0xBE, 0xEF])
             await presenter.loadImage(data: bytes)
 
-            #expect(received.value == bytes)
+            #expect(received.withLock { $0 } == bytes)
             #expect(presenter.errorMessage == nil)
         }
     }

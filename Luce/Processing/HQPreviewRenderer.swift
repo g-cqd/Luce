@@ -184,12 +184,23 @@ actor HQPreviewRenderer {
             inputTexture = cached.texture
         } else {
             let cropped = source.cropped(to: clamped)
-            inputTexture = try await metal.makeTexture(from: cropped)
-            cachedSource = CachedSource(
-                generation: request.sourceGeneration,
-                sourceRect: clamped,
-                texture: inputTexture
-            )
+            let uploaded = try await metal.makeTexture(from: cropped)
+            guard myGeneration == generation else { return nil }
+            // Re-check `cachedSource` after suspension: if another render populated the
+            // matching tile while we awaited upload, keep that texture.
+            if let cached = cachedSource,
+                cached.generation == request.sourceGeneration,
+                cached.sourceRect == clamped
+            {
+                inputTexture = cached.texture
+            } else {
+                inputTexture = uploaded
+                cachedSource = CachedSource(
+                    generation: request.sourceGeneration,
+                    sourceRect: clamped,
+                    texture: uploaded
+                )
+            }
         }
 
         // Run the pipeline against the (possibly cached) input texture.
@@ -221,8 +232,14 @@ actor HQPreviewRenderer {
         // hit the target resolution; `processed.extent` matches `clamped`
         // (in source pixels), which is typically larger than the viewport
         // in device pixels at sub-1:1 zoom, or smaller at >1:1 zoom.
-        let targetWidth = max(1, Int(request.pixelSize.width.rounded()))
-        let targetHeight = max(1, Int(request.pixelSize.height.rounded()))
+        let targetWidth = CheckedFloatCast.toInt(
+            request.pixelSize.width.rounded(),
+            clampingTo: 1...100_000
+        )
+        let targetHeight = CheckedFloatCast.toInt(
+            request.pixelSize.height.rounded(),
+            clampingTo: 1...100_000
+        )
         let scaled = scaleCIImage(processed, toWidth: targetWidth, height: targetHeight)
 
         // Map the scene-referred HDR result onto the display's current

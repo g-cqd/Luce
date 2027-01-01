@@ -1,4 +1,4 @@
-import AemiCore
+import AemiRuntime
 import SwiftUI
 
 /// Owns auto-hiding-chrome state for the fullscreen canvas. Tracks
@@ -35,7 +35,7 @@ final class ChromeController {
 
     init(
         clock: any Clock<Duration> = ContinuousClock(),
-        taskProvider: any TaskProvider = DefaultTaskProvider()
+        taskProvider: any TaskProvider = LiveTaskProvider()
     ) {
         self.clock = clock
         self.taskProvider = taskProvider

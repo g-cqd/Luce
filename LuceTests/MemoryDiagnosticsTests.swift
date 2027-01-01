@@ -24,16 +24,13 @@ import Testing
 /// strong evidence the device-side OOM is fixed.
 @Suite("MemoryDiagnostics")
 struct MemoryDiagnosticsTests {
-    /// User-provided ProRAW sample.
-    ///
-    /// Override via `PROMETHEUS_TEST_DNG` env
-    /// var to point at a different file when iterating.
-    private static let defaultDNGPath = "/Users/gc/Downloads/IMG_2515.DNG"
-
+    /// Override via `LUCE_TEST_DNG` (or legacy `PROMETHEUS_TEST_DNG`) env var
+    /// to run against a local ProRAW sample.
     private static func sampleURL() -> URL? {
-        let path =
-            ProcessInfo.processInfo.environment["PROMETHEUS_TEST_DNG"]
-            ?? defaultDNGPath
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["LUCE_TEST_DNG"] ?? env["PROMETHEUS_TEST_DNG"], !path.isEmpty else {
+            return nil
+        }
         let url = URL(fileURLWithPath: path)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -41,10 +38,6 @@ struct MemoryDiagnosticsTests {
     @Test("ProRAW DNG load + preview render stays within memory budget")
     func proRAWLoadPath() async throws {
         guard let url = Self.sampleURL() else {
-            Issue.record(
-                "Sample DNG not found at \(Self.defaultDNGPath); skipping. Set PROMETHEUS_TEST_DNG to override.",
-                severity: .warning
-            )
             return
         }
 

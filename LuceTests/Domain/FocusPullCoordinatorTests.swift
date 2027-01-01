@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import Foundation
 import Testing
 import simd
@@ -32,7 +32,7 @@ struct FocusPullCoordinatorTests {
         let focusPointBefore = harness.session.document.parameters.quickBokehFocusPoint
 
         harness.coordinator.handleTap(uv: SIMD2<Float>(0.25, 0.25))
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
         try await spy.waitForAllTasks()
 
@@ -56,7 +56,7 @@ struct FocusPullCoordinatorTests {
         // resolve task before it can write anything.
         harness.coordinator.handleTap(uv: SIMD2<Float>(0.2, 0.2))
         harness.coordinator.handleTap(uv: SIMD2<Float>(0.8, 0.8))
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
         try await spy.waitForAllTasks()
 
@@ -73,9 +73,9 @@ struct FocusPullCoordinatorTests {
 
         harness.coordinator.showReticleForTesting(at: SIMD2<Float>(0.5, 0.5))
         #expect(harness.coordinator.reticle != nil)
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(500))
         try await spy.waitForAllTasks()
 
@@ -90,15 +90,15 @@ struct FocusPullCoordinatorTests {
 
         harness.coordinator.showReticleForTesting(at: SIMD2<Float>(0.3, 0.3))
         let firstID = harness.coordinator.reticle?.id
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
 
         // A fresh reticle cancels the pending dismiss and re-arms it.
         harness.coordinator.showReticleForTesting(at: SIMD2<Float>(0.7, 0.7))
         #expect(harness.coordinator.reticle != nil)
         #expect(harness.coordinator.reticle?.id != firstID)
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(500))
         try await spy.waitForAllTasks()
 

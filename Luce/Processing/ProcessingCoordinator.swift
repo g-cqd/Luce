@@ -54,17 +54,16 @@ nonisolated final class ProcessingCoordinator: Sendable {
 
     // MARK: - State
 
-    /// The last **request** that was processed (masked base + masked layers), for
-    /// deduplication. The whole request is the render key now that each layer
-    /// carries its own snapshot/opacity/blend.
-    private let lastProcessedRequest = Mutex<RenderRequest?>(nil)
+    /// Deduplication and depth state guarded under one lock so a depth change
+    /// arriving mid-render bumps `depthGeneration` and prevents the finishing
+    /// render from latching a stale request as current.
+    private struct RenderState: Sendable {
+        var lastProcessedRequest: RenderRequest?
+        var currentDepthData: DepthData?
+        var depthGeneration: UInt64 = 0
+    }
 
-    /// Depth/matte payload threaded into every snapshot processed from
-    /// `editStream`. `nil` until `EditorSession.setDepthData(_:)` lands
-    /// the per-document depth load (possibly including an AI matte from
-    /// `DepthFallback`). `Mutex`-guarded so a late completion never
-    /// races the in-flight render.
-    private let currentDepthData = Mutex<DepthData?>(nil)
+    private let renderState = Mutex<RenderState>(RenderState())
 
     // MARK: - Pipeline
 
@@ -166,11 +165,10 @@ nonisolated final class ProcessingCoordinator: Sendable {
             // is skipped as a duplicate and the canvas never updates until a
             // *distinct* value nudges it. That is the "touch the slider twice to
             // see the change" bug.
-            let isDuplicate = lastProcessedRequest.withLock { $0 == maskedRequest }
+            let (isDuplicate, startDepthGeneration) = renderState.withLock { state in
+                (state.lastProcessedRequest == maskedRequest, state.depthGeneration)
+            }
             if isDuplicate {
-                // The identical frame is already on screen. Clear the owner's
-                // optimistic "processing" flag so a no-op enqueue can't latch
-                // the spinner.
                 await onNoWorkNeeded?()
                 continue
             }
@@ -183,10 +181,13 @@ nonisolated final class ProcessingCoordinator: Sendable {
                     cachedInput: inputTexture,
                     textureIsAuthoritative: sourceTexture != nil
                 )
-                // Commit the dedup memory only now that a frame is on its way
-                // to the UI, so a failed / cancelled render leaves the settled
-                // value eligible to re-render on the next identical enqueue.
-                lastProcessedRequest.withLock { $0 = maskedRequest }
+                // Commit dedup memory only if depth did not change while rendering,
+                // so a concurrent `setDepthData` invalidation is never overwritten.
+                renderState.withLock { state in
+                    if state.depthGeneration == startDepthGeneration {
+                        state.lastProcessedRequest = maskedRequest
+                    }
+                }
                 renderContinuation.yield(result)
             } catch {
                 print("[ProcessingCoordinator] Pipeline error: \(error)")
@@ -233,8 +234,11 @@ nonisolated final class ProcessingCoordinator: Sendable {
     /// snapshot-equality dedup and the new payload would only surface
     /// on the next slider tick.
     func setDepthData(_ depth: DepthData?) {
-        currentDepthData.withLock { $0 = depth }
-        lastProcessedRequest.withLock { $0 = nil }
+        renderState.withLock { state in
+            state.currentDepthData = depth
+            state.lastProcessedRequest = nil
+            state.depthGeneration &+= 1
+        }
     }
 
     /// Stop the processing loop.
@@ -298,7 +302,7 @@ nonisolated final class ProcessingCoordinator: Sendable {
         // Depth is a render input; read the latest payload under lock and
         // thread it into the shared executor (the pipeline threads its own
         // depth in through `process(...)`).
-        let depthData = currentDepthData.withLock { $0 }
+        let depthData = renderState.withLock { $0.currentDepthData }
 
         // The effect/frame execution loop is shared with
         // `ImagePipeline.processMasked` via `PipelineExecutor.run`, so the

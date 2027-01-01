@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import Foundation
 import SwiftUI
 import Testing
@@ -186,7 +186,7 @@ struct LayerStackEditingTests {
         #expect(vm.document.layers.last?.opacity == 0.5)  // live-mutated immediately
         #expect(recorder.count == 0)  // …but not yet committed
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(100))
         try await recorder.waitForNext()
 
@@ -239,7 +239,7 @@ struct LayerStackEditingTests {
         // A plain slider edit on the base (no layer-panel interaction) is one
         // debounced undo step and stays a single base layer.
         vm.adjustments.updateRenderedParameter(\.exposure, to: 0.5)
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(100))
         try await recorder.waitForNext()
 
@@ -308,15 +308,15 @@ struct LayerStackEditingTests {
 private final class CommitRecorder {
     private(set) var count = 0
     private(set) var last: PhotoEdit?
-    private let semaphore = AsyncSemaphore()
+    private let probe = AsyncEventProbe<Never>(label: "commit")
 
     func record(_ edit: PhotoEdit) {
         count += 1
         last = edit
-        semaphore.signal()
+        probe.record()
     }
 
     func waitForNext() async throws {
-        try await semaphore.wait()
+        _ = try await probe.wait(forAtLeast: count + 1, timeout: .seconds(5))
     }
 }

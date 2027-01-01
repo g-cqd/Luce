@@ -1,4 +1,4 @@
-import AemiCore
+import AemiRuntime
 import CoreGraphics
 import CoreImage
 import Dependence
@@ -29,7 +29,7 @@ final class HQViewportController {
     private var renderTask: Task<Void, Never>?
 
     /// Spawn seam for the render task and the fire-and-forget
-    /// renderer invalidation. Production passes `DefaultTaskProvider()`
+    /// renderer invalidation. Production passes `LiveTaskProvider()`
     /// (default); tests inject a `TaskProviderSpy` and await real
     /// render completion instead of polling.
     private let taskProvider: any TaskProvider
@@ -43,7 +43,7 @@ final class HQViewportController {
 
     init(
         pipeline: ImagePipeline,
-        taskProvider: any TaskProvider = DefaultTaskProvider()
+        taskProvider: any TaskProvider = LiveTaskProvider()
     ) {
         // Reuse the pipeline's `MetalContext` — both refer to the
         // process-wide singleton after `prepareDependencies`.
@@ -55,7 +55,7 @@ final class HQViewportController {
     /// stub pipeline instead of owning one.
     init(
         renderer: HQPreviewRenderer,
-        taskProvider: any TaskProvider = DefaultTaskProvider()
+        taskProvider: any TaskProvider = LiveTaskProvider()
     ) {
         self.renderer = renderer
         self.taskProvider = taskProvider

@@ -1,4 +1,4 @@
-import AemiTesting
+import AemiTestKit
 import Photos
 import Testing
 
@@ -53,8 +53,8 @@ struct LibraryPresenterTests {
         // Two real rendezvous points instead of scheduling guesswork:
         // `entered` proves the first handler is running before the re-entry
         // attempt; `release` parks it until the re-entry has been ignored.
-        let entered = TaskGate()
-        let release = TaskGate()
+        let entered = AsyncLatch()
+        let release = AsyncLatch()
         let counter = CallCountBox()
 
         let presenter = LibraryPresenter(

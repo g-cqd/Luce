@@ -44,8 +44,8 @@ nonisolated struct RAWNativeSource: Sendable {
         self.asset = asset
         let image = asset.image
         dimensions = MetalRAWEngine.orientedDimensions(
-            width: max(1, Int(image.cropWidth.rounded())),
-            height: max(1, Int(image.cropHeight.rounded())),
+            width: CheckedFloatCast.toInt(image.cropWidth.rounded(), clampingTo: 1...100_000),
+            height: CheckedFloatCast.toInt(image.cropHeight.rounded(), clampingTo: 1...100_000),
             orientation: image.orientation
         )
     }

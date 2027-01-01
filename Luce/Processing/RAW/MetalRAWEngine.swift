@@ -324,8 +324,8 @@ nonisolated final class MetalRAWEngine: Sendable {
         try Task.checkCancellation()
         let image = asset.image
         let dimensions = Self.orientedDimensions(
-            width: max(1, Int(image.cropWidth.rounded())),
-            height: max(1, Int(image.cropHeight.rounded())),
+            width: CheckedFloatCast.toInt(image.cropWidth.rounded(), clampingTo: 1...100_000),
+            height: CheckedFloatCast.toInt(image.cropHeight.rounded(), clampingTo: 1...100_000),
             orientation: image.orientation
         )
         let signpostID = Self.signposter.makeSignpostID()
@@ -368,8 +368,8 @@ nonisolated final class MetalRAWEngine: Sendable {
             Double(safeCanvasHeight) / Double(source.height)
         )
         return RAWDimensions(
-            width: max(1, Int((Double(source.width) * scale).rounded())),
-            height: max(1, Int((Double(source.height) * scale).rounded()))
+            width: CheckedFloatCast.toInt((Double(source.width) * scale).rounded(), clampingTo: 1...100_000),
+            height: CheckedFloatCast.toInt((Double(source.height) * scale).rounded(), clampingTo: 1...100_000)
         )
     }
 
@@ -1028,7 +1028,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         let height = Double(dimensions.height)
         let diagonal = (width * width + height * height).squareRoot()
         func radius(_ fraction: Double) -> Int {
-            max(1, min(64, Int((fraction * diagonal).rounded())))
+            CheckedFloatCast.toInt((fraction * diagonal).rounded(), clampingTo: 1...64)
         }
         return (radius(0.002), radius(0.008), radius(0.032))
     }
@@ -1048,7 +1048,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         let height = Double(dimensions.height)
         let diagonal = (width * width + height * height).squareRoot()
         func radius(_ fraction: Double) -> Int {
-            max(1, min(64, Int((fraction * diagonal).rounded())))
+            CheckedFloatCast.toInt((fraction * diagonal).rounded(), clampingTo: 1...64)
         }
         return (radius(0.002), radius(0.001))
     }
@@ -1082,7 +1082,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         let width = Double(dimensions.width)
         let height = Double(dimensions.height)
         let diagonal = (width * width + height * height).squareRoot()
-        return max(1, min(64, Int((0.06 * diagonal).rounded())))
+        return CheckedFloatCast.toInt((0.06 * diagonal).rounded(), clampingTo: 1...64)
     }
 
     /// Luce's own local-tone-map parameters. The pivots split the surround-luminance
@@ -1113,7 +1113,7 @@ nonisolated final class MetalRAWEngine: Sendable {
         let width = Double(dimensions.width)
         let height = Double(dimensions.height)
         let diagonal = (width * width + height * height).squareRoot()
-        return max(3, min(6, Int((0.008 * diagonal).rounded())))
+        return CheckedFloatCast.toInt((0.008 * diagonal).rounded(), clampingTo: 3...6)
     }
 
     /// The maximum luminance-difference range gate (working-luminance units) for luma NR,

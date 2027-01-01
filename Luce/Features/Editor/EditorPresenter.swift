@@ -1,4 +1,4 @@
-import AemiCore
+import AemiRuntime
 import CoreImage
 import Dependence
 import DependenceMacros
@@ -111,7 +111,7 @@ final class EditorPresenter {
     // MARK: - Private
 
     /// Spawn seam for the presenter's own unstructured tasks (image loads).
-    /// Production passes `DefaultTaskProvider()`; tests inject a spy and
+    /// Production passes `LiveTaskProvider()`; tests inject a spy and
     /// await real completion instead of polling. Shared with the composed
     /// session / HQ / focus-pull sub-components.
     private let taskProvider: any TaskProvider
@@ -123,7 +123,7 @@ final class EditorPresenter {
         library: PhotoLibraryProvider = PhotoLibraryProvider(),
         photoEditStore: PhotoEditStore = PhotoEditStore(),
         clock: any Clock<Duration> = ContinuousClock(),
-        taskProvider: any TaskProvider = DefaultTaskProvider()
+        taskProvider: any TaskProvider = LiveTaskProvider()
     ) {
         self.library = library
         self.taskProvider = taskProvider

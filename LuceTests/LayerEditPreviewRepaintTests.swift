@@ -1,8 +1,8 @@
 // swift-format-ignore-file: NeverForceUnwrap
 // Force-unwrap is idiomatic in tests (fixture setup: CGContext, baseAddress, CGColorSpace).
 
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
@@ -338,7 +338,7 @@ struct LayerEditPreviewRepaintTests {
             changedFrom old: CGImage?, timeout: Duration = .seconds(5)
         ) async throws -> CGImage? {
             let images = Observations { self.session.processedImage }
-            let rendered = CountProbe<CGImage>(label: "processed image")
+            let rendered = AsyncEventProbe<CGImage>(label: "processed image")
             let observer = Task {
                 for await image in images {
                     guard let image, image !== old else { continue }

@@ -1,4 +1,4 @@
-import AemiCore
+import AemiRuntime
 import Foundation
 import SwiftUI
 import simd
@@ -83,7 +83,7 @@ final class FocusPullCoordinator {
         metal: MetalContext,
         depthSource: DepthSource,
         clock: any Clock<Duration> = ContinuousClock(),
-        taskProvider: any TaskProvider = DefaultTaskProvider()
+        taskProvider: any TaskProvider = LiveTaskProvider()
     ) {
         self.session = session
         self.adjustments = adjustments

@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import CoreImage
 import Dependence
 import Testing
@@ -125,7 +125,7 @@ struct HQViewportControllerTests {
             source: source,
             snapshot: .identity
         )
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
         try await spy.waitForAllTasks()
 
@@ -149,7 +149,7 @@ struct HQViewportControllerTests {
         // renderer invalidation — both tracked as work by the spy.
         controller.invalidate()
         #expect(controller.overlay == nil)
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
         try await spy.waitForAllTasks()
 

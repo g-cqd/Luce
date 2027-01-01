@@ -1,5 +1,5 @@
-import AemiCore
-import AemiTesting
+import AemiRuntime
+import AemiTestKit
 import CoreImage
 import Dependence
 import Foundation
@@ -38,14 +38,14 @@ struct EditorSessionSchedulingTests {
         session.scheduleRAWRedecode(draft: false, delayMilliseconds: 100) {
             commits.count += 1
         }
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(100))
         try await spy.waitForAllTasks()
 
         #expect(commits.count == 1)
-        #expect(spy.completedTaskCount == 2)
+        #expect(spy.completedCount == 2)
     }
 
     @MainActor
@@ -87,7 +87,7 @@ struct EditorSessionSchedulingTests {
             )
             #expect(session.isProcessing == false)
             #expect(session.document.nativePreviewTexture == nil)
-            #expect(spy.spawnedTaskCount == 1)
+            #expect(spy.spawnedCount == 1)
         }
     }
 
@@ -110,7 +110,7 @@ struct EditorSessionSchedulingTests {
         session.document = ImageDocument(payload: payload)
 
         session.scheduleBaselineNativeRAWAttempt()
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
         // Awaits the attempt (`.work`) plus the baseline render it spawns on
         // success; the three pipeline observation loops are excluded from
@@ -149,7 +149,7 @@ struct EditorSessionSchedulingTests {
         session.onNativeRAWEngineFailure = { failure.value = $0 }
 
         session.scheduleBaselineNativeRAWAttempt()
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
         // The graceful path does no pipeline restart and no baseline render,
         // so only the attempt task exists — it settles into a no-op.
@@ -170,7 +170,7 @@ struct EditorSessionSchedulingTests {
 
         session.scheduleBaselineNativeRAWAttempt()
 
-        #expect(spy.spawnedTaskCount == 0)
+        #expect(spy.spawnedCount == 0)
         #expect(session.document.nativePreviewTexture == nil)
     }
 
@@ -190,15 +190,15 @@ struct EditorSessionSchedulingTests {
         session.schedulePersistence()
         session.document.parameters.exposure = 1.5
         session.schedulePersistence()
-        #expect(spy.spawnedTaskCount == 2)
+        #expect(spy.spawnedCount == 2)
 
-        try await clock.waitForSleepers()
+        try await clock.waitForSleepers(atLeast: 1)
         clock.advance(by: .milliseconds(300))
         try await spy.waitForAllTasks()
 
         let saved = await store.edit(for: session.document.asset.persistentID)
         #expect(saved?.snapshot.exposure == 1.5)
-        #expect(spy.completedTaskCount == 2)
+        #expect(spy.completedCount == 2)
     }
 
     // MARK: - Spawn roles / teardown
@@ -235,7 +235,7 @@ struct EditorSessionSchedulingTests {
         session.document = ImageDocument(payload: Self.makePayload())
 
         session.scheduleBaselineRender()
-        #expect(spy.spawnedTaskCount == 1)
+        #expect(spy.spawnedCount == 1)
 
         // The wrapper is a `.work` task, so its real completion —
         // including the inner raw `Task.detached` render it awaits —
@@ -243,7 +243,7 @@ struct EditorSessionSchedulingTests {
         try await spy.waitForAllTasks()
 
         #expect(session.baselineProcessedImage != nil)
-        #expect(spy.completedTaskCount == 1)
+        #expect(spy.completedCount == 1)
     }
 
     // MARK: - Helpers

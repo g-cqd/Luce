@@ -178,22 +178,25 @@ nonisolated struct EditSnapshot: Sendable, Equatable, Codable {
         static let tiltShiftTiltAngle = ParameterMask.tiltShift
         static let tiltShiftMaxBlurRadius = ParameterMask.tiltShift
 
-        // Depth-gating overlays on existing effects. The master sliders
-        // (`halation`, `grainIntensity`, `chromaticAberrationIntensity`)
-        // already have bits 53/34/39; these dedicated bits let presets
-        // toggle the gating concern independently of the master.
-        static let halationDepth = ParameterMask(rawValue: 1 << 64)
-        static let grainDepth = ParameterMask(rawValue: 1 << 65)
-        static let chromaticAberrationDepth = ParameterMask(rawValue: 1 << 66)
+        // Depth-gating overlays on existing effects. Construct via `bit(_:)` so
+        // bit indices >= 64 stay explicitly in the 128-bit domain (avoids 64-bit
+        // literal-shift hazards).
+        private static func bit(_ index: Int) -> ParameterMask {
+            ParameterMask(rawValue: UInt128(1) &<< index)
+        }
+
+        static let halationDepth = bit(64)
+        static let grainDepth = bit(65)
+        static let chromaticAberrationDepth = bit(66)
         // Stylistic accents — one bit per effect, ancillaries ride along.
-        static let sabattier = ParameterMask(rawValue: 1 << 67)
-        static let reticulation = ParameterMask(rawValue: 1 << 68)
-        static let newtonRings = ParameterMask(rawValue: 1 << 69)
-        static let irAerochrome = ParameterMask(rawValue: 1 << 70)
+        static let sabattier = bit(67)
+        static let reticulation = bit(68)
+        static let newtonRings = bit(69)
+        static let irAerochrome = bit(70)
         // Frame primitives. Enable-driven (no master intensity), so the
         // bit gates the enable toggle directly; ancillaries ride along.
-        static let polaroidBorder = ParameterMask(rawValue: 1 << 71)
-        static let sprocketHole = ParameterMask(rawValue: 1 << 72)
+        static let polaroidBorder = bit(71)
+        static let sprocketHole = bit(72)
 
         // Depth-gating per-field aliases.
         static let halationUseDepth = ParameterMask.halationDepth

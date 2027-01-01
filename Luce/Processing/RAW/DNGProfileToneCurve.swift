@@ -32,8 +32,9 @@ nonisolated struct DNGProfileToneCurve: Equatable, Sendable {
 
     /// Matches `dng_1d_table::Interpolate`, including endpoint clamping.
     nonisolated func value(at input: Float) -> Float {
-        let position = min(max(input, 0), 1) * Float(Self.intervalCount)
-        let lower = min(Int(position), Self.intervalCount)
+        let clampedInput = input.isFinite ? min(max(input, 0), 1) : 0
+        let position = clampedInput * Float(Self.intervalCount)
+        let lower = CheckedFloatCast.toInt(position, clampingTo: 0...Self.intervalCount)
         let upper = min(lower + 1, Self.intervalCount)
         let fraction = position - Float(lower)
         return lookupTable[lower] + (lookupTable[upper] - lookupTable[lower]) * fraction

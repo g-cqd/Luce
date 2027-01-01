@@ -62,7 +62,9 @@ actor PhotoEditPresetStore {
             loadTask = task
         }
 
-        presets = await task.value
+        let loaded = await task.value
+        guard !hasLoaded else { return }
+        presets = loaded
         hasLoaded = true
         loadTask = nil
     }
